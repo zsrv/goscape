@@ -62,7 +62,7 @@ func TestE2E_DisablingAnAccountEmptiesTheWorldOfIt(t *testing.T) {
 	}
 	friendsPort := freePort(t)
 	friendsSvc, err := friends.New(friends.Config{
-		NodeProfile: "main", GRPCListenAddress: "127.0.0.1", GRPCListenPort: friendsPort,
+		Profile: "main", GRPCListenAddress: "127.0.0.1", GRPCListenPort: friendsPort,
 		WorldPlayerLimit: 100, Enable: true, GracefulShutdownTimeout: 5 * time.Second, InternalToken: secret,
 	}, dbCfg, log)
 	if err != nil {
@@ -103,7 +103,7 @@ func TestE2E_DisablingAnAccountEmptiesTheWorldOfIt(t *testing.T) {
 		probe:                 make(chan uint64, 64),
 		probed:                make(chan struct{}),
 	}
-	sub := newWorldEventsSubscriber(client, worldID, dispatcher, log)
+	sub := newWorldEventsSubscriber(client, worldID, "main", dispatcher, log)
 	subCtx, subCancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { sub.run(subCtx); close(done) }()

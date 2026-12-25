@@ -13,21 +13,21 @@ func TestPackObjRoundTrip(t *testing.T) {
 	setupPackRoots(t, srcDir)
 
 	// obj.pack is not provided by setupPackRoots (empty there); supply it
-	// here along with the matching .obj source (transmitted packs are validated).
+	// here along with the matching .obj source (244 invariant).
 	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "0=sword\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "loc.pack"), "0=table\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "model.pack"), "0=sword_model\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "category.pack"), "0=weapon\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "seq.pack"), "0=idle\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "texture.pack"), "0=metal\n")
-	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:67-73).
+	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:120-126).
 	writeFile(t, filepath.Join(srcDir, "textures", "metal.png"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "param.pack"), "0=damage\n")
 
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.param"), "[damage]\ntype=int\ndefault=0\n")
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.obj"),
 		"[sword]\nname=Sword\ncost=10\nparam=damage,42\n")
-	// seq.pack and loc.pack have entries that must match source (transmitted packs are validated):
+	// seq.pack and loc.pack have entries that must match source (244 invariant):
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.seq"), "[idle]\n")
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.loc"), "[table]\n")
 

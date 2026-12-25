@@ -254,8 +254,8 @@ func setLoggedOut(ctx context.Context, db *gamedb.DB, accountID int, profile str
 
 // clearLoggedInFlag clears the account_login.logged_in flag WITHOUT
 // stamping account.logout_time. Mirrors the TS force-logout path at
-// LoginServer.ts:477-487, which writes only `logged_in:0, login_time:null`
-// — distinct from the graceful logout path (LoginServer.ts:425-440) which
+// LoginServer.ts:532-541, which writes only `logged_in:0, login_time:null`
+// — distinct from the graceful logout path (LoginServer.ts:484-496) which
 // also writes `logged_out:nodeId, logout_time:...`.
 //
 // Used by PlayerForceLogout. Stamping logout_time here would arm the M25
@@ -272,6 +272,12 @@ func clearLoggedInFlag(ctx context.Context, db *gamedb.DB, accountID int, profil
 	}
 	return nil
 }
+
+// countRecentLoginAttempts / insertLoginAttempt were retired at the 254
+// pin advance: TS LoginServer.ts @2e3bcf43 no longer reads or writes the
+// `login` attempts table (the prisma model was deleted; address/device
+// rate limiting moved to the world module's TTL caches — A4). The table
+// itself stays in goscape's migrations as schema history.
 
 func setAccountBanned(ctx context.Context, db *gamedb.DB, username string, until time.Time) error {
 	_, err := db.ExecContext(ctx,

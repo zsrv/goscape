@@ -61,7 +61,7 @@ func (w worldVarsView) PlayerCount() int {
 		return 0
 	}
 	w.s.playersMu.RLock()
-	n := w.s.playerLoop.len()
+	n := int(w.s.players.count.Load())
 	w.s.playersMu.RUnlock()
 	return n
 }
@@ -75,13 +75,27 @@ func (w worldVarsView) MapMembers() int {
 	return 1
 }
 
-// MapLive returns 1 if the server is in production mode, else 0.
-// Matches TS Environment.NODE_PRODUCTION. Used by MAP_LIVE opcode.
-func (w worldVarsView) MapLive() int {
+// MapProduction returns 1 if the server is in production mode, else 0.
+// Matches TS Environment.NODE_PRODUCTION. Consumed by MAP_LIVE at the
+// 254 pin-advance (ServerOps.ts @2e3bcf43); the Go method name is
+// historical from the 244-era MAP_PRODUCTION debug op.
+func (w worldVarsView) MapProduction() int {
 	if w.s == nil || !w.s.cfg.NodeProduction {
 		return 0
 	}
 	return 1
+}
+
+// MidiTickLength returns the MIDI track's playback length in 600ms game
+// ticks. Implements script.WorldVars.MidiTickLength for the MIDI_LENGTH
+// op — TS ServerOps.ts:383-387 @2e3bcf43 pushes Midi.getTickLength(track)
+// = ceil(getLength(ms)/600) + 1. Nil server/cache degrades to 0ms → 1
+// tick (pkg/midi nil-safe receivers). A10.
+func (w worldVarsView) MidiTickLength(track int) int {
+	if w.s == nil {
+		return 1 // 0ms → ceil(0/600)+1
+	}
+	return w.s.midi.GetTickLength(track)
 }
 
 // NodeID returns the server's configured node ID. Used as the world_id
@@ -252,7 +266,7 @@ func (w worldVarsView) addObj(level, x, z, typeID, count, duration, receiverID i
 // dropper's Hash64(), TS `player.hash64`, InvOps.ts:208) via
 // s.enqueueObjDelayed. The obj gets that receiver when the queue adds it to
 // the world, as in TS (ObjDelayedRequest.receiver64 → World.addObj,
-// World.ts:570 @e1dea19f).
+// World.ts:571).
 //
 // The Obj is constructed at enqueue time (not drain time), mirroring TS
 // InvOps.ts:207-208 where `new Obj(...)` is the call-site argument to
@@ -333,7 +347,7 @@ func (w worldVarsView) GetObj(level, x, z, objId, receiverID int) script.ActiveO
 // ZoneObjs implements script.WorldVars.ZoneObjs: the objs the TS ObjIterator
 // yields for the zone owning (level, zoneX, zoneZ) — TS
 // ScriptIterators.ts:399-406 iterates
-// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:411-417)
+// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:435-441)
 // is
 //
 //	for (const obj of this.objs.all(reverse)) { if (obj.isValid()) yield obj; }

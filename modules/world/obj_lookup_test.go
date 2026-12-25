@@ -158,7 +158,7 @@ func TestGetObjOfReceiver_SkipsInvalidObjs(t *testing.T) {
 
 // TestZoneObjs_ReverseOrderValidOnly pins worldVarsView.ZoneObjs — the source
 // of obj_findallzone / obj_findnext — to TS Zone.getAllObjsSafe(true)
-// (Zone.ts:411-417): the zone's objs in REVERSE list order, skipping any that
+// (Zone.ts:435-441): the zone's objs in REVERSE list order, skipping any that
 // fail Obj.isValid() (inactive, or count < 1). A taken static obj stays in
 // the zone's list, inactive, until it respawns; it must not be yielded.
 func TestZoneObjs_ReverseOrderValidOnly(t *testing.T) {

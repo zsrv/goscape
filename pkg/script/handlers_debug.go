@@ -1,7 +1,6 @@
 package script
 
 import (
-	"fmt"
 	"time"
 )
 
@@ -10,7 +9,7 @@ import (
 // Aborted by the dispatch loop.
 func handleError(s *ScriptState) error {
 	msg := s.PopString()
-	return fmt.Errorf("%s", msg)
+	return throwf("%s", msg)
 }
 
 // handleTimeSpent starts the script-side stopwatch by recording the

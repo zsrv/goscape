@@ -2,7 +2,6 @@ package world
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"runtime/debug"
 	"time"
@@ -12,96 +11,62 @@ import (
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
-var errWorldFull = errors.New("world full")
-
-// playerSlotLimit is one past the highest slot a player can be given. TS
-// World.getNextPlayerSlot (World.ts:1645-1653 @e1dea19f) is
-//
-//	for (let i = 1; i < 2047; i++) { if (typeof this.players[i] === 'undefined') return i; }
-//	return -1;
-//
-// so slots run 1..2046. s.players has 2048 entries, like TS's `new
-// Array(2048)`, but slot 2047 is never handed out: it is the 11-bit value
-// PLAYER_INFO writes to end its new-player entries, and a player given it
-// would be read by every observer as end-of-list.
-const playerSlotLimit = 2047
-
-// loginLoopKey is the playerLoop key a player logging in is given — the
-// last thing TS processLogins decides before it fills the slot (World.ts:
-// 902-932 @e1dea19f):
-//
-//	if (isClientConnected(player)) {
-//	    ...
-//	    const remote = player.client.remoteAddress;
-//	    ... this.playerLoop.add(BigInt(bucket), player);   // see playerLoopKey
-//	} else {
-//	    // 127.0.0.1
-//	    this.playerLoop.add(2130706433n, player);
-//	}
-//
-// A player whose socket has already closed when the login is processed is
-// not connected and gets the 127.0.0.1 key, whatever address it had. The key
-// is not looked at again: a reconnect hands the player a new client and
-// leaves them where they are in the loop (World.ts:833-864).
-func (s *Server) loginLoopKey(p *Player) int64 {
-	if !isClientConnected(p) || p.client.conn == nil {
-		return playerLoopHeadlessKey
-	}
-	addr := p.client.conn.RemoteAddr()
-	if addr == nil {
-		return playerLoopHeadlessKey
-	}
-	return playerLoopKey(addr.String())
-}
-
 func (s *Server) addPlayer(p *Player) error {
 	s.playersMu.Lock()
 	defer s.playersMu.Unlock()
 
-	for i := 1; i < playerSlotLimit; i++ {
-		if s.players[i] == nil {
-			p.slot = i
-			p.uid = composeUID(p.username37, p.slot) // NAI-113: TS World.ts:937
-			s.players[i] = p
-			s.playerLoop.add(s.loginLoopKey(p), p)
-			// No unfocus() here. Engine-TS only ever calls resetEntity(true)
-			// — the one caller of unfocus() — for npcs (World.ts:1281
-			// @e1dea19f); a player's faceAngleX/Z stay -1 from login until
-			// the first focus() (a step, an interaction, p_facesquare). While
-			// they are -1 the low-definition add block of this pin's rsbuf
-			// build falls through to the player's own tile (pkg/rsbuf
-			// playerinfo.go; pinned by its tsparity fixture): an observer
-			// is sent FACE_COORD (2x+1, 2z+1), which the client ignores,
-			// rather than a tile to the south.
-			if s.zoneMap != nil {
-				z := s.zoneMap.Get(p.level, p.x, p.z)
-				p.zoneListElement = z.EnterPlayer(p, s.zoneMap.Grid(p.level))
-			}
-			if s.rsbuf != nil {
-				s.rsbuf.AddPlayer(int32(p.slot))
-			}
-			// arch-29.6: track the live count for HealthSnapshot.PlayersOnline.
-			s.playerCount.Add(1)
-			return nil
-		}
+	// Lowest-free slot assignment. TS World.ts:875-883 @2e3bcf43:
+	// getNextPlayerSlot() (linear 1..2046); -1 → world full → reject.
+	slot := s.players.nextSlot()
+	if slot == -1 {
+		return errWorldFull
 	}
-	return errWorldFull
+	// playerLoop bucketing by client IP (TS World.ts:902-917): connected
+	// clients derive the key from their remote address; headless logins
+	// (no client socket) land in the 127.0.0.1 bucket. The bucket fixes
+	// this player's per-tick processing position — independent of slot.
+	//
+	// The address is used only `if (isClientConnected(player))`
+	// (World.ts:893 @1d25566c): a login whose socket has already closed by
+	// the time processLogins reaches it goes in the 127.0.0.1 bucket, like
+	// a headless one. goscape used the address whenever a conn existed.
+	var remoteAddr string
+	if p.client != nil && p.client.conn != nil && p.client.connected() {
+		remoteAddr = p.client.conn.RemoteAddr().String()
+	}
+	s.players.add(slot, playerLoopKey(remoteAddr), p) // sets p.slot (TS World.ts:919-921)
+	p.uid = composeUID(p.username37, p.slot)          // NAI-113: TS World.ts:922
+	// No unfocus() here. Engine-TS only ever calls resetEntity(true) — the
+	// one caller of unfocus() — for npcs (World.ts:1292 @1d25566c); a
+	// player's faceAngleX/Z stay -1 from login until the first focus()
+	// (a step, an interaction, p_facesquare). While they are -1 the
+	// low-definition add block falls through to the player's own tile
+	// (rsbuf/info.ts:209-216): an observer is sent FACE_COORD (2x+1, 2z+1),
+	// which the client ignores, rather than a tile to the south.
+	if s.zoneMap != nil {
+		z := s.zoneMap.Get(p.level, p.x, p.z)
+		p.zoneListElement = z.EnterPlayer(p, s.zoneMap.Grid(p.level))
+	}
+	if s.rsbuf != nil {
+		s.rsbuf.AddPlayer(int32(p.slot))
+	}
+	return nil
 }
 
-// getTotalPlayers returns the count of live players. It reads the
-// playerCount atomic (maintained at the two guarded add/remove sites, so it
-// equals the live slot occupancy) instead of iterating the slot table
-// lock-free: the old iteration raced the tick goroutine's slot writes
-// whenever called off-tick — e.g. the connection-admission check at ~L1286
-// (getTotalPlayers() > NodeMaxConnected) runs on a connection goroutine.
-// Also O(1) and a closer match to TS World.getTotalPlayers
-// (World.ts:1730-1732: return this.players.count).
+// getTotalPlayers returns the count of live players.
+// TS World.ts:1691-1702 @2e3bcf43 recounts occupied slots 1..2046 on
+// every call (with a "todo: could cache this" note); playerList.count
+// caches the identical value.
+// Takes the read lock: called from connection goroutines (handleLogin's
+// NodeMaxConnected gate) concurrently with tick-goroutine mutations.
 func (s *Server) getTotalPlayers() int {
-	return int(s.playerCount.Load())
+	s.playersMu.RLock()
+	defer s.playersMu.RUnlock()
+	return int(s.players.count.Load())
 }
 
 // isUsernameLoggingOut is TS `this.logoutRequests.has(username)`
-// (World.ts:822, 1901, 2194 @e1dea19f): true while a player of that
+// (World.ts:811, 1922, 2238 @1d25566c): true while a player of that
 // (safe-name normalised) username has been removed from the world and their
 // final save is still on its way to the login server.
 //
@@ -140,8 +105,8 @@ func (s *Server) endLogoutRequest(username string) {
 	s.logoutRequestsMu.Unlock()
 }
 
-// isClientConnected is TS isClientConnected (NetworkPlayer.ts:397-399
-// @e1dea19f): false once the player's socket has closed. Such a player is
+// isClientConnected is TS isClientConnected (NetworkPlayer.ts:398-400
+// @1d25566c): false once the player's socket has closed. Such a player is
 // still in the world — see client.disconnected.
 func isClientConnected(p *Player) bool {
 	return p != nil && p.client.connected()
@@ -163,11 +128,11 @@ func (s *Server) scaleByPlayerCount(rate int) int {
 
 // registeredLocked reports whether p currently occupies its own slot in
 // s.players, i.e. whether processLogins has registered it into the world.
-// False for a Player that is still only queued in s.newPlayers (slot stays
-// -1 until login assigns one) and for one already removed. Callers must
-// hold playersMu.
+// False for a Player that is still only queued in s.newPlayers (slot -1,
+// TS Player.ts: "slot = -1 until login assigns one") and for one already
+// removed. Callers must hold playersMu.
 func (s *Server) registeredLocked(p *Player) bool {
-	return p.slot >= 1 && p.slot < len(s.players) && s.players[p.slot] == p
+	return p.slot >= 1 && p.slot < len(s.players.entities) && s.players.get(p.slot) == p
 }
 
 // registered is registeredLocked under the read lock.
@@ -177,7 +142,7 @@ func (s *Server) registered(p *Player) bool {
 	return s.registeredLocked(p)
 }
 
-// removePlayerInternal performs the slot/zone/playerLoop cleanup for p.
+// removePlayerInternal performs the slot/zone/players cleanup for p.
 // Must only be called from the tick goroutine.
 //
 // Callers should use removePlayerOnTick, which adds the gRPC-side cleanup
@@ -198,10 +163,6 @@ func (s *Server) removePlayerInternal(p *Player) {
 	if !s.registeredLocked(p) {
 		return
 	}
-	// arch-29.6: past the slot-identity guard this is a genuine removal, so
-	// the decrement is idempotent under double-removal (a repeat call returns
-	// at the guard above). Keeps HealthSnapshot.PlayersOnline accurate.
-	s.playerCount.Add(-1)
 	if s.zoneMap != nil && p.zoneListElement != nil {
 		z := s.zoneMap.Get(p.level, p.x, p.z)
 		z.LeavePlayer(p, p.zoneListElement, s.zoneMap.Grid(p.level))
@@ -215,32 +176,41 @@ func (s *Server) removePlayerInternal(p *Player) {
 		// observer decrement.
 		s.rsbuf.RemovePlayer(int32(p.slot))
 	}
-	s.players[p.slot] = nil
+	// TS World.ts:1588-1589 @2e3bcf43: `delete this.players[player.slot]`
+	// + `player.unlink()` (drop out of the playerLoop bucket).
+	s.players.remove(p)
 
-	// world-ops-2: TS World.removePlayer (World.ts:1601) calls
+	// world-ops-2: TS World.removePlayer (World.ts:1642) calls
 	// changeNpcCollision(player.width, player.x, player.z, player.level,
 	// false) unconditionally after deleting the slot, clearing the
-	// FlagBlockNPCs at the player's current tile. The flag is planted by
-	// SetVisibility(Default) (player.go SetVisibility) and moved on every step and
+	// its occupancy flag at the player's current tile. The flag is planted by
+	// SetVisibility(Default) (player.go:674) and moved on every step and
 	// teleport by refreshPlayerZonePresence (zone_refresh.go), so the
 	// current tile is where it lives. Width is always 1 per TS
 	// PathingEntity init (matching the goscape hardcode in SetVisibility).
+	// TS World.removePlayer (World.ts:1615-1617 @1d25566c) clears BOTH
+	// markers: 8139461a added the changePlayerOccCollision call alongside the
+	// existing npc-collision clear, because a player now plants PLAYER_OCC
+	// rather than the shared npc flag.
 	if s.gamemap != nil {
 		s.gamemap.ChangeNPCCollision(1, p.x, p.z, p.level, false)
+		s.gamemap.ChangePlayerOccCollision(1, p.x, p.z, p.level, false)
 	}
 
-	// World.ts:1600 `player.unlink();`
-	s.playerLoop.unlink(p)
+	// 244 delta: TS Player.cleanup (Player.ts:452-454) clears buildArea then
+	// resets appearanceInv to -1. heroPoints.clear() (Player.ts:452) is
+	// omitted — newPlayer allocates a fresh ledger per login (NAI-120 B2D).
+	// buildArea.clear(false) wired here per TS field order; the onReconnect
+	// path calls clear(true), which is a TS no-op (BuildArea.ts:24-28).
+	p.buildArea.clear(false)
+	p.appearanceInv = -1
+	// A9 @2e3bcf43: TS Player.cleanup clears resumeButtons — twice, a
+	// 2dc4a811 sync quirk (Player.ts:454 `this.resumeButtons = []` AND
+	// :456 `this.resumeButtons.length = 0`). One nil-out suffices; mostly
+	// hygiene since goscape allocates a fresh *Player per login, but it
+	// also guards a late RESUME/IF_BUTTON packet racing the teardown.
+	p.resumeButtons = nil
 }
-
-// logoutSaveAttempts bounds sendPlayerLogoutWithRetry's retry loop
-// (arch-28.5): TS's login "server" is an in-process worker whose message
-// queue survives with the process, so a momentary outage never lost a
-// save; the gRPC split introduced a loss window (last-autosave rollback,
-// up to ~15 min) that a couple of retries close for restart-blip outages.
-// Retries abort early once bridgesCtx is cancelled (shutdown's
-// waitForSaveFlush stays bounded).
-const logoutSaveAttempts = 3
 
 // sendPlayerLogoutWithRetry fires the PlayerLogout RPC, retrying up to
 // logoutSaveAttempts total attempts on failure (arch-28.5), with
@@ -287,7 +257,7 @@ func (s *Server) sendPlayerLogoutWithRetry(username string, save []byte) {
 // PlayerLogout RPC contents pinned by TestRemovePlayerOnTick_*
 // (server_logout_test.go).
 func (s *Server) removePlayerOnTick(p *Player) {
-	// TS World.removePlayer (World.ts:1587-1590 @e1dea19f) opens with
+	// TS World.removePlayer (World.ts:1602-1605 @1d25566c) opens with
 	// `if (player.slot === -1) return;`: a Player that queueLogin
 	// published to s.newPlayers but processLogins has not registered yet
 	// has no slot, so removal is a complete no-op — no save, no logout
@@ -326,6 +296,7 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	if s.friendsClient != nil && p.username != "" {
 		username37 := p.username37
 		worldID := int32(s.cfg.NodeID)
+		profile := s.cfg.NodeProfile
 		// arch-29.13: enqueue on the single global friends dispatcher
 		// instead of firing an ad hoc goroutine, so this PlayerLogout
 		// executes strictly after any PlayerLogin/other friends mutation
@@ -336,6 +307,7 @@ func (s *Server) removePlayerOnTick(p *Player) {
 		s.friendsMutationDispatcher.enqueue(func(ctx context.Context) {
 			s.friendsClient.PlayerLogout(ctx, &friendspb.PlayerLogoutRequest{
 				WorldId:    worldID,
+				Profile:    profile,
 				Username37: username37,
 			})
 		})
@@ -360,12 +332,6 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	}
 }
 
-// playerSaveFlushTimeout bounds how long Shutdown waits for in-flight save
-// RPCs to flush before cancelling bridgesCtx — long enough for one bridge
-// call (bridgeCallTimeout) plus margin, but bounded so a hung login server
-// cannot wedge shutdown indefinitely.
-const playerSaveFlushTimeout = bridgeCallTimeout + 2*time.Second
-
 // saveAllOnShutdown saves and removes every online player. Called from the
 // tick goroutine when the tick loop is exiting (Shutdown closed s.quit), so
 // p.Save() inside removePlayerOnTick is race-free. Each removePlayerOnTick
@@ -375,10 +341,13 @@ const playerSaveFlushTimeout = bridgeCallTimeout + 2*time.Second
 // operator stops the server lost all progress since the last autosave.
 func (s *Server) saveAllOnShutdown() {
 	s.playersMu.RLock()
-	players := s.playerLoop.appendAll(nil)
+	var players []*Player
+	for p := range s.players.all() {
+		players = append(players, p)
+	}
 	s.playersMu.RUnlock()
 	for _, p := range players {
-		if p != nil && p.username != "" {
+		if p.username != "" {
 			p.markLoggingOut(eventspb.LogoutEvent_REASON_SERVER_SHUTDOWN)
 			s.removePlayerOnTick(p)
 		}
@@ -388,6 +357,12 @@ func (s *Server) saveAllOnShutdown() {
 // waitForSaveFlush blocks until all in-flight save RPCs complete or
 // playerSaveFlushTimeout elapses, whichever comes first.
 func (s *Server) waitForSaveFlush() {
+	s.logoutRequestsMu.Lock()
+	pending := len(s.logoutRequests)
+	s.logoutRequestsMu.Unlock()
+	if pending > 0 {
+		s.log.Info("waiting on player saves", "players", pending)
+	}
 	done := make(chan struct{})
 	go func() {
 		s.saveWg.Wait()
@@ -400,13 +375,9 @@ func (s *Server) waitForSaveFlush() {
 	}
 }
 
-// PlayerSaveRate is the autosave cadence in ticks. 1500 ticks at ~600ms
-// ≈ 15 minutes. Mirrors TS World.PLAYER_SAVERATE.
-const PlayerSaveRate = 1500
-
 // autosavePlayers fires a best-effort PlayerAutosave RPC for each
 // active player. Must only be called from the tick goroutine
-// (reads s.playerLoop and captures per-player Save() bytes on-tick
+// (reads s.players and captures per-player Save() bytes on-tick
 // for goroutine-safety).
 //
 // Deviation NAI-PLAYERLOADING-D-AUTOSAVE-FIRE-AND-FORGET: per-call
@@ -416,8 +387,8 @@ func (s *Server) autosavePlayers() {
 	if s.loginClient == nil {
 		return
 	}
-	for p := range s.playerLoop.all() {
-		if p == nil || p.username == "" {
+	for p := range s.players.all() {
+		if p.username == "" {
 			continue
 		}
 		save := p.Save(s.invTypes, s.varpTypes)
@@ -450,12 +421,7 @@ func (s *Server) crashSavePlayers(saveFn func(*Player) []byte) {
 	if s.loginClient == nil {
 		return
 	}
-	// Iterates s.playerLoop (tick-goroutine-owned) exactly as
-	// autosavePlayers above does.
-	for p := range s.playerLoop.all() {
-		if p == nil {
-			continue
-		}
+	for p := range s.players.all() {
 		func(p *Player) {
 			defer func() {
 				if r := recover(); r != nil {

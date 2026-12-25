@@ -8,14 +8,6 @@ import (
 	"github.com/zsrv/goscape/pkg/tapper"
 )
 
-// opcEventTracking is this revision's ONLY 2-byte-length opcode
-// (pkg/io/protocol/game/client/prot.go — set(81, "EVENT_TRACKING", -2, r)), so
-// it is the only opcode that can reach readPacket's oversized-frame rejection
-// from a real frame. Named here because this revision's packet table exposes
-// no per-opcode constants of its own; the preflight below pins it to the
-// table rather than trusting the number.
-const opcEventTracking = 81
-
 // rampBytes returns n bytes with distinct values, so a test can tell which
 // slice of a frame the tap recorded.
 func rampBytes(n int) []byte {
@@ -38,7 +30,7 @@ func TestRejectedInboundTap_UnknownOpcode(t *testing.T) {
 	p.accountID = 4242
 	tp := attachTap(p.client)
 
-	// Opcode 3 is not in this revision's Ops table.
+	// Opcode 3 is not in the 274 Ops table.
 	payload := rampBytes(200)
 	p.client.in.Write([]byte{encryptOpcode(enc, 3)})
 	p.client.in.Write(payload)
@@ -91,16 +83,18 @@ func TestRejectedInboundTap_UnknownOpcodeRecordsOnlyWhatIsBuffered(t *testing.T)
 	}
 }
 
-// TestRejectedInboundTap_OversizedFrame covers the other rejection, driving
-// the decoder directly from the state a 2-byte-length op leaves it in: opcode
-// read, length prefix pending. TestRejectedInboundTap_OversizedFrameRealFrame
-// below reaches the same branch from a real EVENT_TRACKING frame, which this
-// revision's packet table still has.
+// TestRejectedInboundTap_OversizedFrame covers the other rejection.
+//
+// rev-274's packet table has no 2-byte-length opcode at all — EVENT_TRACKING,
+// the last one, was deleted at 274 — so the oversized branch is unreachable
+// from a real frame on THIS branch and the decoder is driven directly from the
+// state a 2-byte-length op leaves it in: opcode read, length prefix pending.
+// The branch is live on the older revisions this change is ported to.
 func TestRejectedInboundTap_OversizedFrame(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	tp := attachTap(p.client)
 
-	p.client.opcode = opcEventTracking
+	p.client.opcode = int(gameclient.OpcMessagePublic)
 	p.client.waiting = -2
 
 	payload := rampBytes(100)
@@ -118,51 +112,8 @@ func TestRejectedInboundTap_OversizedFrame(t *testing.T) {
 	if got[0].dir != tapper.DirIn {
 		t.Errorf("direction = %v, want inbound", got[0].dir)
 	}
-	if got[0].opcode != opcEventTracking {
-		t.Errorf("opcode = %d, want %d", got[0].opcode, opcEventTracking)
-	}
-	if want := payload[:maxRejectedTapBytes]; !bytes.Equal(got[0].payload, want) {
-		t.Errorf("payload = %v, want the first %d buffered bytes %v",
-			got[0].payload, maxRejectedTapBytes, want)
-	}
-
-	wantCloseReason(t, p.client, tp, tapper.CloseReasonProtocol)
-}
-
-// TestRejectedInboundTap_OversizedFrameRealFrame drives the same rejection the
-// way a client actually reaches it on this revision: a genuine EVENT_TRACKING
-// frame whose 2-byte length prefix declares more than the 1600-byte cap. The
-// opcode therefore comes off the wire ISAAC-encrypted and the decoder reads
-// the length prefix itself, rather than being handed that state.
-func TestRejectedInboundTap_OversizedFrameRealFrame(t *testing.T) {
-	if op := gameclient.Ops[opcEventTracking]; op.PayloadSize != -2 {
-		t.Fatalf("preflight: Ops[%d] (%q).PayloadSize = %d, want -2 (a 2-byte length prefix)",
-			opcEventTracking, op.Name, op.PayloadSize)
-	}
-
-	enc, dec := isaacPair([4]uint32{13, 14, 15, 16})
-	p, _ := newTestPlayer(t)
-	p.client.decryptor = dec
-	tp := attachTap(p.client)
-
-	payload := rampBytes(100)
-	p.client.in.Write([]byte{encryptOpcode(enc, opcEventTracking)})
-	p.client.in.Write([]byte{0x07, 0xD0}) // declared length 2000 > the 1600 cap
-	p.client.in.Write(payload)
-
-	if _, _, _, err := p.readPacket(); err == nil {
-		t.Fatal("preflight: readPacket accepted an oversized frame")
-	}
-
-	got := tp.tapped()
-	if len(got) != 1 {
-		t.Fatalf("tapped %d packets, want exactly 1", len(got))
-	}
-	if got[0].dir != tapper.DirIn {
-		t.Errorf("direction = %v, want inbound", got[0].dir)
-	}
-	if got[0].opcode != opcEventTracking {
-		t.Errorf("opcode = %d, want the DECRYPTED %d", got[0].opcode, opcEventTracking)
+	if got[0].opcode != gameclient.OpcMessagePublic {
+		t.Errorf("opcode = %d, want %d", got[0].opcode, gameclient.OpcMessagePublic)
 	}
 	if want := payload[:maxRejectedTapBytes]; !bytes.Equal(got[0].payload, want) {
 		t.Errorf("payload = %v, want the first %d buffered bytes %v",

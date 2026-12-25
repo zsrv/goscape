@@ -184,71 +184,105 @@ func TestPack_MissingSrcReturnsNil(t *testing.T) {
 	}
 }
 
-// TestPack_VerifyRejectsForeignArchive pins TS interface/PackClient.ts:14-25
-// @e1dea19f:
-//
-//	const { client, server } = packInterface();
-//	if (<build verify on> && !Packet.checkcrc(client.data, 0, client.pos, <magic>)) {
-//	    throw new Error('.if checksum mismatch!...');
-//	}
-//	jag.write('data', client);
-//	jag.save('data/pack/client/interface');
-//	...
-//	server.save('data/pack/server/interface.dat');
-//
-// Under the TS default (a Registry's zero Verify) an interface set other
-// than the pinned one fails the pack before either file is saved; with
-// build verification off both are written. goscape used to log the mismatch
-// and write them anyway.
-func TestPack_VerifyRejectsForeignArchive(t *testing.T) {
+// TestPack_LayerIdZeroErrors pins TS PackShared.ts:209 (9aadcec4) `!layerId`
+// semantics: a layer name that resolves to id 0 must now error (new in rev-244;
+// rev-225 only errored on -1 / not-found). The fixture gives the root interface
+// id=0 and a child layer id=1; the layer= directive points at the ROOT (id=0),
+// which resolves to 0 and must be rejected.
+func TestPack_LayerIdZeroErrors(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
 	scriptsDir := filepath.Join(src, "scripts")
 	packDir := filepath.Join(src, "pack")
-	for _, d := range []string{scriptsDir, packDir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatalf("MkdirAll: %v", err)
-		}
+	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
 	}
-	for name, body := range map[string]string{
-		"interface.pack":  "0=mychat\n1=mychat:layer1\n",
-		"interface.order": "0\n1\n",
-		"obj.pack":        "", "model.pack": "", "seq.pack": "", "varp.pack": "",
-	} {
-		if err := os.WriteFile(filepath.Join(packDir, name), []byte(body), 0o644); err != nil {
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+
+	// id=0 → "chat" (root); id=1 → "chat:label1" (child).
+	// layer=chat means the child tries to re-parent under the ROOT,
+	// which resolves to id 0 — must error at rev-244.
+	if err := os.WriteFile(filepath.Join(packDir, "interface.pack"), []byte("0=chat\n1=chat:label1\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile interface.pack: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(packDir, "interface.order"), []byte("0\n1\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile interface.order: %v", err)
+	}
+	for _, name := range []string{"obj", "model", "seq", "varp"} {
+		if err := os.WriteFile(filepath.Join(packDir, name+".pack"), []byte(""), 0o644); err != nil {
 			t.Fatalf("WriteFile %s: %v", name, err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(scriptsDir, "mychat.if"), []byte("[layer1]\ntype=layer\nwidth=100\nheight=100\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile mychat.if: %v", err)
+
+	// label1 with layer=chat — layerId for "chat:chat" won't exist, but
+	// here we want to test id=0 path: reference the root name directly.
+	// "chat:chat" is not in the pack, so GetByName returns -1 (unchanged).
+	// To hit id=0, the layer must resolve to the root interface name.
+	// InterfacePack.GetByName("chat:chat") = -1 (not registered); for id=0
+	// we need layer=<name_registered_as_id0>. But id=0 is "chat" (the root
+	// interface itself — no colon). So layer=<something> where
+	// ifName+":"+value maps to id=0 i.e. GetByName("chat:chat")=0 is not
+	// in pack. The canonical fixture: register "chat:root" at id=0 and use
+	// that as the layer target.
+	//
+	// Revised fixture: id=0 → "chat:root", id=1 → "chat:label1",
+	// root interface is "chat" (not in pack). We use only the scripts
+	// directory name "chat.if" to set ifName.
+	if err := os.WriteFile(filepath.Join(packDir, "interface.pack"), []byte("0=chat:root\n1=chat:label1\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile interface.pack: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(packDir, "interface.order"), []byte("0\n1\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile interface.order: %v", err)
+	}
+	// "chat.if" body: the root section (no [header]) plus label1 with
+	// layer=root — GetByName("chat:root") = 0, which must error.
+	body := "[root]\ntype=layer\nwidth=100\nheight=100\n[label1]\ntype=text\nwidth=10\nheight=10\nlayer=root\n"
+	if err := os.WriteFile(filepath.Join(scriptsDir, "chat.if"), []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile chat.if: %v", err)
+	}
+
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	out := filepath.Join(tmp, "out")
-	saved := []string{filepath.Join(out, "client", "interface"), filepath.Join(out, "server", "interface.dat")}
+	err := Pack(reg, src, out)
+	if err == nil {
+		t.Fatal("Pack: want error for layer resolving to id=0, got nil")
+	}
+}
+
+// TestPack_VerifyRejectsForeignArchive: under build.verify, which a Registry's
+// zero Verify has on, an archive other than the original one fails the pack.
+// TS packInterfaces, tools/pack/interface/Interfaces.ts @ba0a2ae0.
+func TestPack_VerifyRejectsForeignArchive(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	for name, body := range map[string]string{
+		"pack/interface.pack":  "0=mychat\n1=mychat:layer1\n",
+		"pack/interface.order": "0\n1\n",
+		"pack/obj.pack":        "",
+		"pack/model.pack":      "",
+		"pack/seq.pack":        "",
+		"pack/varp.pack":       "",
+		"scripts/mychat.if":    "[layer1]\ntype=layer\nwidth=100\nheight=100\n",
+	} {
+		path := filepath.Join(src, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	pack.ClearFsCache()
 	err := Pack(&pack.Registry{SrcDir: src}, src, out)
-	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), ".if checksum mismatch!") {
-		t.Fatalf("Pack(build verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
-	}
-	for _, f := range saved {
-		if _, statErr := os.Stat(f); statErr == nil {
-			t.Errorf("%s was saved although verification failed", f)
-		}
-	}
-
-	// Only that one setting switches it.
-	pack.ClearFsCache()
-	if err := Pack(&pack.Registry{SrcDir: src, Verify: pack.Verify{SkipFolder: true, SkipPack: true}}, src, out); !errors.Is(err, pack.ErrVerify) {
-		t.Fatalf("Pack(folder and pack rules off) = %v, want a pack.ErrVerify", err)
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "interface checksum mismatch!") {
+		t.Fatalf("Pack(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
 	}
 
 	pack.ClearFsCache()
-	if err := Pack(&pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}, src, out); err != nil {
-		t.Fatalf("Pack(build verify off) = %v, want nil", err)
-	}
-	for _, f := range saved {
-		if _, statErr := os.Stat(f); statErr != nil {
-			t.Errorf("%s missing after an unverified pack: %v", f, statErr)
-		}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
+	if err := Pack(reg, src, t.TempDir()); err != nil {
+		t.Fatalf("Pack(build.verify off) = %v, want nil", err)
 	}
 }

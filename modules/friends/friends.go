@@ -13,7 +13,8 @@ import (
 )
 
 // Friends is the friends-server module. It owns its private pool to the
-// central database, the gRPC server, and the repository.
+// central database, the gRPC server, and the per-profile repository
+// registry.
 type Friends struct {
 	services.Service
 
@@ -22,7 +23,7 @@ type Friends struct {
 	log   *slog.Logger
 
 	db        *gamedb.DB
-	repo      *Repository
+	repos     *repositories
 	subs      *subscriptions
 	worldSubs *worldSubscriptions
 	srv       *grpcServer
@@ -60,10 +61,10 @@ func (f *Friends) starting(_ context.Context) error {
 	if err != nil {
 		return fmt.Errorf("open central database: %w", err)
 	}
-	repo := NewRepository(db, f.cfg.NodeProfile)
+	repos := newRepositories(db)
 	subs := newSubscriptions(f.log)
 	worldSubs := newWorldSubscriptions(f.log)
-	srv := newGRPCServer(f.cfg, repo, subs, worldSubs, f.log)
+	srv := newGRPCServer(f.cfg, repos, subs, worldSubs, f.log)
 	for _, register := range f.extraGRPC {
 		register(srv.server)
 	}
@@ -73,7 +74,7 @@ func (f *Friends) starting(_ context.Context) error {
 		return err
 	}
 	f.db = db
-	f.repo = repo
+	f.repos = repos
 	f.subs = subs
 	f.worldSubs = worldSubs
 	f.srv = srv

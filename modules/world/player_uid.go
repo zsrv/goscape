@@ -2,13 +2,13 @@ package world
 
 // composeUID derives a Player.uid from username37 + slot.
 //
-// Mirrors TS Engine-TS World.ts:937:
+// Mirrors TS Engine-TS World.ts:922 @2e3bcf43:
 //
 //	player.uid = ((Number(player.username37 & 0x1fffffn) << 11) | player.slot) >>> 0;
 //
 // The lower 21 bits of username37 are shifted up 11 bits; the 11-bit
 // slot occupies the low bits. Stable per (account, slot) for the
-// session. Goscape masks slot to 11 bits defensively (TS slot is ≤2047
+// session. Goscape masks slot to 11 bits defensively (TS slot is ≤2046
 // by construction); username37 is masked to 21 bits matching TS.
 //
 // The uid is a session identity: TS reads it for the UID script opcode,

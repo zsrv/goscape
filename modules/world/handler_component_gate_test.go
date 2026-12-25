@@ -17,19 +17,31 @@ import (
 // is visible, listener resolves, etc). The helper rewrites or relies on the
 // payload's component-id field to drive the gate-failure scenarios.
 type compGateCase struct {
-	name       string
-	handler    gameHandler
-	setupOk    func(t *testing.T, s *Server, p *Player) // seeds prerequisite state for happy-path
-	payloadOK  []byte
-	rootLayer  int  // RootLayer for the test component; placed at p.tabs[0] to satisfy IsComponentVisible
-	flagBits   int  // T-variant: ActionTarget bitmask. U-variant: 0.
-	isUVariant bool // U: gate Usable. T: gate ActionTarget bits.
-	comId      int  // component id referenced by payloadOK
+	name             string
+	handler          gameHandler
+	setupOk          func(t *testing.T, s *Server, p *Player) // seeds prerequisite state for happy-path
+	payloadOK        []byte
+	rootLayer        int  // RootLayer for the test component; placed at p.tabs[0] to satisfy IsComponentVisible
+	flagBits         int  // T-variant: ActionTarget bitmask. U-variant: 0.
+	isUVariant       bool // U: gate boolean field (Usable or Interactable). T: gate ActionTarget bits.
+	usesInteractable bool // U-variant: gate Interactable instead of Usable (254 pin: all four U handlers use Usable).
+	comId            int  // component id referenced by payloadOK
+}
+
+// setUFlag sets the appropriate U-variant boolean field on ct.
+// At 225 the gate used Usable; at 244 some handlers (e.g. OpNpcU) use Interactable.
+// TS OpNpcUHandler.ts:24 (244): `!com.interactable`.
+func (c *compGateCase) setUFlag(ct *objtype.ComponentType, pass bool) {
+	if c.usesInteractable {
+		ct.Interactable = pass
+	} else {
+		ct.Usable = pass
+	}
 }
 
 // runCompGate exercises 4 scenarios per handler:
 //  1. nil component (registry empty for c.comId)
-//  2. flag fail (T: ActionTarget=0; U: Usable=false)
+//  2. flag fail (T: ActionTarget=0; U: Usable=false or Interactable=false)
 //  3. not visible (component registered but RootLayer not in any tab/modal)
 //  4. happy-path (all gates pass)
 func runCompGate(t *testing.T, c compGateCase) {
@@ -63,7 +75,7 @@ func runCompGate(t *testing.T, c compGateCase) {
 		if !c.isUVariant {
 			ct.ActionTarget = 0 // no bits set — gate's correct bit absent
 		} else {
-			ct.Usable = false
+			c.setUFlag(ct, false)
 		}
 		seedComponentTypes(t, s, map[int]*objtype.ComponentType{c.comId: ct})
 		p.tabs[0] = c.rootLayer
@@ -88,7 +100,7 @@ func runCompGate(t *testing.T, c compGateCase) {
 		if !c.isUVariant {
 			ct.ActionTarget = c.flagBits
 		} else {
-			ct.Usable = true
+			c.setUFlag(ct, true)
 		}
 		seedComponentTypes(t, s, map[int]*objtype.ComponentType{c.comId: ct})
 		// note: do NOT set p.tabs[0] — root invisible
@@ -113,7 +125,7 @@ func runCompGate(t *testing.T, c compGateCase) {
 		if !c.isUVariant {
 			ct.ActionTarget = c.flagBits
 		} else {
-			ct.Usable = true
+			c.setUFlag(ct, true)
 		}
 		seedComponentTypes(t, s, map[int]*objtype.ComponentType{c.comId: ct})
 		p.tabs[0] = c.rootLayer
@@ -233,11 +245,12 @@ func TestComponentGate_OpNpcU(t *testing.T) {
 	const useCom = 4246
 	const rootLayer = 4246
 	runCompGate(t, compGateCase{
-		name:       "OpNpcU",
-		handler:    handleOpNpcU,
-		comId:      useCom,
-		isUVariant: true,
-		rootLayer:  rootLayer,
+		name:             "OpNpcU",
+		handler:          handleOpNpcU,
+		comId:            useCom,
+		isUVariant:       true,
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpNpcUHandler.ts:25.
+		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			0, npcSlot,
 			useObj >> 8, useObj & 0xFF,
@@ -259,11 +272,12 @@ func TestComponentGate_OpObjU(t *testing.T) {
 	const useCom = 4247
 	const rootLayer = 4247
 	runCompGate(t, compGateCase{
-		name:       "OpObjU",
-		handler:    handleOpObjU,
-		comId:      useCom,
-		isUVariant: true,
-		rootLayer:  rootLayer,
+		name:             "OpObjU",
+		handler:          handleOpObjU,
+		comId:            useCom,
+		isUVariant:       true,
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpObjUHandler.ts:41.
+		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			x >> 8, x & 0xFF,
 			z >> 8, z & 0xFF,
@@ -287,11 +301,12 @@ func TestComponentGate_OpLocU(t *testing.T) {
 	const useCom = 4248
 	const rootLayer = 4248
 	runCompGate(t, compGateCase{
-		name:       "OpLocU",
-		handler:    handleOpLocU,
-		comId:      useCom,
-		isUVariant: true,
-		rootLayer:  rootLayer,
+		name:             "OpLocU",
+		handler:          handleOpLocU,
+		comId:            useCom,
+		isUVariant:       true,
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpLocUHandler.ts:41.
+		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			x >> 8, x & 0xFF,
 			z >> 8, z & 0xFF,
@@ -314,11 +329,12 @@ func TestComponentGate_OpPlayerU(t *testing.T) {
 	const useCom = 4249
 	const rootLayer = 4249
 	runCompGate(t, compGateCase{
-		name:       "OpPlayerU",
-		handler:    handleOpPlayerU,
-		comId:      useCom,
-		isUVariant: true,
-		rootLayer:  rootLayer,
+		name:             "OpPlayerU",
+		handler:          handleOpPlayerU,
+		comId:            useCom,
+		isUVariant:       true,
+		usesInteractable: false, // 254 @2e3bcf43: gate reverts to Usable. TS OpPlayerUHandler.ts:26.
+		rootLayer:        rootLayer,
 		payloadOK: []byte{
 			0, otherSlot,
 			useObj >> 8, useObj & 0xFF,
@@ -367,7 +383,7 @@ func seedNpcAtSlot(t *testing.T, s *Server, p *Player, slot int) {
 	p.x, p.z, p.level = 99, 100, 0
 
 	p.slot = slot + 100 // use an offset so player slot doesn't collide with npc slot
-	s.players[p.slot] = p
+	s.players.set(p.slot, p)
 	s.rsbuf.AddPlayer(int32(p.slot))
 	s.rsbuf.SubscribeNpcForTest(int32(p.slot), int32(npcNid))
 }
@@ -449,13 +465,13 @@ func seedTargetPlayerAtSlot(t *testing.T, s *Server, p *Player, slot int) {
 	other, _ := newTestPlayer(t)
 	other.client.server = s
 	other.slot = slot
-	s.players[slot] = other
+	s.players.set(slot, other)
 	s.rsbuf.AddPlayer(int32(slot))
 
 	// Wire the clicker player into the server.
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.slot = slot + 100 // avoid collision with target slot
-	s.players[p.slot] = p
+	s.players.set(p.slot, p)
 	s.rsbuf.AddPlayer(int32(p.slot))
 
 	// Make the target visible to the clicker.
@@ -484,7 +500,7 @@ func runProtectScript(
 	includeRoot bool,
 	registerExtra func(*Server, *Player), // e.g., listener + inv setup
 	invokeHandler func(*Server, *Player) error,
-	componentExtras *objtype.ComponentType, // additional fields like Iop, Draggable
+	componentExtras *objtype.ComponentType, // additional fields like InventoryOptions, Draggable
 ) bool {
 	t.Helper()
 	s := newTestServer(t)
@@ -505,7 +521,7 @@ func runProtectScript(
 
 	com := &objtype.ComponentType{RootLayer: rootLayer}
 	if componentExtras != nil {
-		com.Iop = componentExtras.Iop
+		com.InventoryOptions = componentExtras.InventoryOptions
 		com.Draggable = componentExtras.Draggable
 	}
 	components := map[int]*objtype.ComponentType{comId: com}

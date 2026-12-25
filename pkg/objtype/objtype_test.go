@@ -2,6 +2,7 @@ package objtype
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	packet2 "github.com/zsrv/goscape/pkg/io/packet"
@@ -9,8 +10,9 @@ import (
 
 // TestObjTypeDecodeOpStoredVerbatim pins L32: the decoder stores the op
 // string verbatim, including the "hidden" keyword (no coercion to "").
-// TS ObjType.ts:226-227 does the same; "hidden" is gated at the op-click
-// handler, while OC_OP/P_OPOBJ read it as a present string.
+// TS ObjType.ts:228-231 (244): lazy-inits Op on first code-30..34, then sets
+// the slot. "hidden" is gated at the op-click handler, while OC_OP/P_OPOBJ
+// read it as a present string.
 func TestObjTypeDecodeOpStoredVerbatim(t *testing.T) {
 	pkt := packet2.NewPacket(nil)
 	pkt.P1(30)
@@ -24,6 +26,9 @@ func TestObjTypeDecodeOpStoredVerbatim(t *testing.T) {
 		t.Fatalf("DecodeType: %v", err)
 	}
 
+	if ot.Op == nil {
+		t.Fatal("Op after codes 30/31: got nil, want lazy-inited")
+	}
 	if got := ot.Op[0]; got != "visible" {
 		t.Errorf("Op[0]: got %q, want \"visible\"", got)
 	}
@@ -46,30 +51,26 @@ func TestObjTypeDecodeCode200Rejected(t *testing.T) {
 	}
 }
 
+// TestNewObjTypeOpDefaults pins TS ObjType.ts:151-152 @2e3bcf43: op and
+// iop class fields default to [null, null, 'Take', null, null] and
+// [null, null, null, null, 'Drop'] ("" encodes TS null). The 244-era
+// null-until-decoded posture is gone at the 254 pin.
 func TestNewObjTypeOpDefaults(t *testing.T) {
 	ot := NewObjType(0)
 
-	if got, want := len(ot.Op), 5; got != want {
-		t.Fatalf("len(Op): got %d, want %d", got, want)
-	}
 	wantOp := []string{"", "", "Take", "", ""}
-	for i, w := range wantOp {
-		if got := ot.Op[i]; got != w {
-			t.Errorf("Op[%d]: got %q, want %q", i, got, w)
-		}
-	}
-
-	if got, want := len(ot.IOp), 5; got != want {
-		t.Fatalf("len(IOp): got %d, want %d", got, want)
-	}
 	wantIOp := []string{"", "", "", "", "Drop"}
-	for i, w := range wantIOp {
-		if got := ot.IOp[i]; got != w {
-			t.Errorf("IOp[%d]: got %q, want %q", i, got, w)
-		}
+	if !slices.Equal(ot.Op, wantOp) {
+		t.Errorf("Op default: got %v, want %v (TS ObjType.ts:151 @2e3bcf43)", ot.Op, wantOp)
+	}
+	if !slices.Equal(ot.IOp, wantIOp) {
+		t.Errorf("IOp default: got %v, want %v (TS ObjType.ts:152 @2e3bcf43)", ot.IOp, wantIOp)
 	}
 }
 
+// TestObjTypeDecodeSilentCachePreservesDefaults pins the 254-pin posture:
+// an item with no op/iop codes in the cache keeps the Take/Drop class
+// defaults — no decode-time mutation.
 func TestObjTypeDecodeSilentCachePreservesDefaults(t *testing.T) {
 	pkt := packet2.NewPacket(nil)
 	pkt.P1(0) // terminator only — no codes
@@ -79,15 +80,19 @@ func TestObjTypeDecodeSilentCachePreservesDefaults(t *testing.T) {
 		t.Fatalf("DecodeType: %v", err)
 	}
 
-	if got := ot.Op[2]; got != "Take" {
-		t.Errorf("Op[2] (silent cache): got %q, want \"Take\"", got)
+	if !slices.Equal(ot.Op, []string{"", "", "Take", "", ""}) {
+		t.Errorf("Op (silent cache): got %v, want Take default preserved", ot.Op)
 	}
-	if got := ot.IOp[4]; got != "Drop" {
-		t.Errorf("IOp[4] (silent cache): got %q, want \"Drop\"", got)
+	if !slices.Equal(ot.IOp, []string{"", "", "", "", "Drop"}) {
+		t.Errorf("IOp (silent cache): got %v, want Drop default preserved", ot.IOp)
 	}
 }
 
-func TestObjTypeDecodeCode32OverridesDefault(t *testing.T) {
+// TestObjTypeDecodeCode32OverwritesDefault pins the 254-pin decode path
+// (TS ObjType.ts:231-232 @2e3bcf43): code 32 (op[2]) overwrites the
+// 'Take' default slot directly — no lazy-init. Untouched slots keep
+// their default values.
+func TestObjTypeDecodeCode32OverwritesDefault(t *testing.T) {
 	pkt := packet2.NewPacket(nil)
 	pkt.P1(32)
 	pkt.PJStrLF("Whatever")
@@ -99,58 +104,49 @@ func TestObjTypeDecodeCode32OverridesDefault(t *testing.T) {
 	}
 
 	if got := ot.Op[2]; got != "Whatever" {
-		t.Errorf("Op[2] (code 32 override): got %q, want \"Whatever\"", got)
+		t.Errorf("Op[2] (code 32): got %q, want \"Whatever\" (overwrites the Take default)", got)
 	}
-	// Non-overridden slots still default.
-	if got := ot.IOp[4]; got != "Drop" {
-		t.Errorf("IOp[4]: got %q, want \"Drop\"", got)
+	if got := ot.Op[0]; got != "" {
+		t.Errorf("Op[0] (unset slot): got %q, want \"\"", got)
 	}
-}
-
-func TestApplyPostDecodeFixupsF2PMembersResetsOpToTakeOnly(t *testing.T) {
-	const members = false // world node_members setting
-
-	ot := NewObjType(0)
-	ot.Members = true
-	ot.Op[0] = "Wear" // simulates cache code 30 ("Wear")
-	ot.IOp[0] = "Examine"
-
-	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
-	ptc := &ParamTypeConfigs{}
-
-	applyPostDecodeFixups(otc, ptc, members)
-
-	wantOp := []string{"", "", "Take", "", ""}
-	for i, w := range wantOp {
-		if got := ot.Op[i]; got != w {
-			t.Errorf("Op[%d]: got %q, want %q", i, got, w)
-		}
-	}
-	wantIOp := []string{"", "", "", "", "Drop"}
-	for i, w := range wantIOp {
-		if got := ot.IOp[i]; got != w {
-			t.Errorf("IOp[%d]: got %q, want %q", i, got, w)
-		}
-	}
-	if ot.Tradeable != false {
-		t.Errorf("Tradeable: got %v, want false", ot.Tradeable)
+	// IOp keeps the Drop default (no iop codes appeared).
+	if !slices.Equal(ot.IOp, []string{"", "", "", "", "Drop"}) {
+		t.Errorf("IOp: got %v, want Drop default preserved", ot.IOp)
 	}
 }
 
-func TestApplyPostDecodeFixupsF2PMembersZeroesCategory(t *testing.T) {
+// TestApplyPostDecodeFixupsF2PMembersResetsOpsAndCategory pins TS
+// ObjType.ts:60-67 @2e3bcf43: when the world is non-members (node_members=false) and
+// config.members=true, the F2P gating branch resets op/iop to the
+// Take/Drop default arrays AND category to -1 (both restored at the 254
+// pin; 244 nulled op/iop and left category alone). Tradeable is still
+// forced false.
+func TestApplyPostDecodeFixupsF2PMembersResetsOpsAndCategory(t *testing.T) {
 	const members = false // world node_members setting
 
 	ot := NewObjType(0)
 	ot.Members = true
 	ot.Category = 42 // simulates cache code 94
+	// Simulate an item that had op/iop set from cache codes.
+	ot.Op = []string{"Wear", "", "", "", ""}
+	ot.IOp = []string{"Examine", "", "", "", ""}
 
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
 	ptc := &ParamTypeConfigs{}
 
 	applyPostDecodeFixups(otc, ptc, members)
 
+	if !slices.Equal(ot.Op, []string{"", "", "Take", "", ""}) {
+		t.Errorf("Op: got %v, want Take default (TS ObjType.ts:62 @2e3bcf43)", ot.Op)
+	}
+	if !slices.Equal(ot.IOp, []string{"", "", "", "", "Drop"}) {
+		t.Errorf("IOp: got %v, want Drop default (TS ObjType.ts:63 @2e3bcf43)", ot.IOp)
+	}
+	if ot.Tradeable != false {
+		t.Errorf("Tradeable: got %v, want false", ot.Tradeable)
+	}
 	if ot.Category != -1 {
-		t.Errorf("Category: got %d, want -1", ot.Category)
+		t.Errorf("Category: got %d, want -1 (TS ObjType.ts:67 @2e3bcf43 restores the F2P category reset)", ot.Category)
 	}
 }
 
@@ -159,7 +155,7 @@ func TestApplyPostDecodeFixupsNonF2PMembersUnchanged(t *testing.T) {
 
 	ot := NewObjType(0)
 	ot.Members = true
-	ot.Op[0] = "Wear"
+	ot.Op = []string{"Wear", "", "", "", ""}
 	ot.Category = 42
 
 	otc := &ObjTypeConfigs{Configs: []*ObjType{ot}}
@@ -168,8 +164,8 @@ func TestApplyPostDecodeFixupsNonF2PMembersUnchanged(t *testing.T) {
 	applyPostDecodeFixups(otc, ptc, members)
 
 	// F2P branch must not fire on a members world.
-	if ot.Op[0] != "Wear" {
-		t.Errorf("Op[0]: got %q, want \"Wear\" (F2P branch must not fire)", ot.Op[0])
+	if ot.Op == nil || ot.Op[0] != "Wear" {
+		t.Errorf("Op[0]: got %v, want \"Wear\" (F2P branch must not fire)", ot.Op)
 	}
 	if ot.Category != 42 {
 		t.Errorf("Category: got %d, want 42 (F2P branch must not fire)", ot.Category)
@@ -370,7 +366,7 @@ func TestLoadObjTypesFromPack(t *testing.T) {
 
 	objs, err := LoadObjTypes(cacheDir, params, true)
 	if err != nil {
-		t.Skipf("LoadObjTypes (cross-revision data/pack?): %v", err)
+		t.Fatalf("LoadObjTypes: %v", err)
 	}
 	if len(objs.Configs) == 0 {
 		t.Fatal("expected at least one ObjType, got 0")
@@ -386,5 +382,28 @@ func TestLoadObjTypesFromPack(t *testing.T) {
 
 	if _, ok := invs.ConfigNames["worn"]; !ok {
 		t.Error("expected invs.ConfigNames to contain 'worn'")
+	}
+}
+
+// TestObjTypeDecodeIopCode39 pins the 254-pin decode path (TS
+// ObjType.ts:233-234 @2e3bcf43): code 39 (iop[4]) overwrites the slot
+// directly (here coinciding with the 'Drop' default value). Op keeps its
+// Take default (no op codes).
+func TestObjTypeDecodeIopCode39(t *testing.T) {
+	pkt := packet2.NewPacket(nil)
+	pkt.P1(39)
+	pkt.PJStrLF("Discard")
+	pkt.P1(0)
+
+	ot := NewObjType(0)
+	if err := DecodeType(pkt, ot); err != nil {
+		t.Fatalf("DecodeType: %v", err)
+	}
+
+	if got := ot.IOp[4]; got != "Discard" {
+		t.Errorf("IOp[4] (code 39): got %q, want \"Discard\" (overwrites the Drop default)", got)
+	}
+	if !slices.Equal(ot.Op, []string{"", "", "Take", "", ""}) {
+		t.Errorf("Op: got %v, want Take default preserved (no op codes)", ot.Op)
 	}
 }

@@ -13,7 +13,7 @@ func TestLocOps_ReferenceVectors(t *testing.T) {
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpLocFindAllZone, 0, vecX<<14|vecZ) }
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpLocFindNext, 0) }
 	replayVectors(t, locOpsVectors, &vecOptions{
-		rows:      726,
+		rows:      720,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,

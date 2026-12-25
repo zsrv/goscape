@@ -1,7 +1,6 @@
 package script
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -265,7 +264,7 @@ func TestHandleSeqLength_RejectsUnknownID(t *testing.T) {
 	if err == nil {
 		t.Fatalf("handleSeqLength: expected error for unknown id")
 	}
-	if !strings.Contains(err.Error(), "An input for a Seq type was not valid to use. Input was 99.") {
-		t.Errorf("error: got %q, want to contain \"An input for a Seq type was not valid to use. Input was 99.\"", err.Error())
+	if err.Error() != "An input for a Seq type was not valid to use. Input was 99." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Seq type was not valid to use. Input was 99.")
 	}
 }

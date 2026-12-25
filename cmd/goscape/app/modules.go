@@ -65,18 +65,11 @@ func (g *App) initOnDemand() (services.Service, error) {
 
 	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "ondemand", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create ondemand logger: %w", err)
 	}
 	logger = logger.With("component", "ondemand")
 
 	g.cfg.OnDemand.Server.Log = logger
-
-	server.DisableSignalHandling(&g.cfg.OnDemand.Server)
-	serv, err := server.New(g.cfg.OnDemand.Server)
-	if err != nil {
-		return nil, err
-	}
 
 	// The dskit DAG declares OnDemand: {Common, World}, so g.world has been
 	// initialised by the time initOnDemand runs (when World is enabled). When
@@ -94,6 +87,12 @@ func (g *App) initOnDemand() (services.Service, error) {
 		// last (or all-zero on a fresh process), because only world's
 		// startingFn ever called MakeCRCs.
 		cache.MakeCRCs(g.cfg.OnDemand.CachePath)
+	}
+
+	server.DisableSignalHandling(&g.cfg.OnDemand.Server)
+	serv, err := server.New(g.cfg.OnDemand.Server)
+	if err != nil {
+		return nil, err
 	}
 
 	a, err := ondemand.New(g.cfg.OnDemand, logger, serv, worldConn)
@@ -156,9 +155,7 @@ func (g *App) initOnDemand() (services.Service, error) {
 		return []services.Service{}
 	}
 
-	//return g.ondemand, nil
 	return server.NewServerService(serv, servicesToWaitFor), nil
-	//return g.ondemand.Service, nil
 }
 
 func (g *App) initLogin() (services.Service, error) {
@@ -174,8 +171,7 @@ func (g *App) initLogin() (services.Service, error) {
 	}
 	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "login", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create login logger: %w", err)
 	}
 	logger = logger.With("component", "login")
 
@@ -203,8 +199,7 @@ func (g *App) initFriends() (services.Service, error) {
 	}
 	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "friends", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create friends logger: %w", err)
 	}
 	logger = logger.With("component", "friends")
 
@@ -232,8 +227,7 @@ func (g *App) initAccount() (services.Service, error) {
 	}
 	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "account", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create account logger: %w", err)
 	}
 	logger = logger.With("component", "account")
 
@@ -244,7 +238,6 @@ func (g *App) initAccount() (services.Service, error) {
 		return nil, fmt.Errorf("failed to create account: %w", err)
 	}
 	g.account = a
-
 	return g.account, nil
 }
 
@@ -261,13 +254,11 @@ func (g *App) initHiscore() (services.Service, error) {
 	}
 	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "hiscore", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create hiscore logger: %w", err)
 	}
 	logger = logger.With("component", "hiscore")
 
 	g.cfg.Hiscore.Server.Log = logger
-
 	server.DisableSignalHandling(&g.cfg.Hiscore.Server)
 	serv, err := server.New(g.cfg.Hiscore.Server)
 	if err != nil {
@@ -276,9 +267,8 @@ func (g *App) initHiscore() (services.Service, error) {
 
 	h, err := hiscore.New(g.cfg.Hiscore, g.cfg.Database, logger, serv)
 	if err != nil {
-		// server.New already bound the HTTP listener; hiscore.New failing
-		// here would otherwise leak the socket, since no service ever
-		// runs to Shutdown it (same posture as initOnDemand).
+		// server.New already bound the listener; failing here would
+		// otherwise leak the socket (same posture as initOnDemand).
 		_ = serv.Close()
 		return nil, fmt.Errorf("failed to create hiscore: %w", err)
 	}
@@ -294,16 +284,16 @@ func (g *App) initHiscore() (services.Service, error) {
 // pool (independent-clients model, pkg/gamedb doc).
 func (g *App) initDatabase() (services.Service, error) {
 	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable {
-		// No DB consumer in this target — contribute no service.
+		// No DB consumer in this target — contribute no service
+		// (arch-29.8 posture: a disabled module must not masquerade
+		// as Running).
 		g.logger.Info("module disabled", "module", "database")
 		return nil, nil
 	}
 
-	logLevel := slog.Level(g.cfg.LogLevel)
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := log.NewLogger(slog.Level(g.cfg.LogLevel), g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "database", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create database logger: %w", err)
 	}
 	logger = logger.With("component", "database")
 
@@ -321,11 +311,9 @@ func (g *App) initTelemetry() (services.Service, error) {
 		return nil, nil
 	}
 
-	logLevel := slog.Level(g.cfg.LogLevel)
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := log.NewLogger(slog.Level(g.cfg.LogLevel), g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "telemetry", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create telemetry logger: %w", err)
 	}
 	logger = logger.With("component", "telemetry")
 
@@ -343,11 +331,9 @@ func (g *App) initTelemetry() (services.Service, error) {
 // and a disabled module hands it the no-op Tapper. Only the SERVICE is
 // withheld when disabled, so nothing starts and no Kafka client is opened.
 func (g *App) initPacketCapture() (services.Service, error) {
-	logLevel := slog.Level(g.cfg.LogLevel)
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := log.NewLogger(slog.Level(g.cfg.LogLevel), g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "packetcapture", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create packetcapture logger: %w", err)
 	}
 	logger = logger.With("component", "packetcapture")
 
@@ -381,8 +367,7 @@ func (g *App) initWorld() (services.Service, error) {
 
 	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
 	if err != nil {
-		g.logger.Error("failed to create logger", "module", "world", "err", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("failed to create world logger: %w", err)
 	}
 
 	world.DisableSignalHandling(&g.cfg.World)

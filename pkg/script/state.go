@@ -52,7 +52,7 @@ type PlayerLookup interface {
 
 	// ZonePlayerCursor opens a live walk over the valid players of the
 	// zone at (level, zoneX, zoneZ): TS Zone.getAllPlayersSafe(true)
-	// (Zone.ts:387-393) as a resumable cursor. See ZoneCursor for the
+	// (Zone.ts:411-417) as a resumable cursor. See ZoneCursor for the
 	// contract. The zone must not be read before the cursor's first Next.
 	// Never nil; an off-grid zone is an empty walk. Used by the HUNTALL /
 	// HUNTNEXT iterator.
@@ -74,7 +74,18 @@ type WorldVars interface {
 
 	// World-config queries: MAP_MEMBERS / MAP_LIVE. Pushed as 0/1.
 	MapMembers() int
-	MapLive() int
+	// MapProduction returns 1 if the server is in production mode, else 0.
+	// Consumed by MAP_LIVE (ServerOps.ts @2e3bcf43 pushes
+	// Environment.NODE_PRODUCTION; the 244-era MAP_PRODUCTION debug op
+	// that previously read this surface was deleted upstream — the
+	// Go-side method name is historical).
+	MapProduction() int
+
+	// MidiTickLength returns the MIDI track's playback length in 600ms
+	// game ticks (ceil(ms/600) + 1; unknown id → 1). Mirrors TS
+	// Midi.getTickLength (src/cache/midi/Midi.ts:297-299 @2e3bcf43).
+	// Consumed by MIDI_LENGTH (opcode 1022). A10.
+	MidiTickLength(track int) int
 
 	// IsMapBlocked reports whether the tile at (level, x, z) blocks
 	// walking. Used by MAP_FINDSQUARE for candidate-square rejection.
@@ -88,18 +99,19 @@ type WorldVars interface {
 
 	// IsMulti reports whether the tile at (level, x, z) is in a multi-combat
 	// zone. Mirrors TS World.gameMap.isMulti at Engine-TS/.../GameMap.ts.
-	// Used by MAP_MULTIWAY (opcode 1014).
+	// Used by MAP_MULTIWAY (opcode 1034).
 	IsMulti(level, x, z int) bool
 
 	// AnimMap broadcasts a tile-anchored spotanim event to every player in
 	// the affected zone. Mirrors TS World.animMap at Engine-TS/.../World.ts.
-	// Used by SPOTANIM_MAP (opcode 1020).
+	// Used by SPOTANIM_MAP (opcode 1027).
 	AnimMap(level, x, z, spotanim, height, delay int)
 
 	// MapProjAnim broadcasts a projectile event from (level, srcX, srcZ)
 	// to (dstX, dstZ). target encodes the receiver: 0 = none (MAP→MAP),
 	// npc.nid+1 = NPC target, -player.slot-1 = player target.
-	// srcHeight/dstHeight are pre-scaled by the handler (×4).
+	// srcHeight/dstHeight are what goes on the wire: four times what the
+	// script gives.
 	// Mirrors TS World.mapProjAnim. Used by PROJANIM_MAP, PROJANIM_NPC,
 	// PROJANIM_PL. NAI-150.
 	MapProjAnim(level, srcX, srcZ, dstX, dstZ, target, spotanim,
@@ -168,7 +180,7 @@ type WorldVars interface {
 
 	// ZoneObjCursor opens a live walk over the valid objs of the zone
 	// owning (level, zoneX, zoneZ): TS Zone.getAllObjsSafe(true)
-	// (Zone.ts:411-417) as a resumable cursor. See ZoneCursor for the
+	// (Zone.ts:435-441) as a resumable cursor. See ZoneCursor for the
 	// contract. The zone must not be read before the cursor's first Next.
 	// Never nil; an off-grid zone is an empty walk. Used by the
 	// OBJ_FINDALLZONE / OBJ_FINDNEXT iterator.
@@ -183,7 +195,7 @@ type WorldVars interface {
 
 	// LookupPlayerByHash64 is TS World.getPlayerByHash64: the logged-in
 	// player whose Hash64() equals hash64, or nil. Used by FINDHERO and
-	// NPC_FINDHERO (PlayerOps.ts:1145, NpcOps.ts:121 @e1dea19f).
+	// NPC_FINDHERO (PlayerOps.ts:1210, NpcOps.ts:136 @1d25566c).
 	LookupPlayerByHash64(hash64 int) ActivePlayer
 
 	// LookupNpcBySlot resolves the NPC slot to its live ActiveNpc, or
@@ -275,7 +287,7 @@ type NpcLookup interface {
 	ZoneNpcs(level, zoneX, zoneZ int) []ActiveNpc
 
 	// ZoneNpcCursor opens a live walk over the valid NPCs of the zone at
-	// (level, zoneX, zoneZ): TS Zone.getAllNpcsSafe(true) (Zone.ts:399-405)
+	// (level, zoneX, zoneZ): TS Zone.getAllNpcsSafe(true) (Zone.ts:423-429)
 	// as a resumable cursor. See ZoneCursor for the contract. The zone must
 	// not be read before the cursor's first Next. Never nil; an off-grid
 	// zone is an empty walk. Used by every NpcIterator.
@@ -294,6 +306,14 @@ type Frame struct {
 	PC           int
 	IntLocals    []int
 	StringLocals []string
+}
+
+// DebugFrame is one entry of the reference's debugFrames: a script and the
+// pc it was left at by a GOSUB or a JUMP (DebugStackFrame, ScriptState.ts
+// @1d25566c).
+type DebugFrame struct {
+	Script *ScriptFile
+	PC     int
 }
 
 // ScriptState is the mutable execution context for one running script.
@@ -363,6 +383,17 @@ type ScriptState struct {
 	// PlayerOps.ts:259-340,1026-1033.
 	Trigger ServerTriggerType
 
+	// OwnerPlayer / OwnerNpc are TS ScriptState.self — the entity the script
+	// was STARTED for (ScriptRunner.init's `self`), which never changes,
+	// unlike the active player and npc. The reference's error handling goes
+	// by it (ScriptRunner.execute's catch: `state.self instanceof Player` is
+	// told and, in production, logged out; `instanceof Npc` is, in
+	// production, removed) whoever happens to be running the script when it
+	// throws: the world queue, the npc, the player it was parked on.
+	// Init sets OwnerPlayer; the npc dispatcher sets OwnerNpc.
+	OwnerPlayer ActivePlayer
+	OwnerNpc    ActiveNpc
+
 	// LastInt is the int value injected by a resume event (e.g. the count
 	// from RESUME_P_COUNTDIALOG). Scripts read it via LAST_INT opcode.
 	LastInt int
@@ -389,27 +420,18 @@ type ScriptState struct {
 	Frames  []Frame
 	FrameSP int // frame stack pointer: next free slot
 
-	// debugFrames is TS ScriptState.debugFrames[0..debugFp)
-	// (ScriptState.ts:363-386 @e1dea19f): where the script has been, for
-	// the backtrace of a script error. A gosub pushes the caller here as
-	// well as on Frames, and a return pops both; a JUMP — `@label` —
-	// clears Frames and still pushes the script it leaves here, so the
-	// backtrace of an error behind a jump lists the scripts in front of it.
-	debugFrames []debugFrame
+	// DebugFrames is the reference's debugFrames / debugFp
+	// (ScriptState.ts:47-48 @1d25566c): where each GOSUB and each JUMP came
+	// from, for the backtrace of a script error. It is not the call stack —
+	// a JUMP empties Frames (the script it left is never returned to) but
+	// ADDS a debug frame, so the backtrace of an error behind a jump still
+	// lists the scripts that led there; a RETURN to a caller drops the top
+	// one. Only Backtrace reads it.
+	DebugFrames []DebugFrame
 
 	Pointers Pointer
 	Self     ActivePlayer
 	Target   ActivePlayer
-	// Starter and StarterNpc are TS `state.self` (ScriptRunner.init's self):
-	// the player or the npc the script was STARTED on. It never changes —
-	// unlike Self, the ACTIVE player, which p_finduid rebinds and which an
-	// npc's script gains — and it is who a script error is reported to
-	// (ScriptRunner.ts:188-213: `state.self instanceof Player` gets the
-	// "script error" messages and, on a live world, is logged out;
-	// `state.self instanceof Npc` is removed on a live world), whoever was
-	// running the script when it threw. Both nil for a state built by hand.
-	Starter    ActivePlayer
-	StarterNpc ActiveNpc
 	// Self2 is the secondary active-player slot consumed by HINT_PL and
 	// the player→player OPPLAYER<N>/APPLAYER<N> trigger family.
 	// Mirrors TS ScriptState._activePlayer2 (ScriptState.ts:80).
@@ -483,11 +505,17 @@ type ScriptState struct {
 	// Nil = no active iterator. Mirrors TS ScriptState.objIterator. NAI-154.
 	objIterator *ObjIterator
 
-	// playerIterator holds the active player-iterator state. Set by
-	// HUNTALL; consumed by HUNTNEXT. Single-tick lifetime — enforced inside
-	// PlayerIterator.Next (see ErrOldIterator). Nil = no active iterator.
-	// Mirrors TS ScriptState.playerIterator (ScriptState.ts:124 @e1dea19f,
-	// IterableIterator<Player>). NAI-35-T4.
+	// playerIterator holds the active player hunt-command iterator. Set
+	// by HUNTALL; consumed by HUNTNEXT. Single-tick lifetime — enforced
+	// inside PlayerIterator.Next (see ErrOldIterator). Mirrors TS ScriptState.playerIterator
+	// (ScriptState.ts:124 @2e3bcf43, IterableIterator<Player>).
+	//
+	// 2e3bcf43 (254 pin-advance): the 244-era untyped huntIterator
+	// (IterableIterator<Entity>, shared by HUNTALL and NPC_HUNTALL) is
+	// gone — HUNTALL stores a typed player iterator here and NPC_HUNTALL
+	// stores into the shared npcIterator (consumed by NPC_FINDNEXT;
+	// NPC_HUNTNEXT was deleted upstream). The TS instanceof-Player guard
+	// in HUNTNEXT is statically unreachable with the typed field.
 	playerIterator *PlayerIterator
 
 	// DB cursor state — populated by DB_LISTALL* (and DB_FIND*, deferred to a
@@ -502,7 +530,8 @@ type ScriptState struct {
 	// produced by SPLIT_INIT and consumed by SPLIT_GET / SPLIT_PAGECOUNT
 	// / SPLIT_LINECOUNT. Nil before any SPLIT_INIT call. Each call to
 	// SPLIT_INIT replaces (not appends) the slice. Mirrors TS
-	// ScriptState.splitPages (StringOps.ts:91). NAI-75.
+	// ScriptState.splitPages (ScriptState.ts; SPLIT_INIT lives at
+	// ServerOps.ts:206-226 at pin 9aadcec4). NAI-75.
 	SplitPages [][]string
 
 	// SplitMesanim is the MesanimType id parsed from a leading <p,name>
@@ -589,9 +618,8 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 		panic(fmt.Sprintf("script: frame stack overflow in %q", s.Script.Name))
 	}
 
+	// Save current frame (gosubFrame: the debug frame first, ScriptState.ts:334-346).
 	s.pushDebugFrame()
-
-	// Save current frame.
 	s.Frames[s.FrameSP] = Frame{
 		Script:       s.Script,
 		PC:           s.PC,
@@ -614,43 +642,41 @@ func (s *ScriptState) GosubCall(target *ScriptFile, intArgs []int, stringArgs []
 	s.StringLocals = stringLocals
 }
 
-// debugFrame is one entry of TS ScriptState.debugFrames: a script and the
-// pc it was left at.
-type debugFrame struct {
-	Script *ScriptFile
-	PC     int
-}
-
-// maxDebugFrames is how many debug frames a script-error backtrace lists, the
-// newest ones.
+// maxDebugFrames is how many debug frames a script keeps, the newest ones.
 //
-// DEVIATION BACKTRACE-CAP: the reference keeps and lists all of them. A label
-// that jumps to itself until "Too many instructions" has 500,001 there, and
-// its catch block sends the player 500,005 messages, 21 MB (RUN on the pin's
+// DEVIATION BACKTRACE-CAP: the reference keeps all of them. A label that jumps
+// to itself until "Too many instructions" has 500,001 there, and its catch
+// block sends the player 500,005 messages, 21 MB (RUN on the pin's
 // ScriptRunner). goscape bounds what it queues for a connection (1 MB,
 // modules/world/outbound.go) and would close the player's. A backtrace of up
 // to 1000 frames is the reference's, line for line; a longer one stops there.
 const maxDebugFrames = 1000
 
-// pushDebugFrame is `this.debugFrames[this.debugFp++] = {script, pc}`
-// (ScriptState.ts:363-367, 378-382 @e1dea19f). It drops the older half when
-// there are twice as many as a backtrace lists, so a loop of jumps keeps a
-// bounded number.
+// pushDebugFrame records where the script is about to be left from. Frames
+// are dropped from the old end only, and only beyond maxDebugFrames: a RETURN
+// takes back at most the FrameCapacity newest.
 func (s *ScriptState) pushDebugFrame() {
-	if len(s.debugFrames) >= 2*maxDebugFrames {
-		n := copy(s.debugFrames, s.debugFrames[len(s.debugFrames)-maxDebugFrames:])
-		clear(s.debugFrames[n:])
-		s.debugFrames = s.debugFrames[:n]
+	if len(s.DebugFrames) >= 2*maxDebugFrames {
+		n := copy(s.DebugFrames, s.DebugFrames[len(s.DebugFrames)-maxDebugFrames:])
+		clear(s.DebugFrames[n:])
+		s.DebugFrames = s.DebugFrames[:n]
 	}
-	s.debugFrames = append(s.debugFrames, debugFrame{Script: s.Script, PC: s.PC})
+	s.DebugFrames = append(s.DebugFrames, DebugFrame{Script: s.Script, PC: s.PC})
 }
 
 // JumpCall performs a tail-call to target, discarding all saved frames.
 // Distinct from GosubCall which saves the caller frame. TS reference:
 // ScriptState.gotoFrame → setupNewScript.
+//
+//	gotoFrame(label) {
+//	    this.debugFrames[this.debugFp++] = { script: this.script, pc: this.pc };
+//	    this.fp = 0;
+//	    this.frames.length = 0;
+//	    this.setupNewScript(label);
+//	}
+//
+// (ScriptState.ts:349-357 @1d25566c): the frames go, the debug frames grow.
 func (s *ScriptState) JumpCall(target *ScriptFile, intArgs []int, stringArgs []string) {
-	// gotoFrame: `this.debugFrames[this.debugFp++] = {script, pc}` and only
-	// then `this.fp = 0` (ScriptState.ts:378-386).
 	s.pushDebugFrame()
 	s.FrameSP = 0
 
@@ -673,10 +699,9 @@ func (s *ScriptState) Return() error {
 		return nil
 	}
 
-	// popFrame: `this.debugFp--` (ScriptState.ts:354). Every frame pushed
-	// has a debug frame, so there is one to drop.
-	if n := len(s.debugFrames); n > 0 {
-		s.debugFrames = s.debugFrames[:n-1]
+	// popFrame: `this.debugFp--` (ScriptState.ts:324-331 @1d25566c)
+	if n := len(s.DebugFrames); n > 0 {
+		s.DebugFrames = s.DebugFrames[:n-1]
 	}
 	s.FrameSP--
 	frame := s.Frames[s.FrameSP]

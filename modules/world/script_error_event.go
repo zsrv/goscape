@@ -1,8 +1,6 @@
 package world
 
 import (
-	"cmp"
-	"strings"
 	"uuid"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -16,49 +14,38 @@ import (
 
 // emitScriptError publishes the record of a script the engine could not
 // finish, through the telemetry seam (a no-op unless the telemetry module has
-// installed an emitter).
+// installed an emitter). report is what logScriptExecuteError logs: the
+// reference's console output for the error, line for line.
 //
-// The event is about the entity the script was STARTED on (TS `state.self`):
-// state.Starter or state.StarterNpc, the rule reportScriptError follows.
-// A player gives the account, the login session a recording is stored under,
-// and the tile; an npc gives its id, type and tile; a script of nobody gives
-// neither.
-//
-// The report is the reference's console output for the error, line for line:
-// the headline about the owner when there is one, the error, the file, an
-// empty line and the stack of scripts.
+// The event is about the entity the script was STARTED for, the same rule
+// scriptErrorReport and reportScriptError follow (TS `state.self`): a player
+// gives the account, the login session a recording is stored under, and the
+// tile; an npc gives its id, type and tile; a script of nobody gives neither.
 //
 // goscape extension: TS prints the error and tells the player, and keeps no
 // record of it. Nothing a player or a script can observe depends on this.
-func (s *Server) emitScriptError(state *script.ScriptState, err error, headline string, player script.ActivePlayer, npc script.ActiveNpc) {
-	var lines []string
-	if headline != "" {
-		lines = append(lines, headline)
-	}
-	lines = append(lines, "script error: "+err.Error(), "file: "+state.Script.FileName, "")
-	lines = append(lines, script.Backtrace(state)...)
-
+func (s *Server) emitScriptError(state *script.ScriptState, err error, report string) {
 	ev := &eventspb.ScriptErrorEvent{
 		Subject:    eventspb.ScriptErrorEvent_SUBJECT_WORLD,
 		Script:     state.Script.Name,
 		File:       state.Script.FileName,
 		RootScript: scriptRoot(state).Name,
 		Error:      err.Error(),
-		Report:     strings.Join(lines, "\n"),
+		Report:     report,
 		Tick:       int64(s.currentTick),
 	}
 	var accountID int64
 	switch {
-	case player != nil:
+	case state.OwnerPlayer != nil:
 		ev.Subject = eventspb.ScriptErrorEvent_SUBJECT_PLAYER
-		if p, ok := player.(*Player); ok {
+		if p, ok := state.OwnerPlayer.(*Player); ok {
 			accountID = p.accountID
-			ev.SessionUuid = cmp.Or(p.session, "headless")
+			ev.SessionUuid = p.sessionOrHeadless()
 			ev.Coord = int32(coordgrid.PackCoord(p.level, p.x, p.z))
 		}
-	case npc != nil:
+	case state.OwnerNpc != nil:
 		ev.Subject = eventspb.ScriptErrorEvent_SUBJECT_NPC
-		if n, ok := npc.(*Npc); ok {
+		if n, ok := state.OwnerNpc.(*Npc); ok {
 			ev.NpcId = int32(n.nid)
 			ev.NpcType = int32(n.typeId)
 			ev.Coord = int32(coordgrid.PackCoord(n.level, n.x, n.z))

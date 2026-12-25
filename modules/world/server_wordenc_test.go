@@ -1,22 +1,42 @@
 package world
 
 import (
+	"path/filepath"
 	"testing"
 )
 
 // TestNewServer_LoadsWordencFilter pins that NewServer populates s.wordenc from
-// the cache. Uses the rev-225 reference cache via ref225CacheDir (defined in
-// testdata_path_test.go); the repo's own data/pack is not used because the
-// git common-dir fallback can resolve a different revision's pack (e.g.
-// 245.2-format) that rev-225's decoders can no longer read.
+// the raw wordenc jagfile. Rev-244: TS dropped the existence check and
+// hardcoded "data/raw/wordenc" — NewServer now fails when the jag is absent.
+// Test skips when the Server225-ref reference cache (needed for NewServer
+// loads) is unavailable.
 //
-// TS ref: Engine-TS/src/cache/wordenc/WordEnc.ts:37-44 (static WordEnc.load).
+// Uses the Server225-ref pack (LoadComponentTypes expects the 274
+// component layout — swappable/activeOverColour; ref225CacheDir is defined
+// in testdata_path_test.go).
+//
+// cfg.WordEncPath is set below to the world.wordenc-path default
+// ("data/raw/wordenc"), which encfilter.Load resolves relative to the
+// working directory; t.Chdir changes to the repo root so the committed
+// data/raw/wordenc is reachable.
+//
+// TS ref: Engine-TS/src/cache/wordenc/WordEnc.ts:35-37 (static WordEnc.load).
 func TestNewServer_LoadsWordencFilter(t *testing.T) {
+	cachePath := ref225CacheDir(t)
+	// cfg.WordEncPath (set below) resolves relative to cwd. Switch to the
+	// repo root so the committed data/raw/wordenc jagfile is reachable.
+	repoRoot := filepath.Join("..", "..")
+	absRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	t.Chdir(absRoot)
 	cfg := Config{
-		CachePath:        ref225CacheDir(t),
+		CachePath:        cachePath,
 		TCPListenNetwork: "tcp",
 		TCPListenAddress: "127.0.0.1",
-		TCPListenPort:    0, // OS picks a free port
+		TCPListenPort:    0,                                       // OS picks a free port
+		WordEncPath:      filepath.Join("data", "raw", "wordenc"), // matches world.wordenc-path default
 	}
 	s, err := NewServer(cfg, nil, nil, discardLogger(), nil)
 	if err != nil {

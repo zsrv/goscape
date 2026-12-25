@@ -362,17 +362,23 @@ func TestPackNpcConfigs_WalkanimList(t *testing.T) {
 	}
 }
 
-func TestPackNpcConfigs_HasalphaTrue(t *testing.T) {
-	npcPack := npcOneSlotPack("x")
-	configs := map[string][]ConfigLine{"x": {{Key: "hasalpha", Value: true}}}
-	_, client, err := packNpcConfigs(configs, npcPack)
-	if err != nil {
-		t.Fatal(err)
+// TestPackNpcConfigs_Hasalpha pins client opcode 16.
+func TestPackNpcConfigs_Hasalpha(t *testing.T) {
+	for value, want := range map[bool][]byte{true: {0x10}, false: nil} {
+		configs := map[string][]ConfigLine{"x": {{Key: "hasalpha", Value: value}}}
+		_, client, err := packNpcConfigs(configs, npcOneSlotPack("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := expectClient("x", want...); !bytes.Equal(client.Dat.Data, want) {
+			t.Errorf("hasalpha=%v:\n got % x\nwant % x", value, client.Dat.Data, want)
+		}
 	}
-	// opcode 16 only.
-	want := expectClient("x", 0x10)
-	if !bytes.Equal(client.Dat.Data, want) {
-		t.Fatalf("client:\n got % x\nwant % x", client.Dat.Data, want)
+	if _, ok := npcBooleanKeys["hasalpha"]; !ok {
+		t.Error("npcBooleanKeys does not contain hasalpha")
+	}
+	if _, ok := npcNumberKeys["turnspeed"]; ok {
+		t.Error("npcNumberKeys contains turnspeed, a key of later revisions")
 	}
 }
 
@@ -613,8 +619,9 @@ func TestPackNpcConfigs_Wanderrange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// opcode 200 + p2(5)
-	want := expectServer("x", 0xC8, 0x00, 0x05)
+	// opcode 26 + p2(5) — moved from 200 by Engine-TS 8139461a
+	// (TS NpcConfig.ts:336-338 @1d25566c).
+	want := expectServer("x", 0x1A, 0x00, 0x05)
 	if !bytes.Equal(server.Dat.Data, want) {
 		t.Fatalf("server:\n got % x\nwant % x", server.Dat.Data, want)
 	}
@@ -627,8 +634,9 @@ func TestPackNpcConfigs_Maxrange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// opcode 201 + p2(10)
-	want := expectServer("x", 0xC9, 0x00, 0x0A)
+	// opcode 27 + p2(10) — moved from 201 by Engine-TS 8139461a
+	// (TS NpcConfig.ts:339-341 @1d25566c).
+	want := expectServer("x", 0x1B, 0x00, 0x0A)
 	if !bytes.Equal(server.Dat.Data, want) {
 		t.Fatalf("server:\n got % x\nwant % x", server.Dat.Data, want)
 	}

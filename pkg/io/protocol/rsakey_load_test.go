@@ -76,7 +76,7 @@ func TestDefaultRSAKey_GlobalsAlias(t *testing.T) {
 
 // The key Engine-TS ships as data/config/private.pem (the one the stock
 // client's LOGIN_RSAN / LOGIN_RSAE are built from) has a 256-bit public
-// exponent. forge loads it (World.ts:104 @e1dea19f); crypto/x509 does not —
+// exponent. forge loads it (World.ts:104 @2e3bcf43); crypto/x509 does not —
 // "integer too large" — so `world.rsa_private_key_path` pointed at the
 // reference's own key file made goscape refuse to start.
 //

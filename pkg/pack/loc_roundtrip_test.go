@@ -18,14 +18,14 @@ func TestPackLocRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "category.pack"), "0=furniture\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "seq.pack"), "0=idle\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "texture.pack"), "0=wood\n")
-	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:67-73).
+	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:120-126).
 	writeFile(t, filepath.Join(srcDir, "textures", "wood.png"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "param.pack"), "0=flammable\n")
 
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.param"), "[flammable]\ntype=int\ndefault=0\n")
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.loc"),
 		"[table]\nname=Table\nwidth=2\nlength=3\nparam=flammable,1\n")
-	// seq.pack has entries that must match source (transmitted packs are validated):
+	// seq.pack has entries that must match source (244 invariant):
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.seq"), "[idle]\n")
 
 	ClearFsCache()
@@ -65,14 +65,17 @@ func TestPackLocRoundTrip(t *testing.T) {
 // Creates scripts/ and pack/ directories, then writes minimal stub .pack
 // files for every registry that PackConfigs (and loadParamLookups) touches.
 //
-// Entries of a TRANSMITTED pack (flo, idk, loc, npc, obj, seq, spotanim,
-// varp) are validated against the config sources (validateConfigPack),
-// so each needs a matching source file in scripts/. Entries that are not
-// needed as cross-reference lookups in the roundtrip fixtures are therefore
-// written as empty stubs. Per-test overrides (e.g. npc.pack=0=rat in
-// TestPackNpcRoundTrip) must write both the pack entry AND a matching source
-// stub. The server-only packs (varn, vars, hunt, ...) are not validated and
-// may carry entries without sources.
+// Pack entries that are subject to the rev-244 universal config-name
+// verification (ValidateConfigPackNames) require a matching source file
+// in scripts/. Entries that are NOT needed as cross-reference lookups in
+// the roundtrip fixtures are written as empty stubs to avoid 244-invariant
+// violations. Per-test overrides (e.g. npc.pack=0=rat in TestPackNpcRoundTrip)
+// must write both the pack entry AND a matching source stub.
+//
+// Freshness-gated packs (varn, vars, hunt) may carry entries safely because
+// their packAndSave* branches only fire when GetLatestModified > 0, which
+// requires at least one matching source file in scripts/ — absent source
+// means the branch is skipped entirely and no validation runs.
 func setupPackRoots(t *testing.T, srcDir string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(srcDir, "scripts"), 0o755); err != nil {

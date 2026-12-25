@@ -72,12 +72,14 @@ func TestPack_RealContent_Integration(t *testing.T) {
 		t.Fatalf("LoadJagfile: %v", err)
 	}
 
+	// f11-f30 font members re-added at rev-254 (TS Worldmap.ts:618-625
+	// @ 2e3bcf43; they were removed at rev-244 / 9aadcec4).
 	expectedNames := []string{
 		"underlay.dat", "overlay.dat", "loc.dat", "obj.dat", "npc.dat",
 		"multi.dat", "free.dat", "floorcol.dat",
 		"mapscene.dat", "mapfunction.dat", "b12.dat",
-		"f11.dat", "f12.dat", "f14.dat", "f17.dat", "f19.dat",
-		"f22.dat", "f26.dat", "f30.dat",
+		"f11.dat", "f12.dat", "f14.dat", "f17.dat",
+		"f19.dat", "f22.dat", "f26.dat", "f30.dat",
 		"mapdots.dat", "index.dat", "labels.dat",
 	}
 	for _, n := range expectedNames {
@@ -114,52 +116,9 @@ func TestUnpackCoord(t *testing.T) {
 	}
 }
 
-func TestPackWater_ByteLayout(t *testing.T) {
-	t.Parallel()
-
-	flo := &objtype.FloTypeConfigs{
-		ConfigNames: map[string]int{
-			"muddygrass": 7,
-			"water":      11,
-		},
-	}
-
-	underlay := packet2.Alloc(1)
-	defer underlay.Release()
-	overlay := packet2.Alloc(1)
-	defer overlay.Release()
-
-	packWater(flo, underlay, overlay, 42, 56)
-
-	if got, want := underlay.Length(), 2+4096; got != want {
-		t.Errorf("underlay length = %d, want %d", got, want)
-	}
-	if got, want := overlay.Length(), 2+4096*2; got != want {
-		t.Errorf("overlay length = %d, want %d", got, want)
-	}
-
-	underlay.Pos = 0
-	if underlay.G1() != 42 || underlay.G1() != 56 {
-		t.Errorf("underlay header bytes wrong")
-	}
-	for i := range 4096 {
-		if got := underlay.G1(); got != 8 {
-			t.Fatalf("underlay body byte %d = %d, want 8", i, got)
-		}
-	}
-
-	overlay.Pos = 0
-	if overlay.G1() != 42 || overlay.G1() != 56 {
-		t.Errorf("overlay header bytes wrong")
-	}
-	for i := range 4096 {
-		v := overlay.G1()
-		z := overlay.G1()
-		if v != 12 || z != 0 {
-			t.Fatalf("overlay body pair %d = (%d, %d), want (12, 0)", i, v, z)
-		}
-	}
-}
+// TestPackWater_ByteLayout removed: packWater helper and all 16 call
+// sites were commented out upstream at rev-244 (TS Worldmap.ts @ 9aadcec4)
+// and deleted here. No test coverage needed for deleted code.
 
 func TestProcessMap_EmptyLandFile_ProducesHeaderOnlyBytes(t *testing.T) {
 	t.Parallel()
@@ -192,7 +151,7 @@ func TestProcessMap_EmptyLandFile_ProducesHeaderOnlyBytes(t *testing.T) {
 		freemap:  map[int]struct{}{},
 	}
 
-	if err := processMap(ctx, out, 50, 50, land, loc, obj, npc); err != nil {
+	if err := processMap(ctx, out, 50, 50, 0, land, loc, obj, npc); err != nil {
 		t.Fatalf("processMap: %v", err)
 	}
 
@@ -284,7 +243,7 @@ func TestProcessMap_WallShapeDecoding(t *testing.T) {
 		freemap:  map[int]struct{}{},
 	}
 
-	if err := processMap(ctx, out, 50, 50, land, locBuf, obj, npc); err != nil {
+	if err := processMap(ctx, out, 50, 50, 0, land, locBuf, obj, npc); err != nil {
 		t.Fatalf("processMap: %v", err)
 	}
 
@@ -352,7 +311,7 @@ func TestProcessMap_ObjPathEmitsPBoolMask(t *testing.T) {
 		freemap:  map[int]struct{}{},
 	}
 
-	if err := processMap(ctx, out, 10, 10, land, locBuf, obj, npc); err != nil {
+	if err := processMap(ctx, out, 10, 10, 0, land, locBuf, obj, npc); err != nil {
 		t.Fatalf("processMap: %v", err)
 	}
 
@@ -417,7 +376,7 @@ func TestProcessMap_NpcPathEmitsPBoolMask(t *testing.T) {
 		freemap:  map[int]struct{}{},
 	}
 
-	if err := processMap(ctx, out, 12, 13, land, locBuf, obj, npc); err != nil {
+	if err := processMap(ctx, out, 12, 13, 0, land, locBuf, obj, npc); err != nil {
 		t.Fatalf("processMap: %v", err)
 	}
 
@@ -480,7 +439,7 @@ func TestProcessMap_MapScene22SkipsLoc(t *testing.T) {
 		freemap:  map[int]struct{}{},
 	}
 
-	if err := processMap(ctx, out, 50, 50, land, locBuf, obj, npc); err != nil {
+	if err := processMap(ctx, out, 50, 50, 0, land, locBuf, obj, npc); err != nil {
 		t.Fatalf("processMap: %v", err)
 	}
 
@@ -500,7 +459,13 @@ func TestProcessMap_MapScene22SkipsLoc(t *testing.T) {
 	}
 }
 
-func TestProcessMap_UndergroundPassLevelOverride(t *testing.T) {
+// TestProcessMap_UndergroundPassException254 pins the rev-254 change:
+// the underground-pass override is RE-ADDED in new form (TS Worldmap.ts
+// :109-113 + :185 @ 2e3bcf43; it was absent at 9aadcec4/244). Pack passes
+// level=1 for mx==33 && mz 71..73; a non-bridged tile then reads
+// underlayIds[0+1]: the level-1 underlay placed at (0,0) MUST surface
+// in the output (the 244 contract pinned 0 here).
+func TestProcessMap_UndergroundPassException254(t *testing.T) {
 	t.Parallel()
 	land := packet2.Alloc(1)
 	defer land.Release()
@@ -508,6 +473,9 @@ func TestProcessMap_UndergroundPassLevelOverride(t *testing.T) {
 		for x := range 64 {
 			for z := range 64 {
 				if level == 1 && x == 0 && z == 0 {
+					// Underlay opcode (>81) placed at level=1, tile (0,0).
+					// Pre-244 this was the level used for underground-pass
+					// squares; post-244 level-0 is used exclusively.
 					land.P1(82) // underlay opcode (>81)
 					land.P1(0)
 				} else {
@@ -534,12 +502,15 @@ func TestProcessMap_UndergroundPassLevelOverride(t *testing.T) {
 		multimap: map[int]struct{}{},
 		freemap:  map[int]struct{}{},
 	}
-	if err := processMap(ctx, out, 33, 72, land, loc, obj, npc); err != nil {
+	// level=1: what Pack computes for mx=33, mz=72 (Worldmap.ts:109-113).
+	if err := processMap(ctx, out, 33, 72, 1, land, loc, obj, npc); err != nil {
 		t.Fatalf("processMap: %v", err)
 	}
 
+	// Non-bridged tile (0,0): actualLevel = (bridged?1:0)+level = 1, so the
+	// level-1 underlay opcode 82 → id 82-81 = 1 must surface in the output.
 	out.underlay.Pos = 2 // skip header
 	if got := out.underlay.G1(); got != 1 {
-		t.Errorf("underlay[0][0] = %d, want 1", got)
+		t.Errorf("underlay[0][0] = %d, want 1 (underground-pass level=1 re-added at 254, Worldmap.ts:185)", got)
 	}
 }

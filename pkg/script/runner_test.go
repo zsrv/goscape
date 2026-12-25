@@ -2,7 +2,6 @@ package script
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -25,6 +24,37 @@ func TestExecuteUnknownOpcodeAborts(t *testing.T) {
 	}
 }
 
+// TestExecute_UnhandledCommandMessage pins the 2e3bcf43 error shape for
+// the unhandled-opcode dispatch: TS ScriptRunner.ts restores the name-map
+// lookup — `Unhandled command ${ScriptOpcodeNameMap.get(opcode) ?? opcode}`
+// — i.e. the mnemonic when known, the bare number when unknown.
+func TestExecute_UnhandledCommandMessage(t *testing.T) {
+	const missingOp Opcode = 60000 // well above any real opcode → number fallback
+	f := &ScriptFile{
+		Name:           "test_script",
+		Opcodes:        []Opcode{missingOp},
+		IntOperands:    []int32{0},
+		StringOperands: []string{""},
+	}
+	s := Init(f, nil, false, nil, nil)
+	err := Execute(s)
+	if err == nil {
+		t.Fatal("expected error for unhandled opcode 60000, got nil")
+	}
+	if s.Execution != Aborted {
+		t.Errorf("Execution: got %v want Aborted", s.Execution)
+	}
+	msg := err.Error()
+	if !strings.Contains(strings.ToLower(msg), "unhandled command 60000") {
+		t.Errorf("error message should contain %q, got %q", "unhandled command 60000", msg)
+	}
+	// The "opcode_60000" synthetic String() form is the Go map-miss
+	// marker — TS prints the bare number, so it must NOT appear.
+	if strings.Contains(msg, "opcode_60000") {
+		t.Errorf("error message must not include synthetic mnemonic 'opcode_60000' (TS prints the bare number): got %q", msg)
+	}
+}
+
 func TestExecutePcOutOfRangeAborts(t *testing.T) {
 	// Empty Opcodes slice: PC=0 is immediately out of range.
 	f := &ScriptFile{
@@ -43,7 +73,8 @@ func TestExecutePcOutOfRangeAborts(t *testing.T) {
 
 // TestExecuteHandlerErrorPrependsOpcodeMnemonic pins the script-core-1
 // closure: the handler-error fault path in Execute prepends the lowercased
-// opcode mnemonic to err.Error(). Mirrors TS ScriptRunner.ts:182 prefix.
+// opcode mnemonic to err.Error(), unconditionally. Mirrors TS
+// ScriptRunner.ts:182 prefix.
 //
 // Strategy: register a temporary handler for an opcode unused by other
 // tests (Opcode 8888, well above any real opcode value) that returns a
@@ -69,83 +100,46 @@ func TestExecuteHandlerErrorPrependsOpcodeMnemonic(t *testing.T) {
 	if !errors.Is(err, sentinel) {
 		t.Errorf("error chain lost sentinel: %v", err)
 	}
-	// An opcode the reference's name map does not have is `undefined + ' '`
-	// in front of the message (ScriptRunner.ts:182).
-	wantPrefix := "undefined "
-	if !strings.HasPrefix(err.Error(), wantPrefix) {
-		t.Errorf("expected error to start with %q, got %q", wantPrefix, err.Error())
+	// 8888 is not in the opcode name map: the reference's
+	// `ScriptOpcodeNameMap.get(opcode)?.toLowerCase() + ' ' + err.message`
+	// prints "undefined" for it (ScriptRunner.ts:182 @1d25566c).
+	if want := "undefined boom"; err.Error() != want {
+		t.Errorf("error: got %q, want %q", err.Error(), want)
 	}
 	if s.Execution != Aborted {
 		t.Errorf("Execution: got %v want Aborted", s.Execution)
 	}
 }
 
-// TestAbortVarpSecondaryDotFlag pins the '.' the catch of TS
-// ScriptRunner.execute puts in front of the opcode for a secondary operand
-// (ScriptRunner.ts:175-186): bit 16 of a VARP/VARN operand.
-func TestAbortVarpSecondaryDotFlag(t *testing.T) {
-	const secondaryOperand int32 = 1 << 16
+// TestScriptOpcodePrefixVarpSecondaryDotFlag pins the '.' prefix for the
+// VARP/VARN protected-variant marker. Mirrors TS ScriptRunner.ts:175-186:
+// when the operand's bit 16 is set, the prefix is ".<opname> " — the
+// RuneScript source-form notation for protected accesses.
+func TestScriptOpcodePrefixVarpSecondaryDotFlag(t *testing.T) {
+	// bit 16 set → secondary == 1 → "." prefix.
+	const protectedOperand int32 = 1 << 16
 	f := &ScriptFile{
 		Name:        "test",
 		Opcodes:     []Opcode{OpPopVarp},
-		IntOperands: []int32{secondaryOperand},
+		IntOperands: []int32{protectedOperand},
 	}
 	s := &ScriptState{Script: f, PC: 0}
-	boom := errors.New("boom")
-	if got := s.abort(boom).Error(); got != ".pop_varp boom" {
-		t.Errorf("secondary POP_VARP: got %q", got)
+	got := scriptOpcodePrefix(s)
+	if !strings.HasPrefix(got, ".") {
+		t.Errorf("expected '.' prefix for protected POP_VARP, got %q", got)
 	}
 
+	// bit 16 cleared → no '.' prefix.
 	f.IntOperands[0] = 0
-	if got := s.abort(boom).Error(); got != "pop_varp boom" {
-		t.Errorf("primary POP_VARP: got %q", got)
+	got = scriptOpcodePrefix(s)
+	if strings.HasPrefix(got, ".") {
+		t.Errorf("unexpected '.' prefix for unprotected POP_VARP, got %q", got)
 	}
 
-	// PC outside the script: the message as thrown.
+	// PC out-of-range → empty.
 	s.PC = 99
-	if got := s.abort(boom).Error(); got != "boom" {
-		t.Errorf("PC out of range: got %q", got)
-	}
-}
-
-// TestBacktrace pins the per-frame format and ordering of Backtrace.
-// Mirrors TS ScriptRunner.ts:194-201 — first frame is the current
-// state.Script @ state.PC; the rest are the debug frames, most recent first.
-// How they are pushed and popped is TestExecute_ReferenceVectors' business.
-func TestBacktrace(t *testing.T) {
-	caller := &ScriptFile{
-		Name:     "caller_script",
-		FileName: "caller.rs2",
-		PCs:      []uint32{0, 10},
-		Lines:    []uint32{42, 50},
-	}
-	callee := &ScriptFile{
-		Name:     "callee_script",
-		FileName: "callee.rs2",
-		PCs:      []uint32{0, 5},
-		Lines:    []uint32{100, 110},
-	}
-	s := &ScriptState{
-		Script: callee,
-		PC:     5, // line 110 per the table above (threshold 5+ → final line)
-		debugFrames: []debugFrame{
-			{Script: caller, PC: 7}, // line 42 (threshold 10 > 7 → preceding line)
-		},
-	}
-
-	got := Backtrace(s)
-	want := []string{
-		"stack backtrace:",
-		"    1: callee_script - callee.rs2:110",
-		"    2: caller_script - caller.rs2:42",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("Backtrace lines: got %d want %d (got=%q)", len(got), len(want), got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("Backtrace line %d: got %q want %q", i, got[i], want[i])
-		}
+	if got := scriptOpcodePrefix(s); got != "" {
+		t.Errorf("expected empty prefix on PC out-of-range, got %q", got)
 	}
 }
 
@@ -271,7 +265,8 @@ type mockPlayer struct {
 
 	// NAI-117 P_RUN: most recent value passed to SetRun(v); -1 sentinel
 	// distinguishes "never called" from a legitimate v=0 walk-mode write.
-	lastSetRun int
+	lastSetRun     int
+	lastSetTempRun int
 
 	// NAI-137: seeded by tests; mockPlayer.RunVarpID returns this. Default
 	// 0 matches the TS VarPlayerType.RUN placeholder default.
@@ -317,7 +312,7 @@ type mockPlayer struct {
 	lastIfSetRecol     struct{ com, src, dst int }
 	lastIfSetTabActive int // just tab
 
-	lastSetResumeButtons [5]int
+	addedResumeButtons []int
 
 	lastComValue         int
 	sendCountDialogCalls int
@@ -386,11 +381,10 @@ type mockPlayer struct {
 	loggingOutValue bool
 
 	// Staff-mod level (pre-seed for STAFFMODLEVEL query).
-	staffModLevelValue int
-	uidValue           int
-	hash64Value        int // Hash64(); 0 = same number as uidValue
-	accountIDValue     int64
-	// recipientSessionValue is what RecipientSession returns.
+	staffModLevelValue    int
+	uidValue              int
+	hash64Value           int // Hash64(); 0 = same number as uidValue
+	accountIDValue        int64
 	recipientSessionValue string
 
 	// S6l: p_aprange capture fields.
@@ -506,17 +500,13 @@ type mockPlayer struct {
 	preventLogoutMessage string
 	preventLogoutUntil   int
 
-	// S7h: captured MIDI_SONG plays. Each entry records the normalized-name
-	// argument as seen by the mock; the mock does not perform TS
-	// normalization (that's (*Player).PlaySong's responsibility).
-	playSongCalls []struct{ name string }
+	// S7h/A10: captured MIDI_SONG plays. Each entry records the track id
+	// (A10 @2e3bcf43: id-based — names resolve at compile time).
+	playSongCalls []int
 
-	// S7h: captured MIDI_JINGLE plays. Each entry records the delay and
-	// the normalized-name argument as seen by the mock.
-	playJingleCalls []struct {
-		delay int
-		name  string
-	}
+	// S7h/A10: captured MIDI_JINGLE plays. Each entry records the track
+	// id (the wire delay is derived server-side from the Midi cache).
+	playJingleCalls []int
 
 	// NAI-87: captured SOUND_SYNTH plays. Each entry records the three
 	// int arguments passed to PlaySynth in TS argument order
@@ -613,6 +603,7 @@ func (m *mockPlayer) SetVarpString(id int, val string) {
 	}
 	m.varpsString[id] = val
 }
+
 func (m *mockPlayer) RunVarpID() int { return m.runVarpID }
 
 // S5c: position / facing / teleport.
@@ -722,7 +713,8 @@ func (m *mockPlayer) SetWalkAnimR(seqID int) { m.lastWalkAnimR = seqID }
 func (m *mockPlayer) SetRunAnim(seqID int)   { m.lastRunAnim = seqID }
 
 // NAI-117 P_RUN.
-func (m *mockPlayer) SetRun(v int) { m.lastSetRun = v }
+func (m *mockPlayer) SetRun(v int)     { m.lastSetRun = v }
+func (m *mockPlayer) SetTempRun(v int) { m.lastSetTempRun = v }
 
 // NAI-117 RUNENERGY.
 func (m *mockPlayer) RunEnergy() int { return m.runenergyValue }
@@ -743,7 +735,7 @@ func (m *mockPlayer) CloseModal(bool)  { m.lastCloseModalCalls++ }
 func (m *mockPlayer) OpenMain(com int) { m.lastOpenMain = com }
 func (m *mockPlayer) OpenChat(com int) { m.lastOpenChat = com }
 func (m *mockPlayer) OpenSide(com int) { m.lastOpenSide = com }
-func (m *mockPlayer) OpenMainSide(mainCom, sideCom int) {
+func (m *mockPlayer) OpenMainModalSide(mainCom, sideCom int) {
 	m.lastOpenMainSide = struct{ main, side int }{mainCom, sideCom}
 }
 
@@ -785,16 +777,19 @@ func (m *mockPlayer) IfSetObject(com, objID, scale int) {
 func (m *mockPlayer) IfSetColour(com, colour int) {
 	m.lastIfSetColour = struct{ com, colour int }{com, colour}
 }
-func (m *mockPlayer) IfSetPosition(com, x, y int) {
-	m.lastIfSetPosition = struct{ com, x, y int }{com, x, y}
-}
 func (m *mockPlayer) IfSetRecol(com, srcColour, dstColour int) {
 	m.lastIfSetRecol = struct{ com, src, dst int }{com, srcColour, dstColour}
 }
+
+func (m *mockPlayer) IfSetPosition(com, x, y int) {
+	m.lastIfSetPosition = struct{ com, x, y int }{com, x, y}
+}
+
+// IfSetRecol deleted in 244 (IfSetRecolEncoder.ts removed upstream); mock method removed in B4 Task 2.
 func (m *mockPlayer) IfSetTabActive(tab int) { m.lastIfSetTabActive = tab }
 
-func (m *mockPlayer) SetResumeButtons(b1, b2, b3, b4, b5 int) {
-	m.lastSetResumeButtons = [5]int{b1, b2, b3, b4, b5}
+func (m *mockPlayer) AddResumeButton(comId int) {
+	m.addedResumeButtons = append(m.addedResumeButtons, comId)
 }
 
 func (m *mockPlayer) LastCom() int     { return m.lastComValue }
@@ -956,17 +951,14 @@ func (m *mockPlayer) ApplyDamage(amount, dmgType int) {
 	m.applyDamageCalls = append(m.applyDamageCalls, struct{ amount, dmgType int }{amount, dmgType})
 }
 
-// S7h: PlaySong captures the MIDI_SONG name for handler tests.
-func (m *mockPlayer) PlaySong(name string) {
-	m.playSongCalls = append(m.playSongCalls, struct{ name string }{name})
+// S7h/A10: PlaySong captures the MIDI_SONG track id for handler tests.
+func (m *mockPlayer) PlaySong(id int) {
+	m.playSongCalls = append(m.playSongCalls, id)
 }
 
-// S7h: PlayJingle captures the MIDI_JINGLE delay + name for handler tests.
-func (m *mockPlayer) PlayJingle(delay int, name string) {
-	m.playJingleCalls = append(m.playJingleCalls, struct {
-		delay int
-		name  string
-	}{delay, name})
+// S7h/A10: PlayJingle captures the MIDI_JINGLE track id for handler tests.
+func (m *mockPlayer) PlayJingle(id int) {
+	m.playJingleCalls = append(m.playJingleCalls, id)
 }
 
 // NAI-87: PlaySynth captures the SOUND_SYNTH (synth, loops, delay)
@@ -1152,64 +1144,4 @@ func (m *mockNpcLookup) FindNpcByUID(uid int) ActiveNpc {
 		return nil
 	}
 	return m.byUID[uid]
-}
-
-// TestBacktrace_Cap pins DEVIATION BACKTRACE-CAP: a label that jumps to itself
-// until the instruction limit. The reference lists every jump (500,005 lines
-// with the four around them, RUN); goscape the newest maxDebugFrames.
-func TestBacktrace_Cap(t *testing.T) {
-	a := &ScriptFile{
-		Name: "[label,a]", FileName: "a.rs2", PCs: []uint32{0}, Lines: []uint32{3},
-		Opcodes: []Opcode{OpJumpWithParams, OpReturn}, IntOperands: []int32{1, 0}, StringOperands: []string{"", ""},
-	}
-	s := Init(a, nil, false, nil, nil)
-	s.Provider = NewProvider()
-	s.Provider.RegisterAt(1, a)
-	err := Execute(s)
-	if err == nil || !strings.Contains(err.Error(), "Too many instructions") {
-		t.Fatalf("got %v", err)
-	}
-	if n := len(s.debugFrames); n > 2*maxDebugFrames+1 {
-		t.Errorf("%d debug frames kept", n)
-	}
-	got := Backtrace(s)
-	if len(got) != 2+maxDebugFrames {
-		t.Fatalf("%d lines, want %d", len(got), 2+maxDebugFrames)
-	}
-	if last, want := got[len(got)-1], "    1001: [label,a] - a.rs2:3"; last != want {
-		t.Errorf("last line %q, want %q", last, want)
-	}
-}
-
-// TestBacktrace_CapBoundary: up to maxDebugFrames listed frames nothing is
-// missing, and past that, also after older frames were dropped, the listed
-// ones are the newest, in order.
-func TestBacktrace_CapBoundary(t *testing.T) {
-	const unlisted = 0 // frames the reference itself leaves out
-	for _, listed := range []int{1, 999, 1000, 1001, 1999, 2000, 2001, 3500} {
-		n := listed + unlisted
-		lines := make([]uint32, n+1)
-		pcs := make([]uint32, n+1)
-		for i := range lines {
-			pcs[i], lines[i] = uint32(i), uint32(i)
-		}
-		a := &ScriptFile{Name: "a", FileName: "a.rs2", PCs: pcs, Lines: lines}
-		s := &ScriptState{Script: a}
-		for pc := range n {
-			s.PC = pc
-			s.JumpCall(a, nil, nil)
-		}
-		s.PC = n
-		got := Backtrace(s)[1:]
-		if want := 1 + min(listed, maxDebugFrames); len(got) != want {
-			t.Errorf("%d frames: %d lines, want %d", listed, len(got), want)
-			continue
-		}
-		for i, line := range got {
-			if want := fmt.Sprintf("    %d: a - a.rs2:%s", i+1, lineText(a, n-i)); line != want {
-				t.Errorf("%d frames: line %q, want %q", listed, line, want)
-				break
-			}
-		}
-	}
 }

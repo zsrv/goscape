@@ -146,11 +146,8 @@ export function playerOps(dir: string) {
         for (const p of [fx.P1, fx.P2]) if (p) World.gameMap.getZone(p.x, p.z, p.level).enter(p);
     };
     PREPS.terrain = () => terrain(true);
-    PREPS.tick = (_fx, arg) => {
-        World.currentTick = Number(arg);
-    };
     PREPS.nodebug = () => {
-        (Environment as any).NODE_DEBUG = false;
+        (Environment.node as any).debug = false;
     };
     // HUNTALL has already been run from the first player's tile with distance 5, no visibility test
     PREPS.hunted = fx => {
@@ -187,7 +184,7 @@ export function playerOps(dir: string) {
     });
 
     onWorldReset(() => {
-        (Environment as any).NODE_DEBUG = true;
+        (Environment.node as any).debug = true;
     });
     const s = new Suite(PlayerOps, 'PlayerOps');
     // the standard matrix: the command and its `.` form, against no player, a player, a protected
@@ -200,11 +197,9 @@ export function playerOps(dir: string) {
     P('P_FINDUID', 'UID1', { noalts: true, extra: ['UID2', 'UIDX', 'N', '0'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pqQ', 'pPqQ'], prep: [[], ['noaccess'], ['delayed']] });
 
     const Q = ['PROC,5,7', 'NOSCRIPT,5,7', 'N,5,7', 'PROC,0,7', 'PROC,N,7', 'PROC,5,N', 'PROC0,5,7', 'NOSCRIPT,N,N'];
-    // REVISION-SPECIFIC (e1dea19f): STRONGQUEUE takes its arguments as the VARARG commands do
-    // (popScriptArgs, then the delay, then the script; PlayerOps.ts:97-108), so it is in that group below.
-    for (const op of ['QUEUE', 'WEAKQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
+    for (const op of ['QUEUE', 'WEAKQUEUE', 'STRONGQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
     P('LONGQUEUE', 'PROC,5,7,1', { noalts: true, extra: ['NOSCRIPT,5,7,1', 'N,5,7,1', 'PROC,0,7,0', 'PROC,N,N,N', 'PROC,5,7,2'] });
-    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG', 'STRONGQUEUE']) {
+    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG']) {
         P(op, 'PROC,5,11,22', { noalts: true, extra: ['NOSCRIPT,5,11,22', 'PROC,N,11,22'], strs: ['a', 'iis'], strAlts: [['a', 'isi'], ['a', 'ii']] });
         P(op, 'PROC,5', { noalts: true, extra: ['NOSCRIPT,5'], strs: [''], strAlts: [['x', 'y', 'ss']] });
     }
@@ -255,7 +250,6 @@ export function playerOps(dir: string) {
     P('P_LOCMERGE', '10,20,C,CE', { noalts: true, extra: ['10,20,N,CE', '10,20,C,N', 'N,N,C,CE', '10,20,N,N'], setups: withEntity('l') });
     for (const op of ['P_TELEJUMP', 'P_TELEPORT']) P(op, 'C', { noalts: true, extra: ['N', 'C1', '0'] });
     P('P_WALK', 'C', { noalts: true, extra: ['N', 'C1'], prep: [['terrain']] });
-    P('P_TRANSMOGRIFY', 'FIXNPC', { noalts: true, extra: ['N', '-2', 'NPCCOUNT', 'X', '0'] });
     P('SOUND_SYNTH', '5,1,0', { noalts: true, extra: ['N,1,0', '5,N,N', '0,0,0'], prep: [[], ['lowmem']] });
     const STATS = ['0', '3', '20', '21', 'N', '-2', '99'];
     for (const op of ['STAT', 'STAT_BASE']) P(op, '3', { noalts: true, extra: STATS, prep: [['stats=60:50']] });
@@ -266,20 +260,16 @@ export function playerOps(dir: string) {
     P('SPOTANIM_PL', 'SPOT,50,0', { noalts: true, extra: ['SPOT,50,N', 'X,50,0', 'N,N,0', 'SPOT,N,5'] });
     P('P_PREVENTLOGOUT', '10', { noalts: true, extra: ['0', 'N'], strs: ['You cannot log out.'], strAlts: [['']] });
     P('HEALENERGY', '500', { noalts: true, extra: ['N', '0', '20000', '-20000', '-500'], prep: [['energy=5000']] });
-    for (const op of ['HEADICONS_SET', 'P_ANIMPROTECT', 'ALLOWDESIGN', 'SET_SKILL_LEVEL', 'MINIMAP_TOGGLE']) P(op, '1', { noalts: true, extra: ['0', 'N', '2'] });
+    for (const op of ['HEADICONS_SET', 'P_ANIMPROTECT', 'ALLOWDESIGN']) P(op, '1', { noalts: true, extra: ['0', 'N', '2'] });
     P('P_RUN', '1', { noalts: true, extra: ['0', 'N', '2'] });
     P('SETGENDER', '1', { noalts: true, extra: ['0', 'N', '2'], prep: [[], ['gender=1']] });
     const kits: string[] = [];
     for (const k of [...IDKS, 'X', 'N', 'IDKCOUNT']) kits.push(`${k},3`);
     P('SETIDKIT', kits[0], { noalts: true, extra: kits, setups: ['-', 'p', 'pP', 'qQ'], prep: [[], ['gender=1']] });
     P('SETIDKCOLOUR', '2,5', { noalts: true, extra: ['0,5', '4,5', '5,5', '6,5', 'N,5', '2,N'] });
-    P('SETSKINCOLOUR', '3', { noalts: true, extra: ['0', '7', '8', 'N', '100'] });
     for (const op of ['READYANIM', 'TURNANIM', 'WALKANIM', 'WALKANIM_B', 'WALKANIM_L', 'WALKANIM_R', 'RUNANIM']) P(op, 'SEQ', { noalts: true, extra: ['X', 'N', 'SEQCOUNT'] });
     P('TEXT_GENDER', '', { strs: ['he', 'she'], prep: [[], ['gender=1']] });
-    // REVISION-SPECIFIC (e1dea19f): MIDI_SONG and MIDI_JINGLE name the track with a string at
-    // this pin (PlayerOps.ts:796-816); playSong / playJingle look it up in the preloaded files.
-    P('MIDI_SONG', '', { strs: ['Harmony'], strAlts: [[''], ['no such song'], ['scape_main']], prep: [[], ['lowmem']] });
-    P('MIDI_JINGLE', '5', { noalts: true, extra: ['N', '0'], strs: ['advance attack'], strAlts: [[''], ['no_such_jingle']], prep: [[], ['lowmem']] });
+    for (const op of ['MIDI_SONG', 'MIDI_JINGLE']) P(op, '5', { noalts: true, extra: ['N', '0'], prep: [[], ['lowmem']] });
     P('HINT_COORD', '2,C,100', { noalts: true, extra: ['2,N,100', 'N,C,N'] });
     P('P_EXACTMOVE', 'C,CE,10,20,1', { noalts: true, extra: ['N,CE,10,20,1', 'C,N,10,20,1', 'N,N,N,N,N', 'C,CE,N,N,N'] });
     P('DAMAGE', 'UID1,1,5', { noalts: true, extra: ['UID2,1,5', 'UIDX,1,5', 'N,1,5', 'UID1,N,5', 'UID1,3,5', 'UID1,1,N', 'UID1,0,0', 'N,N,N', 'UIDX,9,N', 'UIDX,9,5'], setups: ['-', 'p', 'pq', 'q'] });
@@ -288,17 +278,11 @@ export function playerOps(dir: string) {
     P('SESSION_LOG', '1', { noalts: true, extra: ['0', 'N'], strs: ['something happened'] });
     C.obj('OBJ', C.ObjType.get(995));
     P('WEALTH_EVENT', '1,2,3', { noalts: true, extra: ['N,N,N'], strs: ['coins'], strAlts: [['no_such_obj'], ['']] });
-    P('SET_PLAYER_OP', '1,0', { noalts: true, extra: ['8,7', '0,0', '9,0', '1,N', '1,8', 'N,0', '0,8'], strs: ['Attack'], strAlts: [['']] });
     P('HUNTALL', 'C,5,0', { noalts: true, extra: ['N,5,0', 'C,N,0', 'C,5,3', 'C,5,N', 'N,N,N', 'C,5,1', 'C,5,2'], setups: ['-', 'p'] });
     P('HUNTNEXT', '', { setups: ['-', 'p', 'pq', 'q'], prep: [[], ['world', 'hunted'], ['world', 'hunted', 'huntnext'], ['world', 'hunted', 'huntnext', 'huntnext'], ['hunted']] });
-    // the iterator of an earlier tick (PlayerHuntAllCommandIterator, ScriptIterators.ts:209)
-    P('HUNTNEXT', '', { operands: [0], setups: ['p'], prep: [['world', 'hunted', 'tick=101']] });
-    // an operand past the pointer list of checkedHandler: `1 << undefined` asks for ActivePlayer
-    P('COORD', '', { operands: [2], setups: ['-', 'p', 'q', 'pq'] });
-    P('P_DELAY', '3', { operands: [2], noalts: true, setups: ['-', 'p', 'pP', 'q', 'qQ', 'pPq', 'pPqQ'] });
 
     // the interface commands
-    for (const op of ['IF_OPENCHAT', 'IF_OPENMAIN', 'IF_OPENOVERLAY', 'IF_OPENSIDE', 'TUT_OPEN', 'IF_SETPLAYERHEAD', 'IF_ADDRESUMEBUTTON']) P(op, 'COM', { noalts: true, extra: ['N', '0'] });
+    for (const op of ['IF_OPENCHAT', 'IF_OPENMAIN', 'IF_OPENSIDE', 'TUT_OPEN', 'IF_SETPLAYERHEAD', 'IF_ADDRESUMEBUTTON']) P(op, 'COM', { noalts: true, extra: ['N', '0'] });
     for (const op of ['IF_SETTABACTIVE', 'TUT_FLASH']) P(op, '3', { noalts: true, extra: ['N', '0'] });
     P('IF_OPENMAIN_SIDE', 'COM,COM2', { noalts: true, extra: ['N,COM2', 'COM,N', 'N,N'] });
     P('IF_SETCOLOUR', 'COM,16711935', { noalts: true, extra: ['N,5', 'COM,N', 'COM,0', 'N,N', 'COM,16777215'] });
@@ -309,11 +293,7 @@ export function playerOps(dir: string) {
     P('IF_SETTAB', 'COM,3', { noalts: true, extra: ['N,3', 'COM,N', 'N,N'] });
     P('IF_SETNPCHEAD', 'COM,FIXNPC', { noalts: true, extra: ['N,FIXNPC', 'COM,X', 'COM,N', 'COM,NPCCOUNT', 'N,X'] });
     P('IF_SETPOSITION', 'COM,1,2', { noalts: true, extra: ['N,1,2', 'COM,N,N'] });
-    P('IF_SETSCROLLPOS', 'COM,5', { noalts: true, extra: ['N,5', 'COM,N'] });
-    // REVISION-SPECIFIC (e1dea19f): IF_SETRECOL and IF_SETRESUMEBUTTONS exist at this pin only
-    // (PlayerOps.ts:686-692, :781-785).
-    P('IF_SETRECOL', 'COM,100,200', { noalts: true, extra: ['N,100,200', 'COM,N,200', 'COM,100,N', 'N,N,N', 'COM,0,65535'] });
-    P('IF_SETRESUMEBUTTONS', '1,2,3,4,5', { noalts: true, extra: ['N,N,N,N,N', 'COM,N,0,N,COM2'] });
+    P('IF_SETRECOL', 'COM,1,2', { noalts: true, extra: ['N,1,2', 'COM,N,N'] });
     const TEXTS = [['plain'], [''], ['@red@one\\ntwo'], ['@red@one\\n@str@two\\nthree'], ['a\\nb'], ['@gre@x\\n\\n@blu@y\\nz'], ['@str@@bla@x\\ny'], ['one\\n@str@two'], ['@whi@a@red@b\\nc\\n@str@d@bla@e\\nf']];
     P('IF_SETTEXT', 'COM', { noalts: true, extra: ['N', '0'], strs: TEXTS[0], strAlts: TEXTS.slice(1), setups: ['-', 'p', 'pP', 'qQ'] });
 
@@ -335,7 +315,7 @@ export function playerOps(dir: string) {
         '                (of itself when alone); heronobody: a player who is gone',
         '  world         the players are in their zones',
         '  terrain       the collision of the ServerOps file',
-        '  nodebug       Environment.NODE_DEBUG is off (it is on otherwise)',
+        '  nodebug       Environment.node.debug is off (it is on otherwise)',
         '  hunted        HUNTALL has run from (3200, 3200) with distance 5',
         '  huntnext      and HUNTNEXT once more',
         'JavaRandom.nextDouble() is fixed at 0.5 (STAT_RANDOM). P_WALK\'s route is',

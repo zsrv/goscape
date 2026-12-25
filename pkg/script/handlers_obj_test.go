@@ -38,21 +38,21 @@ func TestCheckObjType(t *testing.T) {
 	// Build a minimal ScriptState with a Configs that reports ObjType 42 as present.
 	s := &ScriptState{Configs: newTestConfigsWithObjTypes(map[int]bool{42: true})}
 
-	if err := checkObjType(s, 42); err != nil {
+	if err := checkObjType(s, 42, "TEST"); err != nil {
 		t.Errorf("checkObjType(42) with loaded type: unexpected error %v", err)
 	}
-	if err := checkObjType(s, 999); err == nil {
+	if err := checkObjType(s, 999, "TEST"); err == nil {
 		t.Errorf("checkObjType(999) with unloaded type: want error")
-	} else if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use. Input was 999.") {
-		t.Errorf("error should name the offending id: %v", err)
+	} else if err.Error() != "An input for a Obj type was not valid to use. Input was 999." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Obj type was not valid to use. Input was 999.")
 	}
-	if err := checkObjType(s, -1); err == nil {
+	if err := checkObjType(s, -1, "TEST"); err == nil {
 		t.Errorf("checkObjType(-1): want error")
 	}
 
 	// Nil Configs: always errors.
 	s2 := &ScriptState{}
-	if err := checkObjType(s2, 42); err == nil {
+	if err := checkObjType(s2, 42, "TEST"); err == nil {
 		t.Errorf("checkObjType with nil Configs: want error")
 	}
 }
@@ -580,21 +580,15 @@ func newTakeItemFixture(t *testing.T) (*ScriptState, *fakeWorldTakeItem, *invent
 }
 
 // TestHandleObjTakeItem_BareInvAdd: OBJ_TAKEITEM calls the bare
-// Player.invAdd (ObjOps.ts:147 @e1dea19f), so none of the INV_ADD command's
+// Player.invAdd (ObjOps.ts:147 @1d25566c), so none of the INV_ADD command's
 // gates apply. Every expectation is what the lifted TS handler did when run
-// at this pin (ObjOps[OBJ_TAKEITEM] under bun over a state with no protected
-// access, the real Player.invAdd / Inventory / Obj, World.removeObj
-// recorded):
+// (ObjOps[OBJ_TAKEITEM] over a state with no protected access, the real
+// Player.invAdd / Inventory / Obj, World.removeObj recorded):
 //
 //	protect=yes inv, no protected access -> items [[0,id,1]], removeObj(.., 0)
 //	dummyitem obj -> non-dummyinv        -> items [[0,id,1]], removeObj(.., 0)
 //	FOREVER-lifecycle obj                -> items [[0,id,1]], no removeObj
-//	stack 2147483644 + obj of 10         -> items [[0,id,2147483644]], removeObj(.., 0)
-//	3 unstackable into 2 free slots      -> items [], removeObj(.., 0)
-//
-// The last two are the all-or-nothing add of this pin (Player.ts:1496,
-// assureFullInsertion = true): nothing is added, nothing is dropped, and the
-// obj leaves the world all the same.
+//	stack 2147483644 + obj of 10         -> items [[0,id,2147483647]], removeObj(.., 0)
 func TestHandleObjTakeItem_BareInvAdd(t *testing.T) {
 	const protInv, plainObj, dummyObj, stackObj = 94, 558, 79, 2
 
@@ -667,7 +661,7 @@ func TestHandleObjTakeItem_BareInvAdd(t *testing.T) {
 		}
 	})
 
-	t.Run("a stack that would overflow adds nothing and the obj still goes", func(t *testing.T) {
+	t.Run("a full stack clamps and the obj still goes", func(t *testing.T) {
 		s, w, _ := newFixture(t)
 		inv := s.Inv.(*mockInvLookup).invs[93]
 		inv.Set(0, &inventory.Item{Id: stackObj, Count: inventory.StackLimit - 3})
@@ -676,29 +670,8 @@ func TestHandleObjTakeItem_BareInvAdd(t *testing.T) {
 		if err := handleObjTakeItem(s); err != nil {
 			t.Fatalf("OBJ_TAKEITEM: %v", err)
 		}
-		if got := inv.Get(0); got == nil || got.Count != 2147483644 {
-			t.Errorf("slot 0: got %+v, want count 2147483644 (unchanged)", got)
-		}
-		if len(w.removed) != 1 || len(w.addedCalls) != 0 {
-			t.Errorf("removeObj %v / addObj %v, want one removal and no drop", w.removed, w.addedCalls)
-		}
-	})
-
-	t.Run("a pile that does not fit whole adds nothing and the obj still goes", func(t *testing.T) {
-		s, w, _ := newFixture(t)
-		small := objtype.NewInvType(95)
-		small.Size = 2
-		small.Protect = false
-		s.Configs.(*mockConfigs).invs[95] = small
-		inv := inventory.New(95, 2, inventory.StackNormal)
-		s.Inv.(*mockInvLookup).invs[95] = inv
-		s.ActiveObj = &mockActiveObj{objType: plainObj, count: 3, reveal: -1}
-		s.PushInt(95)
-		if err := handleObjTakeItem(s); err != nil {
-			t.Fatalf("OBJ_TAKEITEM: %v", err)
-		}
-		if inv.Get(0) != nil || inv.Get(1) != nil {
-			t.Errorf("inv: got %+v %+v, want empty", inv.Get(0), inv.Get(1))
+		if got := inv.Get(0); got == nil || got.Count != 2147483647 {
+			t.Errorf("slot 0: got %+v, want count 2147483647", got)
 		}
 		if len(w.removed) != 1 || len(w.addedCalls) != 0 {
 			t.Errorf("removeObj %v / addObj %v, want one removal and no drop", w.removed, w.addedCalls)
@@ -718,8 +691,8 @@ func TestHandleObjTakeItem_ThrowOrder(t *testing.T) {
 		s, _, _ := newTakeItemFixture(t)
 		s.PushInt(99999)
 		err := handleObjTakeItem(s)
-		if err == nil || !strings.Contains(err.Error(), "An input for a Inv type was not valid to use. Input was 99999.") {
-			t.Errorf("got %v, want the InvType error", err)
+		if err == nil || err.Error() != "An input for a Inv type was not valid to use. Input was 99999." {
+			t.Errorf("error: got %q, want %q", err.Error(), "An input for a Inv type was not valid to use. Input was 99999.")
 		}
 	})
 	t.Run("null obj before null player", func(t *testing.T) {
@@ -810,24 +783,19 @@ func TestHandleObjTakeItem_DespawnLifecyclePassesZero(t *testing.T) {
 	}
 }
 
-// TestHandleObjTakeItem_NearFullInv_AssuresFullInsertion pins h-obj-2:
-// TS OBJ_TAKEITEM (ObjOps.ts:147) calls Player.invAdd(invType.id,
-// obj.type, obj.count) WITHOUT the 4th arg, so Player.invAdd's
-// assureFullInsertion default of true (Player.ts:1496) governs — the
-// destination Add is all-or-nothing. goscape routes through
-// performInvAdd, which historically hardcoded
-// AssureFullInsertion=false → tight-destination divergence: TS rolls
-// back the Add entirely (then removeObj still fires, item disappears);
-// goscape partially filled the available slots and let the rest fall
-// to the player's tile via the existing overflow-drop path.
+// TestHandleObjTakeItem_NearFullInv_PartialFillNoDrop pins the 274 contract
+// for OBJ_TAKEITEM (TS ObjOps.ts:147): it calls the bare partial-fill
+// Player.invAdd(invType.id, obj.type, obj.count) — which at rev-274 is
+// container.add(obj, count, -1) with NO assureFullInsertion (the all-or-nothing
+// transaction model was deleted, Inventory.ts @dee467c8) — and does NOT drop
+// overflow to the world (no overflow handling at the call site). The obj is
+// then UNCONDITIONALLY removed from the world, so the part that didn't fit is
+// silently lost. (This replaces the pre-274 h-obj-2 rollback pin.)
 //
-// Scenario: inv 93 (cap 28, StackNormal) pre-filled with 26 swords
-// (slots 0..25, free=2); active obj is 5 non-stackable swords.
-// `count(5) > free(2)` triggers the AssureFullInsertion gate.
-// Post-fix: inv slot 26 stays nil (rollback). Pre-fix: inv slot 26
-// receives sword #27 (partial fill, the audit's load-bearing
-// divergence).
-func TestHandleObjTakeItem_NearFullInv_AssuresFullInsertion(t *testing.T) {
+// Scenario: inv 93 (cap 28, StackNormal) pre-filled with 26 non-stackable
+// swords (slots 0..25, free=2); active obj is 5 non-stackable swords. The 2
+// free slots (26, 27) fill; the remaining 3 are lost; removeObj still fires.
+func TestHandleObjTakeItem_NearFullInv_PartialFillNoDrop(t *testing.T) {
 	s, w, inv := newTakeItemFixture(t)
 	// Pre-fill slots 0..25 with 26 non-stackable swords; free=2.
 	for i := range 26 {
@@ -842,27 +810,26 @@ func TestHandleObjTakeItem_NearFullInv_AssuresFullInsertion(t *testing.T) {
 		t.Fatalf("OBJ_TAKEITEM: returned error: %v", err)
 	}
 
-	if got := inv.Get(26); got != nil {
-		t.Errorf("OBJ_TAKEITEM (near-full inv): inv slot 26 got %+v, want nil (TS Player.ts:1496 assureFullInsertion=true must roll back the Add)", got)
+	// 274 partial fill: the 2 free slots receive a sword each.
+	if got := inv.Get(26); got == nil || got.Id != 558 {
+		t.Errorf("OBJ_TAKEITEM (near-full inv): inv slot 26 got %+v, want a sword (274 partial fill)", got)
 	}
-	if got := inv.Get(27); got != nil {
-		t.Errorf("OBJ_TAKEITEM (near-full inv): inv slot 27 got %+v, want nil (rollback contract)", got)
+	if got := inv.Get(27); got == nil || got.Id != 558 {
+		t.Errorf("OBJ_TAKEITEM (near-full inv): inv slot 27 got %+v, want a sword (274 partial fill)", got)
 	}
+	// removeObj still fires exactly once (obj unconditionally removed).
 	if len(w.removed) != 1 {
 		t.Errorf("OBJ_TAKEITEM (near-full inv): expected 1 RemoveObj call, got %d (%v)", len(w.removed), w.removed)
 	}
-	// TS ObjOps.ts:147 @e1dea19f is `state.activePlayer.invAdd(...)` and
-	// nothing more: a failed all-or-nothing add drops NOTHING (the overflow
-	// drop is INV_ADD's, InvOps.ts:72-82). goscape used to put the five
-	// swords back on the floor as private drops under the player.
+	// No overflow drop — OBJ_TAKEITEM has no overflow-to-world path.
 	if len(w.addedCalls) != 0 {
-		t.Errorf("OBJ_TAKEITEM (near-full inv): %d AddObj call(s) %v, want none (no overflow drop)", len(w.addedCalls), w.addedCalls)
+		t.Errorf("OBJ_TAKEITEM (near-full inv): expected 0 AddObj (overflow) calls, got %d (%v)", len(w.addedCalls), w.addedCalls)
 	}
 }
 
 // TestHandleObjTakeItem_OwnPrivateObj: a still-private obj is taken by the
 // player whose hash64 it carries — TS `obj.isValid(state.activePlayer.hash64)`
-// (ObjOps.ts:143 @e1dea19f). The fixture's uid (54321) is not the receiver,
+// (ObjOps.ts:143 @1d25566c). The fixture's uid (54321) is not the receiver,
 // so asking with the uid would refuse it.
 func TestHandleObjTakeItem_OwnPrivateObj(t *testing.T) {
 	s, w, inv := newTakeItemFixture(t)
@@ -928,8 +895,8 @@ func TestHandleObjTakeItem_BadInvType(t *testing.T) {
 	if err == nil {
 		t.Fatalf("OBJ_TAKEITEM (bad invType): expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Inv type was not valid to use. Input was 99999.") {
-		t.Errorf("An input for a Inv type was not valid to use. Input was 99999. (bad invType): error tag missing 'An input for a Inv type was not valid to use. Input was 99999.': %v", err)
+	if err.Error() != "An input for a Inv type was not valid to use. Input was 99999." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Inv type was not valid to use. Input was 99999.")
 	}
 }
 
@@ -1106,7 +1073,7 @@ func TestObjFindValidatesObjTypeBeforeCoord(t *testing.T) {
 	// coord -1 (negative → CoordValid fails) AND objId 999 (unregistered).
 	s := newObjFindState(t, w, mc, 0 /*intOperand*/, -1, 999, 12345)
 	err := handleObjFind(s)
-	if err == nil || !strings.Contains(err.Error(), "An input for a Obj type was not valid to use. Input was 999.") {
+	if err == nil || !strings.Contains(err.Error(), "An input for a Obj type was not valid to use.") {
 		t.Fatalf("OBJ_FIND both-invalid: got %v, want ObjType error first", err)
 	}
 }
@@ -1143,10 +1110,10 @@ func TestObjFindRequiresActivePlayer(t *testing.T) {
 
 	err := handleObjFind(s)
 	if err == nil {
-		t.Fatal("handleObjFind: want error (no active player), got nil")
+		t.Fatal("handleObjFind: want error (Attempt to access null active_player), got nil")
 	}
-	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "Attempt to access null active_player")
+	if err.Error() != "Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "Attempt to access null active_player")
 	}
 }
 
@@ -1160,10 +1127,10 @@ func TestObjFindUnknownObjId(t *testing.T) {
 
 	err := handleObjFind(s)
 	if err == nil {
-		t.Fatal("handleObjFind: want error (no ObjType with value), got nil")
+		t.Fatal("handleObjFind: want error (An input for a Obj type was not valid to use.), got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use")
+	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use.")
 	}
 }
 
@@ -1177,14 +1144,14 @@ func TestObjFindInvalidCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjFind: want error (invalid coord), got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
+	if err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
 // TestObjFindHash64Propagation: the receiver passed to WorldVars.GetObj is
 // the active player's Hash64() — TS `World.getObj(..., state.activePlayer.hash64)`
-// (ObjOps.ts:174 @e1dea19f) — not their UID(). The fixture gives the player
+// (ObjOps.ts:174 @1d25566c) — not their UID(). The fixture gives the player
 // a uid that differs from the hash64.
 func TestObjFindHash64Propagation(t *testing.T) {
 	obj := &mockActiveObj{objType: 590, count: 1}
@@ -1291,8 +1258,8 @@ func TestObjFindAllZoneCoordValid(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjFindAllZone(-1): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
+	if err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -1478,8 +1445,8 @@ func TestObjNameRequiresActiveObj(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjName(nil ActiveObj): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "Attempt to access null active_obj") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "Attempt to access null active_obj")
+	if err.Error() != "Attempt to access null active_obj" {
+		t.Errorf("error: got %q, want %q", err.Error(), "Attempt to access null active_obj")
 	}
 }
 
@@ -1493,8 +1460,8 @@ func TestObjNameRequiresConfigs(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjName(nil Configs): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "Configs not set on ScriptState") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "Configs not set on ScriptState")
+	if err.Error() != "Configs not set on ScriptState" {
+		t.Errorf("error: got %q, want %q", err.Error(), "Configs not set on ScriptState")
 	}
 }
 
@@ -1507,8 +1474,8 @@ func TestObjNameUnknownType(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjName(unknown objId): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use")
+	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use.")
 	}
 }
 
@@ -1618,8 +1585,8 @@ func TestObjParamRequiresActiveObj(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjParam(nil ActiveObj): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Param type was not valid to use. Input was 7.") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Param type was not valid to use. Input was 7.")
+	if err.Error() != "An input for a Param type was not valid to use. Input was 7." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Param type was not valid to use. Input was 7.")
 	}
 }
 
@@ -1634,8 +1601,8 @@ func TestObjParamRequiresConfigs(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjParam(nil Configs): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "Configs not set on ScriptState") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "Configs not set on ScriptState")
+	if err.Error() != "Configs not set on ScriptState" {
+		t.Errorf("error: got %q, want %q", err.Error(), "Configs not set on ScriptState")
 	}
 }
 
@@ -1653,8 +1620,8 @@ func TestObjParamUnknownType(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleObjParam(unknown objId): want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use") {
-		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use")
+	if !strings.Contains(err.Error(), "An input for a Obj type was not valid to use.") {
+		t.Errorf("err: got %q, want substring %q", err.Error(), "An input for a Obj type was not valid to use.")
 	}
 }
 

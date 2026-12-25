@@ -45,24 +45,10 @@ const (
 	BlockWalkNone BlockWalk = iota
 	BlockWalkNpc
 	BlockWalkAll
-)
-
-// stepStatus is the tri-state return classification from (*Npc).stepOnce
-// and (*Player).stepOnce. Mirrors TS PathingEntity.takeStep's
-// (number | null) return where the wrapper (validateAndAdvanceStep)
-// dispatches on the value:
-//
-//	stepBlocked = TS null   → transient block; waypointIndex preserved (NAI-176 D2)
-//	stepDone    = TS -1     → waypoint reached or no-move; wrapper decrements + recurses
-//	stepMoved   = TS number → position applied inline; wrapper returns dir
-//
-// Mirrors PathingEntity.ts:617-683 (takeStep) + 202-232 (validateAndAdvanceStep).
-type stepStatus int
-
-const (
-	stepMoved stepStatus = iota
-	stepDone
-	stepBlocked
+	// BlockWalkPlayer is the player posture, new at TS 8139461a
+	// (BlockWalk.ts:5 @1d25566c). Players own PLAYER_OCC rather than
+	// sharing the npc occupancy flag.
+	BlockWalkPlayer
 )
 
 // entity is implemented by all targetable game objects.

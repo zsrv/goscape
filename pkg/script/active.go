@@ -1,23 +1,31 @@
 package script
 
-// WealthEvent captures a single wealth-affecting event for the logger.
-// Mirrors TS WealthEventParams plus WealthEvent.session_uuid
-// (tracking/WealthEvent.ts:7-21 @e1dea19f), as raised by the addWealthEvent
-// callers in InvOps.ts, ObjOps.ts and PlayerOps.ts. Player.AddWealthEvent
-// hands it to the world, which filters, groups and posts it every tick.
+// WealthEvent captures a single wealth-affecting event for analytics.
+// Mirrors TS WealthEvent (WealthEvent.ts:18-21 @2e3bcf43) + WealthEventParams
+// (WealthEvent.ts:7-16). Goscape AddWealthEvent appends to an
+// in-memory log only per NAI-162-D-WEALTHEVENT-IN-MEMORY-ONLY;
+// analytics RPC integration deferred.
+//
+// rev-254 pin-advance A3 (TS 43e02957..2e3bcf43): the account_id /
+// account_session pair collapses into the single session_uuid key
+// (WealthEvent.ts:20 @2e3bcf43) and recipient_id is removed
+// (WealthEventParams keeps only recipient_session?, WealthEvent.ts:13).
 type WealthEvent struct {
 	EventType    int
 	AccountItems []WealthItem
 	AccountValue int
 
-	// SessionUUID is the per-login session of the player who owns the
-	// event — TS WealthEvent.session_uuid (WealthEvent.ts:20 @e1dea19f).
-	// Stamped by Player.AddWealthEvent; producers leave it empty.
+	// SessionUUID is the per-login session correlation key of the
+	// player who owns this event. Stamped by Player.AddWealthEvent
+	// from Player.session ('headless' default; client UUID for
+	// connected players — Player.ts:311 + NetworkPlayer ctor @2e3bcf43).
+	// TS WealthEvent.session_uuid (WealthEvent.ts:20).
 	SessionUUID string
 
-	// RecipientSession, RecipientItems and RecipientValue are the optional
-	// counterparty half — TS WealthEventParams.recipient_session?,
-	// recipient_items? and recipient_value? (WealthEvent.ts:13-15).
+	// RecipientSession is the optional per-login session UUID of the
+	// counterparty; set by trade/PvP/duel callers from toPlayer.session
+	// (TS InvOps.ts:454/489/707 @2e3bcf43).
+	// TS WealthEventParams.recipient_session? (WealthEvent.ts:13).
 	RecipientSession string
 	RecipientItems   []WealthItem
 	RecipientValue   int
@@ -82,8 +90,7 @@ type ActivePlayer interface {
 	//
 	// Returns a non-nil error when scriptID does not resolve to a
 	// registered script (mirrors TS PlayerOps.ts:103-105 throw). The
-	// goscape error is `fmt.Errorf("unable to find queue script: %d",
-	// scriptID)`.
+	// error is NoScriptError("queue", scriptID), the reference's message.
 	//
 	// (S5h: renamed from EnqueueScript to carry type. NAI-26 Bundle 1:
 	// renamed from EnqueueScriptTyped to carry parallel-slice args and
@@ -263,6 +270,13 @@ type ActivePlayer interface {
 	// NAI-117.
 	SetRun(value int)
 
+	// SetTempRun sets the one-tick temporary run flag. Mirrors TS field
+	// write `state.activePlayer.tempRun = 1` at PlayerOps.ts:1277
+	// @1d25566c (P_TEMPRUN). The flag is consumed and cleared by the
+	// movement step, exactly like the ctrl-held tempRun the move-click
+	// handler already sets.
+	SetTempRun(value int)
+
 	// RunEnergy returns the player's current run-energy value as an
 	// int (range [0, 10000]). Mirrors TS `state.pushInt(player.runenergy)`
 	// at Engine-TS PlayerOps.ts:1177. NAI-117.
@@ -308,9 +322,10 @@ type ActivePlayer interface {
 	// leaving any main modal open.
 	OpenSide(com int)
 
-	// OpenMainSide opens mainCom as the main modal and sideCom as the
-	// side modal simultaneously.
-	OpenMainSide(mainCom, sideCom int)
+	// OpenMainModalSide opens mainCom as the main modal and sideCom as the
+	// side modal simultaneously. Renamed from OpenMainSide at 244 to
+	// match TS openMainSideModal→openMainModalSide rename (9aadcec4).
+	OpenMainModalSide(mainCom, sideCom int)
 
 	// OpenTutorial opens com as the tutorial-overlay component. Per TS,
 	// opening the tutorial does NOT close any other modal — the TUT bit
@@ -384,9 +399,12 @@ type ActivePlayer interface {
 	// currently-active tab. Fire-and-forget; no server-side persistence.
 	IfSetTabActive(tab int)
 
-	// SetResumeButtons stores the 5 resume-button interface ids for
-	// later consumption by P_PAUSEBUTTON. No wire op is emitted.
-	SetResumeButtons(b1, b2, b3, b4, b5 int)
+	// AddResumeButton appends one resume-button interface id for later
+	// consumption by the resume-button gate. No wire op is emitted.
+	// 2e3bcf43 (254 pin-advance): replaces the 43e02957-era
+	// SetResumeButtons(b1..b5) — TS IF_ADDRESUMEBUTTON pushes one com id
+	// onto the growable Player.resumeButtons array.
+	AddResumeButton(comId int)
 
 	// S5g: dialog suspension.
 
@@ -413,13 +431,13 @@ type ActivePlayer interface {
 	StopAction()
 
 	// HasInteraction reports whether the player has a current interaction
-	// target (i.e., `target != nil`). Used by BUSY2 (opcode 2006). Mirrors
+	// target (i.e., `target != nil`). Used by BUSY2 (opcode 2119). Mirrors
 	// TS Player.hasInteraction at Engine-TS/.../PathingEntity.ts. NAI-120
 	// Bundle 2B.
 	HasInteraction() bool
 
 	// HasWaypoints reports whether the player has waypoints queued
-	// (waypointIndex >= 0). Used by BUSY2 (opcode 2006). Mirrors TS
+	// (waypointIndex >= 0). Used by BUSY2 (opcode 2119). Mirrors TS
 	// Player.hasWaypoints. NAI-120 Bundle 2B.
 	HasWaypoints() bool
 
@@ -518,29 +536,30 @@ type ActivePlayer interface {
 	// HintNpc directs the client to render a hint arrow pointing at the
 	// NPC with the given nid (slot id). Mirrors TS Player.hintNpc at
 	// Player.ts:2174-2176, which writes a HintArrow(type=1) packet.
-	// Called by the HINT_NPC (opcode 2028) handler.
+	// Called by the HINT_NPC (opcode 2032) handler.
 	HintNpc(nid int)
 
 	// HintCoord directs the client to render a hint arrow at the (x, z) tile
 	// with the given offset (2..6, sub-tile arrow position) and height.
 	// Mirrors TS Player.hintTile at Player.ts:2178-2180; called by the
-	// HINT_COORD (opcode 2027) handler. NAI-39.
+	// HINT_COORD (opcode 2031) handler. NAI-39.
 	HintCoord(offset, x, z, height int)
 
 	// HintPlayer directs the client to render a hint arrow pointing at the
-	// player in slot `slot`. Mirrors TS Player.hintPlayer at
-	// Player.ts:2182-2184; called by the HINT_PL (opcode 2029) handler.
+	// player with the given slot. Mirrors TS Player.hintPlayer (254:
+	// HINT_PL reads activePlayer2.slot, PlayerOps.ts:989 @2e3bcf43).
 	// NAI-39.
 	HintPlayer(slot int)
 
 	// HintStop directs the client to clear any active hint arrow. Mirrors
 	// TS Player.stopHint at Player.ts:2186-2188; called by the HINT_STOP
-	// (opcode 2030) handler. NAI-39.
+	// (opcode 2034) handler. NAI-39.
 	HintStop()
 
-	// Slot returns the player's authoritative slot id (the index into the
-	// world's player array). Mirrors TS Player.slot. Consumed by HINT_PL,
-	// which reads activePlayer2.slot. NAI-39.
+	// Slot returns the player's protocol slot (wire identity; Npc's
+	// Slot() returns nid). Mirrors TS Player.slot at the 254 pin
+	// (pid renamed to slot at a8186b95). Consumed by HINT_PL, which
+	// reads activePlayer2.slot. NAI-39.
 	Slot() int
 
 	// StaffModLevel returns the player's staff moderation level.
@@ -556,7 +575,7 @@ type ActivePlayer interface {
 	UID() int
 
 	// Hash64 is TS Player.hash64: the base-37 encoding of the username
-	// (PlayerLoading.ts:32 @e1dea19f). Unlike UID it does not contain the
+	// (PlayerLoading.ts:30 @1d25566c). Unlike UID it does not contain the
 	// slot, so it identifies the same account across sessions. Hero-point
 	// ledgers are keyed by it (NPC_HEROPOINTS, BOTH_HEROPOINTS) and
 	// FINDHERO / NPC_FINDHERO resolve it with World.getPlayerByHash64. It
@@ -572,10 +591,12 @@ type ActivePlayer interface {
 	AccountID() int64
 
 	// RecipientSession returns this player's per-login session UUID
-	// ('headless' when the player has none — the TS Player.session field
-	// default). Used when this player is the COUNTERPARTY of a wealth
-	// event: TS `recipient_session: toPlayer.session` (InvOps.ts:454, 489,
-	// 707 @e1dea19f).
+	// ('headless' when the player has none — the TS Player.session
+	// field default). Used when this player is the COUNTERPARTY of a
+	// wealth event. Mirrors TS `recipient_session: toPlayer.session`
+	// (InvOps.ts:454/489/707 @2e3bcf43); the 244-era
+	// isClientConnected/'disconnected' fork was deleted upstream with
+	// the NetworkPlayer addWealthEvent override (rev-254 A3).
 	RecipientSession() string
 
 	// X returns the player's current absolute world X coord. Used by
@@ -659,7 +680,7 @@ type ActivePlayer interface {
 	// SetInteractionScriptPlayerT anchors the player on `player2` with
 	// trigger ApPlayerT as a script-queued interaction (TS
 	// Interaction.SCRIPT) and stores `spellCom` as targetSubject.com (the UI
-	// component id of the spell being cast). Matches TS PlayerOps.ts:1127-1135
+	// component id of the spell being cast). Matches TS PlayerOps.ts:1192-1200
 	// (P_OPPLAYERT): `setInteraction(Interaction.SCRIPT, target,
 	// ServerTriggerType.APPLAYERT, spellId)`. The player twin of
 	// SetInteractionScriptNpcT.
@@ -690,13 +711,13 @@ type ActivePlayer interface {
 	SetAnimProtect(v int)
 
 	// WalkTrigger returns the active player's queued walktrigger script
-	// id, or -1 if none. Read by GETWALKTRIGGER (opcode 2023) and by
+	// id, or -1 if none. Read by GETWALKTRIGGER (opcode 2118) and by
 	// (*Player).processWalktrigger before firing. Mirrors TS
 	// Player.walktrigger getter at Player.ts:1057-1070.
 	WalkTrigger() int
 
 	// SetWalkTrigger writes the queued walktrigger script id. -1 clears.
-	// Written by P_WALKTRIGGER (opcode 2128); also written by
+	// Written by WALKTRIGGER (opcode 2095); also written by
 	// (*Player).processWalktrigger to -1 immediately before script
 	// dispatch (TS clear-before-check semantics). Mirrors TS
 	// Player.walktrigger setter at PlayerOps.ts:1035-1037.
@@ -716,10 +737,10 @@ type ActivePlayer interface {
 	// S7e: character-design save gate.
 
 	// SetAllowDesign updates the active player's allowDesign flag. When true,
-	// the client's IdkSaveDesign inbound packet (character-design recustomise)
+	// the client's IfPlayerDesign inbound packet (character-design recustomise)
 	// is permitted to apply. Mirrors TS Player.allowDesign
 	// (Engine-TS/src/engine/entity/Player.ts:323). The handler coerces the
-	// popped int via v==1 before calling. Reader path (IdkSaveDesignHandler)
+	// popped int via v==1 before calling. Reader path (IfPlayerDesignHandler)
 	// unported — deviation S7e-D1.
 	SetAllowDesign(v bool)
 
@@ -729,21 +750,20 @@ type ActivePlayer interface {
 	// see handleMidiSong / handleMidiJingle in handlers_player.go.
 	LowMemory() bool
 
-	// PlaySong sends a MIDI song by name to the client. Called by the
-	// MIDI_SONG script opcode (PlayerOps.ts:796-804). Implementation
-	// performs TS name normalization (lowercase + spaces→underscores),
-	// looks up the preloaded blob + CRC, and writes MidiSong; silent
-	// no-op on empty name or missing PRELOADED entry (mirrors TS guard
-	// `if (song && crc)` at Player.ts:1910).
-	PlaySong(name string)
+	// PlaySong sends a MIDI song by TRACK ID to the client. Called by
+	// the MIDI_SONG script opcode (PlayerOps.ts:807-816 @2e3bcf43:
+	// `player.playSong(id)`). A10: id-based — the 244-era name
+	// normalization + registry lookup moved to script compile time
+	// (ScriptVarType MIDI).
+	PlaySong(id int)
 
-	// PlayJingle sends a short MIDI jingle by name to the client. Called
-	// by the MIDI_JINGLE script opcode (PlayerOps.ts:806-816).
-	// Implementation performs TS name normalization (lowercase +
-	// underscores→spaces), looks up the preloaded blob, and writes
-	// MidiJingle; silent no-op on empty name or missing PRELOADED entry
-	// (mirrors TS guard `if (jingle)` at Player.ts:1923).
-	PlayJingle(delay int, name string)
+	// PlayJingle sends a short MIDI jingle by TRACK ID to the client;
+	// the wire delay derives from the boot-time Midi length cache
+	// (TS Player.ts:1989-1991 @2e3bcf43: `this.write(new MidiJingle(id,
+	// Midi.getLength(id)))`). Called by the MIDI_JINGLE script opcode
+	// (PlayerOps.ts:818-827). A10: id-based; the script-supplied delay
+	// parameter is gone.
+	PlayJingle(id int)
 
 	// PlaySynth sends a synthesized sound effect to the client. Called
 	// by the SOUND_SYNTH script opcode (PlayerOps.ts:466-474). No name
@@ -778,9 +798,7 @@ type ActivePlayer interface {
 
 	// HeroPointsClear resets the player's hero-point contributor ledger.
 	// Called by STAT_ADD / STAT_BOOST / STAT_HEAL on the HP-full branch
-	// (PlayerOps.ts:513-515, :552-554, :609-611). Parallel to
-	// ActiveNpc.HeroPointsClear (used by NPC_STATHEAL HP-full branch).
-	// NAI-120 Bundle 2D follow-up.
+	// (PlayerOps.ts:513-515, :552-554, :609-611). NAI-120 Bundle 2D follow-up.
 	HeroPointsClear()
 
 	// ChangeStat fires the [changestat,<skill>] trigger for the given
@@ -827,7 +845,7 @@ type ActivePlayer interface {
 	// Called by SETGENDER after checkGender pre-validates v ∈ [0, 1].
 	// Does NOT flip MaskAppearance — TS pattern requires a subsequent
 	// BUILDAPPEARANCE for the change to reach the client (mirrors
-	// SETIDKIT/SETSKINCOLOUR deferred-rebuild precedent).
+	// SETIDKIT/SETIDKCOLOUR deferred-rebuild precedent).
 	// Mirrors TS PlayerOps.ts:1104-1118.
 	SetGender(gender int)
 
@@ -843,14 +861,16 @@ type ActivePlayer interface {
 	// resolves to scriptID. Mirrors TS Player.unlinkQueuedScript with
 	// the default NORMAL arm (walks queue + weakQueue; engineQueue
 	// untouched). Backing impl at modules/world/player_script.go.
-	// NAI-161 T3 — wired by CLEARQUEUE (OpClearQueue, PlayerOps.ts:1045-1048).
+	// NAI-161 T3 — wired by CLEARQUEUE (OpClearQueue, PlayerOps.ts:1060-1063
+	// at pin 9aadcec4).
 	UnlinkQueuedScript(scriptID int)
 
-	// QueueCount returns the count of non-Weak queued requests whose
-	// script resolves to scriptID. Mirrors TS GETQUEUE iteration over
-	// queue.all() (PlayerOps.ts:907-911). Backing impl at
-	// modules/world/player_script.go. NAI-161 T3 — wired by GETQUEUE
-	// (OpGetQueue).
+	// QueueCount returns the count of queued requests whose script
+	// resolves to scriptID. Mirrors TS GETQUEUE iteration over BOTH
+	// queue and weakQueue (PlayerOps.ts:919-928 at pin 9aadcec4); the
+	// unified p.queue holds both, so the single loop covers them.
+	// Backing impl at modules/world/player_script.go. NAI-161 T3 —
+	// wired by GETQUEUE (OpGetQueue).
 	QueueCount(scriptID int) int
 
 	// NAI-162 B1: trivial-handler sweep #4 widenings.
@@ -932,7 +952,7 @@ type ActiveNpc interface {
 
 	// PlaySpotAnim schedules a spotanim graphic on the NPC for this tick
 	// at the given height with the given client-side delay. Used by
-	// SPOTANIM_NPC (opcode 2547). Mirrors TS Npc.spotanim. NAI-120 Bundle 2C.
+	// SPOTANIM_NPC (opcode 2542). Mirrors TS Npc.spotanim. NAI-120 Bundle 2C.
 	PlaySpotAnim(id, height, delay int)
 
 	// FaceCoord rotates the NPC to face absolute square (x, z). Wire coords
@@ -951,7 +971,7 @@ type ActiveNpc interface {
 	// reset). The revert, when it fires, takes the light path
 	// (resetOnRevert=false → typeId + uid + CHANGE_TYPE mask only).
 	// Mirrors TS Npc.changeType at Engine-TS/.../Npc.ts:427-449 with
-	// reset=false, dispatched from NPC_CHANGETYPE_KEEPALL (opcode 2506,
+	// reset=false, dispatched from NPC_CHANGETYPE_KEEPALL (opcode 2505,
 	// TS NpcOps.ts:465-471). No-op when duration < 1 OR when the NPC is dead.
 	ChangeTypeKeepAll(newType, duration int)
 
@@ -1012,7 +1032,7 @@ type ActiveNpc interface {
 	SetHuntMode(mode int)
 
 	// SetWalkTrigger sets the deferred AI-queue trigger index for the
-	// active NPC. Called by NPC_WALKTRIGGER (opcode 2545). Range
+	// active NPC. Called by NPC_WALKTRIGGER (opcode 2533). Range
 	// validation [0, 19] happens in the handler before -1 transform;
 	// this method just writes the field. Mirrors TS Npc.walktrigger
 	// at NpcOps.ts:488.
@@ -1055,11 +1075,11 @@ type ActiveNpc interface {
 
 	// QueueWaypoint clears any existing path and sets a single destination
 	// (level-implicit by current NPC level). Mirrors TS Npc.queueWaypoint
-	// at Engine-TS/.../Npc.ts. Used by NPC_WALK (opcode 2544).
+	// at Engine-TS/.../Npc.ts. Used by NPC_WALK (opcode 2543).
 	QueueWaypoint(x, z int)
 
 	// TargetOp returns the NPC's current targetOp/mode value (the field set
-	// by NPC_SETMODE / interaction binding). Used by NPC_GETMODE (opcode 2522).
+	// by NPC_SETMODE / interaction binding). Used by NPC_GETMODE (opcode 2520).
 	TargetOp() int
 
 	// ClearInteraction clears the NPC's current interaction binding.
@@ -1072,9 +1092,10 @@ type ActiveNpc interface {
 	// by NPC_SETMODE NULL-mode + no-target-fallthrough branches (NAI-36).
 	ResetDefaults()
 
-	// ClearPatrol resets nextPatrolTick to -1. Mirrors TS Npc.clearPatrol
-	// at Engine-TS/.../Npc.ts:377-379. Used by NPC_SETMODE PATROL branch
-	// (NAI-36).
+	// ClearPatrol resets the NPC's patrol state (point 0, stuck/dwell
+	// counters cleared). Mirrors TS Npc.clearPatrol at
+	// Engine-TS/.../Npc.ts:378-382 (@dee467c8). Used by NPC_SETMODE PATROL
+	// branch (NAI-36).
 	ClearPatrol()
 
 	// SetTargetOp sets n.targetOp directly (no interaction binding). Used
@@ -1093,7 +1114,7 @@ type ActiveNpc interface {
 	SetInteractionScript(target any, mode int)
 
 	// AddHeroPoints credits `amount` to `playerUID` on the NPC's hero-point
-	// ledger. Used by NPC_HEROPOINTS (opcode 2524) to track damage
+	// ledger. Used by NPC_HEROPOINTS (opcode 2521) to track damage
 	// contributions for loot routing. amount < 1 is a no-op (TS short-circuit).
 	// Mirrors TS Npc.heroPoints.addHero(...) at NpcOps.ts:479. NAI-120 Bundle 2D.
 	AddHeroPoints(playerUID, amount int)
@@ -1112,9 +1133,26 @@ type ActiveNpc interface {
 	// the NPC has no target (TS-equivalent). NAI-160 T7.
 	TargetWithinMaxRange() bool
 
+	// HasWaypoints reports whether the NPC has waypoints queued
+	// (waypointIndex >= 0). Mirrors TS PathingEntity.hasWaypoints —
+	// read by NPC_DESTINATION (NpcOps.ts:575-581 @dee467c8). New in 274.
+	HasWaypoints() bool
+
+	// WaypointDestination returns the raw packed coord at waypoints[0].
+	// Both TS and goscape store the waypoint queue reversed
+	// ([dest, …, first_step]), so this is the route's FINAL destination
+	// tile. Only meaningful while HasWaypoints() is true. Read by
+	// NPC_DESTINATION (TS pushes state.activeNpc.waypoints[0]). New in
+	// 274. Level-nibble note: pathfinder-built routes pack the NPC's real
+	// level on both sides; for single-tile QueueWaypoint paths TS packs
+	// level 0 ("level doesn't matter here") while goscape packs n.level —
+	// a pre-existing internal-representation deviation now observable
+	// through this op (x/z always match).
+	WaypointDestination() int
+
 	// HeroPointsClear resets the NPC's hero-point contributor ledger.
-	// Called by NPC_STATHEAL when HP reaches base (NpcOps.ts:253-256).
-	// NAI-162 B1.
+	// NOTE: NPC_STATHEAL no longer calls this (244: branch deleted,
+	// NpcOps.ts:240-252). Seam retained for forward-compat. NAI-162 B1.
 	HeroPointsClear()
 }
 
@@ -1123,6 +1161,7 @@ type ActiveNpc interface {
 // (S6j fireOpTriggerLoc) and LOC_FIND (future).
 type ActiveLoc interface {
 	LocType() int              // returns the LocType ID (from packed Loc.CurrentInfo bitfield)
+	BaseType() int             // the LocType ID the loc was created as (TS loc.type2); consumed by MAP_LOCADDUNSAFE
 	Coords() (x, z, level int) // world position; consumed by LOC_COORD
 	Angle() int                // rotation (0=west, 1=north, 2=east, 3=south); consumed by LOC_ANGLE
 	Shape() int                // shape (0..22 valid range); consumed by LOC_SHAPE

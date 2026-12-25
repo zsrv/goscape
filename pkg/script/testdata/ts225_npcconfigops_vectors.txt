@@ -1,9 +1,8 @@
-# One line per call of a real command handler of Engine-TS e1dea19f (the
-# rev-225 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS ba0a2ae0 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
-#   thrown at
 # 
 # operand   the instruction's int operand (1 = the `.`-prefixed command)
 # set-up    what is bound to the script state, one letter each:
@@ -17,13 +16,8 @@
 #           sop=<text> is the instruction's string operand, URI-encoded
 # ints      in push order; a token stands for the number given by its
 #           "#tok" line (N is -1, X an id no config has)
-# outcome   ok, or throw:<class of the thrown error>. The message itself
-#           (err.message, before ScriptRunner.execute puts the opcode in
-#           front of it) is the field "thrown message"; the Go handler must
-#           return an error with exactly that text. "thrown at" is the
-#           line of the reference that threw it — the throw statement, or
-#           for an error the JavaScript engine raised (throw:typeerror) the
-#           expression that did; its text is bun's (JavaScriptCore's).
+# outcome   ok, or throw:<class of the thrown error>; the message itself
+#           is the last field
 # effects   what the handler did, in order, "; "-separated: calls it made
 #           on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),
 #           fields it assigned, then how the script state changed (exec,
@@ -36,232 +30,182 @@
 # NpcConfigOps.ts.
 #tok N -1
 #tok NPCBIG 81
-#tok NPCCOUNT 1019
-#tok NPCEMPTYNAME 1017
+#tok NPCCOUNT 1017
 #tok NPCNODESC 437
-#tok NPCNONAME 1018
 #tok NPCNOOP 29
 #tok NPCP 1
-#tok NPINT 75
+#tok NPINT 77
 #tok NPINTDEF 1
 #tok NPSTRDEF 0
-#tok NPSTRNULL 52
-#tok PARAMCOUNT 208
+#tok NPSTRNULL 54
+#tok PARAMCOUNT 211
 #tok X 99999
-#cfg npc {"id":1,"name":"Man","debugname":"man","desc":"One of RuneScape's many citizens.","category":83,"size":1,"vislevel":2,"op":["Talk-to","Attack","Pickpocket",null,null],"attackrange":0,"respawnrate":50,"blockwalk":1,"stats":[1,1,1,7,1,1],"params":[[75,-21],[76,-21],[77,-21],[78,-21],[79,-21],[106,2]]}
-#cfg npc {"id":1018,"name":null,"debugname":"gen_npc_noname","desc":null,"category":-1,"size":1,"vislevel":-1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[]}
-#cfg npc {"id":1017,"name":"","debugname":"gen_npc_emptyname","desc":null,"category":-1,"size":1,"vislevel":-1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[]}
-#cfg npc {"id":437,"name":"Brownie","debugname":"macro_brownimp","desc":null,"category":-1,"size":1,"vislevel":1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[[107,169],[93,170],[108,172],[110,4],[111,5],[112,3]]}
-#cfg npc {"id":29,"name":"Chuck","debugname":"chuck_woodman","desc":"He's a lumberjack, and he's ok.","category":-1,"size":1,"vislevel":1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[[80,7],[75,6],[76,7],[77,7]]}
-#cfg npc {"id":81,"name":"Cow","debugname":"cow","desc":"It's a dairy cow.","category":90,"size":2,"vislevel":2,"op":[null,"Attack",null,null,null],"attackrange":0,"respawnrate":90,"blockwalk":1,"stats":[1,1,1,8,1,1],"params":[[81,-15],[80,-15],[75,-21],[76,-21],[77,-21],[78,-21],[79,-21],[106,2],[107,59],[93,60],[108,62],[110,260],[111,261],[112,259]]}
-#cfg param {"id":75,"debugname":"stabdefence","type":105,"defaultInt":0,"defaultString":null}
+#cfg npc {"id":1,"name":"Man","debugname":"man","desc":"One of RuneScape's many citizens.","category":88,"size":1,"vislevel":2,"op":["Talk-to","Attack","Pickpocket",null,null],"attackrange":0,"respawnrate":50,"blockwalk":1,"stats":[1,1,1,7,1,1],"params":[[77,-21],[78,-21],[79,-21],[80,-21],[81,-21],[109,2]]}
+#cfg npc {"id":437,"name":"Brownie","debugname":"brownimp","desc":null,"category":-1,"size":1,"vislevel":1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[[110,169],[95,170],[111,172],[113,4],[114,5],[115,3]]}
+#cfg npc {"id":29,"name":"Chuck","debugname":"chuck_woodman","desc":"He's a lumberjack, and he's ok.","category":-1,"size":1,"vislevel":1,"op":null,"attackrange":0,"respawnrate":100,"blockwalk":1,"stats":[1,1,1,1,1,1],"params":[[82,7],[77,6],[78,7],[79,7]]}
+#cfg npc {"id":81,"name":"Cow","debugname":"cow","desc":"It's a dairy cow.","category":95,"size":2,"vislevel":2,"op":[null,"Attack",null,null,null],"attackrange":0,"respawnrate":90,"blockwalk":1,"stats":[1,1,1,8,1,1],"params":[[83,-15],[82,-15],[77,-21],[78,-21],[79,-21],[80,-21],[81,-21],[109,2],[110,59],[95,60],[111,62],[113,260],[114,261],[115,259]]}
+#cfg param {"id":77,"debugname":"stabdefence","type":105,"defaultInt":0,"defaultString":null}
 #cfg param {"id":1,"debugname":"next_loc_stage","type":108,"defaultInt":-1,"defaultString":null}
 #cfg param {"id":0,"debugname":"lose_cape_message","type":115,"defaultInt":-1,"defaultString":"The gods reclaim the game as it touches the ground."}
-#cfg param {"id":52,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
-NC_NAME	0	-		NPCP	[]	ok		["Man"]			
-NC_NAME	0	-		NPCNONAME	[]	ok		["gen_npc_noname"]			
-NC_NAME	0	-		NPCEMPTYNAME	[]	ok		[""]			
-NC_NAME	0	-		NPCNODESC	[]	ok		["Brownie"]			
-NC_NAME	0	-		NPCNOOP	[]	ok		["Chuck"]			
-NC_NAME	0	-		NPCBIG	[]	ok		["Cow"]			
-NC_NAME	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_NAME	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_NAME	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_CATEGORY	0	-		NPCP	[]	ok	83	[]			
-NC_CATEGORY	0	-		NPCNONAME	[]	ok	-1	[]			
-NC_CATEGORY	0	-		NPCEMPTYNAME	[]	ok	-1	[]			
-NC_CATEGORY	0	-		NPCNODESC	[]	ok	-1	[]			
-NC_CATEGORY	0	-		NPCNOOP	[]	ok	-1	[]			
-NC_CATEGORY	0	-		NPCBIG	[]	ok	90	[]			
-NC_CATEGORY	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_CATEGORY	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_CATEGORY	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_DESC	0	-		NPCP	[]	ok		["One of RuneScape's many citizens."]			
-NC_DESC	0	-		NPCNONAME	[]	ok		["null"]			
-NC_DESC	0	-		NPCEMPTYNAME	[]	ok		["null"]			
-NC_DESC	0	-		NPCNODESC	[]	ok		["null"]			
-NC_DESC	0	-		NPCNOOP	[]	ok		["He's a lumberjack, and he's ok."]			
-NC_DESC	0	-		NPCBIG	[]	ok		["It's a dairy cow."]			
-NC_DESC	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_DESC	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_DESC	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_DEBUGNAME	0	-		NPCP	[]	ok		["man"]			
-NC_DEBUGNAME	0	-		NPCNONAME	[]	ok		["gen_npc_noname"]			
-NC_DEBUGNAME	0	-		NPCEMPTYNAME	[]	ok		["gen_npc_emptyname"]			
-NC_DEBUGNAME	0	-		NPCNODESC	[]	ok		["macro_brownimp"]			
-NC_DEBUGNAME	0	-		NPCNOOP	[]	ok		["chuck_woodman"]			
-NC_DEBUGNAME	0	-		NPCBIG	[]	ok		["cow"]			
-NC_DEBUGNAME	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_DEBUGNAME	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_DEBUGNAME	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_SIZE	0	-		NPCP	[]	ok	1	[]			
-NC_SIZE	0	-		NPCNONAME	[]	ok	1	[]			
-NC_SIZE	0	-		NPCEMPTYNAME	[]	ok	1	[]			
-NC_SIZE	0	-		NPCNODESC	[]	ok	1	[]			
-NC_SIZE	0	-		NPCNOOP	[]	ok	1	[]			
-NC_SIZE	0	-		NPCBIG	[]	ok	2	[]			
-NC_SIZE	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_SIZE	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_SIZE	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_VISLEVEL	0	-		NPCP	[]	ok	2	[]			
-NC_VISLEVEL	0	-		NPCNONAME	[]	ok	-1	[]			
-NC_VISLEVEL	0	-		NPCEMPTYNAME	[]	ok	-1	[]			
-NC_VISLEVEL	0	-		NPCNODESC	[]	ok	1	[]			
-NC_VISLEVEL	0	-		NPCNOOP	[]	ok	1	[]			
-NC_VISLEVEL	0	-		NPCBIG	[]	ok	2	[]			
-NC_VISLEVEL	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_VISLEVEL	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_VISLEVEL	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCP,NPINT	[]	ok	-21	[]			
-NC_PARAM	0	-		NPCP,NPINTDEF	[]	ok	-1	[]			
-NC_PARAM	0	-		NPCP,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]			
-NC_PARAM	0	-		NPCP,NPSTRNULL	[]	ok		["null"]			
-NC_PARAM	0	-		NPCP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNONAME,NPINT	[]	ok	0	[]			
-NC_PARAM	0	-		NPCNONAME,NPINTDEF	[]	ok	-1	[]			
-NC_PARAM	0	-		NPCNONAME,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]			
-NC_PARAM	0	-		NPCNONAME,NPSTRNULL	[]	ok		["null"]			
-NC_PARAM	0	-		NPCNONAME,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNONAME,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNONAME,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCEMPTYNAME,NPINT	[]	ok	0	[]			
-NC_PARAM	0	-		NPCEMPTYNAME,NPINTDEF	[]	ok	-1	[]			
-NC_PARAM	0	-		NPCEMPTYNAME,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]			
-NC_PARAM	0	-		NPCEMPTYNAME,NPSTRNULL	[]	ok		["null"]			
-NC_PARAM	0	-		NPCEMPTYNAME,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCEMPTYNAME,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCEMPTYNAME,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNODESC,NPINT	[]	ok	0	[]			
-NC_PARAM	0	-		NPCNODESC,NPINTDEF	[]	ok	-1	[]			
-NC_PARAM	0	-		NPCNODESC,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]			
-NC_PARAM	0	-		NPCNODESC,NPSTRNULL	[]	ok		["null"]			
-NC_PARAM	0	-		NPCNODESC,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNODESC,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNOOP,NPINT	[]	ok	6	[]			
-NC_PARAM	0	-		NPCNOOP,NPINTDEF	[]	ok	-1	[]			
-NC_PARAM	0	-		NPCNOOP,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]			
-NC_PARAM	0	-		NPCNOOP,NPSTRNULL	[]	ok		["null"]			
-NC_PARAM	0	-		NPCNOOP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNOOP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCNOOP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCBIG,NPINT	[]	ok	-21	[]			
-NC_PARAM	0	-		NPCBIG,NPINTDEF	[]	ok	-1	[]			
-NC_PARAM	0	-		NPCBIG,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]			
-NC_PARAM	0	-		NPCBIG,NPSTRNULL	[]	ok		["null"]			
-NC_PARAM	0	-		NPCBIG,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCBIG,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCBIG,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,NPSTRNULL	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		X,PARAMCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,NPSTRNULL	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		N,PARAMCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,NPSTRNULL	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_PARAM	0	-		NPCCOUNT,PARAMCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCP,1	[]	ok		["Talk-to"]			
-NC_OP	0	-		NPCP,2	[]	ok		["Attack"]			
-NC_OP	0	-		NPCP,3	[]	ok		["Pickpocket"]			
-NC_OP	0	-		NPCP,4	[]	ok		[""]			
-NC_OP	0	-		NPCP,5	[]	ok		[""]			
-NC_OP	0	-		NPCP,0	[]	ok		[""]			
-NC_OP	0	-		NPCP,N	[]	throw:null		[]		An input number was null(-1).	ScriptValidators.ts:39
-NC_OP	0	-		NPCP,6	[]	ok		[""]			
-NC_OP	0	-		NPCP,-2	[]	ok		[""]			
-NC_OP	0	-		NPCP,100	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,1	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,2	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,3	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,4	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,5	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,0	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,N	[]	throw:null		[]		An input number was null(-1).	ScriptValidators.ts:39
-NC_OP	0	-		NPCNONAME,6	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,-2	[]	ok		[""]			
-NC_OP	0	-		NPCNONAME,100	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,1	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,2	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,3	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,4	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,5	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,0	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,N	[]	throw:null		[]		An input number was null(-1).	ScriptValidators.ts:39
-NC_OP	0	-		NPCEMPTYNAME,6	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,-2	[]	ok		[""]			
-NC_OP	0	-		NPCEMPTYNAME,100	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,1	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,2	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,3	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,4	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,5	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,0	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,N	[]	throw:null		[]		An input number was null(-1).	ScriptValidators.ts:39
-NC_OP	0	-		NPCNODESC,6	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,-2	[]	ok		[""]			
-NC_OP	0	-		NPCNODESC,100	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,1	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,2	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,3	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,4	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,5	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,0	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,N	[]	throw:null		[]		An input number was null(-1).	ScriptValidators.ts:39
-NC_OP	0	-		NPCNOOP,6	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,-2	[]	ok		[""]			
-NC_OP	0	-		NPCNOOP,100	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,1	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,2	[]	ok		["Attack"]			
-NC_OP	0	-		NPCBIG,3	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,4	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,5	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,0	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,N	[]	throw:null		[]		An input number was null(-1).	ScriptValidators.ts:39
-NC_OP	0	-		NPCBIG,6	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,-2	[]	ok		[""]			
-NC_OP	0	-		NPCBIG,100	[]	ok		[""]			
-NC_OP	0	-		X,1	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,3	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,4	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,5	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,6	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,-2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		X,100	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.	ScriptValidators.ts:70
-NC_OP	0	-		N,1	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,3	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,4	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,5	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,6	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,-2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		N,100	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,1	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,3	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,4	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,5	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,6	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,-2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
-NC_OP	0	-		NPCCOUNT,100	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1019.	ScriptValidators.ts:70
+#cfg param {"id":54,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
+NC_NAME	0	-		NPCP	[]	ok		["Man"]		
+NC_NAME	0	-		NPCNODESC	[]	ok		["Brownie"]		
+NC_NAME	0	-		NPCNOOP	[]	ok		["Chuck"]		
+NC_NAME	0	-		NPCBIG	[]	ok		["Cow"]		
+NC_NAME	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_NAME	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_NAME	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_CATEGORY	0	-		NPCP	[]	ok	88	[]		
+NC_CATEGORY	0	-		NPCNODESC	[]	ok	-1	[]		
+NC_CATEGORY	0	-		NPCNOOP	[]	ok	-1	[]		
+NC_CATEGORY	0	-		NPCBIG	[]	ok	95	[]		
+NC_CATEGORY	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_CATEGORY	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_CATEGORY	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_DESC	0	-		NPCP	[]	ok		["One of RuneScape's many citizens."]		
+NC_DESC	0	-		NPCNODESC	[]	ok		["null"]		
+NC_DESC	0	-		NPCNOOP	[]	ok		["He's a lumberjack, and he's ok."]		
+NC_DESC	0	-		NPCBIG	[]	ok		["It's a dairy cow."]		
+NC_DESC	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_DESC	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_DESC	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_DEBUGNAME	0	-		NPCP	[]	ok		["man"]		
+NC_DEBUGNAME	0	-		NPCNODESC	[]	ok		["brownimp"]		
+NC_DEBUGNAME	0	-		NPCNOOP	[]	ok		["chuck_woodman"]		
+NC_DEBUGNAME	0	-		NPCBIG	[]	ok		["cow"]		
+NC_DEBUGNAME	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_DEBUGNAME	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_DEBUGNAME	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_SIZE	0	-		NPCP	[]	ok	1	[]		
+NC_SIZE	0	-		NPCNODESC	[]	ok	1	[]		
+NC_SIZE	0	-		NPCNOOP	[]	ok	1	[]		
+NC_SIZE	0	-		NPCBIG	[]	ok	2	[]		
+NC_SIZE	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_SIZE	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_SIZE	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_VISLEVEL	0	-		NPCP	[]	ok	2	[]		
+NC_VISLEVEL	0	-		NPCNODESC	[]	ok	1	[]		
+NC_VISLEVEL	0	-		NPCNOOP	[]	ok	1	[]		
+NC_VISLEVEL	0	-		NPCBIG	[]	ok	2	[]		
+NC_VISLEVEL	0	-		X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_VISLEVEL	0	-		N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_VISLEVEL	0	-		NPCCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCP,NPINT	[]	ok	-21	[]		
+NC_PARAM	0	-		NPCP,NPINTDEF	[]	ok	-1	[]		
+NC_PARAM	0	-		NPCP,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+NC_PARAM	0	-		NPCP,NPSTRNULL	[]	ok		["null"]		
+NC_PARAM	0	-		NPCP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+NC_PARAM	0	-		NPCP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+NC_PARAM	0	-		NPCP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 211.
+NC_PARAM	0	-		NPCNODESC,NPINT	[]	ok	0	[]		
+NC_PARAM	0	-		NPCNODESC,NPINTDEF	[]	ok	-1	[]		
+NC_PARAM	0	-		NPCNODESC,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+NC_PARAM	0	-		NPCNODESC,NPSTRNULL	[]	ok		["null"]		
+NC_PARAM	0	-		NPCNODESC,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+NC_PARAM	0	-		NPCNODESC,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+NC_PARAM	0	-		NPCNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 211.
+NC_PARAM	0	-		NPCNOOP,NPINT	[]	ok	6	[]		
+NC_PARAM	0	-		NPCNOOP,NPINTDEF	[]	ok	-1	[]		
+NC_PARAM	0	-		NPCNOOP,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+NC_PARAM	0	-		NPCNOOP,NPSTRNULL	[]	ok		["null"]		
+NC_PARAM	0	-		NPCNOOP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+NC_PARAM	0	-		NPCNOOP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+NC_PARAM	0	-		NPCNOOP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 211.
+NC_PARAM	0	-		NPCBIG,NPINT	[]	ok	-21	[]		
+NC_PARAM	0	-		NPCBIG,NPINTDEF	[]	ok	-1	[]		
+NC_PARAM	0	-		NPCBIG,NPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
+NC_PARAM	0	-		NPCBIG,NPSTRNULL	[]	ok		["null"]		
+NC_PARAM	0	-		NPCBIG,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+NC_PARAM	0	-		NPCBIG,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+NC_PARAM	0	-		NPCBIG,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 211.
+NC_PARAM	0	-		X,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		X,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		X,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		X,NPSTRNULL	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		X,X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		X,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		X,PARAMCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_PARAM	0	-		N,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		N,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		N,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		N,NPSTRNULL	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		N,X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		N,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		N,PARAMCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_PARAM	0	-		NPCCOUNT,NPINT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCCOUNT,NPINTDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCCOUNT,NPSTRDEF	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCCOUNT,NPSTRNULL	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCCOUNT,X	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCCOUNT,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_PARAM	0	-		NPCCOUNT,PARAMCOUNT	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCP,1	[]	ok		["Talk-to"]		
+NC_OP	0	-		NPCP,2	[]	ok		["Attack"]		
+NC_OP	0	-		NPCP,3	[]	ok		["Pickpocket"]		
+NC_OP	0	-		NPCP,4	[]	ok		[""]		
+NC_OP	0	-		NPCP,5	[]	ok		[""]		
+NC_OP	0	-		NPCP,0	[]	ok		[""]		
+NC_OP	0	-		NPCP,N	[]	throw:null		[]		An input number was null(-1).
+NC_OP	0	-		NPCP,6	[]	ok		[""]		
+NC_OP	0	-		NPCP,-2	[]	ok		[""]		
+NC_OP	0	-		NPCP,100	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,1	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,2	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,3	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,4	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,5	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,0	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,N	[]	throw:null		[]		An input number was null(-1).
+NC_OP	0	-		NPCNODESC,6	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,-2	[]	ok		[""]		
+NC_OP	0	-		NPCNODESC,100	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,1	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,2	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,3	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,4	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,5	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,0	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,N	[]	throw:null		[]		An input number was null(-1).
+NC_OP	0	-		NPCNOOP,6	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,-2	[]	ok		[""]		
+NC_OP	0	-		NPCNOOP,100	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,1	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,2	[]	ok		["Attack"]		
+NC_OP	0	-		NPCBIG,3	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,4	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,5	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,0	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,N	[]	throw:null		[]		An input number was null(-1).
+NC_OP	0	-		NPCBIG,6	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,-2	[]	ok		[""]		
+NC_OP	0	-		NPCBIG,100	[]	ok		[""]		
+NC_OP	0	-		X,1	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,3	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,4	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,5	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,6	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,-2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		X,100	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 99999.
+NC_OP	0	-		N,1	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,3	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,4	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,5	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,6	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,-2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		N,100	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was -1.
+NC_OP	0	-		NPCCOUNT,1	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,3	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,4	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,5	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,0	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,N	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,6	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,-2	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.
+NC_OP	0	-		NPCCOUNT,100	[]	throw:bad:npc		[]		An input for a Npc type was not valid to use. Input was 1017.

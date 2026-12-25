@@ -35,15 +35,18 @@ import (
 func TestRunPack_DeterministicOutput(t *testing.T) {
 	src := t.TempDir()
 	seedDeterminismFixture(t, src)
+	rawDir := makeRawDir(t, src)
 
 	out1 := t.TempDir()
+	seedWorldmapJagStub(t, out1) // 254: keep the packMaps worldmap gate closed
 	var stderr1 bytes.Buffer
-	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out1}, io.Discard, &stderr1); code != 0 {
+	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out1, "--raw-dir", rawDir}, io.Discard, &stderr1); code != 0 {
 		t.Fatalf("run 1: runPack returned %d; stderr=%s", code, stderr1.String())
 	}
 	out2 := t.TempDir()
+	seedWorldmapJagStub(t, out2) // 254: keep the packMaps worldmap gate closed
 	var stderr2 bytes.Buffer
-	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out2}, io.Discard, &stderr2); code != 0 {
+	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out2, "--raw-dir", rawDir}, io.Discard, &stderr2); code != 0 {
 		t.Fatalf("run 2: runPack returned %d; stderr=%s", code, stderr2.String())
 	}
 
@@ -211,4 +214,5 @@ func seedDeterminismFixture(t *testing.T, dir string) {
 	}
 
 	writeFile(t, filepath.Join(dir, "pack", "script.pack"), scriptPack.String())
+
 }

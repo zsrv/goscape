@@ -4,7 +4,7 @@
 // which pointers a state holds after each kind of suspension and resume, and
 // what the commands that test them then do.
 //
-//   cd $SERVERDIFF_WORK/ts && bun run lift/protect.ts
+//   cd $SERVERDIFF_WORK/ts && node --import tsx lift/protect.ts
 //
 // Scripts are assembled here, instruction by instruction; P and Q are two
 // players in the world, N an npc. Each line of output is one case, with the
@@ -55,14 +55,14 @@ function script(name: string, code: Ins[], sym: Record<string, number>) {
     const s = new ScriptFile(900000);
     s.info.scriptName = name;
     s.info.sourceFilePath = 'lift/protect.rs2';
-    s.info.pcs = [0];
-    s.info.lines = [1];
-    for (const [op, operand] of code) {
+    s.info.pcs = Int32Array.of(0);
+    s.info.lines = Int32Array.of(1);
+    s.opcodes = Uint16Array.from(code, ([op]) => {
         const id = ScriptOpcodeMap.get(op);
         if (id === undefined) throw new Error('no opcode ' + op);
-        s.opcodes.push(id);
-        s.intOperands.push(typeof operand === 'string' ? sym[operand] : (operand ?? 0));
-    }
+        return id;
+    });
+    s.intOperands = Int32Array.from(code, ([, operand]) => (typeof operand === 'string' ? sym[operand] : (operand ?? 0)));
     return s;
 }
 
@@ -100,7 +100,11 @@ function obs(st: any): string {
 function resume(st: any) {
     said = [];
     if (st.execution === ScriptState.WORLD_SUSPENDED) {
-        for (let i = 0; i < 3 && st.execution === ScriptState.WORLD_SUSPENDED; i++) (World as any).processWorld(); // the world queue
+        // the world queue, which goes by the tick
+        for (let i = 0; i < 3 && st.execution === ScriptState.WORLD_SUSPENDED; i++) {
+            (World as any).currentTick++;
+            (World as any).processWorld();
+        }
     } else if (st.execution === ScriptState.NPC_SUSPENDED) {
         N.delayed = false; // Npc.turn, the same two lines
         if (!N.delayed && N.activeScript && N.activeScript.execution === ScriptState.NPC_SUSPENDED) N.executeScript(N.activeScript);

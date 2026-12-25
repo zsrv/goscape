@@ -23,7 +23,7 @@ func TestHealthSnapshotBeforeFirstTick(t *testing.T) {
 func TestHealthSnapshotTracksTickAndPlayers(t *testing.T) {
 	s := newTestServer(t)
 
-	s.stampTick(0)
+	s.stampTick()
 	snap := s.HealthSnapshot()
 	if time.Since(snap.LastTick) > time.Second {
 		t.Fatalf("LastTick not stamped: got %v", snap.LastTick)
@@ -63,21 +63,18 @@ func TestHealthSnapshotTracksTickAndPlayers(t *testing.T) {
 func TestHealthSnapshotCurrentTickIsTickOwnedCopy(t *testing.T) {
 	s := newTestServer(t)
 	s.currentTick = 41
-	s.currentTick++ // simulate tick.go's s.currentTick++
-	s.stampTick(0)
+	s.currentTick++ // simulate tick.go:308's s.currentTick++
+	s.stampTick()
 	if got := s.HealthSnapshot().CurrentTick; got != 42 {
 		t.Fatalf("CurrentTick: got %d, want 42", got)
 	}
 }
 
-// TestHealthSnapshotLastCycleMillis pins that stampTick's cycleMillis
-// argument (the tick loop's time.Since(start)) surfaces as
-// HealthSnapshot.LastCycleMillis. rev-225 has no lastCycleStats array, so
-// the value is passed to stampTick directly rather than read from a stat
-// index.
 func TestHealthSnapshotLastCycleMillis(t *testing.T) {
 	s := newTestServer(t)
-	s.stampTick(12)
+	s.cycleStats[statCycle] = 12
+	s.snapshotCycleStats()
+	s.stampTick()
 	if got := s.HealthSnapshot().LastCycleMillis; got != 12 {
 		t.Fatalf("LastCycleMillis: got %d, want 12", got)
 	}

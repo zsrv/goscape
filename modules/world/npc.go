@@ -50,8 +50,12 @@ type Npc struct {
 	dead                       bool
 	startX, startZ, startLevel int
 	baseType                   int
-	regenInterval              int
 	regenClock                 int
+	// regenInterval caches the regen period, refreshed from NpcType ONLY
+	// at each regen proc — TS Npc.ts:62 `regenInterval: number = 0`
+	// @2e3bcf43 (dbfb82be "NPC stat regen (#74)"): a changeType mid-life
+	// doesn't take effect until the next regen happens ("See: Vorkath").
+	regenInterval int
 
 	// === coords ===
 	x, z, level                     int
@@ -64,17 +68,28 @@ type Npc struct {
 	zoneListElement *zone.Element[zone.NpcLike]
 
 	// === movement ===
-	moveSpeed    MoveSpeed
-	moveRestrict MoveRestrict
-	// lastCrawl is TS PathingEntity.lastCrawl (PathingEntity.ts:55
-	// @e1dea19f): the alternate-tick toggle of the CRAWL speed.
+	// moveRestrict is NOT a field: Engine-TS 2787f1fb removed it from
+	// PathingEntity — NPCs read NpcType.moverestrict live (blockWalkFlag /
+	// getCollisionStrategy / updateMovement / wanderMode all consult n.typ),
+	// players are always NORMAL.
+	moveSpeed MoveSpeed
+	// lastCrawl is TS PathingEntity.lastCrawl (PathingEntity.ts:53
+	// @1d25566c): the alternate-tick toggle of the CRAWL speed.
 	lastCrawl       bool
 	moveStrategy    MoveStrategy
 	walkDir, runDir int
 	waypointIndex   int
 	waypoints       [25]int
 	tele            bool
-	stepsTaken      int
+	// jump mirrors TS PathingEntity.jump (PathingEntity.ts:47 @dee467c8). The
+	// base class is also set by teleJump, but NPCs have no teleJump path
+	// (player-only); for NPCs jump is set on level-change teleport and on a
+	// >2-tile move (validateDistanceWalked), and reset each tick in
+	// resetPathingEntity. Consumed by rsbuf.ComputeNpc → the NpcInfo add-leaf
+	// jump bit (rev-274; previously player-only — TS now reads npc.jump in
+	// World.ts computeNpc).
+	jump       bool
+	stepsTaken int
 	// NAI-82 (writer) + NAI-125 (reader): TS PathingEntity.lastMovement
 	// (Engine-TS/.../PathingEntity.ts:56). Written to currentTick + 1 at
 	// end of updateMovement when position changed (npc_interaction.go:334);
@@ -97,11 +112,19 @@ type Npc struct {
 	huntTarget entity
 
 	// === AI ===
+	// stuckCounter (TS Npc.stuckCounter @dee467c8 — the rename of the prior
+	// wanderCounter field) drives BOTH the wander 501-tick teleport-home
+	// stuck-recovery and the patrol 32-tick force-teleport. patrolMode and
+	// playerEscapeMode share the same counter (incremented per stuck tick,
+	// reset to 0 on movement by updateMovement and when aiMode runs).
 	targetOp        int
-	wanderCounter   int
-	nextPatrolTick  int
+	stuckCounter    int
 	nextPatrolPoint int
-	delayedPatrol   bool
+	// patrolDelayTicksRemaining counts down the at-waypoint dwell for the
+	// current patrol point; -1 = uninitialised (will be (re)seeded from
+	// type.PatrolDelay on arrival). TS Npc.patrolDelayTicksRemaining @dee467c8
+	// (replaced the old nextPatrolTick/delayedPatrol absolute-tick pair).
+	patrolDelayTicksRemaining int
 
 	// walktrigger queues a deferred AI-queue trigger (0..19, -1 = unset)
 	// to fire on the next updateMovement tick (BEFORE step consumption).
@@ -158,68 +181,61 @@ type Npc struct {
 }
 
 // NewNpc constructs an Npc at the given coord, anchoring its spawn point.
-//
-// regenInterval is left at ZERO, as the field is in Engine-TS (Npc.ts:62
-// @e1dea19f; the constructor sets the timer and never the regen interval):
-// the first turn therefore regenerates at once and only then loads the type's
-// regenrate, so an npc regenerates on turns 1, R+1, 2R+1, … of its life — not
-// R, 2R, ….
 func NewNpc(nid, typeId, x, z, level int, typ *objtype.NpcType) *Npc {
 	n := &Npc{
-		nid:             nid,
-		typeId:          typeId,
-		baseType:        typeId,
-		typ:             typ,
-		uid:             (typeId << 16) | nid,
-		lifecycle:       NpcLifecycleRespawn,
-		respawnRate:     int(typ.RespawnRate),
-		timerInterval:   int(typ.Timer),
-		huntMode:        typ.HuntMode,
-		huntRange:       int(typ.HuntRange),
-		blockWalk:       typ.BlockWalk,
-		size:            int(typ.Size),
-		startX:          x,
-		startZ:          z,
-		startLevel:      level,
-		x:               x,
-		z:               z,
-		level:           level,
-		originX:         x,
-		originZ:         z,
-		lastTickX:       -1,
-		lastTickZ:       -1,
-		lastLevel:       -1,
-		moveSpeed:       MoveSpeedInstant,
-		moveStrategy:    MoveStrategyNaive,
-		moveRestrict:    MoveRestrict(typ.MoveRestrict),
-		walkDir:         -1,
-		runDir:          -1,
-		waypointIndex:   -1,
-		nextPatrolPoint: 0,
-		nextPatrolTick:  -1, // npc-ai-3: TS Npc.ts:69 default; patrol-tele gate at Npc.ts:728 stays dormant until first patrol-cycle tick
-		walktrigger:     -1,
-		walktriggerArg:  0,
-		faceEntity:      -1,
-		apRange:         10,
-		apRangeCalled:   false,
-		targetSubject:   npcTargetSubject{com: -1, typ: -1},
-		targetX:         -1,
-		targetZ:         -1,
-		faceAngleX:      -1,
-		faceAngleZ:      -1,
-		animID:          -1,
-		animDelay:       -1,
-		damageAmt:       -1,
-		damageType:      -1,
-		spotanimID:      -1,
-		spotanimHeight:  -1,
-		spotanimDelay:   -1,
-		faceSquareX:     -1,
-		faceSquareZ:     -1,
-		OrientationX:    -1,
-		OrientationZ:    -1,
-		entitymask:      rsbuf.NpcMaskFaceEntity,
-		heroPoints:      NewHeroPoints(16), // NAI-120 Bundle 2D
+		nid:                       nid,
+		typeId:                    typeId,
+		baseType:                  typeId,
+		typ:                       typ,
+		uid:                       (typeId << 16) | nid,
+		lifecycle:                 NpcLifecycleRespawn,
+		respawnRate:               int(typ.RespawnRate),
+		timerInterval:             int(typ.Timer),
+		huntMode:                  typ.HuntMode,
+		huntRange:                 int(typ.HuntRange),
+		blockWalk:                 typ.BlockWalk,
+		size:                      int(typ.Size),
+		startX:                    x,
+		startZ:                    z,
+		startLevel:                level,
+		x:                         x,
+		z:                         z,
+		level:                     level,
+		originX:                   x,
+		originZ:                   z,
+		lastTickX:                 -1,
+		lastTickZ:                 -1,
+		lastLevel:                 -1,
+		moveSpeed:                 MoveSpeedInstant,
+		moveStrategy:              MoveStrategyNaive,
+		walkDir:                   -1,
+		runDir:                    -1,
+		waypointIndex:             -1,
+		nextPatrolPoint:           0,
+		patrolDelayTicksRemaining: -1, // TS Npc @dee467c8: -1 = uninitialised; seeded from PatrolDelay on patrol-point arrival
+		walktrigger:               -1,
+		walktriggerArg:            0,
+		faceEntity:                -1,
+		apRange:                   10,
+		apRangeCalled:             false,
+		targetSubject:             npcTargetSubject{com: -1, typ: -1},
+		targetX:                   -1,
+		targetZ:                   -1,
+		faceAngleX:                -1,
+		faceAngleZ:                -1,
+		animID:                    -1,
+		animDelay:                 -1,
+		damageAmt:                 -1,
+		damageType:                -1,
+		spotanimID:                -1,
+		spotanimHeight:            -1,
+		spotanimDelay:             -1,
+		faceSquareX:               -1,
+		faceSquareZ:               -1,
+		OrientationX:              -1,
+		OrientationZ:              -1,
+		entitymask:                rsbuf.NpcMaskFaceEntity,
+		heroPoints:                NewHeroPoints(16), // NAI-120 Bundle 2D
 	}
 	n.targetOp = n.defaultMode()
 	// NAI-17: seed levels[]/baseLevels[] from typ.Stats (mirrors TS Npc.ts:90-94).
@@ -245,25 +261,53 @@ func (n *Npc) Width() int { return n.size }
 // Length returns the NPC's tile footprint length. Square: equals Width().
 func (n *Npc) Length() int { return n.size }
 
-// blockWalkFlag returns the CollisionFlag this NPC imposes on its
-// occupied tile during pathfinding. Mirrors TS Npc.blockWalkFlag
-// (Npc.ts:381-398).
+// liveMoveRestrict reads the NPC's moverestrict LIVE from its current type,
+// the goscape analog of TS `NpcType.get(this.type).moverestrict` (n.typ is
+// refreshed on ChangeType, npc_masks.go). Engine-TS 2787f1fb removed the
+// PathingEntity moveRestrict field in favor of this on-demand read, so a
+// mid-interaction changetype to a different-moverestrict type takes effect
+// immediately everywhere.
+//
+// typ==nil (bare &Npc{}/test literals) defaults to NORMAL — goscape
+// defensive; TS NpcType.get throws on a missing type.
+func (n *Npc) liveMoveRestrict() MoveRestrict {
+	if n.typ == nil {
+		return MoveRestrictNormal
+	}
+	return MoveRestrict(n.typ.MoveRestrict)
+}
+
+// blockWalkFlag returns the CollisionFlag this NPC imposes on its occupied
+// tile during pathfinding. Mirrors TS Npc.blockWalkFlag (Npc.ts:395-418
+// @1d25566c); reads moverestrict live from NpcType instead of the removed
+// PathingEntity field.
+//
+// Engine-TS 8139461a rewrote this. Hard blocks (locs, walls, blockwalk=all
+// npcs) always apply; on top of that sit two ORTHOGONAL opt-outs:
+//
+//   - an npc that sets no collision of its own (blockwalk=none) does not
+//     respect npc-occupancy, so it walks through other npcs;
+//   - a passthru npc does not respect player-occupancy, so it walks through
+//     players.
+//
+// The two are independent: an npc can opt out of either, both, or neither.
 func (n *Npc) blockWalkFlag() int {
-	switch n.moveRestrict {
-	case MoveRestrictNormal:
-		return collision.FlagBlockNPCs
+	switch n.liveMoveRestrict() {
 	case MoveRestrictBlocked:
 		return collision.FlagOpen
-	case MoveRestrictBlockedNormal:
-		return collision.FlagBlockNPCs
-	case MoveRestrictIndoors:
-		return collision.FlagBlockNPCs
-	case MoveRestrictOutdoors:
-		return collision.FlagBlockNPCs
 	case MoveRestrictNoMove:
 		return collision.FlagNull
-	case MoveRestrictPassthru:
-		return collision.FlagOpen
+	case MoveRestrictNormal, MoveRestrictBlockedNormal, MoveRestrictIndoors,
+		MoveRestrictOutdoors, MoveRestrictPassthru:
+		npcOcc := collision.FlagNpcOcc
+		if n.blockWalk == int(objtype.BlockWalkNone) {
+			npcOcc = collision.FlagOpen
+		}
+		playerOcc := collision.FlagPlayerOcc
+		if n.liveMoveRestrict() == MoveRestrictPassthru {
+			playerOcc = collision.FlagOpen
+		}
+		return collision.FlagBlockNpcAndPlayers | npcOcc | playerOcc
 	default:
 		return collision.FlagNull
 	}
@@ -271,10 +315,11 @@ func (n *Npc) blockWalkFlag() int {
 
 // getCollisionStrategy returns the collision search type for this NPC,
 // or nil for MoveRestrictNoMove. Mirrors TS PathingEntity.getCollisionStrategy
-// (PathingEntity.ts:558-575). Same as Player.getCollisionStrategy because
-// the TS impl lives on the PathingEntity base.
+// at the rev-254 pin (PathingEntity.ts:567-587, 2787f1fb): the Npc branch
+// reads moverestrict live from NpcType; an unknown value now falls through
+// to CollisionType.NORMAL (pre-2787f1fb it returned null).
 func (n *Npc) getCollisionStrategy() *collision.Type {
-	switch n.moveRestrict {
+	switch n.liveMoveRestrict() {
 	case MoveRestrictNormal:
 		t := collision.TypeNormal
 		return &t
@@ -296,7 +341,10 @@ func (n *Npc) getCollisionStrategy() *collision.Type {
 		t := collision.TypeNormal
 		return &t
 	default:
-		return nil
+		// TS falls out of the Npc if/else chain → CollisionType.NORMAL
+		// (PathingEntity.ts:586).
+		t := collision.TypeNormal
+		return &t
 	}
 }
 
@@ -323,6 +371,12 @@ func (n *Npc) Cleanup() {
 	n.nid = -1
 	n.uid = -1
 	n.activeScript = nil
+	// TS Npc.cleanup (Npc.ts:198-199 @1d25566c) clears the delay pair too.
+	// Engine-TS 8139461a added it: the Npc struct is reused across respawn
+	// cycles, so a npc removed mid-delay would come back still delayed until
+	// a tick number from its previous life.
+	n.delayed = false
+	n.delayedUntil = -1
 	n.huntTarget = nil
 	n.queue = nil
 }
@@ -413,6 +467,29 @@ func (n *Npc) SetWalkTrigger(queueID int) { n.walktrigger = queueID }
 // NpcOps.ts:489.
 func (n *Npc) SetWalkTriggerArg(arg int) { n.walktriggerArg = arg }
 
+// setLifeCycle schedules the NPC's next lifecycle transition (respawn,
+// type revert or despawn) `tick` turns from now. Mirrors TS
+// Entity.setLifeCycle (Entity.ts:36-43 @1d25566c):
+//
+//	if (tick === -1) { this.lifecycleTick = tick; }
+//	else { this.lifecycleTick = Math.max(1, tick); }
+//
+// -1 is the "no transition pending" sentinel and is stored as is. Anything
+// else is clamped to at least 1 (Engine-TS 8139461a): turn() tests
+// `--lifecycleTick === 0`, so a stored 0 becomes -1 on the next turn and the
+// transition never fires. That is reachable — the crash-recovery path removes
+// an NPC with duration 0, and scaleByPlayerCount turns a respawn rate of 1
+// into 0 as soon as one player is online — and without the clamp such an NPC
+// stays dead for good. Every lifecycleTick write goes through here.
+// (TS also records lastLifecycleTick; nothing reads it for NPCs.)
+func (n *Npc) setLifeCycle(tick int) {
+	if tick == -1 {
+		n.lifecycleTick = -1
+		return
+	}
+	n.lifecycleTick = max(1, tick)
+}
+
 // revertType restores the NPC to its baseType after a temporary CHANGETYPE
 // or KEEPALL morph.
 //
@@ -441,7 +518,7 @@ func (n *Npc) SetWalkTriggerArg(arg int) { n.walktriggerArg = arg }
 // gets this for free via the ctor rerun; Go must re-arm explicitly.
 func (n *Npc) revertType() {
 	if !n.resetOnRevert {
-		// Light path — TS Npc.ts:1086-1090 @e1dea19f:
+		// Light path — TS Npc.ts:1163-1167 @1d25566c:
 		//   this.type = this.baseType;
 		//   this.masks |= NpcInfoProt.CHANGE_TYPE;
 		//   this.uid = (this.type << 16) | this.nid;

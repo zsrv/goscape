@@ -137,41 +137,34 @@ func TestSendMessagePrivate_EmitsExactByteSequence(t *testing.T) {
 	}
 }
 
-// TestSendMessagePrivate_StaffLvlAdjustmentPositive pins the TS-faithful
-// `staffLvl > 0 ⇒ +1` adjustment. staffLvl=2 ⇒ wire byte 03.
-func TestSendMessagePrivate_StaffLvlAdjustmentPositive(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	p.client.server = newTestServer(t) // required: sendMessagePrivate calls server.wordenc.Filter
-	_, _ = isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+// TestSendMessagePrivate_StaffLvl pins the crown byte (MessagePrivateEncoder.ts
+// @ba0a2ae0): one more than the staff level, and 0 for a player without one.
+// The later revisions send the level itself, at most 3.
+func TestSendMessagePrivate_StaffLvl(t *testing.T) {
+	for _, tc := range []struct {
+		staffLvl int32
+		want     byte
+	}{
+		{0, 0},
+		{1, 2},
+		{2, 3},
+		{4, 5},
+		{-1, 0xFF}, // p1 truncates
+	} {
+		p, cc := newTestPlayer(t)
+		p.client.server = newTestServer(t) // required: sendMessagePrivate calls server.wordenc.Filter
+		p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
-	received := drainConn(t, cc)
-	sendMessagePrivate(p, 1, 2, 2, "x")
-	p.client.flushWrite()
+		received := drainConn(t, cc)
+		sendMessagePrivate(p, 1, 2, tc.staffLvl, "x")
+		p.client.flushWrite()
 
-	got := <-received
-	// got = [encrypted-opcode, length, 8-byte-from, 4-byte-pmId, staffLvlByte, wpBytes...].
-	// Offset 1+1+8+4 = 14 is the staffLvl byte.
-	if got[14] != 0x03 {
-		t.Fatalf("staffLvl byte: got 0x%02x, want 0x03 (2 + 1 adjustment)", got[14])
-	}
-}
-
-// TestSendMessagePrivate_StaffLvlAdjustmentNegative pins that the
-// adjustment ONLY applies when staffLvl > 0. staffLvl=-1 ⇒ wire 0xFF.
-func TestSendMessagePrivate_StaffLvlAdjustmentNegative(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	p.client.server = newTestServer(t) // required: sendMessagePrivate calls server.wordenc.Filter
-	_, _ = isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-
-	received := drainConn(t, cc)
-	sendMessagePrivate(p, 1, 2, -1, "x")
-	p.client.flushWrite()
-
-	got := <-received
-	if got[14] != 0xFF {
-		t.Fatalf("staffLvl byte: got 0x%02x, want 0xFF (-1, no adjustment)", got[14])
+		got := <-received
+		// got = [encrypted-opcode, length, 8-byte-from, 4-byte-pmId, staffLvlByte, wpBytes...].
+		// Offset 1+1+8+4 = 14 is the staffLvl byte.
+		if got[14] != tc.want {
+			t.Errorf("staffLvl %d: crown byte got 0x%02x, want 0x%02x", tc.staffLvl, got[14], tc.want)
+		}
 	}
 }
 
@@ -184,7 +177,6 @@ func TestSendMessagePrivate_AppliesWordEncFilter(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
 	// Inject a filter with one bad word "anal" so "anal" → "****".
@@ -213,9 +205,7 @@ func TestSendMessagePrivate_AppliesWordEncFilter(t *testing.T) {
 	unfilteredPacked := unfilteredBuf.Bytes()
 
 	// Wire format: [encrypted-opcode] [1-byte-len] [8-byte-from] [4-byte-pmId] [staffLvl] [wordpacked-chat]
-	// staffLvl=0 ⇒ no adjustment; opcode = (OpMessagePrivate.Opcode + ISAAC) & 0xff.
-	// Verify opcode byte is present and payload ends with wordpack("****").
-	_ = enc // ISAAC advance consumed by drainConn framing; opcode byte included in got[0].
+	// staffLvl=0 ⇒ no adjustment. The suffix assertion is ISAAC-independent.
 	if !bytes.HasSuffix(got, wantPacked) {
 		if bytes.HasSuffix(got, unfilteredPacked) {
 			t.Errorf("wire ends with wordpack(\"anal\") — Filter was NOT applied; got % x", got)

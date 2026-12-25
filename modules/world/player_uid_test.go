@@ -6,6 +6,9 @@ import (
 	jutil "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
+// TS World.ts:922 @2e3bcf43:
+//
+//	player.uid = ((Number(player.username37 & 0x1fffffn) << 11) | player.slot) >>> 0;
 func TestComposeUID(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -75,8 +78,9 @@ func TestComposeUID(t *testing.T) {
 
 func TestAddPlayerComposesUID(t *testing.T) {
 	s := &Server{
-		quit: make(chan struct{}),
-		log:  discardLogger(),
+		quit:    make(chan struct{}),
+		log:     discardLogger(),
+		players: newPlayerList(2048),
 	}
 
 	p, _ := newTestPlayer(t)
@@ -94,8 +98,9 @@ func TestAddPlayerComposesUID(t *testing.T) {
 
 func TestAddPlayerEmptyUsernameComposesSlotOnlyUID(t *testing.T) {
 	s := &Server{
-		quit: make(chan struct{}),
-		log:  discardLogger(),
+		quit:    make(chan struct{}),
+		log:     discardLogger(),
+		players: newPlayerList(2048),
 	}
 
 	p, _ := newTestPlayer(t)

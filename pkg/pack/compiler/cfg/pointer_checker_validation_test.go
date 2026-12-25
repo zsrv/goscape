@@ -192,7 +192,7 @@ func TestPointerChecker_Run_LogProcRequirement_DirectProcChain(t *testing.T) {
 	}
 	msg := fmt.Sprintf(hints[0].Message, hints[0].MessageArgs...)
 	if !strings.Contains(msg, "[ 'active_player' ] required here.") {
-		t.Errorf("hint diagnostic = %q, want substring \"active_player required here\"", msg)
+		t.Errorf("hint diagnostic = %q, want substring \"[ 'active_player' ] required here.\"", msg)
 	}
 }
 
@@ -291,20 +291,19 @@ func TestPointerChecker_Run_LogProcRequirement_RecursesAcrossTwoHops(t *testing.
 	for i, h := range hints {
 		msg := fmt.Sprintf(h.Message, h.MessageArgs...)
 		if !strings.Contains(msg, "[ 'active_player' ] required here.") {
-			t.Errorf("hint[%d] = %q, want substring \"active_player required here\"", i, msg)
+			t.Errorf("hint[%d] = %q, want substring \"[ 'active_player' ] required here.\"", i, msg)
 		}
 	}
 }
 
-// TestPointerChecker_Run_LabelArgumentIsNotChecked: a label passed as an
-// argument is not looked into — what the label requires is no requirement
-// of the script that passes it, as in the runescript 0.9.4 this pin bundles
-// (its PointerChecker has no static label arguments; they came with
-// RuneScriptTS 50c9bb1). This test pinned the later behaviour: an error at
-// the caller's gosub and a hint inside the consumer. RUN on 0.9.4:
-// `[ai_queue1,_] ~consumer(mylabel);` with `[proc,consumer](label $l)` and
-// `[label,mylabel] p_delay(0);` compiles, on both.
-func TestPointerChecker_Run_LabelArgumentIsNotChecked(t *testing.T) {
+// TestPointerChecker_Run_LogProcRequirement_StaticLabelArgFallback pins
+// the helper's scriptPath==nil branch: when the called script does NOT
+// directly require the pointer but is passed a label-typed static arg
+// whose label DOES require it, a HINT is emitted at the jump-param node
+// inside the called script. Fixture mirrors
+// TestPointerChecker_LabelJump_RequirementPropagates from
+// pointer_checker_labels_test.go.
+func TestPointerChecker_Run_LogProcRequirement_StaticLabelArgFallback(t *testing.T) {
 	procTr := &trigger.TriggerType{ID: 0, Identifier: "proc"}
 	labelTr := &trigger.TriggerType{ID: 1, Identifier: "label", Pointers: pointer.NewPointerSet(pointer.ActivePlayer)}
 
@@ -353,7 +352,24 @@ func TestPointerChecker_Run_LabelArgumentIsNotChecked(t *testing.T) {
 	pc := NewPointerChecker(d, []*codegen.RuneScript{labelScript, consumer, caller}, cp, semantics.StrictFeatureLevel{})
 	pc.Run()
 
-	if len(d.List()) != 0 {
-		t.Fatalf("got diagnostics, want none: %v", d.List())
+	// Deterministic fixture: only `caller` lacks the pointer; `consumer` and
+	// `labelScript` validate clean — exactly 1 ERROR at caller's gosub site.
+	if errs := errorDiagnostics(d); len(errs) != 1 {
+		t.Fatalf("got %d error diagnostics, want 1 (caller's gosub site): %v", len(errs), d.List())
+	}
+	hints := hintDiagnostics(d)
+	if len(hints) == 0 {
+		t.Fatalf("got 0 hint diagnostics, want at least 1 (static-label-arg fallback HINT inside consumer): %v", d.List())
+	}
+	foundRequiredLoc := false
+	for _, h := range hints {
+		msg := fmt.Sprintf(h.Message, h.MessageArgs...)
+		if strings.Contains(msg, "[ 'active_player' ] required here.") {
+			foundRequiredLoc = true
+			break
+		}
+	}
+	if !foundRequiredLoc {
+		t.Errorf("no hint with the \"required here\" message; hints=%v", hints)
 	}
 }

@@ -1,4 +1,4 @@
-// bun run gen/linenumber.mts
+// node --import tsx gen/linenumber.mts
 //
 // What a script error's backtrace prints for a line: `${script.lineNumber(pc)}`
 // (src/engine/script/ScriptRunner.ts, src/engine/script/ScriptFile.ts), for

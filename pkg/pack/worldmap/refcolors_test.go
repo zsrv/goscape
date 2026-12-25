@@ -4,19 +4,19 @@ import "testing"
 
 func TestRefColors_SpotCheck(t *testing.T) {
 	t.Parallel()
-	// Row 0: cliff      edge=0x00000038 fill=0x009c8f8e
-	if refColors[0][0] != 0x00000038 || refColors[0][1] != 0x009c8f8e {
-		t.Errorf("row 0 = (%#x, %#x), want (0x00000038, 0x009c8f8e)",
-			refColors[0][0], refColors[0][1])
+	if len(refColors) != 79 {
+		t.Fatalf("len(refColors) = %d, want 79", len(refColors))
 	}
-	// Row 39: bluefloor2  edge=0x03808427 fill=0x004e4a82
-	if refColors[39][0] != 0x03808427 || refColors[39][1] != 0x004e4a82 {
-		t.Errorf("row 39 = (%#x, %#x), want (0x03808427, 0x004e4a82)",
-			refColors[39][0], refColors[39][1])
+	for _, row := range []int{0, 39, 78} {
+		if got, want := refColors[row], spotColors[row]; got != want {
+			t.Errorf("row %d = %#x, want %#x", row, got, want)
+		}
 	}
-	// Row 78 (last, hive — TS Worldmap.ts:612): edge=0x00b06826 fill=0x0071673f
-	if refColors[78][0] != 0x00b06826 || refColors[78][1] != 0x0071673f {
-		t.Errorf("row 78 = (%#x, %#x), want (0x00b06826, 0x0071673f)",
-			refColors[78][0], refColors[78][1])
-	}
+}
+
+// spotColors are rows of refColors in tools/pack/map/Worldmap.ts @ba0a2ae0.
+var spotColors = map[int][2]uint32{
+	0:  {0x00000038, 0x009c8f8e}, // cliff
+	39: {0x03808427, 0x004e4a82}, // bluefloor2
+	78: {0x00b06826, 0x0071673f}, // hive
 }

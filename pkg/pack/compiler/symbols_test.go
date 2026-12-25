@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -193,6 +194,7 @@ func TestScriptVarTypeName_KnownCodes(t *testing.T) {
 		{objtype.ScriptVarTypeNpcStat, "npc_stat"},
 		{objtype.ScriptVarTypeIdkit, "idkit"},
 		{objtype.ScriptVarTypeDbrow, "dbrow"},
+		{objtype.ScriptVarTypeMidi, "midi"}, // 254 (2dc4a811)
 	}
 	for _, c := range cases {
 		if got := scriptVarTypeName(c.t); got != c.want {
@@ -310,7 +312,13 @@ func TestPopulateCommandInfoFrom_Conditional(t *testing.T) {
 // behavior at TS Compiler.ts:147: the corrupt2 arm assigns to
 // commandInfo.corrupt[opcode], overwriting the value written by the
 // corrupt arm one line above. commandInfo.corrupt2 is never populated.
-func TestPopulateCommandInfoFrom_Corrupt2OverwritesCorrupt(t *testing.T) {
+// TestPopulateCommandInfoFrom_Corrupt2WritesCorrupt2 pins the one-line fix
+// Engine-TS 8139461a made at Compiler.ts:144. The corrupt2 arm used to be
+// written to commandInfo.corrupt[opcode], clobbering the corrupt arm assigned
+// one line above and leaving corrupt2 permanently empty; it now lands in
+// corrupt2. goscape had reproduced the bug faithfully, so this test is the
+// inverse of the one it replaces.
+func TestPopulateCommandInfoFrom_Corrupt2WritesCorrupt2(t *testing.T) {
 	op := script.Opcode(7)
 	opmap := map[string]script.Opcode{"OP": op}
 	pointers := map[script.Opcode]script.Pointers{
@@ -323,11 +331,11 @@ func TestPopulateCommandInfoFrom_Corrupt2OverwritesCorrupt(t *testing.T) {
 	info := newTypeInfo()
 	populateCommandInfoFrom(info, opmap, pointers)
 
-	if got, want := info.Corrupt[7], "corrupt2_x,corrupt2_y"; got != want {
-		t.Errorf("Corrupt[7] = %q, want %q (TS-faithful: corrupt2 arm overwrites Corrupt)", got, want)
+	if got, want := info.Corrupt[7], "corrupt_a,corrupt_b"; got != want {
+		t.Errorf("Corrupt[7] = %q, want %q (must survive the corrupt2 assignment)", got, want)
 	}
-	if _, present := info.Corrupt2[7]; present {
-		t.Errorf("Corrupt2[7] present; want absent (TS-faithful: Corrupt2 is never written)")
+	if got, want := info.Corrupt2[7], "corrupt2_x,corrupt2_y"; got != want {
+		t.Errorf("Corrupt2[7] = %q, want %q", got, want)
 	}
 }
 
@@ -390,9 +398,9 @@ func TestPopulateCommandInfo_RealData(t *testing.T) {
 	_ = sort.Slice
 }
 
-// TestPopulateInterfaceOverlay_PrefersComName pins TS Compiler.ts:225 —
-// when com.comName is non-empty, that name takes precedence over the
-// componentInfo.Map[id] fallback.
+// TestPopulateInterfaceOverlay_PrefersComName pins CompilerSymbols.ts:135
+// (Engine-TS@9aadcec4) — when com.comName is non-empty, that name takes
+// precedence over the componentInfo.Map[id] fallback.
 func TestPopulateInterfaceOverlay_PrefersComName(t *testing.T) {
 	componentInfo := newTypeInfo()
 	componentInfo.Add(5, "fallback_name", true)
@@ -437,8 +445,10 @@ func TestPopulateInterfaceOverlay_FallsBackToComponentInfoMap(t *testing.T) {
 	}
 }
 
-// TestPopulateInterfaceOverlay_OverlayOnlyOnTrue pins TS Compiler.ts:229-231
-// — overlayInfo gets the entry only when com.Overlay == true.
+// TestPopulateInterfaceOverlay_OverlayOnlyOnTrue pins CompilerSymbols.ts:139-148
+// (Engine-TS@9aadcec4, rev244-b6-cs-delta1):
+//   - overlayInfo gets the entry only when com.Overlay == true
+//   - overlay entries are ALSO added to interfaceInfo (temporary duplication)
 func TestPopulateInterfaceOverlay_OverlayOnlyOnTrue(t *testing.T) {
 	componentInfo := newTypeInfo()
 	componentInfo.Add(1, "a", true)
@@ -459,6 +469,44 @@ func TestPopulateInterfaceOverlay_OverlayOnlyOnTrue(t *testing.T) {
 	}
 	if _, ok := overlayInfo.Map[2]; ok {
 		t.Errorf("overlay.Map[2]: present; want absent (overlay=false)")
+	}
+	// Overlay entries are temporarily duplicated into interfaceInfo (CompilerSymbols.ts:145-148).
+	if _, ok := interfaceInfo.Map[1]; !ok {
+		t.Errorf("interface.Map[1]: missing; want present (overlay dup into interface)")
+	}
+}
+
+// TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces: every entry of
+// interface.pack is an `interface` symbol, an `a:b` component name too, and
+// an overlay is an `overlayinterface` symbol as well — tools/pack/Compiler.ts
+// :213-227 @ Engine-TS@1d25566c (`interfaceInfo.add(id, name); if (com.overlay)
+// overlayInfo.add(id, name);`). RUN: the reference compiles
+// `def_interface $v = inventory:inv;` (testdata/literals225, y-if-00);
+// goscape, which left the `a:b` names out, reported a type mismatch.
+func TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces(t *testing.T) {
+	componentInfo := newTypeInfo()
+	componentInfo.Add(0, "inv", true)
+	componentInfo.Add(1, "inv:com_0", true)
+	componentInfo.Add(2, "over:com_0", true)
+
+	components := &objtype.ComponentTypeConfigs{
+		Configs: make([]*objtype.ComponentType, 10),
+	}
+	components.Configs[0] = &objtype.ComponentType{ComName: "inv"}
+	components.Configs[1] = &objtype.ComponentType{ComName: "inv:com_0"}
+	components.Configs[2] = &objtype.ComponentType{ComName: "over:com_0", Overlay: true}
+
+	interfaceInfo := newTypeInfo()
+	overlayInfo := newTypeInfo()
+	populateInterfaceOverlay(componentInfo, interfaceInfo, overlayInfo, components)
+
+	for id, want := range map[int]string{0: "inv", 1: "inv:com_0", 2: "over:com_0"} {
+		if got := interfaceInfo.Map[id]; got != want {
+			t.Errorf("interface.Map[%d] = %q, want %q", id, got, want)
+		}
+	}
+	if len(overlayInfo.Map) != 1 || overlayInfo.Map[2] != "over:com_0" {
+		t.Errorf("overlay.Map = %v, want only 2:over:com_0", overlayInfo.Map)
 	}
 }
 
@@ -525,7 +573,8 @@ func writeConstantFile(t *testing.T, dir, rel, content string) {
 }
 
 // TestBuildSymbolsCore_AllCategoriesPresent pins §5.8: the returned map
-// has exactly 32 keys covering the TS symbols dict at Compiler.ts:330-365.
+// has exactly 33 keys covering the TS symbols dict of Compiler.ts
+// @ba0a2ae0 (there is no "varbit" at this revision).
 func TestBuildSymbolsCore_AllCategoriesPresent(t *testing.T) {
 	dir := t.TempDir()
 	// Seed a few .pack files so Load returns non-nil TypeInfo; absent ones
@@ -545,8 +594,8 @@ func TestBuildSymbolsCore_AllCategoriesPresent(t *testing.T) {
 		"idk", "spotanim", "loc", "component", "interface",
 		"overlayinterface", "varp", "varn", "vars", "param", "struct",
 		"enum", "hunt", "mesanim", "synth", "category", "runescript",
-		"dbtable", "dbcolumn", "dbrow", "stat", "npc_stat", "npc_mode",
-		"fontmetrics", "locshape",
+		"dbtable", "dbcolumn", "dbrow", "midi", "stat", "npc_stat",
+		"npc_mode", "fontmetrics", "locshape",
 	}
 	if got, want := len(symbols), len(wantKeys); got != want {
 		t.Errorf("len(symbols) = %d, want %d", got, want)
@@ -914,15 +963,12 @@ func TestEnrichVarpInfo(t *testing.T) {
 	}
 }
 
-// TestEnrichVarnInfo_HappyPath pins TS Compiler.ts:245-253 with the
-// varpInfo.map[id] loop guard. A varn id is enriched only when a varp
-// exists at the same id slot.
+// TestEnrichVarnInfo_HappyPath pins NEW CompilerSymbols.ts:167-178 semantics
+// (rev244-b6-cs-delta3): a varn id present in varn.pack is enriched
+// regardless of whether a varp exists at the same id slot.
 func TestEnrichVarnInfo_HappyPath(t *testing.T) {
 	varn := newTypeInfo()
 	varn.Add(0, "n0", true)
-
-	varp := newTypeInfo()
-	varp.Add(0, "p0", true)
 
 	configs := &objtype.VarnTypeConfigs{
 		Configs: []*objtype.VarNpcType{
@@ -930,21 +976,19 @@ func TestEnrichVarnInfo_HappyPath(t *testing.T) {
 		},
 	}
 
-	enrichVarnInfo(varn, varp, configs)
+	enrichVarnInfo(varn, configs)
 
 	if got, want := varn.VarType[0], "string"; got != want {
 		t.Errorf("VarType[0] = %q, want %q", got, want)
 	}
 }
 
-// TestEnrichVarnInfo_VarnOnlyIDSkipped pins TS-faithful behavior at TS
-// Compiler.ts:247: the loop iterates varpInfo.map keys. A varn id with
-// no varp at the same id MUST NOT receive a vartype.
-func TestEnrichVarnInfo_VarnOnlyIDSkipped(t *testing.T) {
+// TestEnrichVarnInfo_VarnOnlyIDEnriched pins NEW semantics (rev244-b6-cs-delta3):
+// a varn id with no varp at the same id IS enriched (unlike OLD Compiler.ts:247
+// which checked varpInfo.map[id] and would have skipped it).
+func TestEnrichVarnInfo_VarnOnlyIDEnriched(t *testing.T) {
 	varn := newTypeInfo()
 	varn.Add(7, "lonely_varn", true) // id=7 — no varp at this id
-
-	varp := newTypeInfo() // empty — no varp ids
 
 	configs := &objtype.VarnTypeConfigs{
 		Configs: make([]*objtype.VarNpcType, 10),
@@ -954,10 +998,33 @@ func TestEnrichVarnInfo_VarnOnlyIDSkipped(t *testing.T) {
 		Type: objtype.ScriptVarTypeBoolean,
 	}
 
-	enrichVarnInfo(varn, varp, configs)
+	enrichVarnInfo(varn, configs)
 
-	if got, present := varn.VarType[7]; present {
-		t.Errorf("VarType[7] = %q present; want absent (TS-faithful: varpInfo.map guard skips varn-only ids)", got)
+	if got, present := varn.VarType[7]; !present {
+		t.Errorf("VarType[7]: absent; want present (NEW: varn-only ids ARE enriched, rev244-b6-cs-delta3)")
+	} else if got != "boolean" {
+		t.Errorf("VarType[7] = %q, want %q", got, "boolean")
+	}
+}
+
+// TestEnrichVarnInfo_AbsentFromPackSkipped pins that ids absent from
+// varn.pack (no entry in varnInfo.Map) are NOT enriched even if a
+// VarNpcType config exists for that id.
+func TestEnrichVarnInfo_AbsentFromPackSkipped(t *testing.T) {
+	varn := newTypeInfo()
+	// id=0 is present in varn.pack; id=3 is absent.
+	varn.Add(0, "n0", true)
+
+	configs := &objtype.VarnTypeConfigs{
+		Configs: make([]*objtype.VarNpcType, 10),
+	}
+	configs.Configs[0] = &objtype.VarNpcType{ID: 0, Type: objtype.ScriptVarTypeInt}
+	configs.Configs[3] = &objtype.VarNpcType{ID: 3, Type: objtype.ScriptVarTypeBoolean}
+
+	enrichVarnInfo(varn, configs)
+
+	if _, present := varn.VarType[3]; present {
+		t.Errorf("VarType[3]: present; want absent (id=3 not in varn.pack → skip)")
 	}
 }
 
@@ -1031,7 +1098,7 @@ func TestEnrich_SkipsIdsAbsentFromMap(t *testing.T) {
 }
 
 // TestLoadCompilerConstants_ReadsThroughLoadFileFull pins the reader of
-// the compiler-side constants (Compiler.ts:153 @e1dea19f loadDirExtFull → Parse.ts
+// the compiler-side constants (Compiler.ts:150 loadDirExtFull → Parse.ts
 // loadFileFull): lines are trimmed, and `//` and `/* */` comments are
 // stripped wherever they appear, before the name/value split. The loader
 // used to read raw lines: the first two values kept their comment text and
@@ -1048,5 +1115,14 @@ func TestLoadCompilerConstants_ReadsThroughLoadFileFull(t *testing.T) {
 	want := map[string]string{"a": "5", "b": "6", "c": "q"}
 	if !maps.Equal(m, want) {
 		t.Errorf("constants = %q, want %q", m, want)
+	}
+
+	ordered, err := loadCompilerConstantsOrdered(filepath.Join(dir, "scripts"))
+	if err != nil {
+		t.Fatalf("loadCompilerConstantsOrdered: %v", err)
+	}
+	wantOrdered := [][2]string{{"a", "5"}, {"b", "6"}, {"c", "q"}}
+	if !slices.Equal(ordered, wantOrdered) {
+		t.Errorf("ordered constants = %q, want %q", ordered, wantOrdered)
 	}
 }

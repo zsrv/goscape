@@ -54,6 +54,13 @@ func extractIP(remoteAddr string) string {
 
 // WorldStartup clears all login sessions for the given node+profile.
 func (h *handler) WorldStartup(ctx context.Context, req *loginpb.WorldStartupRequest) (*emptypb.Empty, error) {
+	// PORTING-EXCEPTION (rev244-b5-startup-profile, world_startup keeps
+	// profile): TS 244 dropped `profile` from the world_startup message
+	// (LoginClient.ts:13-27) but LoginServer.ts:161-170 still filters the
+	// account_login reset by the now-undefined profile — the upstream
+	// reset matches nothing at the pin. goscape keeps the field and the
+	// per-profile reset (correct behavior over broken-line fidelity;
+	// rev244-b3-ws-origin precedent). See docs/PORTING.md.
 	if err := clearWorldSessions(ctx, h.db, int(req.NodeId), req.Profile); err != nil {
 		return nil, status.Errorf(codes.Internal, "clearWorldSessions: %v", err)
 	}
@@ -236,6 +243,15 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			}
 		}
 
+		// 3b. (retired at 2e3bcf43) The 43e02957-era per-attempt DB rate limit
+		// (3 `login` rows per (account, ip) inside 5s → response 8) and its
+		// attempt-log insert were REMOVED upstream — TS LoginServer.ts no
+		// longer queries/inserts the `login` table (the table itself left
+		// db/types.ts). Address/device login rate limiting now lives in the
+		// world module's TTL caches (A4: World.ts:652-676 @2e3bcf43, reply
+		// byte 16). The `login` table remains in goscape's migrations as
+		// schema history only.
+
 		// 4. Password check.
 		// A row whose password is the portal's SentinelGamePassword
 		// ("!portal-managed!", 16 bytes) cannot possibly be a bcrypt hash
@@ -324,8 +340,12 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			}
 			saveBytes = b
 		}
+		// 2e3bcf43: messageCount is the literal 0 on every reply — TS
+		// deleted Messages.ts/getUnreadMessageCount and the message
+		// tables (LoginServer.ts reconnect reply sends `messageCount: 0`).
 		resp := buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes, sessionUUID)
 		resp.PortalAccountId = portalAccountID
+		resp.MessageCount = 0
 		return resp, nil
 	}
 
@@ -355,12 +375,16 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	result := loginpb.LoginResult_LOGIN_RESULT_OK
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			// M25 (TS LoginServer.ts:342-348): a missing save is only benign for
+			// M25 (TS LoginServer.ts:397-403): a missing save is only benign for
 			// an account that never logged in. If logout_time is set the player
-			// logged out before, so a save SHOULD exist — its absence is data
-			// loss, not a new player. Reject for safety rather than silently
-			// resetting a real character to fresh. The deferred rollback drops
-			// the just-inserted session row. (TS rejectLoginForSafety → resp 7.)
+			// logged out before, so a save SHOULD
+			// exist — its absence is data loss, not a new player. Reject for
+			// safety rather than silently resetting a real character to fresh.
+			// The deferred rollback drops the just-inserted session row.
+			// (TS rejectLoginForSafety → resp 7.)
+			// TS's logout_time belongs to the profile, goscape's to the
+			// account at this revision: PORTING-EXCEPTION login-server-7,
+			// see setLoggedOut.
 			if account.LogoutTime.Valid {
 				return nil, status.Errorf(codes.DataLoss, "save missing but logout_time set for %q", req.Username)
 			}
@@ -389,47 +413,57 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 
 	emitLogin(int64(account.ID), portalAccountID, req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
 
+	// 2e3bcf43: messageCount is the literal 0 on every reply (TS deleted
+	// Messages.ts/getUnreadMessageCount; LoginServer success replies send
+	// `messageCount: 0`).
 	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
 	resp.PortalAccountId = portalAccountID
 	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
-		// TS LoginServer.ts:350-359 @e1dea19f: the reply for an account
+		// TS LoginServer.ts:357-366 @1d25566c: the reply for an account
 		// with no save yet (response 4) carries account_id, staffmodlevel,
 		// muted_until and messageCount — and NOT `members`. The world reads
-		// the missing field as falsy (World.ts:1898), so an account's very
+		// the missing field as falsy (World.ts:1920), so an account's very
 		// first session on a world is a non-member one whatever the account
 		// says. Upstream's omission; reproduced.
 		resp.Members = false
 	}
+	resp.MessageCount = 0
 	return resp, nil
 }
 
-// persistSaveIfValid writes save to disk only if it passes verifySave AND would
-// not roll back the player's progress (wouldResetSaveFile). A failing gate is
-// logged and skipped — NOT an error — mirroring TS LoginServer player_logout /
-// player_autosave (LoginServer.ts:410-418, 455-463), which log "Invalid save
-// file" and simply don't write. Only an actual write/IO failure returns an error.
-func (h *handler) persistSaveIfValid(profile, username string, save []byte) error {
+// persistSave writes save to disk if it passes verifySave and would not roll
+// back the player's progress (wouldResetSaveFile), and reports whether it did.
+// The world drops its copy after the logout, so a save that is refused is kept
+// next to the good one, as <username>.sav.rejected, for somebody to look at.
+// Being refused is not an error; a failed write is. TS LoginServer.writeSave
+// (LoginServer.ts:168-185 @fba2f4a3).
+func (h *handler) persistSave(profile, username string, save []byte) (bool, error) {
+	var problem string
 	if !verifySave(save) {
-		h.log.Warn("rejecting save: verify failed",
-			slog.String("profile", profile), slog.String("username", username))
-		return nil
+		problem = "the save is invalid"
+	} else if reset, err := wouldResetSaveFile(filepath.Join(h.cfg.SavePath, profile, username+".sav"), save); err != nil {
+		return false, fmt.Errorf("wouldResetSaveFile: %w", err)
+	} else if reset {
+		problem = "it would reset progress"
 	}
-	savePath := filepath.Join(h.cfg.SavePath, profile, username+".sav")
-	reset, err := wouldResetSaveFile(savePath, save)
-	if err != nil {
-		return fmt.Errorf("wouldResetSaveFile: %w", err)
+	if problem == "" {
+		return true, writeSave(h.cfg.SavePath, profile, username+".sav", save)
 	}
-	if reset {
-		h.log.Warn("rejecting save: would roll back progress",
-			slog.String("profile", profile), slog.String("username", username))
-		return nil
+
+	file := username + ".sav.rejected"
+	if err := writeSave(h.cfg.SavePath, profile, file, save); err != nil {
+		return false, fmt.Errorf("keep the rejected save: %w", err)
 	}
-	return writeSave(h.cfg.SavePath, profile, username, save)
+	h.log.Error("rejected a save and kept a copy of it",
+		slog.String("problem", problem), slog.String("profile", profile),
+		slog.String("username", username), slog.String("copy", filepath.Join(h.cfg.SavePath, profile, file)))
+	return false, nil
 }
 
 // PlayerLogout writes the final save blob to disk and marks the account as logged out.
 func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutRequest) (*loginpb.PlayerLogoutResponse, error) {
-	if err := h.persistSaveIfValid(req.Profile, req.Username, req.Save); err != nil {
+	saved, err := h.persistSave(req.Profile, req.Username, req.Save)
+	if err != nil {
 		return nil, status.Errorf(codes.Internal, "write save: %v", err)
 	}
 
@@ -449,11 +483,15 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 	// after setLoggedOut). Best-effort: TS sends the logout response before
 	// awaiting updateHiscores, so a hiscore failure must not fail the logout —
 	// log it and still report success (login-server-9 / gap-db-datastruct-9).
-	if err := updateHiscores(ctx, h.db, account, req.Save, req.Profile); err != nil {
-		h.log.Warn("updateHiscores failed; logout unaffected",
-			slog.String("username", req.Username),
-			slog.String("profile", req.Profile),
-			slog.Any("err", err))
+	// A save that was refused does not count for the hiscores either
+	// (LoginServer.ts:496-498 @fba2f4a3).
+	if saved {
+		if err := updateHiscores(ctx, h.db, account, req.Save, req.Profile); err != nil {
+			h.log.Warn("updateHiscores failed; logout unaffected",
+				slog.String("username", req.Username),
+				slog.String("profile", req.Profile),
+				slog.Any("err", err))
+		}
 	}
 
 	return &loginpb.PlayerLogoutResponse{Success: true}, nil
@@ -461,7 +499,7 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 
 // PlayerAutosave writes the save blob to disk (best-effort; failures log and return success).
 func (h *handler) PlayerAutosave(_ context.Context, req *loginpb.PlayerAutosaveRequest) (*emptypb.Empty, error) {
-	if err := h.persistSaveIfValid(req.Profile, req.Username, req.Save); err != nil {
+	if _, err := h.persistSave(req.Profile, req.Username, req.Save); err != nil {
 		h.log.Warn("autosave write failed",
 			slog.String("profile", req.Profile),
 			slog.String("username", req.Username),
@@ -543,16 +581,16 @@ func (h *handler) recordModeration(ctx context.Context, kind moderationKind, sta
 }
 
 // writeSave atomically and durably writes save bytes to
-// {basePath}/{profile}/{username}.sav. It writes to a temp file, fsyncs it,
+// {basePath}/{profile}/{file}. It writes to a temp file, fsyncs it,
 // renames it into place (atomic), then fsyncs the directory so both the file
 // contents and the rename survive a power loss / kernel panic — not just a
 // graceful process exit.
-func writeSave(basePath, profile, username string, save []byte) error {
+func writeSave(basePath, profile, file string, save []byte) error {
 	dir := filepath.Join(basePath, profile)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, "."+username+".sav.tmp*")
+	tmp, err := os.CreateTemp(dir, "."+file+".tmp*")
 	if err != nil {
 		return fmt.Errorf("create temp save: %w", err)
 	}
@@ -574,7 +612,7 @@ func writeSave(basePath, profile, username string, save []byte) error {
 		os.Remove(tmpName)
 		return fmt.Errorf("close temp save: %w", err)
 	}
-	if err = os.Rename(tmpName, filepath.Join(dir, username+".sav")); err != nil {
+	if err = os.Rename(tmpName, filepath.Join(dir, file)); err != nil {
 		os.Remove(tmpName)
 		return fmt.Errorf("rename save: %w", err)
 	}

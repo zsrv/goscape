@@ -83,7 +83,9 @@ func corruptExceptActive(extras ...string) []string {
 // constraints"). Mirrored in goscape via map miss (zero-value
 // Pointers{}).
 //
-// 237 entries; verified by TestScriptOpcodePointers_LengthParity in T5.
+// 239 entries at the rev-254 pin 2e3bcf43; verified by
+// TestScriptOpcodePointers_LengthParity, which documents the
+// per-revision count history.
 // Entry order in this literal mirrors TS line ordering to support
 // side-by-side review; Go map iteration order itself is randomized but
 // unobservable to callers.
@@ -155,9 +157,14 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require:  []string{"active_player"},
 		Require2: []string{"active_player2"},
 	},
+	// 2e3bcf43 (254 pin-advance): FINDUID gains corrupt rows
+	// (ScriptOpcodePointers.ts:103-108 @2e3bcf43 — corrupt
+	// p_active_player / corrupt2 p_active_player2).
 	OpFindUID: {
 		Set:         []string{"active_player"},
 		Set2:        []string{"active_player2"},
+		Corrupt:     []string{"p_active_player"},
+		Corrupt2:    []string{"p_active_player2"},
 		Conditional: true,
 	},
 	OpGender: {
@@ -215,14 +222,15 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require:  []string{"active_player"},
 		Require2: []string{"active_player2"},
 	},
-	OpIfSetModel:         {Require: []string{"active_player"}},
-	OpIfSetNpcHead:       {Require: []string{"active_player"}},
-	OpIfSetObject:        {Require: []string{"active_player"}},
-	OpIfSetPlayerHead:    {Require: []string{"active_player"}},
-	OpIfSetPosition:      {Require: []string{"active_player"}},
-	OpIfSetRecol:         {Require: []string{"active_player"}},
-	OpIfSetResumeButtons: {Require: []string{"active_player"}},
-	OpIfSetTab:           {Require: []string{"active_player"}},
+	OpIfSetModel:      {Require: []string{"active_player"}},
+	OpIfSetNpcHead:    {Require: []string{"active_player"}},
+	OpIfSetObject:     {Require: []string{"active_player"}},
+	OpIfSetPlayerHead: {Require: []string{"active_player"}},
+	OpIfSetPosition:   {Require: []string{"active_player"}},
+	OpIfSetRecol:      {Require: []string{"active_player"}},
+	// OpIfSetRecol deleted in 244 (ScriptOpcode.ts); row removed.
+	OpIfAddResumeButton: {Require: []string{"active_player"}},
+	OpIfSetTab:          {Require: []string{"active_player"}},
 	OpIfSetTabActive: {
 		Require:  []string{"active_player"},
 		Require2: []string{"active_player2"},
@@ -425,6 +433,11 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require2: []string{"active_player2"},
 	},
 	OpFindHero: {
+		// TS 8139461a added the require pair: FINDHERO reads the active
+		// player before it sets the hero into the secondary slot
+		// (ScriptOpcodePointers.ts:497-499 @1d25566c).
+		Require:     []string{"active_player"},
+		Require2:    []string{"active_player2"},
 		Set:         []string{"active_player2"},
 		Set2:        []string{"active_player"},
 		Conditional: true,
@@ -433,8 +446,9 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require:  []string{"active_player", "active_player2"},
 		Require2: []string{"active_player2", "active_player"},
 	},
-	OpSetGender:     {Require: []string{"p_active_player"}},
-	OpSetSkinColour: {Require: []string{"p_active_player"}},
+	OpSetGender: {Require: []string{"p_active_player"}},
+	// dee467c8 (274 pin-advance): SETSKINCOLOUR→SETIDKCOLOUR (same row).
+	OpSetIdkColour: {Require: []string{"p_active_player"}},
 	OpPAnimProtect: {
 		Require:  []string{"p_active_player"},
 		Require2: []string{"p_active_player2"},
@@ -450,6 +464,25 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 	OpPRun: {
 		Require:  []string{"p_active_player"},
 		Require2: []string{"p_active_player2"},
+	},
+	// TS 8139461a (ScriptOpcodePointers.ts:530-533,552-555 @1d25566c).
+	OpPTempRun: {
+		Require:  []string{"p_active_player"},
+		Require2: []string{"p_active_player2"},
+	},
+	// TS 8139461a (ScriptOpcodePointers.ts:556-567 @1d25566c) — these four
+	// read the active player but had no table entry.
+	OpPlayerMember: {
+		Require: []string{"active_player"},
+	},
+	OpStatTotal: {
+		Require: []string{"active_player"},
+	},
+	OpSessionLog: {
+		Require: []string{"active_player"},
+	},
+	OpWealthEvent: {
+		Require: []string{"active_player"},
 	},
 	OpStrongQueue: {
 		Require:  []string{"active_player"},
@@ -535,6 +568,10 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Set2:        []string{"active_npc2"},
 		Conditional: true,
 	},
+	// 2e3bcf43 (254 pin-advance): REVERTS the 43e02957-era shape (which
+	// had dropped require2 and pointed set2 at active_player) back to
+	// the pre-254 form — require2 active_npc2 restored, set2 is
+	// active_player2 again (ScriptOpcodePointers.ts:615-621 @2e3bcf43).
 	OpNpcFindHero: {
 		Require:     []string{"active_npc"},
 		Require2:    []string{"active_npc2"},
@@ -650,6 +687,11 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require:  []string{"active_npc"},
 		Require2: []string{"active_npc2"},
 	},
+	// NPC_DESTINATION new in 274 (TS ScriptOpcodePointers.ts @dee467c8).
+	OpNpcDestination: {
+		Require:  []string{"active_npc"},
+		Require2: []string{"active_npc2"},
+	},
 
 	// Loc ops
 	OpLocAdd: {
@@ -714,6 +756,9 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 	},
 
 	// Obj ops
+	// 2e3bcf43 (254 pin-advance): REVERTS the 43e02957-era require2
+	// (active_player) back to active_player2
+	// (ScriptOpcodePointers.ts:791-796 @2e3bcf43).
 	OpObjAdd: {
 		Require:  []string{"active_player"},
 		Require2: []string{"active_player2"},
@@ -744,6 +789,9 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require:  []string{"active_obj"},
 		Require2: []string{"active_obj2"},
 	},
+	// 2e3bcf43 (254 pin-advance): REVERTS the 43e02957-era require2
+	// (active_obj) back to active_obj2
+	// (ScriptOpcodePointers.ts:820-823 @2e3bcf43).
 	OpObjTakeItem: {
 		Require:  []string{"active_obj", "active_player"},
 		Require2: []string{"active_obj2", "active_player2"},
@@ -755,6 +803,10 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 	OpObjFind: {
 		Set:  []string{"active_obj"},
 		Set2: []string{"active_obj2"},
+		// TS 8139461a marked OBJ_FIND conditional — it may fail to find an
+		// obj, so the pointer it sets is not guaranteed on every path
+		// (ScriptOpcodePointers.ts:864-866 @1d25566c).
+		Conditional: true,
 	},
 	OpObjFindAllZone: {
 		Set:  []string{"find_obj"},

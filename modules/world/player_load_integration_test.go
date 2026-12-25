@@ -54,9 +54,9 @@ func TestProcessLogins_NilSavePayload_BootstrapsFresh(t *testing.T) {
 	s, p := runProcessLogins(t, nil, invTypes)
 
 	if p.slot < 1 || p.slot > 2047 {
-		t.Errorf("player not added: slot=%d", p.slot)
+		t.Errorf("player not added: pid=%d", p.slot)
 	}
-	if s.players[p.slot] != p {
+	if s.players.get(p.slot) != p {
 		t.Error("players[slot] not set")
 	}
 	if p.invs == nil {
@@ -77,9 +77,9 @@ func TestProcessLogins_ValidSavePayload_LoadsSuccessfully(t *testing.T) {
 	s, p := runProcessLogins(t, sav, invTypes)
 
 	if p.slot < 1 || p.slot > 2047 {
-		t.Errorf("player not added: slot=%d", p.slot)
+		t.Errorf("player not added: pid=%d", p.slot)
 	}
-	if s.players[p.slot] != p {
+	if s.players.get(p.slot) != p {
 		t.Error("players[slot] not set")
 	}
 	if p.invs == nil {
@@ -116,7 +116,7 @@ func expectForceLogout(t *testing.T, fake *fakeLoginClient, username string) {
 }
 
 // TestProcessLogins_CorruptSave_RejectsWith13 pins TS World.onLoginMessage's
-// catch (World.ts:1924-1937 @e1dea19f): a save PlayerLoading.load throws on
+// catch (World.ts:1945-1958 @1d25566c): a save PlayerLoading.load throws on
 // is answered with reply 13, the login server gets player_force_logout, and
 // the player never enters the world.
 //
@@ -174,8 +174,8 @@ func TestProcessLogins_CorruptSave_RejectsWith13(t *testing.T) {
 
 // TestProcessLogins_CorruptSave_DecidedFirst pins the order: the save is
 // decoded in onLoginMessage, before every other reason to turn the login
-// away — the mid-logout reply 5 (World.ts:1901), the members-area reply 17
-// (L1908) and all of processLogins.
+// away — the mid-logout reply 5 (World.ts:1922), the members-area reply 17
+// (L1929) and all of processLogins.
 func TestProcessLogins_CorruptSave_DecidedFirst(t *testing.T) {
 	_, invTypes := newTestPlayerForLoadSave(t)
 	// A member's save in a members area, on a free world, that fails its
@@ -202,7 +202,7 @@ func TestProcessLogins_CorruptSave_DecidedFirst(t *testing.T) {
 // TestProcessLogins_SaveDecodedBeforeEnteringWorld: the save is loaded
 // before the player is registered (TS loads in onLoginMessage; processLogins
 // then does `getZone(player.x, player.z, player.level).enter(player)`,
-// World.ts:926), so the zone the player enters is the one the save puts
+// World.ts:928), so the zone the player enters is the one the save puts
 // them in. goscape used to register first — into the zone of the
 // constructor's default position — and decode afterwards.
 func TestProcessLogins_SaveDecodedBeforeEnteringWorld(t *testing.T) {
@@ -312,7 +312,7 @@ func TestLoadSave_CombatLevelFlowsToHuntTooStrongGate(t *testing.T) {
 	s := newTestServer(t)
 	dst.slot = 1
 	dst.active = true
-	s.players[dst.slot] = dst
+	s.players.set(dst.slot, dst)
 	zn := s.zoneMap.Get(dst.level, dst.x, dst.z)
 	dst.zoneListElement = zn.EnterPlayer(dst, nil)
 
@@ -378,9 +378,9 @@ func f2pTestServer(t *testing.T) *Server {
 }
 
 // TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17 pins the
-// member half of TS World.ts:1908-1920 @e1dea19f:
+// member half of TS World.ts:1929-1941:
 //
-//	if (!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+//	if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
 //	    if (player.members) {
 //	        client.send(Uint8Array.from([17]));
 //	        client.close();
@@ -440,7 +440,7 @@ func TestProcessLogins_MemberInMembersAreaOnFreeWorld_RejectsWith17(t *testing.T
 }
 
 // TestProcessLogins_F2PWorldRelocatesMembersAreaSave pins the non-member half
-// of TS World.ts:1908-1920: on a non-members world a save outside the
+// of TS World.ts:1930-1942: on a non-members world a save outside the
 // free-to-play area is loaded at Lumbridge (`player.teleport(3221, 3219, 0)`).
 func TestProcessLogins_F2PWorldRelocatesMembersAreaSave(t *testing.T) {
 	_, invTypes := newTestPlayerForLoadSave(t)

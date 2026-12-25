@@ -37,18 +37,20 @@ func TestTeleportHomeAfterStuck(t *testing.T) {
 	n.x, n.z = 3094+10, 3106+10
 	// MoveRestrictNoMove makes this a deterministically *stuck* NPC: wanderMode
 	// skips the 1/8 random-walk roll and updateMovement can't step, so the
-	// NPC's position never changes and wanderCounter is never reset on-move
-	// (npc_interaction.go:333-336). Without it the random roll occasionally
-	// moves the NPC, resetting the counter and making this teleport-home
-	// assertion flaky — which is exactly the correct stuck-recovery semantics.
-	n.moveRestrict = MoveRestrictNoMove
-	// updateMovement reads moverestrict live from the type
-	// (Npc.ts:338-341 @e1dea19f) and, for any other type, answers "position
-	// changed since lastTick" — which a fresh npc (lastTick -1) would read
-	// as moved, resetting wanderCounter.
+	// NPC's position never changes and stuckCounter is never reset on-move.
+	// Without it the random roll occasionally moves the NPC, resetting the
+	// counter and making this teleport-home assertion flaky — which is exactly
+	// the correct stuck-recovery semantics. NoMove must live on the TYPE:
+	// wanderMode/updateMovement read moverestrict live from NpcType
+	// (2787f1fb removed the PathingEntity field).
 	n.typ.MoveRestrict = int(MoveRestrictNoMove)
+	// rev-254: updateMovement's moved-check is positional vs lastTick;
+	// seed the snapshot so the fresh-NPC -1 sentinel doesn't read as
+	// "moved" and reset stuckCounter.
 	n.lastTickX, n.lastTickZ = n.x, n.z
-	n.wanderCounter = 501
+	// rev-274: TS wanderMode @dee467c8 is `if (this.stuckCounter++ > 500)`,
+	// so the teleport fires the tick stuckCounter is 501 (pre-increment > 500).
+	n.stuckCounter = 501
 	s := &Server{}
 	n.turn(s)
 	if n.x != n.startX || n.z != n.startZ {
@@ -59,12 +61,12 @@ func TestTeleportHomeAfterStuck(t *testing.T) {
 	}
 }
 
-// TestWanderModeStuckTeleportBoundary pins the comparison in TS
-// Npc.wanderMode (Npc.ts:709 @e1dea19f), `if (this.wanderCounter++ >= 500)`:
-// the value BEFORE the increment is compared. A turn that starts at 499 does
-// not teleport (the counter becomes 500); a turn that starts at 500 does, and
-// resets the counter. goscape used to increment first and so teleported on
-// the 499 turn.
+// TestWanderModeStuckTeleportBoundary pins the rev-274 off-by-one against TS
+// wanderMode @dee467c8: `if (this.stuckCounter++ > 500)`. The PRE-increment
+// value is compared to 500, so the teleport-home fires when stuckCounter is
+// 501 and NOT when it is 500 (the old `++; >= 500` form fired at 500 — one
+// tick early). Both halves are pinned: 500 → no tele (counter advances to
+// 501), 501 → tele (counter reset to 0).
 func TestWanderModeStuckTeleportBoundary(t *testing.T) {
 	mk := func(t *testing.T) (*Npc, *Server) {
 		n := newWanderNpc(t)
@@ -74,24 +76,27 @@ func TestWanderModeStuckTeleportBoundary(t *testing.T) {
 		return n, &Server{}
 	}
 
+	// stuckCounter == 500 → comparison 500 > 500 is false → no teleport;
+	// counter increments to 501.
 	n, s := mk(t)
-	n.wanderCounter = 499
+	n.stuckCounter = 500
 	n.wanderMode(s)
 	if n.x == n.startX && n.z == n.startZ {
-		t.Error("counter 499: NPC teleported home, want no teleport (499 >= 500 is false)")
+		t.Error("counter 500: NPC teleported home, want NO teleport (500 > 500 is false)")
 	}
-	if n.wanderCounter != 500 {
-		t.Errorf("counter 499: wanderCounter after the turn = %d, want 500", n.wanderCounter)
+	if n.stuckCounter != 501 {
+		t.Errorf("counter 500: stuckCounter after tick = %d, want 501 (incremented, no reset)", n.stuckCounter)
 	}
 
+	// stuckCounter == 501 → comparison 501 > 500 is true → teleport; reset 0.
 	n, s = mk(t)
-	n.wanderCounter = 500
+	n.stuckCounter = 501
 	n.wanderMode(s)
 	if n.x != n.startX || n.z != n.startZ {
-		t.Errorf("counter 500: coords (%d,%d), want home (%d,%d)", n.x, n.z, n.startX, n.startZ)
+		t.Errorf("counter 501: coords (%d,%d), want home (%d,%d) (501 > 500 fires)", n.x, n.z, n.startX, n.startZ)
 	}
-	if n.wanderCounter != 0 {
-		t.Errorf("counter 500: wanderCounter after the teleport = %d, want 0", n.wanderCounter)
+	if n.stuckCounter != 0 {
+		t.Errorf("counter 501: stuckCounter after tele = %d, want 0 (reset)", n.stuckCounter)
 	}
 }
 
@@ -172,7 +177,7 @@ func TestWanderMode_ZeroRange_DisplacedNpc_QueuesSpawnReturn(t *testing.T) {
 		n.x = n.startX + 1
 		n.z = n.startZ
 		n.waypointIndex = -1
-		n.wanderCounter = 0
+		n.stuckCounter = 0
 		// The end-of-tick reset: default speed back (a fresh npc is INSTANT
 		// and does not walk), walkDir cleared so this tick may step.
 		n.resetPathingEntity()
@@ -235,7 +240,7 @@ func TestNpcTurnRespawnAliveMorphReverts(t *testing.T) {
 		t.Errorf("uid: got %d, want %d (recomputed from baseType)", n.uid, wantUID)
 	}
 	// Default (resetOnRevert) revert is TS removeNpc + addNpc → resetEntity(true),
-	// which does NOT raise CHANGE_TYPE (Npc.ts:280-313): observers pick the base
+	// which does NOT raise CHANGE_TYPE (Npc.ts:289-325): observers pick the base
 	// type up from the tele re-add leaf. The mask belongs to the KEEPALL light
 	// path only (TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp).
 	if n.masks&rsbuf.NpcMaskChangeType != 0 {
@@ -250,8 +255,8 @@ func TestNpcTurnRespawnAliveMorphReverts(t *testing.T) {
 }
 
 // TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp pins the KEEPALL
-// revert (TS Npc.ts:1086-1090): type back to baseType, CHANGE_TYPE raised, and
-// the mask payload — the NPC's CURRENT type (rsbuf 244 renderer.rs:329-335
+// revert (TS Npc.ts:1163-1167): type back to baseType, CHANGE_TYPE raised, and
+// the mask payload — the NPC's CURRENT type (rsbuf/renderer.ts:183-184
 // `new NpcInfoChangeType(npc.ntype)`) — is the base type. goscape used to send
 // a changeTypeID that only npc_changetype wrote, so the revert re-sent the
 // morph id and observers never saw the NPC change back; what an observer is
@@ -283,7 +288,7 @@ func TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp(t *testing.T) {
 		t.Errorf("typeId: got %d, want baseType %d", n.typeId, n.baseType)
 	}
 	if n.masks&rsbuf.NpcMaskChangeType == 0 {
-		t.Error("masks: NpcMaskChangeType not raised by the light revert (TS Npc.ts:1088)")
+		t.Error("masks: NpcMaskChangeType not raised by the light revert (TS Npc.ts:1165)")
 	}
 	if n.typ != baseTyp {
 		t.Error("n.typ: still the morph type after the revert; TS re-reads NpcType.get(this.type)")
@@ -294,7 +299,7 @@ func TestNpcRevertTypeLightPath_SendsBaseTypeAndRefreshesTyp(t *testing.T) {
 }
 
 // TestNpcRespawn_GoesThroughAddNpc pins the dead branch of the lifecycle
-// transition to TS Npc.ts:124-127 — `if (!this.isActive) World.addNpc(this,
+// transition to TS Npc.ts:123-126 — `if (!this.isActive) World.addNpc(this,
 // -1, false)` — for an NPC that died while KEEPALL-morphed. resetOnRevert is
 // irrelevant to a respawn; goscape used to route it through revertType, whose
 // light path only flipped the type: hitpoints stayed 0, no tele, no ANIM
@@ -337,7 +342,7 @@ func TestNpcRespawn_GoesThroughAddNpc(t *testing.T) {
 	if n.x != n.startX || n.z != n.startZ {
 		t.Errorf("coords: got (%d,%d), want start (%d,%d)", n.x, n.z, n.startX, n.startZ)
 	}
-	// TS World.addNpc assigns only x and z (World.ts:1264-1265).
+	// TS World.addNpc assigns only x and z (World.ts:1275-1276).
 	if n.level != 1 {
 		t.Errorf("level: got %d, want 1 (TS respawns on the level the npc died on)", n.level)
 	}
@@ -351,7 +356,7 @@ func TestNpcRespawn_GoesThroughAddNpc(t *testing.T) {
 		t.Error("masks: NpcMaskChangeType raised by a respawn; TS resetEntity(true) does not raise it")
 	}
 	// TS turn() falls through to the rest of the turn after the transition
-	// (Npc.ts:153-184): the timer clock advances on the respawn tick itself.
+	// (Npc.ts:153-192): the timer clock advances on the respawn tick itself.
 	if n.timerClock != 1 {
 		t.Errorf("timerClock: got %d, want 1 (the turn continues after a respawn)", n.timerClock)
 	}

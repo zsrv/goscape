@@ -167,14 +167,20 @@ func TestPackInvConfigs_ProtectTrueDoesNotEmit(t *testing.T) {
 	}
 }
 
-func TestPackInvConfigs_StockListWithHoles(t *testing.T) {
+// TestPackInvConfigs_StockSparse_GapEmitsFillers pins the 254 sparse behavior
+// (restored from 225, superseding the 244 dense push list): stock3=... alone
+// (no stock1/2) packs THREE entries — slots 1/2 emit 0xffff,0,0 filler rows.
+// TS source: tools/pack/config/InvConfig.ts:125-134 (stock[index] = value) +
+// tools/pack/config/InvConfig.ts:162-184 (filler branch p2(-1), p2(0), p4(0)
+// for undefined holes) @ 2e3bcf43.
+// Real-content witness: adventurershop (ardougne_east.inv) skips stock2.
+func TestPackInvConfigs_StockSparse_GapEmitsFillers(t *testing.T) {
 	pf := newTestPF("inv", map[int]string{0: "shop"})
 	cfgs := map[string][]ConfigLine{
 		"shop": {
 			{Key: "size", Value: 3},
-			{Key: "stock1", Value: []int{42, 10, 200}}, // index 0 → present
-			// stock2 absent → hole
-			{Key: "stock3", Value: []int{99, 5}}, // index 2 → present, no respawn
+			// Only stock3 declared — 254 sparse: 3 entries, fillers for 1/2.
+			{Key: "stock3", Value: []int{99, 5}}, // no respawn
 		},
 	}
 	pd, err := packInvConfigs(cfgs, pf)
@@ -184,11 +190,11 @@ func TestPackInvConfigs_StockListWithHoles(t *testing.T) {
 	want := []byte{
 		0x00, 0x01,
 		0x02, 0x00, 0x03, // size=3
-		0x04,                                           // op4 stock trailer
-		0x03,                                           // p1(stock.length=3)
-		0x00, 0x2a, 0x00, 0x0a, 0x00, 0x00, 0x00, 0xc8, // slot 0: 42, 10, 200
-		0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // slot 1: hole (-1, 0, 0)
-		0x00, 0x63, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, // slot 2: 99, 5, 0
+		0x04,                                           // op4 stock block
+		0x03,                                           // p1(count=3)
+		0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // filler slot 1
+		0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // filler slot 2
+		0x00, 0x63, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, // entry: id=99, count=5, rate=0
 		0xfa, 's', 'h', 'o', 'p', 0x0a,
 		0x00,
 	}
@@ -197,68 +203,73 @@ func TestPackInvConfigs_StockListWithHoles(t *testing.T) {
 	}
 }
 
-func TestPackInvConfigs_DuplicateStockErrors(t *testing.T) {
+// TestPackInvConfigs_StockSparse_DuplicateErrors pins the 254 behavior:
+// duplicate stockN lines return a pack error (the 244 dense list emitted
+// both). TS source: tools/pack/config/InvConfig.ts:126-128 @ 2e3bcf43.
+func TestPackInvConfigs_StockSparse_DuplicateErrors(t *testing.T) {
 	pf := newTestPF("inv", map[int]string{0: "i"})
 	cfgs := map[string][]ConfigLine{
 		"i": {
-			{Key: "size", Value: 2},
+			{Key: "size", Value: 1},
 			{Key: "stock1", Value: []int{0, 1}},
 			{Key: "stock1", Value: []int{0, 2}},
 		},
 	}
 	_, err := packInvConfigs(cfgs, pf)
-	if err == nil || !strings.Contains(err.Error(), "stock1") {
-		t.Fatalf("duplicate stock: err=%v", err)
+	if err == nil {
+		t.Fatal("duplicate stockN must error at 254 (InvConfig.ts:126-128)")
+	}
+	if !strings.Contains(err.Error(), "Duplicate stock1") {
+		t.Fatalf("error %q does not name the duplicate slot", err)
 	}
 }
 
-func TestPackInvConfigs_StockBeyondSizeErrors(t *testing.T) {
+// TestPackInvConfigs_StockSparse_BoundsCheck pins the 254 behavior:
+// stockN with index >= size returns a pack error (none in 244).
+// TS source: tools/pack/config/InvConfig.ts:130-132 @ 2e3bcf43.
+func TestPackInvConfigs_StockSparse_BoundsCheck(t *testing.T) {
 	pf := newTestPF("inv", map[int]string{0: "i"})
 	cfgs := map[string][]ConfigLine{
 		"i": {
 			{Key: "size", Value: 1},
-			{Key: "stock2", Value: []int{0, 1}}, // index 1 >= size 1
+			{Key: "stock2", Value: []int{0, 1}}, // index 1 >= size 1 → error
 		},
 	}
 	_, err := packInvConfigs(cfgs, pf)
-	if err == nil || !strings.Contains(err.Error(), "size") {
-		t.Fatalf("stock beyond size: err=%v", err)
+	if err == nil {
+		t.Fatal("stockN >= size must error at 254 (InvConfig.ts:130-132)")
+	}
+	if !strings.Contains(err.Error(), "stock2 is larger than size=1") {
+		t.Fatalf("error %q does not carry the TS message", err)
 	}
 }
 
-// TestPackInvConfigs_StockSuffixThatIsNotASlot pins what TS does with a
-// stockN key whose suffix is not a slot number (InvConfig.ts:124-134
-// @e1dea19f): `const index = parseInt(key.substring(5)) - 1` is -1 for
-// "stock0" and NaN for "stockx", and `stock[index] = value` then sets a named
-// property on the array — its length does not change and the pack loop
-// (`for (let i = 0; i < stock.length; i++)`, InvConfig.ts:165-183) never
-// visits it. The line is dropped; the build goes on.
-//
-// goscape used strconv.Atoi here: "stockx" failed the pack with "invalid stock
-// key" and "stock0" indexed the slice with -1 and panicked.
-func TestPackInvConfigs_StockSuffixThatIsNotASlot(t *testing.T) {
-	pf := newTestPF("inv", map[int]string{0: "shop"})
+// TestPackInvConfigs_StockSparse_IndexOrder pins the 254 behavior:
+// stock entries emit in slot-index order regardless of declaration order
+// (the 244 dense list used file-scan order).
+// TS source: tools/pack/config/InvConfig.ts:125 (stock[index] = value) +
+// :166 (emit loop walks indices 0..length) @ 2e3bcf43.
+func TestPackInvConfigs_StockSparse_IndexOrder(t *testing.T) {
+	pf := newTestPF("inv", map[int]string{0: "i"})
 	cfgs := map[string][]ConfigLine{
-		"shop": {
-			{Key: "size", Value: 4},
-			{Key: "stock0", Value: []int{1, 2, 3}},
-			{Key: "stockx", Value: []int{4, 5, 6}},
-			{Key: "stock", Value: []int{7, 8, 9}},
-			{Key: "stock2", Value: []int{42, 10, 200}},
+		"i": {
+			{Key: "size", Value: 2},
+			{Key: "stock2", Value: []int{7, 3}}, // declared first, emits SECOND
+			{Key: "stock1", Value: []int{5, 1}}, // declared second, emits FIRST
 		},
 	}
 	pd, err := packInvConfigs(cfgs, pf)
 	if err != nil {
-		t.Fatalf("packInvConfigs: %v", err)
+		t.Fatalf("unexpected error: %v", err)
 	}
 	want := []byte{
 		0x00, 0x01,
-		0x02, 0x00, 0x04, // size=4
-		0x04,                                           // op4 stock trailer
-		0x02,                                           // p1(stock.length=2)
-		0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // slot 0: hole
-		0x00, 0x2a, 0x00, 0x0a, 0x00, 0x00, 0x00, 0xc8, // slot 1: 42, 10, 200
-		0xfa, 's', 'h', 'o', 'p', 0x0a,
+		0x02, 0x00, 0x02, // size=2
+		0x04,                                           // op4 stock block
+		0x02,                                           // p1(count=2)
+		0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // slot 0: id=5, count=1 (stock1)
+		0x00, 0x07, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, // slot 1: id=7, count=3 (stock2)
+		0xfa, 'i', 0x0a,
 		0x00,
 	}
 	if !bytes.Equal(pd.Dat.Data, want) {

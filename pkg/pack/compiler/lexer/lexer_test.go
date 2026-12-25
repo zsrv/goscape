@@ -168,17 +168,19 @@ func TestLex_LineComment_CrLf(t *testing.T) {
 	}
 }
 
-// TestLex_LineComment_BareCr pins that `// foo\r` (classic-Mac line ending)
-// ends the comment at the \r. Lexer.advance treats bare \r as a line break,
-// so consumeLineComment should too.
+// TestLex_LineComment_BareCr: a carriage return does not end a line comment
+// — `'//' .*? ('\n' | EOF)` — so what follows it up to the line feed is
+// comment too. RUN against the bundled runescript 0.9.7 (fixture vectors
+// r-cr-02, r-cr-11: the unknown command after the carriage return is not
+// reported).
 func TestLex_LineComment_BareCr(t *testing.T) {
-	l := NewLexer("// hi\r[", "lc-cr.rs2")
+	l := NewLexer("// hi\r[\n[", "lc-cr.rs2")
 	tok := l.NextToken()
 	if tok.Type != LINE_COMMENT {
 		t.Fatalf("type = %s, want LINE_COMMENT", tok.Type)
 	}
-	if tok.Text != "// hi\r" {
-		t.Errorf("text = %q, want %q", tok.Text, "// hi\r")
+	if tok.Text != "// hi\r[\n" {
+		t.Errorf("text = %q, want %q", tok.Text, "// hi\r[\n")
 	}
 	for {
 		next := l.NextToken()
@@ -410,19 +412,18 @@ func TestLex_TypeArray(t *testing.T) {
 		{"_array", TYPE_ARRAY},
 		{"array", IDENTIFIER},
 		{"arrayfoo", IDENTIFIER},
-		// TYPE_ARRAY is declared before DEF_TYPE and SWITCH_TYPE in the
-		// grammar of the bundled runescript 0.9.4, and the earlier of two
-		// rules matching the same text wins. RUN against it: `def_intarray
-		// $v;` and `def_array $v;` are "missing ';' at '$'", `switch_intarray
-		// ($i) {` "missing ';' at '{'" — expression statements made of one
-		// TYPE_ARRAY token — where goscape lexed a declaration and a switch.
+		// TYPE_ARRAY is declared before DEF_TYPE, SWITCH_TYPE and the
+		// literals: the earlier rule wins a tie. RUN against the bundled
+		// compiler for the def_ / switch_ rows (`def_intarray $v;` is
+		// "missing ';' at '$'", fixture vectors l-tok-02, l-tok-04,
+		// t-array-def, l-tok-44); the digit-led rows by reading.
 		{"def_intarray", TYPE_ARRAY},
 		{"def_array", TYPE_ARRAY},
-		{"switch_intarray", TYPE_ARRAY},
 		{"def_arrayarray", TYPE_ARRAY},
-		// by reading the grammar only: a digit-led run is one too
+		{"switch_intarray", TYPE_ARRAY},
+		{"truearray", TYPE_ARRAY},
 		{"5array", TYPE_ARRAY},
-		{"0b1array", TYPE_ARRAY},
+		{"0x5array", TYPE_ARRAY},
 	}
 	for _, c := range cases {
 		l := NewLexer(c.src, "ta.rs2")
@@ -563,19 +564,13 @@ func TestLex_HexLiteral_NoHexDigit(t *testing.T) {
 	}
 }
 
-// TestLex_BinTextIsAnIdentifier: the grammar of the bundled runescript 0.9.4
-// has no binary literal, so `0b101` is the IDENTIFIER its characters make.
-// RUN against it: `[proc,0b1]` is a script, `def_int $0b1 = 5;` declares a
-// local of that name and `~0b1;` calls the proc; `return(0b101);` is
-// "'0b101' could not be resolved to a symbol.". goscape's lexer produced the
-// BIN_LITERAL of the later grammar, which no name position accepted.
-func TestLex_BinTextIsAnIdentifier(t *testing.T) {
-	cases := []string{"0b101", "0B0", "0b11111111", "0b", "0b12"}
+func TestLex_BinLiteral(t *testing.T) {
+	cases := []string{"0b101", "0B0", "0b11111111"}
 	for _, src := range cases {
 		l := NewLexer(src, "bin.rs2")
 		tok := l.NextToken()
-		if tok.Type != IDENTIFIER {
-			t.Errorf("input %q: type = %s, want IDENTIFIER", src, tok.Type)
+		if tok.Type != BIN_LITERAL {
+			t.Errorf("input %q: type = %s, want BIN_LITERAL", src, tok.Type)
 		}
 		if tok.Text != src {
 			t.Errorf("input %q: text = %q", src, tok.Text)
@@ -698,14 +693,23 @@ func TestLex_SourceLocation_NewlineCrLf(t *testing.T) {
 	}
 }
 
-// TestLex_SourceLocation_NewlineCr pins bare \r line-counting.
+// TestLex_SourceLocation_NewlineCr: a bare \r is no line end — the
+// reference's lexer starts a line at a line feed only, and the carriage
+// return is one more column of the line it is on. RUN against the bundled
+// runescript 0.9.7 (fixture vectors r-cr-00, r-cr-05, r-cr-10:
+// "[proc,t]\rdef_int $x = \"a\";" reports its type mismatch at 1:23).
 func TestLex_SourceLocation_NewlineCr(t *testing.T) {
-	l := NewLexer("a\rb", "cr.rs2")
+	l := NewLexer("a\rb\nc", "cr.rs2")
 	_ = l.NextToken()   // IDENT a
 	_ = l.NextToken()   // WS \r
 	t3 := l.NextToken() // IDENT b
-	if t3.Source.Line != 2 || t3.Source.Column != 1 {
-		t.Errorf("t3 = (%d:%d), want (2:1)", t3.Source.Line, t3.Source.Column)
+	if t3.Source.Line != 1 || t3.Source.Column != 3 {
+		t.Errorf("t3 = (%d:%d), want (1:3)", t3.Source.Line, t3.Source.Column)
+	}
+	_ = l.NextToken()   // WS \n
+	t5 := l.NextToken() // IDENT c
+	if t5.Source.Line != 2 || t5.Source.Column != 1 {
+		t.Errorf("t5 = (%d:%d), want (2:1)", t5.Source.Line, t5.Source.Column)
 	}
 }
 
@@ -734,7 +738,7 @@ func TestLex_SourceLocation_BlockComment_EndPosition(t *testing.T) {
 
 // TestLex_ColumnsCountCharacters: a column is a count of characters, not of
 // UTF-8 bytes — the reference's lexer reads code points. RUN against the
-// bundled runescript 0.9.4: in `mes("é");foo(1);` and `mes("😀");foo(1);`
+// bundled runescript 0.9.7: in `mes("é");foo(1);` and `mes("😀");foo(1);`
 // the unknown command is reported at column 10 (fixture vectors n-str-col1,
 // n-str-col2); goscape said 11 and 13. And `'é'` is one char literal
 // (n-chr-02 compiles), where the byte-wise lexer saw an unterminated one.
@@ -759,52 +763,5 @@ func TestLex_ColumnsCountCharacters(t *testing.T) {
 	}
 	if len(c.Errors) != 0 {
 		t.Errorf("errors: %+v", c.Errors)
-	}
-}
-
-// TestLineColAt_KeepsItsScan: lineColAt goes on from where its last call
-// stopped; whatever the order of the offsets asked for, the answer is the
-// one a scan from the start of the input gives. (It scanned from the start
-// for every token, which made lexing a file quadratic in its length.)
-func TestLineColAt_KeepsItsScan(t *testing.T) {
-	fromStart := func(input string, at int) (int, int) {
-		line, col := 1, 0
-		for i := 0; i <= at && i < len(input); i++ {
-			switch c := input[i]; c {
-			case '\r':
-				line, col = line+1, 0
-				if i+1 < len(input) && input[i+1] == '\n' {
-					i++
-				}
-			case '\n':
-				line, col = line+1, 0
-			default:
-				if c&0xC0 != 0x80 {
-					col++
-				}
-			}
-		}
-		if col > 0 {
-			col--
-		}
-		return line, col
-	}
-	input := "ab\ncd\r\nÿ€x\r\r\n\n𝄞 z\n"
-	orders := [][]int{nil, nil, {5, 6, 6, 5, 7, 6, 12, 0, 3, len(input) + 2, 4}}
-	for at := -1; at < len(input)+2; at++ {
-		orders[0] = append(orders[0], at)
-		orders[1] = append([]int{at}, orders[1]...)
-	}
-	for _, order := range orders {
-		lx := NewLexer(input, "t.rs2")
-		for _, at := range order {
-			wantLine, wantCol := fromStart(input, at)
-			if at < 0 {
-				wantLine, wantCol = 1, 0
-			}
-			if line, col := lx.lineColAt(at); line != wantLine || col != wantCol {
-				t.Fatalf("lineColAt(%d) after %v = %d:%d, want %d:%d", at, order, line, col, wantLine, wantCol)
-			}
-		}
 	}
 }

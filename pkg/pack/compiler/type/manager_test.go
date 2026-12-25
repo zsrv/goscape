@@ -80,6 +80,31 @@ func TestTypeManager_AllowArray_RejectsForMissingBase(t *testing.T) {
 	}
 }
 
+// ChangeOptions changes what the manager reports for the type and leaves the
+// type object, which other managers may share, as it was.
+func TestTypeManager_ChangeOptions_ChangesTheManagersView(t *testing.T) {
+	m := NewTypeManager()
+	custom := newPrimitiveType("CUSTOM", "x", BaseVarInteger, -1)
+	_ = m.RegisterByRepresentation(custom)
+	if err := m.ChangeOptions("custom", func(o *TypeOptions) {
+		o.AllowSwitch = false
+	}); err != nil {
+		t.Fatalf("ChangeOptions: %v", err)
+	}
+	got, _ := m.Find("custom", false)
+	if m.Options(got).AllowSwitch {
+		t.Fatalf("after ChangeOptions: AllowSwitch still true")
+	}
+	if !got.Options().AllowSwitch {
+		t.Fatalf("ChangeOptions wrote the shared type object")
+	}
+	other := NewTypeManager()
+	_ = other.RegisterByRepresentation(custom)
+	if !other.Options(custom).AllowSwitch {
+		t.Fatalf("ChangeOptions on one manager changed another's view")
+	}
+}
+
 func TestTypeManager_RegisterNew_RoundTrip(t *testing.T) {
 	m := NewTypeManager()
 	got, err := m.RegisterNew("widget", "w", BaseVarInteger, -1, func(o *TypeOptions) {

@@ -1,45 +1,33 @@
 package ast
 
-import (
-	"math"
-	"strconv"
+import "github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 
-	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
+// Radixes of an IntegerLiteral (TS IntegerLiteral.RADIX_*).
+const (
+	RadixBinary      = 2
+	RadixDecimal     = 10
+	RadixHexadecimal = 16
 )
 
-// IntegerLiteral covers TS IntegerLiteral, HEX_LITERAL, BIN_LITERAL
-// (lexer disambiguates the source-text shape, but AstBuilder collapses
-// them into one IntegerLiteral with a parsed numeric Value — parity
-// with AstBuilder.visitIntegerLiteral lines 296-303).
+// IntegerLiteral covers the INTEGER_LITERAL, HEX_LITERAL and BIN_LITERAL
+// tokens. As in @lostcityrs/runescript 0.9.7 (RuneScriptTS dfa9910,
+// IntegerLiteral.ts / AstBuilder.ts:297-307) the parser keeps the literal as
+// written and type checking gives it a number:
+//
+//   - Value is the text: the whole token for a decimal literal (sign and
+//     leading zeros included), the digits after `0x` / `0b` otherwise.
+//   - Radix is RadixDecimal, RadixHexadecimal or RadixBinary.
+//   - NumberValue is TS `numberValue`: nil until type checking, then an
+//     int32 for a literal typed int or boolean, an int64 for one typed long.
+//     It stays nil for a literal that is used as a string, that resolved to a
+//     symbol (Reference), or whose value is out of range.
 type IntegerLiteral struct {
-	SrcLoc lexer.NodeSourceLocation
-	Value  int32
-	// Number is the literal as the reference holds it: the JavaScript
-	// number parseInt gave, not yet cut to 32 bits (Value is ToInt32 of
-	// it). The two differ for a literal outside the int range, which the
-	// reference's instruction writer wraps and its switch-table writer
-	// refuses. Zero in a hand-built literal means "Value".
-	Number    float64
-	Reference SymbolRef // NAI-206-owned (TS Literal.reference)
+	SrcLoc      lexer.NodeSourceLocation
+	Value       string
+	Radix       int
+	NumberValue any
+	Reference   SymbolRef // NAI-206-owned (TS Literal.reference)
 	ExpressionBase
-}
-
-// JSNumberString is JavaScript's Number-to-string conversion for the values
-// an integer literal can hold (integral doubles and ±Infinity): the shortest
-// digits that read back as the same double, written out in full below 1e21
-// and as d.ddde+N from there — "4294967297", "123456789012345680000",
-// "1e+21", "1.2345678901234568e+39". It is how the reference's errors print
-// such a number (`Received 1e+21`).
-func JSNumberString(n float64) string {
-	switch {
-	case math.IsInf(n, 1):
-		return "Infinity"
-	case math.IsInf(n, -1):
-		return "-Infinity"
-	case n >= 1e21 || n <= -1e21:
-		return strconv.FormatFloat(n, 'e', -1, 64)
-	}
-	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
 func (l *IntegerLiteral) Source() lexer.NodeSourceLocation { return l.SrcLoc }

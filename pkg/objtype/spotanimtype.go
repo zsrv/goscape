@@ -14,16 +14,16 @@ import (
 // Mirrors Engine-TS/src/cache/config/SpotanimType.ts.
 type SpotanimType struct {
 	ConfigType
-	Model       int
-	Anim        int // -1 default
-	HasAlpha    bool
-	RecolS      [6]uint16
-	RecolD      [6]uint16
-	Resizeh     int // 128 default
-	Resizev     int // 128 default
-	Orientation int
-	Ambient     int
-	Contrast    int
+	Model    int
+	Anim     int // -1 default
+	HasAlpha bool
+	RecolS   [6]uint16
+	RecolD   [6]uint16
+	Resizeh  int // 128 default
+	Resizev  int // 128 default
+	Angle    int
+	Ambient  int
+	Contrast int
 }
 
 // NewSpotanimType returns a SpotanimType with TS-faithful defaults.
@@ -52,7 +52,7 @@ func (t *SpotanimType) Decode(code uint8, dat *packet.Packet) error {
 	case 5:
 		t.Resizev = int(dat.G2())
 	case 6:
-		t.Orientation = int(dat.G2())
+		t.Angle = int(dat.G2())
 	case 7:
 		t.Ambient = int(dat.G1())
 	case 8:

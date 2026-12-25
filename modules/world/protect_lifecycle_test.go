@@ -16,7 +16,7 @@ import (
 
 // TestProtectedAccess_ReferenceLifeCycle replays testdata/ts225_protect.txt:
 // small scripts RUN on the reference's own Player, Npc, World and command
-// handlers (Engine-TS e1dea19f, tools/serverdiff/ts/lift/protect.ts), each
+// handlers (Engine-TS 6a3536c5, tools/serverdiff/ts/lift/protect.ts), each
 // with the state it left after its first run and after its resume — the
 // execution, the two protected pointers, player.protect of both players, the
 // probe varps, and whether the script's player was told of a script error.
@@ -34,10 +34,7 @@ import (
 //     requires protected access: worn"), and p_finduid of the script's own
 //     player is an ordinary p_finduid — it fails while that player cannot be
 //     accessed;
-//   - a protected COMMAND tests the same pointer at this pin
-//     (checkedHandler) and aborts where a protected varp does:
-//     "p_stopaction Required pointer: ProtectedActivePlayer, current:
-//     ActivePlayer, ActiveNpc";
+//   - a protected COMMAND tests nothing at this pin and runs in all of them;
 //   - player.protect of a player a script is suspended on is the run's
 //     protect argument: false after an unprotected run that took the player
 //     with p_finduid;
@@ -121,6 +118,7 @@ const (
 func newProtectFixture(t *testing.T) *protectFixture {
 	t.Helper()
 	s := newTestServer(t)
+	s.cfg.NodeDebug = true // a script error is told to its player in full
 	s.worldVars = worldVarsView{s: s}
 	s.configsView = serverConfigsView{s: s}
 	s.currentTick = 100
@@ -146,8 +144,7 @@ func newProtectFixture(t *testing.T) *protectFixture {
 		p.slot = slot
 		p.uid = composeUID(p.username37, slot)
 		p.varps = make([]int32, 2)
-		s.players[slot] = p
-		s.playerLoop.add(playerLoopHeadlessKey, p)
+		s.players.set(slot, p)
 		return p, out
 	}
 	fx.p, fx.pOut = mk(1)
@@ -203,7 +200,7 @@ func (fx *protectFixture) resume(state *script.ScriptState) {
 			if state.Execution != script.WorldSuspended {
 				break
 			}
-			fx.s.processWorldQueue()
+			nextWorldQueueTick(fx.s)
 		}
 	case script.NpcSuspended:
 		fx.npc.delayed = false

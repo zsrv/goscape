@@ -85,36 +85,15 @@ func TestSymbolTable_ChildInsertBlocksOnParent(t *testing.T) {
 	}
 }
 
-// TestSymbolTable_BasicNameIsExact: a Basic symbol is found under the name
-// it was inserted with and no other spelling. The bundled runescript 0.9.4
-// keys its tables by `symbol.name` and looks `name` up as written
-// (SymbolTable.ts:37, 46, 59). RUN against it: `def_obj $v = COINS;` and
-// `def_npc_mode $v = NULL;` are "'COINS' could not be resolved to a symbol."
-// / "'NULL' ...", `def_obj $v = coins;` compiles.
-func TestSymbolTable_BasicNameIsExact(t *testing.T) {
+func TestSymbolTable_BasicNameNormalisation(t *testing.T) {
+	// Per TS L18-22: Basic kind normalises name (lowercase + whitespace→_).
 	st := NewSymbolTable(nil)
-	bt := SymbolTypeBasic(typ.PrimitiveInt)
-	st.Insert(bt, &BasicSymbol{Name: "coins", Type: typ.PrimitiveInt})
-	st.Insert(bt, &BasicSymbol{Name: "Wooden Bowl", Type: typ.PrimitiveInt})
-	for _, miss := range []string{"COINS", "Coins", "wooden_bowl", "wooden bowl"} {
-		if st.Find(bt, miss) != nil {
-			t.Errorf("Find(%q) hit, want a miss", miss)
-		}
-		if got := st.FindAll(miss); len(got) != 0 {
-			t.Errorf("FindAll(%q) = %d symbols, want none", miss, len(got))
-		}
-	}
-	for _, hit := range []string{"coins", "Wooden Bowl"} {
-		if st.Find(bt, hit) == nil {
-			t.Errorf("Find(%q) missed", hit)
-		}
-		if got := st.FindAll(hit); len(got) != 1 {
-			t.Errorf("FindAll(%q) = %d symbols, want 1", hit, len(got))
-		}
-	}
-	// two spellings are two symbols
-	if !st.Insert(bt, &BasicSymbol{Name: "COINS", Type: typ.PrimitiveInt}) {
-		t.Error("Insert(COINS) refused beside coins")
+	st.Insert(SymbolTypeBasic(typ.PrimitiveInt), &BasicSymbol{
+		Name: "Wooden Bowl", Type: typ.PrimitiveInt,
+	})
+	got := st.Find(SymbolTypeBasic(typ.PrimitiveInt), "wooden_bowl")
+	if got == nil {
+		t.Fatal("normalised lookup miss: 'Wooden Bowl' inserted; 'wooden_bowl' should hit")
 	}
 }
 
@@ -294,10 +273,10 @@ func symNames(syms []Symbol) []string {
 }
 
 // TestSymbolTable_FindAll_InsertionOrder: same-named symbols come back in the
-// order their symbol types first had a symbol inserted — the reference's
-// tables are a JavaScript Map and findAll walks `this.symbols.values()`
-// (@lostcityrs/runescript 0.9.4). RUN: `if (bronze_axe = coins)`, where
-// bronze_axe is an obj and a dbrow in the 225 content, compiles there (the obj
+// order their symbol types first had a symbol inserted — the reference
+// numbers its symbol types in that order and findAllIter yields by ascending
+// number (@lostcityrs/runescript 0.9.7). RUN: `if (bronze_axe = coins)`, where
+// bronze_axe is an obj and a dbrow in the 274 content, compiles there (the obj
 // loader runs before the dbrow loader); goscape, which sorted the types by
 // key, took the dbrow and reported a type mismatch.
 func TestSymbolTable_FindAll_InsertionOrder(t *testing.T) {

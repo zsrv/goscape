@@ -262,7 +262,7 @@ const scenarios: Scenario[] = [
     { name: 'nineteen false, one true, one false, one true', packets: [...rep(19, () => user(false)), user(true), user(false), user(true)] },
     { name: 'client packets, handler true: 20 a tick', packets: rep(45, () => clientEv(true)) },
     { name: 'client packets, handler false: still the client limit', packets: rep(45, () => clientEv(false)) },
-    ...(mouseMove ? [{ name: 'client packets, variable length', packets: rep(23, (i): Pkt => ({ op: mouseMove.id, payload: [1, 2, 3], result: i % 2 === 0 })) }] : []),
+    ...(mouseMove && decoders.has(mouseMove.id) ? [{ name: 'client packets, variable length', packets: rep(23, (i): Pkt => ({ op: mouseMove.id, payload: [1, 2, 3], result: i % 2 === 0 })) }] : []),
     ...(eventTracking ? [{ name: 'EVENT_TRACKING is restricted: 2 a tick, true or false', packets: rep(5, (i): Pkt => ({ op: eventTracking.id, payload: [1, 2, 3], result: i % 2 === 0 })) }] : []),
     ...(rebuildGetMaps ? [{ name: 'REBUILD_GETMAPS is restricted: 2 a tick, true or false', packets: rep(5, (i): Pkt => ({ op: rebuildGetMaps.id, payload: [0, 50, 50], result: i % 2 === 1 })) }] : []),
     { name: 'restricted packets, handler true: 2 a tick', packets: rep(5, () => restricted(true)) },

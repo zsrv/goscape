@@ -66,7 +66,7 @@ func TestProcessLogins_LoginTriggerPanicIsContained(t *testing.T) {
 	if p2.requestLogout {
 		t.Fatal("bystander player must not be flagged for logout")
 	}
-	if s.players[p2.slot] != p2 {
+	if s.players.get(p2.slot) != p2 {
 		t.Fatal("bystander player must be in the world after the batch")
 	}
 }
@@ -97,7 +97,7 @@ func TestProcessLogouts_LogoutTriggerPanicIsContained(t *testing.T) {
 	}()
 	s.processLogouts()
 
-	if s.players[slot] != nil {
+	if s.players.get(slot) != nil {
 		t.Fatal("player must be removed even when [logout] panics")
 	}
 }

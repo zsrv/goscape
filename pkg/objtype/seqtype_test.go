@@ -31,8 +31,8 @@ func TestNewSeqTypeDefaults(t *testing.T) {
 	if st.Frames != nil || st.IFrames != nil || st.Delay != nil || st.WalkMerge != nil {
 		t.Error("slice fields should be nil by default")
 	}
-	if st.Stretches {
-		t.Error("Stretches: got true, want false")
+	if st.Reachforward {
+		t.Error("Reachforward: got true, want false")
 	}
 	if st.Duration != 0 {
 		t.Errorf("Duration: got %d, want 0", st.Duration)
@@ -163,30 +163,20 @@ func TestSeqTypeDecode_DelayZeroEmptyFrames_UsesDefault(t *testing.T) {
 	}
 }
 
-// cfg-media-1: TS SeqType.decode L97 derefs SeqFrame.instances[frames[i]].delay
-// unconditionally — an OOR frames[i] throws TypeError, aborting the config
-// parse. goscape pre-fix wrapped the deref in `idx >= 0 && idx < len(Instances)`
-// and silently fell through to the L101 default of 1 on OOR, masking bad data.
-// Post-fix matches TS by dropping the bounds guard so OOR panics (the Go
-// equivalent of TS's throw — both halt parsing on invalid input).
-// The nil-frames guard is preserved (CONFIRMED-EXCEPTION in the 2026-05-28
-// audit ledger — additive robustness for test fixtures that omit frames).
-func TestSeqTypeDecode_DelayZeroOutOfRangeFramesIndex_Panics(t *testing.T) {
-	frames := &SeqFrameConfigs{
-		Instances: []*SeqFrame{{Delay: 7}}, // length 1
-	}
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic on OOR frames[i]=999 against Instances len 1 (TS L97 unguarded must abort parse), got no panic")
-		}
-	}()
-	_, _ = decodeSeq(frames, func(p *packet.Packet) {
+// A frame that the frame table does not have fails the load, as reading
+// SeqFrame.instances[id].delay does in TS (SeqType.ts:99 @ba0a2ae0).
+func TestSeqTypeDecode_DelayZeroUnknownFrame(t *testing.T) {
+	frames := &SeqFrameConfigs{Instances: []*SeqFrame{{Delay: 7}}}
+	_, err := decodeSeq(frames, func(p *packet.Packet) {
 		p.P1(1)
 		p.P1(1)
-		p.P2(0x03e7) // frames[0] = 999 (OOR vs Instances len 1)
-		p.P2(0x0000) // iframes[0] = 0
-		p.P2(0x0000) // delay[0] = 0 → triggers L97 fallback → OOR access
+		p.P2(999) // frames[0]: there is only frame 0
+		p.P2(0)   // iframes[0]
+		p.P2(0)   // delay[0]: take the frame's
 	})
+	if err == nil {
+		t.Error("no error for a frame that does not exist")
+	}
 }
 
 func TestSeqTypeDecode_Loops(t *testing.T) {
@@ -214,13 +204,13 @@ func TestSeqTypeDecode_WalkMerge(t *testing.T) {
 	}
 }
 
-func TestSeqTypeDecode_Stretches(t *testing.T) {
+func TestSeqTypeDecode_Reachforward(t *testing.T) {
 	st, err := decodeSeq(nil, func(p *packet.Packet) { p.P1(4) })
 	if err != nil {
 		t.Fatalf("DecodeType: %v", err)
 	}
-	if !st.Stretches {
-		t.Error("Stretches: got false, want true")
+	if !st.Reachforward {
+		t.Error("Reachforward: got false, want true")
 	}
 }
 

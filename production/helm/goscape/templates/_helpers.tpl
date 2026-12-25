@@ -90,19 +90,6 @@ admin:
 {{- else if .Values.admin.pprof }}
 {{- fail "admin.pprof needs admin.enabled: the profiler is served on the admin listener" }}
 {{- end }}
-ondemand:
-  enable: {{ or (eq $mode "SingleBinary") (eq $mode "World") }}
-  http_listen_network: tcp
-  http_listen_address: 0.0.0.0
-  http_listen_port: {{ $g.ports.ondemandHTTP }}
-  # ondemand keeps its own copy of the world's identity — the two modules do
-  # not cross-import — and /rs2.cgi advertises it to the Java applet, which
-  # then connects on node_port. Mirror both from one set of values so the
-  # applet is never handed a world id or port the world does not answer on.
-  node_id: {{ $g.node.id }}
-  node_members: {{ $g.node.members }}
-  node_port: {{ $g.ports.worldTCP }}
-  node_debug: {{ $g.node.debug }}
 {{- if $g.internalGrpc.existingSecret }}
 # Shared secret the goscape services present to each other over gRPC. Every
 # release that talks to another one (a World release and its Management
@@ -122,6 +109,20 @@ database:
     dsn: {{ printf "%s/goscape.db" $g.dataPath | quote }}
 {{- end }}
 {{- end }}
+ondemand:
+  enable: {{ or (eq $mode "SingleBinary") (eq $mode "World") }}
+  http_listen_network: tcp
+  http_listen_address: 0.0.0.0
+  http_listen_port: {{ $g.ports.ondemandHTTP }}
+  cache_path: {{ $g.cachePath | quote }}
+  # ondemand keeps its own copy of the world's identity — the two modules do
+  # not cross-import — and /rs2.cgi advertises it to the Java applet, which
+  # then connects on node_port. Mirror both from one set of values so the
+  # applet is never handed a world id or port the world does not answer on.
+  node_id: {{ $g.node.id }}
+  node_members: {{ $g.node.members }}
+  node_port: {{ $g.ports.worldTCP }}
+  node_debug: {{ $g.node.debug }}
 login:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   grpc_listen_address: 0.0.0.0
@@ -140,6 +141,7 @@ friends:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   grpc_listen_address: 0.0.0.0
   grpc_listen_port: {{ $g.ports.friendsGRPC }}
+  profile: {{ $g.node.profile | quote }}
 hiscore:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   http_listen_network: tcp

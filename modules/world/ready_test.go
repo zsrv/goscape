@@ -2,6 +2,7 @@ package world
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -82,15 +83,22 @@ func TestCheckReadyUsesServerBootTime(t *testing.T) {
 // grace" the instant it starts, so a real world would answer "no first tick"
 // for the whole of its startup instead of "starting".
 //
-// NewServer performs full cache loading, so this shares the Server225_2-ref
+// NewServer performs full cache loading, so this shares the Server225-ref
 // fixture the other NewServer tests use (server_lifecycle_test.go) and skips
 // with them when it is unavailable.
 func TestNewServerStampsBootTime(t *testing.T) {
-	// rev-225 loads the wordenc filter out of the cache pack itself
-	// (encfilter.Load(cfg.CachePath)), so the cache path is the only
-	// config this needs.
+	cachePath := ref225CacheDir(t)
+	// cfg.WordEncPath is resolved by encfilter.Load relative to cwd — switch
+	// to the repo root so the committed data/raw/wordenc jagfile is reachable.
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	t.Chdir(repoRoot)
+
 	cfg := Config{
-		CachePath: ref225CacheDir(t),
+		CachePath:   cachePath,
+		WordEncPath: filepath.Join("data", "raw", "wordenc"), // matches world.wordenc-path default
 	}
 	before := time.Now()
 	s, err := NewServer(cfg, nil, nil, discardLogger(), nil)

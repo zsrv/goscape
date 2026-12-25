@@ -3,6 +3,7 @@ package world
 import (
 	"bytes"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -93,8 +94,8 @@ func TestRunScriptHandlesError(t *testing.T) {
 	// not panic.
 	//
 	// script-core-1 closure (2026-05-31): post-fix the runner-level error
-	// path emits 4+ MessageGame frames to the player ("script error: ...",
-	// "file: ...", "stack backtrace:", then per-frame trace lines).
+	// path tells the player ("script error: ..." and the backtrace, or
+	// "Something went wrong.").
 	// Pre-fix this test pinned "0 bytes" as a passive observation of the
 	// dropped player/NPC script-error path. The assertion now flips to
 	// "non-zero bytes were written" — pinning that the TS-faithful
@@ -118,16 +119,9 @@ func TestRunScriptHandlesError(t *testing.T) {
 }
 
 // TestRunScript_PlayerScriptErrorIsWordWrapped pins that every line of a
-// script error reaches the player through wrappedMessageGame, as in TS
-// ScriptRunner.ts:191-201 @e1dea19f:
-//
-//	state.self.wrappedMessageGame(`script error: ${err.message}`);
-//	state.self.wrappedMessageGame(`file: ${state.script.fileName}`);
-//	state.self.wrappedMessageGame('stack backtrace:');
-//	state.self.wrappedMessageGame(`    1: ${state.script.name} - ${state.script.fileName}:...`);
-//
-// i.e. `FontType.get(1).split(mes, 456)`, one MESSAGE_GAME per line.
-// goscape sent each as a single MESSAGE_GAME however long it was.
+// script error reaches the player of a debug node through wrappedMessageGame,
+// `FontType.get(1).split(mes, 456)`, one MESSAGE_GAME per line
+// (ScriptRunner.ts:194-197 @fba2f4a3).
 //
 // The test font is the zero value: every glyph is 0 wide, so the only breaks
 // are split()'s forced ones at '|', which the file name supplies. Expected
@@ -135,6 +129,7 @@ func TestRunScriptHandlesError(t *testing.T) {
 // zero-advance font.
 func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 	s := newTestServer(t)
+	s.cfg.NodeDebug = true
 	s.fontTypes = []*fonttype.FontType{{}, {}}
 	p, cc := newTestPlayer(t)
 	p.client.server = s
@@ -165,11 +160,9 @@ func TestRunScript_PlayerScriptErrorIsWordWrapped(t *testing.T) {
 		t.Fatalf("first line: got %q, want the script error", got)
 	}
 	// The script has no line table, and ScriptFile.lineNumber then returns
-	// lines[-1]: `undefined` (ScriptFile.ts:141-149 @e1dea19f; RUN,
+	// lines[-1]: `undefined` (ScriptFile.ts:141-149 @1d25566c; RUN,
 	// pkg/script/testdata/ts225_linenumber.txt). goscape printed 0.
 	want := []string{
-		"file: dir", "bad.rs2",
-		"stack backtrace:",
 		"    1: bad - dir", "bad.rs2:undefined",
 	}
 	if !slices.Equal(got[1:], want) {
@@ -248,8 +241,7 @@ func TestRunScript_PlayerScriptErrorWritesLogoutAtOnce(t *testing.T) {
 	}
 
 	// The logout pass: the player cannot leave yet, and is not told so.
-	p.slot = 1
-	s.players[1] = p
+	s.players.add(1, playerLoopKey(""), p)
 	s.processLogouts()
 	if p.preventLogoutMessage == "" {
 		t.Error("the p_preventlogout message was used up: the error is not a logout request")
@@ -354,7 +346,8 @@ func TestResumeAfterDelayExpires(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	s.runScript(buildDelayScript(), p, nil, script.TriggerProc, true, nil, nil)
 	if p.activeScript == nil {
@@ -378,7 +371,8 @@ func TestResumedScriptEmitsMessageGame(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	received := drainConn(t, cc)
 	s.runScript(buildDelayScript(), p, nil, script.TriggerProc, true, nil, nil)
@@ -418,7 +412,8 @@ func TestQueueFiresAtDelayExpiry(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	received := drainConn(t, cc)
 	p.EnqueueScriptArgs(0xAAAA, 1, nil, nil, script.QueueNormal)
@@ -458,7 +453,8 @@ func TestQueueZeroDelayFiresSameTick(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	received := drainConn(t, cc)
 	p.EnqueueScriptArgs(0xBBBB, 0, nil, nil, script.QueueNormal)
@@ -483,7 +479,8 @@ func TestQueueMultipleEntriesPreservesOrder(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	received := drainConn(t, cc)
 	p.EnqueueScriptArgs(0xCCC1, 0, nil, nil, script.QueueNormal)
@@ -904,6 +901,34 @@ func TestIfSetTextEmitsWire(t *testing.T) {
 	}
 }
 
+// TestIfSetAnimWireMinusOne pins the rev-274 IF_SETANIM(-1) passthrough at
+// the wire layer: seq=-1 is encoded as 0xFFFF (P2 of uint16(-1)) rather
+// than suppressed. TS PlayerOps.ts @dee467c8 dropped the seq==-1 early
+// return so -1 now transmits (clearing the component's anim).
+func TestIfSetAnimWireMinusOne(t *testing.T) {
+	s := newTestServer(t)
+	p, cc := newTestPlayer(t)
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+
+	received := drainConn(t, cc)
+	p.IfSetAnim(7, -1)
+	p.client.flushWrite()
+	got := <-received
+
+	// OpIfSetAnim has PayloadSize 4 (fixed): opcode(1) + P2(com)(2) + P2(seq)(2).
+	if len(got) != 5 {
+		t.Fatalf("wire: got %d bytes, want 5", len(got))
+	}
+	if got[1] != 0 || got[2] != 7 {
+		t.Errorf("com: got %d, want 7", (int(got[1])<<8)|int(got[2]))
+	}
+	// seq=-1 → uint16(0xFFFF) → bytes 0xFF 0xFF.
+	if got[3] != 0xFF || got[4] != 0xFF {
+		t.Errorf("seq bytes: got %#x %#x, want 0xff 0xff (encoding of -1)", got[3], got[4])
+	}
+}
+
 func TestPauseButtonResumesAfterClick(t *testing.T) {
 	s := newTestServer(t)
 	s.scriptProvider = script.NewProvider()
@@ -913,7 +938,7 @@ func TestPauseButtonResumesAfterClick(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	p.resumeButtons = [5]int{7, 0, 0, 0, 0}
+	p.resumeButtons = []int{7}
 
 	// Script: push "before", mes, p_pausebutton, push "after", mes, return
 	sf := &script.ScriptFile{
@@ -1045,7 +1070,8 @@ func TestStrongQueueWaitsForCanAccessWhileDelayed(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	// Force the player into a busy (delayed) state.
 	p.delayed = true
@@ -1090,7 +1116,8 @@ func TestSetTimerFiresAfterInterval(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	// Register a timer at interval=5, starting at current tick 0.
 	p.SetTimer(0xA1, 5, nil, nil, script.TimerNormal)
@@ -1138,7 +1165,8 @@ func TestProcessPlayerTimers_NormalFiresBeforeSoftWithinTick(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	p.SetTimer(10, 1, nil, nil, script.TimerSoft)
 	p.SetTimer(20, 1, nil, nil, script.TimerNormal)
@@ -1161,10 +1189,10 @@ func TestProcessPlayerTimers_NormalFiresBeforeSoftWithinTick(t *testing.T) {
 }
 
 // TestProcessPlayers_EachPlayerFinishesTheirTurnBeforeTheNext pins the shape
-// of TS World.processPlayers (World.ts:703-746 @e1dea19f): ONE loop over the
+// of TS World.processPlayers (World.ts:687-736 @1d25566c): ONE loop over the
 // players, each doing their whole turn —
 //
-//	for (const player of this.players) {
+//	for (const player of this.playerLoop.all()) {
 //	    ...
 //	    if (!player.loggingOut) {
 //	        player.processTimers(PlayerTimerType.NORMAL);
@@ -1192,7 +1220,10 @@ func TestProcessPlayers_EachPlayerFinishesTheirTurnBeforeTheNext(t *testing.T) {
 	pb, _ := newTestPlayer(t)
 	pb.client.server = s
 	pb.client.encryptor = io2.New([4]uint32{5, 6, 7, 8})
-	s.addToLoop(pa, pb)
+	pa.slot = 1
+	s.players.set(1, pa)
+	pb.slot = 2
+	s.players.set(2, pb)
 
 	pa.SetTimer(30, 1, nil, nil, script.TimerSoft)
 	pb.SetTimer(40, 1, nil, nil, script.TimerNormal)
@@ -1233,7 +1264,8 @@ func TestSoftTimerFiresWhileDelayed(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 	p.delayed = true
 	p.delayedUntil = s.currentTick + 99
 
@@ -1266,7 +1298,8 @@ func TestNormalTimerBlockedByModalThenFires(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	p.SetTimer(0xD4, 1, nil, nil, script.TimerNormal)
 	p.modalState = modalStateMain // not delayed, but a modal is open → !canAccess
@@ -1305,7 +1338,8 @@ func TestClearTimerStopsFiring(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	p.SetTimer(0xC3, 1, nil, nil, script.TimerNormal)
 	p.ClearTimer(0xC3)
@@ -1378,7 +1412,6 @@ func TestNpcNameViaScript(t *testing.T) {
 	state.Npcs = s.npcLookup
 	state.LineValidator = s.scriptLineValidator()
 	state.ActiveNpc = npc
-	state.Pointers |= script.PtrActiveNpc
 	if err := script.Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -1407,7 +1440,8 @@ func TestNormalQueueWaitsForIdle(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	p.delayed = true
 	p.delayedUntil = s.currentTick + 99
@@ -1457,7 +1491,7 @@ func TestOpNpc1FiresScriptAndEmitsSay(t *testing.T) {
 
 	// Wire rsbuf so HasNpc(p.slot, nid=0) returns true.
 	p.slot = 1
-	s.players[1] = p
+	s.players.set(1, p)
 	rsbufSeesNpc(t, s, 1, 0)
 
 	// Build the OPNPC1 payload (p2(slot=0)) and fire it through the handler.
@@ -1525,7 +1559,7 @@ func TestOpNpc1FiresScriptAndEmitsAnimPlusSay(t *testing.T) {
 
 	// Wire rsbuf so HasNpc(p.slot, nid=0) returns true.
 	p.slot = 1
-	s.players[1] = p
+	s.players.set(1, p)
 	rsbufSeesNpc(t, s, 1, 0)
 
 	// Fire OPNPC1 click.
@@ -1633,13 +1667,13 @@ func TestResumeOrFinish_WorldSuspended_EnqueuesAndClearsActiveScript(t *testing.
 	// meaningful.)
 	p.activeScript = state
 
-	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, p, true)
 
 	if got, want := len(s.worldScriptQueue), 1; got != want {
 		t.Fatalf("worldScriptQueue length: got %d, want %d", got, want)
 	}
-	if got := s.worldScriptQueue[0].delay; got != 6 {
-		t.Errorf("enqueued delay: got %d, want 6 (popped 5 from script stack, stored as 5+1=6 per TS World.enqueueScript)", got)
+	if got, want := s.worldScriptQueue[0].executionTick, s.currentTick+6; got != want {
+		t.Errorf("enqueued for tick %d, want %d (popped 5 from the script stack: 5+1 ticks on)", got, want)
 	}
 	if got := s.worldScriptQueue[0].script; got != state {
 		t.Errorf("enqueued script identity: got %p, want %p", got, state)
@@ -1672,7 +1706,8 @@ func TestProcessPlayerQueueDeliversAllArgs(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	received := drainConn(t, cc)
 	// Enqueue with 2 int args via the new parallel-slice signature.
@@ -1816,9 +1851,13 @@ func TestBuildPlayerScriptState_ObjTarget(t *testing.T) {
 // Self=clicker, Self2=target → HINT_PL emits to clicker's outbound
 // (TS Player.ts:1129 + ScriptRunner.ts:84-87 binding; NAI-70).
 //
+// 244 contract: HINT_PL pops a uid from the int stack and resolves it
+// via World.getPlayerByUid (PlayerOps.ts:967-974). The script fixture
+// pushes target.uid as a constant so the lookup resolves to target.
+//
 // Closes NAI-39-D-ACTIVEPLAYER2-NO-OPPLAYER-PRODUCER by adding
 // handler-entry coverage on top of the direct fire-helper pin in
-// TestFireOpTriggerPlayer_BindsSelf2ToTarget.
+// TestFireOpTriggerPlayer_ScriptFiresAndHintsTarget.
 //
 // Approach: Option A — drive handleOpPlayer1 with an OPPLAYER1 payload,
 // then mark clicker.interacted = true (the gate processInteraction
@@ -1828,6 +1867,12 @@ func TestBuildPlayerScriptState_ObjTarget(t *testing.T) {
 func TestOpPlayer1_E2E_HintPlOnClicker(t *testing.T) {
 	s, clicker, target, clickerConn := makeOpPlayerFixture(t)
 	rsbufSeesPlayer(t, s, clicker.slot, target.slot)
+
+	// 2e3bcf43: HINT_PL reads the secondary active player's slot (the
+	// OPPLAYER trigger binds the clicked target into activePlayer2) —
+	// no uid lookup. Keep the target active for fixture realism.
+	target.uid = 42
+	target.active = true
 
 	// Compute expected first wire byte using a parallel encryptor seeded
 	// identically to clicker.client.encryptor (set by makeOpPlayerFixture).
@@ -1904,7 +1949,7 @@ func TestResumeOrFinishWorldSuspendedClearsActiveScript(t *testing.T) {
 	// Pre-condition: store the state so the assertion is meaningful.
 	p.activeScript = state
 
-	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, p, true)
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got %p, want nil (WorldSuspended must clear — NAI-155 Fix B)", p.activeScript)
@@ -1955,7 +2000,8 @@ func TestSuspendedThenWorldSuspendedNoDoubleFire(t *testing.T) {
 
 	// Register player so processActiveScripts iterates over it.
 	s.playersMu.Lock()
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 	s.playersMu.Unlock()
 
 	// processActiveScripts must NOT re-fire: gate is Execution == Suspended only.
@@ -2006,7 +2052,7 @@ func TestResumeOrFinish_PreservesUnrelatedSuspendedScript(t *testing.T) {
 	state.Npcs = s.npcLookup
 	state.LineValidator = s.scriptLineValidator()
 
-	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, p, false)
 
 	if p.activeScript != stored {
 		t.Errorf("activeScript: got %p, want preserved %p (NAI-54 guard: fresh-Y finishing must not null unrelated stored X)",
@@ -2047,7 +2093,7 @@ func TestResumeOrFinish_ExecuteError_PreservesUnrelatedSuspendedScript(t *testin
 	state.Npcs = s.npcLookup
 	state.LineValidator = s.scriptLineValidator()
 
-	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, p, false)
 
 	if p.activeScript != stored {
 		t.Errorf("activeScript: got %p, want preserved %p (NAI-55 error-path guard: fresh-Y erroring must not null unrelated stored X)",
@@ -2084,7 +2130,7 @@ func TestResumeOrFinish_ExecuteError_ClearsMatchingActiveScript(t *testing.T) {
 	p.modalChat = 100
 	p.refreshModalClose = false
 
-	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, p, false)
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got non-nil, want nil (match-arm must clear on error)")
@@ -2116,7 +2162,8 @@ func TestTimersSuppressedWhileLoggingOut(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	p.SetTimer(0xE5, 1, nil, nil, script.TimerSoft) // soft: fires even while busy
 	p.loggingOut = true
@@ -2142,7 +2189,8 @@ func TestPreventLogoutMessageEmitted(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	s.currentTick = 100
 	p.lastResponse = s.currentTick // avoid timeout force-logout
@@ -2172,7 +2220,7 @@ func TestPreventLogoutMessageEmitted(t *testing.T) {
 }
 
 // TestDotPDelay_ParksScriptOnTheDelayedPlayer pins TS Player.executeScript
-// (Player.ts:2140-2141 @e1dea19f) for a `.`-prefixed suspend:
+// (Player.ts:2216-2218 @1d25566c) for a `.`-prefixed suspend:
 //
 //	script.activePlayer.activeScript = script;
 //	script.activePlayer.protect = protect;
@@ -2187,9 +2235,8 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 	s.scriptProvider = script.NewProvider()
 	attacker := newTestPlayerAt(t, s, 1, 3200, 3200, 0)
 	victim := newTestPlayerAt(t, s, 2, 3201, 3200, 0)
-	s.players[1] = attacker
-	s.players[2] = victim
-	s.addToLoop(attacker, victim)
+	s.players.set(1, attacker)
+	s.players.set(2, victim)
 	attacker.active, victim.active = true, true
 
 	// `.p_delay(1);` then mes — the int operand 1 on P_DELAY is the dot.
@@ -2205,7 +2252,7 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 	}
 	state := s.buildPlayerScriptState(sf, attacker, victim, script.TriggerOpPlayer1, true, nil, nil)
 	state.Pointers |= script.PtrProtectedActivePlayer2 // as `.p_finduid` would grant
-	s.resumeOrFinish(state, attacker, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, attacker, true)
 
 	if state.Execution != script.Suspended {
 		t.Fatalf("Execution: got %v, want Suspended", state.Execution)
@@ -2238,64 +2285,99 @@ func TestDotPDelay_ParksScriptOnTheDelayedPlayer(t *testing.T) {
 }
 
 // TestExecuteScript_DebugProfileCPUWarning pins the debugProfile arm of TS
-// ScriptRunner.execute (ScriptRunner.ts:159-169 @e1dea19f): a script that
-// ran longer than the threshold is reported to its player —
-// `Warning [cpu time]: Script: <name>, time: <N>us, opcount: <n>` through
-// wrappedMessageGame — and only when the option is on. The option
-// (world.node_debug_profile) existed in goscape with no reader.
+// ScriptRunner.execute (ScriptRunner.ts:160-165 @fba2f4a3): a script that ran
+// longer than the threshold is reported in the log, with the player it ran
+// for — who is told nothing — and only when the option is on.
 func TestExecuteScript_DebugProfileCPUWarning(t *testing.T) {
 	// Any run time is "too long" for the test.
 	old := scriptCPUWarnThreshold
 	scriptCPUWarnThreshold = -1
 	t.Cleanup(func() { scriptCPUWarnThreshold = old })
 
-	run := func(t *testing.T, profile bool) []string {
+	sf := &script.ScriptFile{
+		Name:        "[proc,slow]",
+		Opcodes:     []script.Opcode{script.OpReturn},
+		IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+	}
+	for _, tc := range []struct {
+		profile, npc bool
+		want         string // a regular expression, "" for no report
+	}{
+		{true, false, `^Slow script \[proc,slow\]: \d+us, 1 opcodes, player p1$`},
+		{true, true, `^Slow script \[proc,slow\]: \d+us, 1 opcodes$`},
+		{false, false, ""},
+	} {
 		s := newTestServer(t)
-		s.cfg.NodeDebugProfile = profile
+		s.cfg.NodeDebugProfile = tc.profile
+		logged := &capturingHandler{}
+		s.logScript = slog.New(logged)
 		p, _ := newTestPlayer(t)
 		p.client.server = s
+		p.username = "p1"
 		read := captureMessages(t, p)
-		sf := &script.ScriptFile{
-			Name:        "[proc,slow]",
-			Opcodes:     []script.Opcode{script.OpReturn},
-			IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+		if tc.npc {
+			n := newTestNpc(1)
+			n.server = s
+			s.runNpcScript(sf, n, nil, script.TriggerProc, nil, nil)
+		} else {
+			s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
 		}
-		s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
-		return read()
-	}
-
-	got := run(t, true)
-	if len(got) != 1 || !strings.HasPrefix(got[0], "Warning [cpu time]: Script: [proc,slow], time: ") || !strings.HasSuffix(got[0], "us, opcount: 1") {
-		t.Errorf("debug-profile world: got %q, want one cpu-time warning for [proc,slow] with opcount 1", got)
-	}
-	if got := run(t, false); len(got) != 0 {
-		t.Errorf("profile off: got %q, want nothing", got)
+		if got := read(); len(got) != 0 {
+			t.Errorf("profile %v: the player was told %q", tc.profile, got)
+		}
+		var got []string
+		for _, r := range logged.records {
+			got = append(got, r.Message)
+		}
+		if tc.want == "" {
+			if len(got) != 0 {
+				t.Errorf("profile off: logged %q", got)
+			}
+		} else if len(got) != 1 || !regexp.MustCompile(tc.want).MatchString(got[0]) {
+			t.Errorf("logged %q, want one line like %s", got, tc.want)
+		}
 	}
 }
 
-// TestLogCycleProfile pins the three records a debug-profile world logs at
-// the end of each cycle (TS World.ts:493-499 @e1dea19f): the tick line, the
-// population line with World.PLAYERS as configured, and the per-phase times.
-func TestLogCycleProfile(t *testing.T) {
-	var buf bytes.Buffer
-	s := newTestServer(t)
-	s.logTick = slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	s.currentTick = 42
-	s.tickRate = 600 * time.Millisecond
-	s.cfg.NodeMaxPlayers = 2047
-	s.cycleStats = [numWorldStats]uint16{7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
-
-	s.logCycleProfile(7)
-
-	out := buf.String()
-	for _, want := range []string{
-		`"msg":"tick profile"`, `"tick":42`, `"cycle_ms":7`, `"tick_rate_ms":600`, `"heap_mb":`,
-		`"msg":"tick profile: population"`, `"players":0`, `"max_players":2047`, `"npcs":0`, `"max_npcs":8191`,
-		`"msg":"tick profile: phases"`, `"world_ms":1`, `"client_in_ms":2`, `"npc_ms":3`, `"player_ms":4`,
-		`"logout_ms":5`, `"login_ms":6`, `"zone_ms":7`, `"client_out_ms":8`, `"cleanup_ms":9`,
+// Weak queue entries go before a suspended script is resumed, not when it
+// finishes and the chat box closes: what the resumed script queues itself has
+// to survive that (Player.ts:2209-2214 @fba2f4a3). With a main modal open
+// nothing is cleared, nor when the script is not the one the player holds.
+func TestResumeOrFinish_ClearsWeakQueueBeforeResuming(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		modal   int
+		held    bool
+		cleared bool
+	}{
+		{"resumed", 0, true, true},
+		{"resumed, chat modal open", modalStateChat, true, true},
+		{"resumed, main modal open", modalStateMain, true, false},
+		{"a script the player does not hold", 0, false, false},
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("profile log missing %s:\n%s", want, out)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.scriptProvider = script.NewProvider()
+			p, _ := newTestPlayer(t)
+			p.client.server = s
+			state := newReturnImmediatelyScript(t)
+			state.Self = p
+			if tc.held {
+				p.activeScript = state
+			}
+			p.modalState = tc.modal
+			stub := &script.ScriptFile{Name: "stub"}
+			p.queue = []playerQueueRequest{{Script: stub, Type: script.QueueStrong}, {Script: stub, Type: script.QueueWeak}}
+
+			s.resumeOrFinish(state, p, false)
+
+			weak := slices.ContainsFunc(p.queue, func(r playerQueueRequest) bool { return r.Type == script.QueueWeak })
+			if weak == tc.cleared {
+				t.Errorf("weak entry still queued = %v, want %v", weak, !tc.cleared)
+			}
+			if len(p.queue) == 0 || p.queue[0].Type != script.QueueStrong {
+				t.Error("the strong entry has gone")
+			}
+		})
 	}
 }

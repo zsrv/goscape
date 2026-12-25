@@ -615,8 +615,8 @@ autodisable=yes
 	for _, kind := range []string{"varp", "varn", "vars", "enum", "obj", "loc", "interface", "struct", "category", "spotanim", "inv", "synth", "seq", "dbrow"} {
 		writeFile(t, filepath.Join(packDir, kind+".pack"), "")
 	}
-	// npc.pack carries entry "man"; packAndSaveNpc validates the transmitted
-	// pack, so a matching .npc source stub is required.
+	// npc.pack carries entry "man"; the unconditional packAndSaveNpc enforces
+	// the 244 invariant so a matching .npc source stub is required.
 	writeFile(t, filepath.Join(scriptsDir, "stub.npc"), "[man]\n")
 
 	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {

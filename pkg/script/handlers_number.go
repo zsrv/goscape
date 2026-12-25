@@ -3,6 +3,7 @@ package script
 import (
 	"math"
 	"math/bits"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/util/random"
 )
@@ -222,7 +223,7 @@ func handleInvPow(s *ScriptState) error {
 }
 
 // invPowRoot is INVPOW's general branch: toInt32(Math.pow(n1, 1.0 / n2)) for
-// an n2 that is neither 0 nor 1..4 (NumberOps.ts:96-98 @e1dea19f).
+// an n2 that is neither 0 nor 1..4 (NumberOps.ts:96-98 @1d25566c).
 //
 // The truncated result is the same whichever pow computes it — the integer
 // part of the true root — except when n1 is a perfect n2-th power, k**n2.
@@ -437,11 +438,10 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 
 // -- Random --
 //
-// TS uses the shared JavaRandom PRNG (java.util.Random port); goscape draws
-// through pkg/util/random (math/rand/v2 unless a comparison run has installed
-// a stream) — sequences differ but the distribution contract is the same.
-// At this pin (TS NumberOps.ts:32-40 @e1dea19f) RANDOM and RANDOMINC go
-// through nextDouble, with no bound guard:
+// TS uses the shared JavaRandom PRNG (java.util.Random port); goscape uses
+// math/rand/v2 — sequences differ but the distribution contract is the same.
+// At the 254 pin (TS NumberOps.ts:31-39 @2e3bcf43) RANDOM/RANDOMINC moved
+// off nextInt onto nextDouble:
 //
 //	[ScriptOpcode.RANDOM]:    state.pushInt(JavaRandom.nextDouble() * n);
 //	[ScriptOpcode.RANDOMINC]: state.pushInt(JavaRandom.nextDouble() * (n + 1));
@@ -450,10 +450,8 @@ func handleSetBitRangeToInt(s *ScriptState) error {
 //   - bound > 0: uniform over [0, bound) — same as rand.IntN(bound).
 //   - bound == 0: always 0.
 //   - bound < 0: nextDouble()*bound ∈ (bound, 0], truncated toward zero —
-//     uniform over {bound+1, ..., 0}, i.e. -rand.IntN(-bound).
-//
-// goscape pushed 0 for every non-positive bound, which is the 244 pin's
-// `nextInt(Math.max(0, n))`, not this pin's arithmetic.
+//     uniform over {bound+1, ..., 0}, i.e. -rand.IntN(-bound). The 43e02957
+//     RangeError on negative bounds is GONE (nextDouble has no bound guard).
 
 // randTruncDouble mirrors TS `toInt32(nextDouble() * bound)` for any sign
 // of bound (see the block comment above).
@@ -561,7 +559,7 @@ func handleInterpolate(s *ScriptState) error {
 // CoordValid) before unpacking — a negative (out-of-range, incl. the -1 null
 // sentinel) aborts the script, where the prior raw bit-unpack silently masked.
 func handleCoordX(s *ScriptState) error {
-	_, x, _, err := checkCoord(s.PopInt())
+	_, x, _, err := checkCoord(s.PopInt(), "COORDX")
 	if err != nil {
 		return err
 	}
@@ -572,7 +570,7 @@ func handleCoordX(s *ScriptState) error {
 // handleCoordY pushes the level. TS naming convention: "y" = vertical
 // plane (level 0..3), not the world-space Y axis.
 func handleCoordY(s *ScriptState) error {
-	level, _, _, err := checkCoord(s.PopInt())
+	level, _, _, err := checkCoord(s.PopInt(), "COORDY")
 	if err != nil {
 		return err
 	}
@@ -581,7 +579,7 @@ func handleCoordY(s *ScriptState) error {
 }
 
 func handleCoordZ(s *ScriptState) error {
-	_, _, z, err := checkCoord(s.PopInt())
+	_, _, z, err := checkCoord(s.PopInt(), "COORDZ")
 	if err != nil {
 		return err
 	}
@@ -595,11 +593,11 @@ func handleCoordZ(s *ScriptState) error {
 func handleDistance(s *ScriptState) error {
 	c2 := s.PopInt()
 	c1 := s.PopInt()
-	_, x1, z1, err := checkCoord(c1)
+	_, x1, z1, err := checkCoord(c1, "DISTANCE")
 	if err != nil {
 		return err
 	}
-	_, x2, z2, err := checkCoord(c2)
+	_, x2, z2, err := checkCoord(c2, "DISTANCE")
 	if err != nil {
 		return err
 	}
@@ -616,5 +614,33 @@ func handleDistance(s *ScriptState) error {
 	} else {
 		s.PushInt(dz)
 	}
+	return nil
+}
+
+// handleDateMinutes (DATE_MINUTES, opcode 4629) pushes whole minutes elapsed
+// since the Unix epoch. Mirrors TS NumberOps.ts:181-184 @1d25566c:
+//
+//	const currentMs = performance.timeOrigin + performance.now();
+//	state.pushInt(Math.floor(currentMs / 60000));
+//
+// `performance.timeOrigin + performance.now()` is wall-clock milliseconds
+// since the epoch, so time.Now() is the direct equivalent. RuneScript
+// signature `[command,date_minutes]()(int)` (Content engine.rs2 @2b62ae68d).
+func handleDateMinutes(s *ScriptState) error {
+	s.PushInt(int(time.Now().UnixMilli() / 60000))
+	return nil
+}
+
+// handleDateRuneday (DATE_RUNEDAY, opcode 4630) pushes the "runeday": whole
+// days since the epoch, minus the 11745-day offset that anchors day 0 to
+// 2002-02-27 (RuneScape membership launch). Mirrors TS NumberOps.ts:186-189
+// @1d25566c:
+//
+//	const currentMs = performance.timeOrigin + performance.now();
+//	state.pushInt(Math.floor(currentMs / 86400000) - 11745);
+//
+// RuneScript signature `[command,date_runeday]()(int)`.
+func handleDateRuneday(s *ScriptState) error {
+	s.PushInt(int(time.Now().UnixMilli()/86400000) - 11745)
 	return nil
 }

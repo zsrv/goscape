@@ -53,9 +53,9 @@ func TestError_UnterminatedSwitch(t *testing.T) {
 // (`\\`, `\"`, `\<`) is an error of the lexer, at the backslash, and the
 // string is lexed on without it — the reference reports "token recognition
 // error at: '\n'" there and its parser still sees a string (RUN against the
-// bundled runescript 0.9.4: `mes("a\b");` on line 2 is one error, at 2:7,
-// fixture vector s-str-13; `"a\'b"` likewise, n-str-00). The test used to
-// hold that the parser refused the file and that `\'` was an escape.
+// bundled compiler: `mes("a\b");` on line 2 is one error, at 2:7, fixture
+// vector s-str-13; `"a\'b"` likewise, n-str-00). The test used to hold that
+// the parser refused the file and that `\'` was an escape.
 func TestError_InvalidEscapeInString(t *testing.T) {
 	for _, src := range []string{`[proc,t] "bad\n";`, `[proc,t] "bad\'";`} {
 		p, cl := newTestParserCollecting(t, src)

@@ -84,7 +84,7 @@ func TestVisitClientScriptExpression_TransmitListWhenUnitHook(t *testing.T) {
 	// should emit MessageHookTransmitListUnexpected.
 	cse := &ast.ClientScriptExpression{
 		Name:         &ast.Identifier{Text: "x"},
-		TransmitList: []ast.Expression{&ast.IntegerLiteral{Value: 0}},
+		TransmitList: []ast.Expression{&ast.IntegerLiteral{Value: "0", Radix: ast.RadixDecimal}},
 	}
 	cse.TypeHint = typ.NewMetaHook(typ.MetaUnit)
 	tc.Visit(cse)

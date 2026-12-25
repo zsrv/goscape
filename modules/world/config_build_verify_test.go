@@ -10,7 +10,7 @@ import (
 // TestConfig_BuildVerifyDefaultsAndMapping pins how the world's
 // build_verify* options reach the in-process pack (::rebuild, content
 // watch). Engine-TS defaults all three settings to true
-// (Environment.ts:101-105 @e1dea19f), so an unconfigured world verifies
+// (WorldConfig.ts:138-140 @1d25566c), so an unconfigured world verifies
 // everything; each option switches off exactly its own check.
 func TestConfig_BuildVerifyDefaultsAndMapping(t *testing.T) {
 	var def Config

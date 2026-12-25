@@ -19,16 +19,44 @@ import (
 // are errors; goscape returns errors up through ServerScriptCompiler.Run
 // instead, so this handler is print-only. See spec §"Error Handling".
 //
-// NAI-211-D-MACRO-LOOKUP-DEFERRED: TS L52-56 BaseDiagnosticsHandler holds
-// an optional macroLookup field for resolving macro origins in
-// diagnostics output. Macros aren't ported yet (see parsePhase deferral
-// in server_script_compiler.go); this handler does not yet honor macro
-// origins. Re-introduce when macros land.
+// A diagnostic that lies inside a macro's expansion is printed at the place
+// of the macro's use, followed by a NOTE naming the macro and the place in
+// its file the text came from (TS L52-56, L84-90, L112-141): see
+// SetMacroLookup.
 type BaseDiagnosticsHandler struct {
 	// Out is the destination writer. When nil, defaults to os.Stdout
 	// at handler-call time (mirrors TS console.log which goes to stdout).
 	Out io.Writer
+
+	// macroLookup, when set, tells where a position lies in a macro's
+	// expansion (TS BaseDiagnosticsHandler.macroLookup).
+	macroLookup MacroLookup
 }
+
+// A MacroExpansion says of a position in a file's expanded text which use
+// of a macro it came from: where the use is in the file, and the macro's
+// name and the place in the macro's file. Mirrors the value of TS
+// MacroLookup (DiagnosticsHandler.ts L28-45).
+type MacroExpansion struct {
+	CallSiteLine, CallSiteColumn int
+	Name, File                   string
+	Line, Column                 int
+}
+
+// MacroLookup returns the expansion the position line:column of the file
+// name lies in, or nil.
+type MacroLookup func(name string, line, column int) *MacroExpansion
+
+// MacroLookupSetter is the handler the compiler tells where the macro
+// expansions of a compile are — in the reference, the handlers that are a
+// BaseDiagnosticsHandler (ScriptCompiler.attachMacroLookup).
+type MacroLookupSetter interface {
+	SetMacroLookup(MacroLookup)
+}
+
+// SetMacroLookup sets, or with nil removes, the macro lookup. Mirrors TS
+// BaseDiagnosticsHandler.setMacroLookup.
+func (h *BaseDiagnosticsHandler) SetMacroLookup(lookup MacroLookup) { h.macroLookup = lookup }
 
 // HandleParse dispatches a parse-phase Diagnostics through handleShared.
 func (h *BaseDiagnosticsHandler) HandleParse(d *Diagnostics) { h.handleShared(d) }
@@ -52,45 +80,60 @@ func (h *BaseDiagnosticsHandler) handleShared(d *Diagnostics) {
 	}
 	// Per-call file-line cache (mirrors TS L75 `const fileLines = new Map()`).
 	fileLines := map[string][]string{}
-
-	for _, diag := range d.List() {
-		loc := diag.SourceLocation
-		msg := fmt.Sprintf(diag.Message, diag.MessageArgs...)
-		fmt.Fprintf(out, "%s:%d:%d: %s: %s\n", loc.Name, loc.Line, loc.Column, diag.Type, msg)
-
-		// Lazy-load source lines.
-		absPath, err := filepath.Abs(loc.Name)
+	// linesOf lazily loads a file's lines; nil for a file that cannot be
+	// read.
+	linesOf := func(name string) []string {
+		absPath, err := filepath.Abs(name)
 		if err != nil {
-			continue
+			return nil
 		}
 		lines, ok := fileLines[absPath]
 		if !ok {
-			b, rerr := os.ReadFile(absPath)
-			if rerr != nil {
-				fileLines[absPath] = nil // negative-cache; T3 covers display
-				continue
+			if b, rerr := os.ReadFile(absPath); rerr == nil {
+				lines = strings.Split(string(b), "\n")
+				// Mirrors TS split(/\r?\n/) — also drop trailing \r from each line.
+				for i, ln := range lines {
+					lines[i] = strings.TrimSuffix(ln, "\r")
+				}
 			}
-			lines = strings.Split(string(b), "\n")
-			// Mirrors TS split(/\r?\n/) — also drop trailing \r from each line.
-			for i, ln := range lines {
-				lines[i] = strings.TrimSuffix(ln, "\r")
-			}
-			fileLines[absPath] = lines
+			fileLines[absPath] = lines // nil: negative-cache
 		}
-		if lines == nil {
-			continue
-		}
-
-		lineIdx := loc.Line - 1
-		if lineIdx < 0 || lineIdx >= len(lines) {
-			continue
-		}
-		line := lines[lineIdx]
+		return lines
+	}
+	// excerpt prints the line and a caret under the column.
+	excerpt := func(line string, column int) {
 		lineNoTabs := strings.ReplaceAll(line, "\t", "    ")
 		tabCount := strings.Count(line, "\t")
-		col := max(loc.Column, 1)
-		caretOffset := max(tabCount*3+(col-1), 0)
+		caretOffset := max(tabCount*3+(max(column, 1)-1), 0)
 		fmt.Fprintf(out, "    > %s\n", lineNoTabs)
 		fmt.Fprintf(out, "    > %s^\n", strings.Repeat(" ", caretOffset))
+	}
+
+	for _, diag := range d.List() {
+		loc := diag.SourceLocation
+		line, column := loc.Line, loc.Column
+		// A position inside a macro's expansion is printed as the place of
+		// the use (TS L84-90).
+		var expansion *MacroExpansion
+		if h.macroLookup != nil {
+			if expansion = h.macroLookup(loc.Name, line, column); expansion != nil {
+				line, column = expansion.CallSiteLine, expansion.CallSiteColumn
+			}
+		}
+		msg := fmt.Sprintf(diag.Message, diag.MessageArgs...)
+		fmt.Fprintf(out, "%s:%d:%d: %s: %s\n", loc.Name, line, column, diag.Type, msg)
+
+		if lines := linesOf(loc.Name); line-1 >= 0 && line-1 < len(lines) {
+			excerpt(lines[line-1], column)
+		}
+
+		// TS L112-141: where in the macro's file the text came from.
+		if expansion != nil {
+			originColumn := max(1, expansion.Column)
+			fmt.Fprintf(out, "%s:%d:%d: NOTE: expanded from macro '%s'\n", expansion.File, expansion.Line, originColumn, expansion.Name)
+			if lines := linesOf(expansion.File); expansion.Line-1 >= 0 && expansion.Line-1 < len(lines) && lines[expansion.Line-1] != "" {
+				excerpt(lines[expansion.Line-1], originColumn)
+			}
+		}
 	}
 }

@@ -43,7 +43,7 @@ type grpcServer struct {
 	grace time.Duration
 }
 
-func newGRPCServer(cfg Config, repo *Repository, subs *subscriptions, worldSubs *worldSubscriptions, log *slog.Logger) *grpcServer {
+func newGRPCServer(cfg Config, repos *repositories, subs *subscriptions, worldSubs *worldSubscriptions, log *slog.Logger) *grpcServer {
 	// arch-29.2: permit the world's 30s keepalive probes (default
 	// EnforcementPolicy MinTime is 5m and would GOAWAY the client).
 	opts := []grpc.ServerOption{
@@ -61,7 +61,7 @@ func newGRPCServer(cfg Config, repo *Repository, subs *subscriptions, worldSubs 
 	opts = append(opts, grpcauth.ServerOptions(cfg.InternalToken, log)...)
 	s := grpc.NewServer(opts...)
 	friendspb.RegisterFriendsServiceServer(s, &handler{
-		repo:      repo,
+		repos:     repos,
 		subs:      subs,
 		worldSubs: worldSubs,
 		cfg:       cfg,

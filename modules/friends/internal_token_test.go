@@ -24,8 +24,8 @@ func startTokenServer(t *testing.T) (string, *worldSubscriptions) {
 	db := createTestDB(t)
 	log := noopLogger()
 	worldSubs := newWorldSubscriptions(log)
-	cfg := Config{NodeProfile: "main", WorldPlayerLimit: 100, InternalToken: internalTestToken}
-	srv := newGRPCServer(cfg, NewRepository(db, "main"), newSubscriptions(log), worldSubs, log)
+	cfg := Config{Profile: "main", WorldPlayerLimit: 100, InternalToken: internalTestToken}
+	srv := newGRPCServer(cfg, newRepositories(db), newSubscriptions(log), worldSubs, log)
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -60,7 +60,7 @@ func TestRelayRPCsNeedTheInternalToken(t *testing.T) {
 	// binary's own timeout.
 	worldCtx, cancelWorld := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancelWorld()
-	events, err := world.SubscribeWorldEvents(worldCtx, &friendspb.SubscribeWorldEventsRequest{WorldId: 1})
+	events, err := world.SubscribeWorldEvents(worldCtx, &friendspb.SubscribeWorldEventsRequest{WorldId: 1, Profile: "main"})
 	if err != nil {
 		t.Fatalf("SubscribeWorldEvents: %v", err)
 	}
@@ -74,39 +74,39 @@ func TestRelayRPCsNeedTheInternalToken(t *testing.T) {
 	ctx := t.Context()
 	calls := map[string]func() error{
 		"RelayMute": func() error {
-			_, err := stranger.RelayMute(ctx, &friendspb.RelayMuteRequest{TargetWorldId: 1, Username37: 42, MutedUntilMs: 1})
+			_, err := stranger.RelayMute(ctx, &friendspb.RelayMuteRequest{TargetWorldId: 1, Username37: 42, MutedUntilMs: 1, Profile: "main"})
 			return err
 		},
 		"RelayKick": func() error {
-			_, err := stranger.RelayKick(ctx, &friendspb.RelayKickRequest{TargetWorldId: 1, Username37: 42})
+			_, err := stranger.RelayKick(ctx, &friendspb.RelayKickRequest{TargetWorldId: 1, Username37: 42, Profile: "main"})
 			return err
 		},
 		"RelayShutdown": func() error {
-			_, err := stranger.RelayShutdown(ctx, &friendspb.RelayShutdownRequest{TargetWorldId: 1, DurationTicks: 1})
+			_, err := stranger.RelayShutdown(ctx, &friendspb.RelayShutdownRequest{TargetWorldId: 1, DurationTicks: 1, Profile: "main"})
 			return err
 		},
 		"RelayBroadcast": func() error {
-			_, err := stranger.RelayBroadcast(ctx, &friendspb.RelayBroadcastRequest{TargetWorldId: 1, Message: "x"})
+			_, err := stranger.RelayBroadcast(ctx, &friendspb.RelayBroadcastRequest{TargetWorldId: 1, Message: "x", Profile: "main"})
 			return err
 		},
 		"RelayTrack": func() error {
-			_, err := stranger.RelayTrack(ctx, &friendspb.RelayTrackRequest{TargetWorldId: 1, Username37: 42})
+			_, err := stranger.RelayTrack(ctx, &friendspb.RelayTrackRequest{TargetWorldId: 1, Username37: 42, Profile: "main"})
 			return err
 		},
 		"RelayReload": func() error {
-			_, err := stranger.RelayReload(ctx, &friendspb.RelayReloadRequest{TargetWorldId: 1})
+			_, err := stranger.RelayReload(ctx, &friendspb.RelayReloadRequest{TargetWorldId: 1, Profile: "main"})
 			return err
 		},
 		"RelayClearLogins": func() error {
-			_, err := stranger.RelayClearLogins(ctx, &friendspb.RelayClearLoginsRequest{TargetWorldId: 1})
+			_, err := stranger.RelayClearLogins(ctx, &friendspb.RelayClearLoginsRequest{TargetWorldId: 1, Profile: "main"})
 			return err
 		},
 		"RelayClearLogouts": func() error {
-			_, err := stranger.RelayClearLogouts(ctx, &friendspb.RelayClearLogoutsRequest{TargetWorldId: 1})
+			_, err := stranger.RelayClearLogouts(ctx, &friendspb.RelayClearLogoutsRequest{TargetWorldId: 1, Profile: "main"})
 			return err
 		},
 		"RelayQueueScript": func() error {
-			_, err := stranger.RelayQueueScript(ctx, &friendspb.RelayQueueScriptRequest{TargetWorldId: 1})
+			_, err := stranger.RelayQueueScript(ctx, &friendspb.RelayQueueScriptRequest{TargetWorldId: 1, Profile: "main"})
 			return err
 		},
 		"WorldConnect": func() error {
@@ -124,7 +124,7 @@ func TestRelayRPCsNeedTheInternalToken(t *testing.T) {
 	// that wrongly accepts it: Recv would then wait for an event forever.
 	streamCtx, cancelStream := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelStream()
-	strangerEvents, err := stranger.SubscribeWorldEvents(streamCtx, &friendspb.SubscribeWorldEventsRequest{WorldId: 3})
+	strangerEvents, err := stranger.SubscribeWorldEvents(streamCtx, &friendspb.SubscribeWorldEventsRequest{WorldId: 3, Profile: "main"})
 	if err == nil {
 		_, err = strangerEvents.Recv()
 	}
@@ -134,7 +134,7 @@ func TestRelayRPCsNeedTheInternalToken(t *testing.T) {
 
 	// Nothing the stranger sent reached the world: the first event the world
 	// sees is the one an authenticated caller relays now.
-	if _, err := world.RelayBroadcast(ctx, &friendspb.RelayBroadcastRequest{TargetWorldId: 1, Message: "from a world"}); err != nil {
+	if _, err := world.RelayBroadcast(ctx, &friendspb.RelayBroadcastRequest{TargetWorldId: 1, Message: "from a world", Profile: "main"}); err != nil {
 		t.Fatalf("RelayBroadcast with the token: %v", err)
 	}
 	ev, err := events.Recv()

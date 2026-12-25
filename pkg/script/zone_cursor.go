@@ -10,7 +10,7 @@ import (
 // what a script iterator holds between two `*_findnext` instructions, so it
 // stands in for the suspended inner generator of a TS ScriptIterator
 // (ScriptIterators.ts:16-34), i.e. for a paused
-// `Zone.getAll{Npcs,Players,Locs,Objs}Safe(true)` (Zone.ts:387-465).
+// `Zone.getAll{Npcs,Players,Locs,Objs}Safe(true)` (Zone.ts:411-489).
 //
 // The contract is the TS one, and all of it is observable from a script,
 // because script code runs between two pulls and can change the zone:

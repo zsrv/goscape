@@ -134,3 +134,93 @@ func TestGetTimeSpentNoActivePlayerOK(t *testing.T) {
 		t.Fatalf("Execute: %v (must not require active player per TS DebugOps)", err)
 	}
 }
+
+// TestMapLive covers MAP_LIVE (ServerOps.ts @2e3bcf43 pushes
+// Environment.NODE_PRODUCTION). The 244-era MAP_PRODUCTION + 12 MAP_LAST*
+// debug ops were deleted upstream at the 254 pin-advance; their tests
+// left with them.
+func TestMapLive(t *testing.T) {
+	w := newMockWorld()
+	w.mapProduction = 1
+
+	sf := &ScriptFile{
+		Name:             "map_live",
+		Opcodes:          []Opcode{OpMapLive, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
+	}
+	state := Init(sf, nil, false, nil, nil)
+	state.World = w
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if got := state.PopInt(); got != 1 {
+		t.Errorf("MAP_LIVE: got %d, want 1", got)
+	}
+}
+
+// TestMapLive_NilWorldReject verifies MAP_LIVE returns ErrNoWorld when
+// state.World is nil.
+func TestMapLive_NilWorldReject(t *testing.T) {
+	sf := &ScriptFile{
+		Name:             "nil_world",
+		Opcodes:          []Opcode{OpMapLive, OpReturn},
+		IntOperands:      []int32{0, 0},
+		StringOperands:   []string{"", ""},
+		InstructionCount: 2,
+	}
+	state := Init(sf, nil, false, nil, nil)
+	if err := Execute(state); err == nil {
+		t.Fatal("Execute: want ErrNoWorld error, got nil")
+	}
+}
+
+// TestMidiLength pins the A10 contract (supersedes the A1 stub pin): pops
+// the track id and pushes Midi.getTickLength(track) — TS ServerOps.ts:383-387
+// @2e3bcf43:
+//
+//	[ScriptOpcode.MIDI_LENGTH]: state => {
+//	    const track = state.popInt();
+//	    state.pushInt(Midi.getTickLength(track));
+//	}
+func TestMidiLength(t *testing.T) {
+	w := newMockWorld()
+	w.midiTickLengths = map[int]int{3: 5} // 5 ticks for track 3
+
+	sf := &ScriptFile{
+		Name:             "midi_length",
+		Opcodes:          []Opcode{OpPushConstantInt, OpMidiLength, OpReturn},
+		IntOperands:      []int32{3, 0, 0},
+		StringOperands:   []string{"", "", ""},
+		InstructionCount: 3,
+	}
+	state := Init(sf, nil, false, nil, nil)
+	state.World = w
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if got := state.PopInt(); got != 5 {
+		t.Errorf("MIDI_LENGTH: got %d, want 5 (mock tick length for track 3)", got)
+	}
+}
+
+// TestMidiLength_NilWorldReject verifies MIDI_LENGTH returns ErrNoWorld
+// when state.World is nil.
+func TestMidiLength_NilWorldReject(t *testing.T) {
+	sf := &ScriptFile{
+		Name:             "midi_length_nil_world",
+		Opcodes:          []Opcode{OpPushConstantInt, OpMidiLength, OpReturn},
+		IntOperands:      []int32{3, 0, 0},
+		StringOperands:   []string{"", "", ""},
+		InstructionCount: 3,
+	}
+	state := Init(sf, nil, false, nil, nil)
+	err := Execute(state)
+	if err == nil {
+		t.Fatal("Execute: want ErrNoWorld error, got nil")
+	}
+	if got := err.Error(); got != "midi_length no world" {
+		t.Errorf("error: got %q, want %q", got, "midi_length no world")
+	}
+}

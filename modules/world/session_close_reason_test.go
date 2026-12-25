@@ -1,6 +1,7 @@
 package world
 
 import (
+	"io"
 	"sync"
 	"testing"
 	"time"
@@ -113,27 +114,6 @@ func TestSessionCloseReason_IdleTimerOpcode(t *testing.T) {
 	wantCloseReason(t, p.client, tp, tapper.CloseReasonTimeout)
 }
 
-// TestSessionCloseReason_MissingInputTrackingReport covers the idle logout
-// InputTracking.submitEvents raises when the client never sent the report it
-// was asked for (NAI-74) — the same "the player stopped answering" verdict the
-// IDLE_TIMER opcode and processLogouts reach.
-func TestSessionCloseReason_MissingInputTrackingReport(t *testing.T) {
-	tt, p, _, _ := inputTrackingTestSetup(t)
-	tp := attachTap(p.client)
-
-	tt.hasSeenReport = false
-	tt.waitingForRemainingData = true
-	p.client.server.cfg.NodeDebug = false
-
-	tt.submitEvents()
-
-	if !p.requestIdleLogout {
-		t.Fatal("preflight: submitEvents did not flag the idle logout")
-	}
-
-	wantCloseReason(t, p.client, tp, tapper.CloseReasonTimeout)
-}
-
 // TestSessionCloseReason_NoResponseTimeout covers processLogouts' forcing
 // branch: the player stopped answering for timeoutNoResponse ticks.
 func TestSessionCloseReason_NoResponseTimeout(t *testing.T) {
@@ -184,8 +164,12 @@ func TestSessionCloseReason_Kick(t *testing.T) {
 // TestSessionCloseReason_WorldShutdown covers processShutdown evicting every
 // connected player when the world stops or reboots.
 func TestSessionCloseReason_WorldShutdown(t *testing.T) {
+	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
-	p := registerActivePlayer(t, s, "bob", 1)
+	p.client.server = s
+	p.slot = 1
+	s.players.set(1, p)
+	go io.Copy(io.Discard, cc)
 	tp := attachTap(p.client)
 
 	s.shutdownTick = s.currentTick

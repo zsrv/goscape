@@ -84,7 +84,7 @@ func TestRelayActionQueue_DropsOnFull(t *testing.T) {
 	t.Fatal("over-cap enqueue was NOT dropped — drainRelayActions executed the over-cap closure")
 }
 
-// registerActivePlayer wires a Player into s.players + s.playerLoop
+// registerActivePlayer wires a Player into s.players
 // with active=true, mirroring teleTestPlayer/addOtherTestPlayer minus
 // the gamemap/zoneMap setup that WorldStateOps tests don't need. The
 // returned *Player has username, username37, and a working encryptor
@@ -95,7 +95,7 @@ func TestRelayActionQueue_DropsOnFull(t *testing.T) {
 // p.username37 to be set up correctly AND drives zoneMap.EnterPlayer.
 // We bypass it to keep tests focused — the registration shape matches
 // the slice-5b T3/T4 contract: lookupPlayerByUsername37 iterates
-// playerLoop and matches on jstring.ToBase37(p.username).
+// s.players and matches on jstring.ToBase37(p.username).
 func registerActivePlayer(t *testing.T, s *Server, username string, slot int) *Player {
 	t.Helper()
 	c, conn := newTestClient(t)
@@ -106,8 +106,7 @@ func registerActivePlayer(t *testing.T, s *Server, username string, slot int) *P
 	p.username = username
 	p.username37 = jstring.ToBase37(username)
 	p.slot = slot
-	s.players[slot] = p
-	s.addToLoop(p)
+	s.players.set(slot, p)
 	p.active = true
 	return p
 }
@@ -142,7 +141,7 @@ func TestWorldStateOps_Reload_CallsReloadConfigOnly(t *testing.T) {
 
 	var gotClearInvs bool
 	var calls int
-	s.reloadFn = func(clearInvs bool) error {
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
 		calls++
 		gotClearInvs = clearInvs
 		return nil
@@ -296,11 +295,11 @@ func TestWorldStateOps_KickPlayer_FlipsLoggingOut(t *testing.T) {
 	}
 }
 
-// TestWorldStateOps_SetPlayerInputTracking_FlipsSubmitInput pins that
+// TestWorldStateOps_SetPlayerInputTracking_SetsSubmitInput pins that
 // SetPlayerInputTracking(u37, 1) flips p.submitInput=true and
 // SetPlayerInputTracking(u37, 0) flips it back to false. Mirrors TS
-// Player.submitInput = state at World.ts:2033.
-func TestWorldStateOps_SetPlayerInputTracking_FlipsSubmitInput(t *testing.T) {
+// `player.submitInput = state` at World.ts:2122 @6a3536c5 (RELAY_TRACK).
+func TestWorldStateOps_SetPlayerInputTracking_SetsSubmitInput(t *testing.T) {
 	s := newTestServer(t)
 	p := registerActivePlayer(t, s, "carol", 1)
 
@@ -361,7 +360,7 @@ func TestWorldStateOps_QueueScript_EnqueuesNormalQueueOnLookedUpPlayer(t *testin
 
 // TestWorldStateOps_QueueScript_LookupMissIsHarmless mirrors
 // TestWorldStateOps_SetPlayerMute_LookupMissIsHarmless. Username37
-// not in playerLoop → no enqueue, no panic.
+// not in s.players → no enqueue, no panic.
 func TestWorldStateOps_QueueScript_LookupMissIsHarmless(t *testing.T) {
 	s := newTestServer(t)
 	s.scriptProvider = script.NewProvider()

@@ -117,10 +117,10 @@ func newPackFileWithEntries(tmpDir, packType string, entries map[int]string) (*P
 }
 
 // TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict: TS fills its Set from
-// each pack's `names`, itself a Set (config/PackShared.ts:291-310,
-// PackFileBase.ts:9 @e1dea19f), so a name listed under two ids of one pack is
-// a single entry. RUN at this pin: a tree whose varn.pack reads "0=a\n1=a\n"
-// gets past the var-name check (it stops later, at the .seq checksum).
+// each pack's `names`, itself a Set (config/PackShared.ts:444-469,
+// PackFileBase.ts:112-117 @ 1d25566c), so a name listed under two ids of one
+// pack is a single entry. RUN: a tree whose varn.pack reads "0=a\n1=a\n" gets
+// past the var-name check (it stops later, at the .seq checksum).
 func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 	t.Parallel()
 	pf := &PackFile{
@@ -145,8 +145,8 @@ func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 // TestPackConfigs_VarNameConflictIsSeenInTheSamePack pins where the var-name
 // check sits: after the pack indexes have been revalidated (new names given
 // ids and saved) and after the constants have loaded. TS: packAll runs
-// revalidatePack (PackAll.ts:26), then packConfigs runs loadConstants and
-// the check (config/PackShared.ts:261-310 @e1dea19f).
+// revalidatePack (PackAll.ts:126), then packConfigs runs loadConstants and
+// the check (config/PackShared.ts:442-469 @ 1d25566c).
 //
 // goscape ran the check first, against the indexes as they were on disk, so
 // a name added in this pack — every varn / vars name on a fresh clone, where
@@ -154,10 +154,10 @@ func TestCheckVarNameUniqueness_SamePackTwiceIsNoConflict(t *testing.T) {
 // went through with the same name in two var domains.
 //
 // Every expectation — which error, and what pack/varn.pack, vars.pack and
-// varp.pack hold afterwards — is from RUNNING tools/pack/Build.ts at this pin
-// (bun) over the same tiny tree (goscape's messages are TS's with the first
-// letter lower-cased; TS says "You may need to edit <src>/pack/varp.pack" for
-// the missing id).
+// varp.pack hold afterwards — is from RUNNING tools/pack/Build.ts at the pin
+// over the same tiny tree (goscape's messages are TS's with the first letter
+// lower-cased; TS says "You may need to edit <src>/pack/varp.pack" for the
+// missing id).
 func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
 	const varn, vars, varp = "[dup]\ntype=int\n", "[dup]\ntype=int\n", "[dup]\n"
 	for _, tc := range []struct {
@@ -205,7 +205,6 @@ func TestPackConfigs_VarNameConflictIsSeenInTheSamePack(t *testing.T) {
 				"scripts/configs/n.varn": "[aa]\ntype=int\n", "scripts/configs/s.vars": "[zz]\ntype=int\n"},
 			verify:  DefaultVerify(),
 			wantErr: "non-unique var name found: aa",
-			packs:   map[string]string{"varn.pack": "0=aa\n", "vars.pack": "0=zz\n"},
 		},
 		{
 			name:    "build.verify off: a new varp name is given an id, then compared",

@@ -200,13 +200,13 @@ func (c serverConfigsView) VarpType(id int) (objtype.ScriptVarType, bool, bool) 
 	return cfg.Type, cfg.Protect, true
 }
 
-// VarpName is the varp's debug name, for the reference's wording of a
-// protected-varp error (script.handlePopVarp).
-func (c serverConfigsView) VarpName(id int) (string, bool) {
+// VarpName implements script.Configs.VarpName: the varp's debugname, which
+// POP_VARP's protected-access error names (CoreOps.ts:51 @1d25566c).
+func (c serverConfigsView) VarpName(id int) string {
 	if c.s == nil || c.s.varpTypes == nil || id < 0 || id >= len(c.s.varpTypes.Configs) || c.s.varpTypes.Configs[id] == nil {
-		return "", false
+		return ""
 	}
-	return c.s.varpTypes.Configs[id].DebugName, true
+	return c.s.varpTypes.Configs[id].DebugName
 }
 
 func (c serverConfigsView) VarnType(id int) (objtype.ScriptVarType, bool) {

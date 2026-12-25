@@ -23,9 +23,11 @@ RUN make clean && make IMAGE_TAG=${IMAGE_TAG} goscape goscape-cli
 # tree. For any other content pass --build-arg PACK_FLAGS=--verify=false
 # (see `goscape-cli pack -h`).
 ARG CACHE_SRC_DIR=data/src
+ARG CACHE_RAW_DIR=data/raw
 ARG PACK_FLAGS=""
 RUN ./cmd/goscape-cli/goscape-cli pack \
       --src-dir "${CACHE_SRC_DIR}" \
+      --raw-dir "${CACHE_RAW_DIR}" \
       --out-dir /pack \
       ${PACK_FLAGS}
 

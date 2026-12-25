@@ -1,11 +1,12 @@
 package world
 
 import (
+	"slices"
+
 	"github.com/zsrv/goscape/pkg/colorconv"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"slices"
 )
 
 // This file wires Player to the 12 IF_SET* fire-and-forget wire emitters.
@@ -124,12 +125,24 @@ func (p *Player) IfSetTabActive(tab int) {
 	p.writeOut(gameserver.OpIfSetTabActive, buf.Bytes())
 }
 
+// WriteEnableTracking tells the client to record its input (0-byte payload).
+// Called by InputTracking.enable only.
+func (p *Player) WriteEnableTracking() {
+	p.writeOut(gameserver.OpEnableTracking, nil)
+}
+
+// WriteFinishTracking tells the client to stop recording and to upload the
+// rest (0-byte payload). Called by InputTracking.disable only.
+func (p *Player) WriteFinishTracking() {
+	p.writeOut(gameserver.OpFinishTracking, nil)
+}
+
 // IsComponentVisible reports whether the given component's rootLayer
 // is currently in any of the player's visible-modal slots. Mirrors TS
 // Player.isComponentVisible (Player.ts:2047-2049).
 //
-// Literal port of TS Player.isComponentVisible (Player.ts:2047-2049
-// @e1dea19f):
+// Literal port of TS Player.isComponentVisible (Player.ts:2124-2126
+// @1d25566c):
 //
 //	return this.modalMain === com.rootLayer || this.modalChat === com.rootLayer ||
 //	    this.modalSide === com.rootLayer ||
@@ -137,7 +150,7 @@ func (p *Player) IfSetTabActive(tab int) {
 //	    this.modalTutorial === com.rootLayer;
 //
 // The slots are compared directly; modalState is NOT consulted. That
-// matters because openChat and openSideModal clear the wrong slot when
+// matters because openChatModal and openSideModal clear the wrong slot when
 // they displace another modal (see OpenChat), leaving the displaced
 // interface's id behind in its slot — and its components visible, so its
 // buttons are still accepted — until closeModal runs. goscape gated each

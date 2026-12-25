@@ -33,7 +33,7 @@ func nextLinkSeq() uint64 { return linkSeq.Add(1) }
 //  2. An entry appended while an EARLIER entry is being visited IS reached in
 //     this pass: the successor of each later node is read when that node is
 //     handed out, by which time the append has happened. This is the
-//     "queue speedup" quirk the TS comment calls authentic (Player.ts:872-876).
+//     "queue speedup" quirk the TS comment calls authentic (Player.ts:892-896).
 //  3. If the body unlinks the node the cursor is parked on (clearqueue, a
 //     weak-queue clear), that node is STILL handed out once — it is no longer
 //     in the list, but the cursor holds it — and because an unlinked node's

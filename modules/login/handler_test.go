@@ -1,6 +1,9 @@
 package login
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -896,6 +899,59 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 	}
 }
 
+// A save that the login server refuses is kept next to the good one, which stays
+// as it is, and does not reach the hiscores; the logout itself goes through.
+// TS LoginServer.writeSave @fba2f4a3.
+func TestRefusedSaveIsKept(t *testing.T) {
+	good := makeSaveWithStats(500, [objtype.PlayerStatCount]int32{})
+	older := makeSaveWithStats(100, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
+	corrupt := makeSaveWithStats(900, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
+	corrupt[30]++
+
+	for name, refused := range map[string][]byte{"older": older, "corrupt": corrupt} {
+		for _, autosave := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s autosave=%v", name, autosave), func(t *testing.T) {
+				h, _ := newTestHandler(t)
+				id := int(insertTestAccount(t, h.db, "zezima", "pw"))
+				dir := filepath.Join(h.cfg.SavePath, "main")
+				read := func(file string) []byte {
+					b, err := os.ReadFile(filepath.Join(dir, file))
+					if err != nil && !errors.Is(err, os.ErrNotExist) {
+						t.Fatal(err)
+					}
+					return b
+				}
+				save := func(b []byte) {
+					var err error
+					if autosave {
+						_, err = h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{Profile: "main", Username: "zezima", Save: b})
+					} else {
+						_, err = h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{NodeId: 1, Profile: "main", Username: "zezima", Save: b})
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				save(good)
+				if !bytes.Equal(read("zezima.sav"), good) || read("zezima.sav.rejected") != nil {
+					t.Fatal("the good save is not in place, or was refused")
+				}
+				save(refused)
+				if !bytes.Equal(read("zezima.sav"), good) {
+					t.Error("the refused save replaced the good one")
+				}
+				if !bytes.Equal(read("zezima.sav.rejected"), refused) {
+					t.Error("no copy of the refused save")
+				}
+				if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, objtype.PlayerStatAttack+1); found {
+					t.Error("the refused save is in the hiscores")
+				}
+			})
+		}
+	}
+}
+
 // requireCode fails the test unless err is a gRPC status with the given code.
 func requireCode(t *testing.T, err error, want codes.Code) {
 	t.Helper()
@@ -1055,9 +1111,77 @@ func TestPlayerLogin_SaveMissingNoLogoutTimeIsNewPlayer(t *testing.T) {
 	if resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		t.Errorf("Result: got %v, want NEW_PLAYER (NULL logout_time must not reject)", resp.Result)
 	}
-	// TS LoginServer.ts:350-359 @e1dea19f: the new-player reply (response 4)
+	// TS LoginServer.ts:357-366 @1d25566c: the new-player reply (response 4)
 	// has no `members` field, whatever the account's membership is.
 	if resp.Members {
 		t.Error("Members: got true on a NEW_PLAYER reply; TS does not send the field")
+	}
+}
+
+// TestPlayerLogin_NoDbRateLimit pins the 254-pin retirement of the
+// 43e02957-era per-attempt DB rate limiter: TS LoginServer.ts @2e3bcf43
+// no longer queries or inserts the `login` table (3-in-5s → response 8
+// is GONE; address/device limiting moved to the world module's TTL
+// caches, A4). Repeated rapid attempts from one (account, ip) must NOT
+// yield RATE_LIMITED.
+func TestPlayerLogin_NoDbRateLimit(t *testing.T) {
+	h, _ := newTestHandler(t)
+	req := func(pw string) *loginpb.PlayerLoginRequest {
+		return &loginpb.PlayerLoginRequest{
+			NodeId: 10, Profile: "main", Username: "bob", Password: pw,
+			RemoteAddress: "1.2.3.4:5", Uid: 1,
+		}
+	}
+	resp, err := h.PlayerLogin(t.Context(), req("pw"))
+	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
+		t.Fatalf("attempt 1: %v / %v", resp, err)
+	}
+	if _, err := h.PlayerForceLogout(t.Context(), &loginpb.PlayerForceLogoutRequest{
+		NodeId: 10, Profile: "main", Username: "bob",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 5 rapid wrong-password attempts: always INVALID_CREDENTIALS, never
+	// RATE_LIMITED (would have tripped at attempt 4 under 43e02957).
+	for i := 2; i <= 6; i++ {
+		resp, err = h.PlayerLogin(t.Context(), req("wrong"))
+		if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
+			t.Fatalf("attempt %d: got %v / %v, want INVALID_CREDENTIALS (DB rate limiter retired at 2e3bcf43)", i, resp, err)
+		}
+	}
+	// And the correct password still succeeds immediately.
+	resp, err = h.PlayerLogin(t.Context(), req("pw"))
+	if err != nil || (resp.Result != loginpb.LoginResult_LOGIN_RESULT_OK &&
+		resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER) {
+		t.Errorf("post-burst attempt: got %v / %v, want OK/NEW_PLAYER", resp, err)
+	}
+}
+
+// TestPlayerLogin_NoHopTimer: a player who has just left another world may
+// log in at once. Later revisions make them wait (LoginServer.ts @ba0a2ae0 has
+// no such reply).
+func TestPlayerLogin_NoHopTimer(t *testing.T) {
+	h, savePath := newTestHandler(t)
+	login := func(node int32) loginpb.LoginResult {
+		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+			NodeId: node, Profile: "main", Username: "bob", Password: "pw",
+			RemoteAddress: "1.2.3.4:5", Uid: 1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Result
+	}
+	login(11)
+	if _, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{
+		NodeId: 11, Profile: "main", Username: "bob", Save: makeValidSave(100),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(savePath, "main", "bob.sav")); err != nil {
+		t.Fatal(err)
+	}
+	if got := login(10); got != loginpb.LoginResult_LOGIN_RESULT_OK {
+		t.Errorf("login right after leaving another world: %v, want OK", got)
 	}
 }

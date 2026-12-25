@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"strings"
+
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 )
@@ -79,10 +81,10 @@ func (p *Parser) parseScript() *ast.Script {
 	//     without parameters whose first statement is `(foo);`;
 	//   - a type list is `()` or begins with an IDENTIFIER followed by `,`
 	//     or `)`; `[proc,t]()(5);` and `[proc,t]()(tostring(1));` are
-	//     statements, and so is `(0x5)`, a number token being no IDENTIFIER.
+	//     statements, and so is `(0b1)`, a number token being no IDENTIFIER.
 	//
 	// RUN against the bundled compiler: the two examples with `;` compile,
-	// and `[proc,t]()(0x5)` / `[proc,t](foo)` followed by `mes("a");` are
+	// and `[proc,t]()(0b1)` / `[proc,t](foo)` followed by `mes("a");` are
 	// "missing ';' at 'mes'" on line 2. goscape took a `(` followed by a
 	// type token for a parameter list and any second `(` for a type list.
 	la2, la3 := p.ts.LA(2), p.ts.LA(3)
@@ -140,15 +142,39 @@ func (p *Parser) parseScript() *ast.Script {
 	}
 }
 
-// parseScriptName parses a script's name: one identifier, as the grammar of
-// the runescript 0.9.4 this pin bundles has it (RuneScriptParser.g4:
-// `LBRACK trigger=identifier COMMA name=identifier MUL? RBRACK`). The later
-// compilers read several words as one name and leave it to the trigger to
-// refuse the space; goscape did the same, so `[proc,a b]` was "Trigger 'proc'
-// does not allow spaces in subjects." where 0.9.4 has a syntax error at `b`,
-// and a header left open swallowed the first word of the next line.
+// parseScriptName parses `identifier (identifier)*`. Mirrors TS
+// AstBuilder.visitScriptName: a single identifier is returned as-is;
+// multiple identifiers concatenate text with single-space separator,
+// span the full range.
 func (p *Parser) parseScriptName() *ast.Identifier {
-	return p.parseIdentifier()
+	first := p.parseIdentifier()
+	if first == nil {
+		return nil
+	}
+	if !isIdentifierStart(p.ts.LA(1)) {
+		return first
+	}
+	last := first
+	var text strings.Builder
+	text.WriteString(first.Text)
+	for isIdentifierStart(p.ts.LA(1)) {
+		nxt := p.parseIdentifier()
+		if nxt == nil {
+			return nil
+		}
+		text.WriteString(" " + nxt.Text)
+		last = nxt
+	}
+	return &ast.Identifier{
+		SrcLoc: lexer.NodeSourceLocation{
+			Name:      first.SrcLoc.Name,
+			Line:      first.SrcLoc.Line,
+			Column:    first.SrcLoc.Column,
+			EndLine:   last.SrcLoc.EndLine,
+			EndColumn: last.SrcLoc.EndColumn,
+		},
+		Text: text.String(),
+	}
 }
 
 // parseParameterList parses zero-or-more `parameter (COMMA parameter)*`
@@ -252,14 +278,10 @@ func (p *Parser) parseIdentifier() *ast.Identifier {
 //
 //	advancedIdentifier
 //	    : identifier
-//	    | IF | ELSE | WHILE | RETURN | CALC
+//	    | INTEGER_LITERAL | IF | ELSE | WHILE | RETURN | CALC
 //	    ;
 //
-// Same as parseIdentifier plus the extra keyword tokens. That is the rule of
-// the bundled runescript 0.9.4 (RuneScriptParser.g4:225-232 at RuneScriptTS
-// 497c0a3); INTEGER_LITERAL joined it later (b507124), so `$5`, `%5` and
-// `^5` are syntax errors here (RUN: `def_int $5 = 5;` is "no viable
-// alternative at input 'def_int $5'").
+// Same as parseIdentifier plus the extra keyword tokens.
 func (p *Parser) parseAdvancedIdentifier() *ast.Identifier {
 	if !isAdvancedIdentifierStart(p.ts.LA(1)) {
 		p.reportError(p.ts.LT(1), "expected (advanced) identifier but found %s", p.ts.LA(1))
@@ -295,7 +317,7 @@ func isAdvancedIdentifierStart(tt lexer.TokenType) bool {
 		return true
 	}
 	switch tt {
-	case lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
+	case lexer.INTEGER_LITERAL, lexer.IF, lexer.ELSE, lexer.WHILE, lexer.RETURN, lexer.CALC:
 		return true
 	}
 	return false

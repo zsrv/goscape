@@ -83,13 +83,28 @@ func GetLocalCount(locals *codegen.LocalTable, baseType typ.BaseVarType) int {
 // (array-vs-scalar; scalar further partitioned by BaseVarType, with
 // non-parameter arrays excluded from the scalar pool).
 //
-// Returns -1 if local is not a member of locals.All. The binary writer
-// emits -1 verbatim (as 0xFFFFFFFF) — TS does the same since
-// Array.prototype.indexOf returns -1 silently — so this signals a stage
-// upstream of the writer (typecheck/codegen) failed to register the local.
-// In a healthy pipeline this code path is unreachable.
+// The lookup uses REFERENCE equality, mirroring TS
+// BaseScriptWriter.getVariableId (RuneScriptTS b8c3388 L276-282:
+// Array.prototype.indexOf — strict ===). Every declaration statement
+// creates a fresh LocalVariableSymbol (TypeChecking.ts:406), so two
+// same-name same-type locals declared in mutually-exclusive block scopes
+// (if/else $i etc.) get DISTINCT slots.
 //
-// Mirrors TS getVariableId L276-282.
+// History: the rev-244 port used value equality (name+type), implementing
+// RuneScriptKt's data-class indexOf "slot recycling". The 254 reference
+// script.dat refutes that rule for the TS toolchain — the T23 full-tree
+// gate caught 15 scripts whose sibling-scope locals were merged into one
+// slot (e.g. [proc,duel_arena_coord]: else-branch $i is slot 1 upstream,
+// was slot 0 here).
+//
+// For array locals, pointer identity is used (arrays are not recycled).
+//
+// Returns -1 if no matching symbol is found in locals.All. The binary writer
+// emits -1 verbatim (as 0xFFFFFFFF) — this signals a stage upstream of the
+// writer (typecheck/codegen) failed to register the local, which is
+// unreachable in a healthy pipeline.
+//
+// Mirrors TS getVariableId L276-282 + RuneScriptKt getVariableId (same rule).
 func GetVariableId(locals *codegen.LocalTable, local *symbol.LocalVariableSymbol) int {
 	if _, isArr := local.Type.(*typ.ArrayType); isArr {
 		n := 0
@@ -106,15 +121,17 @@ func GetVariableId(locals *codegen.LocalTable, local *symbol.LocalVariableSymbol
 	bt, _ := local.Type.BaseType()
 	n := 0
 	for _, v := range locals.All {
-		if v == local {
-			return n
-		}
 		vbt, ok := v.Type.BaseType()
 		if !ok || vbt != bt {
 			continue
 		}
 		if _, isArr := v.Type.(*typ.ArrayType); isArr && !containsLocal(locals.Parameters, v) {
 			continue
+		}
+		// Reference equality (TS indexOf ===): each declared symbol object
+		// owns its slot; same-name siblings do NOT recycle.
+		if v == local {
+			return n
 		}
 		n++
 	}

@@ -38,61 +38,43 @@ func TestConvertImage_NoMeta_2x2(t *testing.T) {
 	}
 }
 
-func TestLoadSpriteMeta_MissingFileReturnsNil(t *testing.T) {
-	tmp := t.TempDir()
-	sprites, tx, ty, err := loadSpriteMeta(tmp, "nonexistent", 32, 64)
-	if err != nil {
-		t.Fatalf("err=%v, want nil", err)
-	}
-	if sprites != nil {
-		t.Errorf("sprites=%v, want nil", sprites)
-	}
-	if tx != 32 || ty != 64 {
-		t.Errorf("tileX,Y = %d,%d, want 32,64", tx, ty)
-	}
-}
-
-func TestLoadSpriteMeta_SingleSprite(t *testing.T) {
+// TestConvertImage_PalPngIgnored pins the rev-254 contract: TS PixPack.ts
+// @2e3bcf43 removed the meta/<name>.pal.png palette workaround (rev-244
+// PixPack.ts:185-192 @9aadcec4), so a stray pal.png must be IGNORED and the
+// palette derived from the source image. The test verifies that the index
+// palette count (byte 4 of the index packet) reflects the source image
+// colors even when a pal.png with a different palette is present.
+func TestConvertImage_PalPngIgnored(t *testing.T) {
 	tmp := t.TempDir()
 	metaDir := filepath.Join(tmp, "meta")
 	if err := os.MkdirAll(metaDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(metaDir, "x.opt"), []byte("1,2,3,4,row\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-	sprites, _, _, err := loadSpriteMeta(tmp, "x", 0, 0)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	if len(sprites) != 1 {
-		t.Fatalf("len(sprites)=%d, want 1", len(sprites))
-	}
-	got := sprites[0]
-	want := SpriteMeta{X: 1, Y: 2, W: 3, H: 4, PixelOrder: 1}
-	if got != want {
-		t.Errorf("sprite = %+v, want %+v", got, want)
-	}
-}
 
-func TestLoadSpriteMeta_TiledSheet(t *testing.T) {
-	tmp := t.TempDir()
-	metaDir := filepath.Join(tmp, "meta")
-	_ = os.MkdirAll(metaDir, 0o755)
-	body := "16x16\n0,0,16,16,col\n0,0,16,16,row\n"
-	_ = os.WriteFile(filepath.Join(metaDir, "sheet.opt"), []byte(body), 0o644)
+	// Source image: 2x2 with 4 distinct colors.
+	writeTestPNG(t, filepath.Join(tmp, "src.png"), 2, 2, []color.RGBA{
+		{1, 2, 3, 255}, {4, 5, 6, 255},
+		{7, 8, 9, 255}, {10, 11, 12, 255},
+	})
+	// pal.png with a 1-color palette — pre-254 this would shrink the
+	// palette to [sentinel, color] = 2 entries; at 254 it must be ignored.
+	writeTestPNG(t, filepath.Join(metaDir, "src.pal.png"), 1, 1, []color.RGBA{
+		{0x11, 0x22, 0x33, 255},
+	})
 
-	sprites, tx, ty, err := loadSpriteMeta(tmp, "sheet", 0, 0)
+	index := packet.Alloc(64)
+	defer index.Release()
+
+	data, err := ConvertImage(index, tmp, "src")
 	if err != nil {
-		t.Fatalf("err: %v", err)
+		t.Fatalf("ConvertImage: %v", err)
 	}
-	if tx != 16 || ty != 16 {
-		t.Errorf("tileX,Y = %d,%d, want 16,16", tx, ty)
-	}
-	if len(sprites) != 2 {
-		t.Fatalf("len(sprites)=%d, want 2", len(sprites))
-	}
-	if sprites[0].PixelOrder != 0 || sprites[1].PixelOrder != 1 {
-		t.Errorf("pixelOrders = %d,%d, want 0,1", sprites[0].PixelOrder, sprites[1].PixelOrder)
+	defer data.Release()
+
+	// index[4] = palette length = 5 (sentinel + the 4 source colors).
+	// The pre-254 pal.png workaround would have yielded 2 here.
+	idxBytes := index.Data
+	if idxBytes[4] != 5 {
+		t.Errorf("index[4]=%d, want 5 (palette from source image; pal.png ignored at 254)", idxBytes[4])
 	}
 }

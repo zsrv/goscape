@@ -28,7 +28,7 @@ func noopLogger() *slog.Logger {
 // default; the env-configured Postgres (unique schema per test, dropped
 // on cleanup) when GOSCAPE_TEST_POSTGRES_DSN is set — the whole module
 // suite then runs against the real backend. Mirrors
-// modules/login/db_test.go's createTestDB.
+// modules/login/db_test.go's createTestDB (Task 4, extended Task 12).
 func createTestDB(t *testing.T) *gamedb.DB {
 	t.Helper()
 	if dsn := os.Getenv("GOSCAPE_TEST_POSTGRES_DSN"); dsn != "" {
@@ -171,7 +171,7 @@ func TestRepository_SetChatMode_UnknownPlayer_NoOp(t *testing.T) {
 
 // TestRepository_AddFriend_Idempotent pins that a duplicate AddFriend is
 // a no-op (unique PK on (profile, account_id, friend_account_id)). Both
-// endpoints must exist under the account-id-keyed schema (AddFriend now
+// endpoints must exist under the re-keyed TS 274 schema (AddFriend now
 // resolves owner and target against the central database).
 func TestRepository_AddFriend_Idempotent(t *testing.T) {
 	r, db := newTestRepo(t)
@@ -198,7 +198,7 @@ func TestRepository_AddFriend_Idempotent(t *testing.T) {
 // FriendServerRepository.loadFriends/loadIgnores (orderBy('created', 'asc')).
 // Rows are inserted with explicit created timestamps whose order differs from
 // insertion order, so a missing ORDER BY (which would surface insertion/rowid
-// order) is caught. Re-keyed for the account-id schema: friendlist rows
+// order) is caught. Re-keyed for the TS 274 account-id schema: friendlist rows
 // reference friend_account_id (an account id), ignorelist rows still store the
 // raw username string in `value`.
 func TestRepository_GetFriends_OrderedByCreated(t *testing.T) {
@@ -274,7 +274,7 @@ func TestRepository_DeleteFriend_AbsentNoOp(t *testing.T) {
 
 // TestRepository_AddIgnore_Idempotent pins that a duplicate AddIgnore is a
 // no-op (ON CONFLICT DO NOTHING on the (profile, account_id, value) PK).
-// Only the owner needs an account under TS semantics — AddIgnore never
+// Only the owner needs an account under TS 274 semantics — AddIgnore never
 // resolves the target.
 func TestRepository_AddIgnore_Idempotent(t *testing.T) {
 	r, db := newTestRepo(t)
@@ -410,7 +410,7 @@ func TestRepository_IsVisibleTo_ChatModeFriends_OnlyFriends(t *testing.T) {
 }
 
 // TestRepository_IsVisibleTo_StaffBypassesOff pins H14: a staff viewer sees
-// an OFF player. TS FriendServerRepository.ts:82-84 @e1dea19f registers a
+// an OFF player. TS FriendServerRepository.ts:82-83 @dee467c8 registers a
 // player into playerStaff when `!has && staffLvl > 1`; goscape models the
 // playerStaff set as the read-time isStaffLocked check (threshold
 // staffLvl > 1).
@@ -446,16 +446,16 @@ func TestRepository_IsVisibleTo_StaffBypassesOff(t *testing.T) {
 	}
 }
 
-// TestIsVisibleTo_StaffGateThreshold pins the fidelity fix ported forward
-// from rev-254's staff-gate commit: TS gates playerStaff membership at
-// staffLvl > 1, not > 0 (FriendServerRepository.ts:82-84 @e1dea19f). A
-// viewer registered with staffLvl 1 is NOT staff and must not bypass an
-// OFF player; staffLvl 2 IS staff and bypasses.
+// TestIsVisibleTo_StaffGateThreshold pins the fidelity fix: TS gates
+// playerStaff membership at staffLvl > 1, not > 0
+// (FriendServerRepository.ts:82-83 @dee467c8). A viewer registered with
+// staffLvl 1 is NOT staff and must not bypass an OFF player; staffLvl 2
+// IS staff and bypasses.
 func TestIsVisibleTo_StaffGateThreshold(t *testing.T) {
 	r, _ := newTestRepo(t)
 	r.InitializeWorld(1, 10)
 	r.Register(1, 0xAAAA, 2, 0) // other: privateChat OFF
-	r.Register(1, 0xBBBB, 0, 1) // viewer: staffLvl 1 — NOT staff at e1dea19f
+	r.Register(1, 0xBBBB, 0, 1) // viewer: staffLvl 1 — NOT staff at dee467c8
 	visible, err := r.IsVisibleTo(t.Context(), 0xBBBB, 0xAAAA)
 	if err != nil {
 		t.Fatalf("IsVisibleTo: %v", err)
@@ -833,7 +833,7 @@ func TestIsVisibleToMany_MatchesScalarIsVisibleTo(t *testing.T) {
 // collapses two or more loop iterations onto the same stored username —
 // exactly the kind of test-data footgun that must be avoided once
 // usernames round-trip through the real jstring codec (unlike the
-// pre-port schema, which stored raw username37 ints with no encoding).
+// pre-274 schema, which stored raw username37 ints with no encoding).
 func distinctUsername37s(start uint64, n int) []uint64 {
 	out := make([]uint64, 0, n)
 	for v := start; len(out) < n; v++ {
@@ -844,57 +844,9 @@ func distinctUsername37s(start uint64, n int) []uint64 {
 	return out
 }
 
-// TestRepository_AddFriend_EnforcesCap100 pins M29: the friend list is
-// capped at friendListLimit (100) for a non-member owner, matching TS
-// FriendServerRepository.addFriend @e1dea19f. Adds at the cap are a
-// silent no-op (no error), and existing entries are unaffected. See
-// TestAddFriend_MemberAccount_StillCapped100 for the dual pin that a
-// members account gets no cap boost at this pin.
-func TestRepository_AddFriend_EnforcesCap100(t *testing.T) {
-	r, db := newTestRepo(t)
-	ctx := t.Context()
-	const owner = uint64(0x1111)
-	seedAccount(t, db, owner)
-
-	targets := distinctUsername37s(2, friendListLimit+1) // 100 friends + 1 over-cap probe
-	for _, target := range targets {
-		seedAccount(t, db, target)
-	}
-	for _, target := range targets[:friendListLimit] {
-		if err := r.AddFriend(ctx, owner, target); err != nil {
-			t.Fatalf("AddFriend #%d: %v", target, err)
-		}
-	}
-	friends, err := r.GetFriends(ctx, owner)
-	if err != nil {
-		t.Fatalf("GetFriends: %v", err)
-	}
-	if len(friends) != friendListLimit {
-		t.Fatalf("after %d adds: got %d friends, want %d", friendListLimit, len(friends), friendListLimit)
-	}
-
-	// The 101st add is silently dropped (no error, list stays at the cap).
-	if err := r.AddFriend(ctx, owner, targets[friendListLimit]); err != nil {
-		t.Fatalf("AddFriend at cap: got error %v, want silent no-op", err)
-	}
-	friends, _ = r.GetFriends(ctx, owner)
-	if len(friends) != friendListLimit {
-		t.Errorf("over-cap add: got %d friends, want %d (101st must be dropped)", len(friends), friendListLimit)
-	}
-
-	// A duplicate of an existing entry is still idempotent at the cap.
-	if err := r.AddFriend(ctx, owner, targets[0]); err != nil {
-		t.Fatalf("AddFriend dup at cap: %v", err)
-	}
-	friends, _ = r.GetFriends(ctx, owner)
-	if len(friends) != friendListLimit {
-		t.Errorf("dup add at cap changed count: got %d, want %d", len(friends), friendListLimit)
-	}
-}
-
-// TestRepository_AddIgnore_EnforcesCap pins the same 100-entry cap on the
-// ignore list (TS addIgnore, FriendServerRepository.ts:266/:268 @e1dea19f),
-// counted across ALL profiles with no profile filter (TS quirk).
+// TestRepository_AddIgnore_EnforcesCap pins the 100-entry cap on the ignore
+// list (TS addIgnore, FriendServerRepository.ts:264-268), counted across ALL
+// profiles with no profile filter (TS quirk).
 func TestRepository_AddIgnore_EnforcesCap(t *testing.T) {
 	r, db := newTestRepo(t)
 	ctx := t.Context()
@@ -919,8 +871,8 @@ func TestRepository_AddIgnore_EnforcesCap(t *testing.T) {
 	}
 }
 
-// --- account-id re-key: new-behavior tests (account resolution, flat cap,
-// TS-exact private/public chat row shapes) ---
+// --- TS 274 re-key: new-behavior tests (account resolution, members-aware
+// cap, TS-exact private/public chat row shapes) ---
 
 // seedAccount inserts an account whose username is the canonical
 // FromBase37 form of username37, mirroring how the login module and TS
@@ -938,10 +890,7 @@ func seedAccount(t *testing.T, db *gamedb.DB, username37 uint64) int64 {
 	return id
 }
 
-// seedMemberAccount is seedAccount with members=1. Unlike rev-254/274's own
-// LATER TS pin (`account.members ? 200 : 100`, FriendServerRepository.ts:231),
-// e1dea19f has NOT landed the members-aware split — a member account gets
-// no cap boost. See TestAddFriend_MemberAccount_StillCapped100.
+// seedMemberAccount is seedAccount with members=1.
 func seedMemberAccount(t *testing.T, db *gamedb.DB, username37 uint64) int64 {
 	t.Helper()
 	var id int64
@@ -956,7 +905,7 @@ func seedMemberAccount(t *testing.T, db *gamedb.DB, username37 uint64) int64 {
 }
 
 func TestAddFriend_MissingTarget_NoInsert(t *testing.T) {
-	// TS FriendServerRepository.ts:225-228 @e1dea19f: `if (!account || !friendAccount) return`.
+	// TS FriendServerRepository.ts:219-222: `if (!account || !friendAccount) return`.
 	r, db := newTestRepo(t)
 	seedAccount(t, db, 1)
 	if err := r.AddFriend(t.Context(), 1, 2); err != nil { // 2 has no account
@@ -999,41 +948,36 @@ func TestAddFriend_BothExist_Persists(t *testing.T) {
 	}
 }
 
-// TestAddFriend_MemberAccount_StillCapped100 is the members-no-boost dual
-// pin (template: rev-244/245.2's own version of this test — those pins
-// are also pre-members-split). Unlike rev-254/274's own LATER TS pin
-// (`account.members ? 200 : 100`, FriendServerRepository.ts:231 @2e3bcf43),
-// e1dea19f has NOT landed the members-aware split: the owner-resolution
-// query does select `members` alongside `id` (:222), but the value is
-// never read back (dead code) — a member account is capped at the same
-// flat 100 as a non-member.
-func TestAddFriend_MemberAccount_StillCapped100(t *testing.T) {
-	r, db := newTestRepo(t)
-	seedMemberAccount(t, db, 1)
-	targets := distinctUsername37s(2, friendListLimit+1) // 100 + 1 over-cap probe
-	for _, target := range targets {
-		seedAccount(t, db, target)
-	}
-	for _, target := range targets[:friendListLimit] {
-		if err := r.AddFriend(t.Context(), 1, target); err != nil {
-			t.Fatalf("AddFriend #%d: %v", target, err)
-		}
-	}
-	if err := r.AddFriend(t.Context(), 1, targets[friendListLimit]); err != nil {
-		t.Fatalf("AddFriend at cap: %v", err)
-	}
-	friends, _ := r.GetFriends(t.Context(), 1)
-	if len(friends) != friendListLimit {
-		t.Errorf("members account cap: got %d friends, want %d (NOT 200 — no members-aware split at e1dea19f)", len(friends), friendListLimit)
+// The cap is the same with and without membership (`const limit = 100`,
+// FriendServerRepository.ts:228 @ba0a2ae0).
+func TestAddFriend_Cap100(t *testing.T) {
+	for name, seedOwner := range map[string]func(*testing.T, *gamedb.DB, uint64) int64{
+		"free": seedAccount, "member": seedMemberAccount,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, db := newTestRepo(t)
+			seedOwner(t, db, 1)
+			targets := distinctUsername37s(2, 101) // 100 friends + 1 over-cap probe
+			for _, target := range targets {
+				seedAccount(t, db, target)
+				if err := r.AddFriend(t.Context(), 1, target); err != nil {
+					t.Fatalf("AddFriend #%d: %v", target, err)
+				}
+			}
+			friends, _ := r.GetFriends(t.Context(), 1)
+			if len(friends) != 100 {
+				t.Errorf("got %d friends, want 100", len(friends))
+			}
+		})
 	}
 }
 
 func TestAddIgnore_NonexistentTarget_Succeeds(t *testing.T) {
-	// TS never resolves the ignore target (FriendServerRepository.ts:249-294
-	// @e1dea19f): ignoring a player who doesn't exist works. 1000 (not 999 —
-	// a multiple of 37, which jstring.FromBase37 maps to the sentinel
-	// "invalid_name") is used so the round-trip through the ignorelist.value
-	// column is exact.
+	// TS never resolves the ignore target (FriendServerRepository.ts:247-296):
+	// ignoring a player who doesn't exist works. 1000 (not 999 — a multiple
+	// of 37, which jstring.FromBase37 maps to the sentinel "invalid_name")
+	// is used so the round-trip through the ignorelist.value column is
+	// exact.
 	r, db := newTestRepo(t)
 	seedAccount(t, db, 1)
 	if err := r.AddIgnore(t.Context(), 1, 1000); err != nil {
@@ -1049,7 +993,7 @@ func TestAddIgnore_NonexistentTarget_Succeeds(t *testing.T) {
 }
 
 func TestAddIgnore_MissingOwner_NoOp(t *testing.T) {
-	// TS resolves the OWNER and returns on miss (FriendServerRepository.ts:258-262 @e1dea19f).
+	// TS resolves the OWNER and returns on miss (FriendServerRepository.ts:256-260).
 	r, _ := newTestRepo(t)
 	if err := r.AddIgnore(t.Context(), 1, 2); err != nil {
 		t.Fatalf("AddIgnore: %v", err)
@@ -1060,8 +1004,8 @@ func TestAddIgnore_MissingOwner_NoOp(t *testing.T) {
 }
 
 // TestResolvePrivateMessageEndpoints_MissingEndpoint pins the TS
-// silent-drop precondition (FriendServer.ts:266-284 @e1dea19f): either
-// endpoint unresolvable → errAccountMissing.
+// silent-drop precondition (FriendServer.ts:266-284): either endpoint
+// unresolvable → errAccountMissing.
 func TestResolvePrivateMessageEndpoints_MissingEndpoint(t *testing.T) {
 	r, db := newTestRepo(t)
 

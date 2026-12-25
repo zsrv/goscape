@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -14,8 +15,8 @@ import (
 // ParamMap values are populated by DecodeParams in pkg/objtype/paramtype.go:
 // int entries are stored as uint32, string entries as string. We cast
 // accordingly.
-func paramLookup(s *ScriptState, params objtype.ParamMap, paramID int) error {
-	if err := checkParamType(s, paramID); err != nil {
+func paramLookup(s *ScriptState, params objtype.ParamMap, paramID int, op string) error {
+	if err := checkParamType(s, paramID, op); err != nil {
 		return err
 	}
 	pt := s.Configs.ParamType(paramID)
@@ -72,33 +73,33 @@ func paramLookup(s *ScriptState, params objtype.ParamMap, paramID int) error {
 
 // requireConfigs returns a non-nil error when ScriptState.Configs is unset.
 // All config-read handlers call this first.
-func requireConfigs(s *ScriptState) error {
+func requireConfigs(s *ScriptState, op string) error {
 	if s.Configs == nil {
-		return fmt.Errorf("Configs not set on ScriptState")
+		return errors.New("Configs not set on ScriptState")
 	}
 	return nil
 }
 
 // checkParamType mirrors TS ParamTypeValid (ScriptValidators.ts:110).
-func checkParamType(s *ScriptState, id int) error {
+func checkParamType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.ParamType(id) == nil {
-		return errConfigType("Param", id)
+		return errConfigInput("Param", id)
 	}
 	return nil
 }
 
 // checkEnumType mirrors TS EnumTypeValid (ScriptValidators.ts:119).
-func checkEnumType(s *ScriptState, id int) error {
+func checkEnumType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.EnumType(id) == nil {
-		return errConfigType("Enum", id)
+		return errConfigInput("Enum", id)
 	}
 	return nil
 }
 
 // checkStructType mirrors TS StructTypeValid (ScriptValidators.ts:133).
-func checkStructType(s *ScriptState, id int) error {
+func checkStructType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.StructType(id) == nil {
-		return errConfigType("Struct", id)
+		return errConfigInput("Struct", id)
 	}
 	return nil
 }
@@ -109,12 +110,12 @@ func checkStructType(s *ScriptState, id int) error {
 // LC_LENGTH). Pops exactly one int (the loc id) and returns the
 // resolved *objtype.LocType, or the first non-nil error from either
 // check — preserving the requireConfigs-before-checkLocType order.
-func resolveLocType(s *ScriptState) (*objtype.LocType, error) {
-	if err := requireConfigs(s); err != nil {
+func resolveLocType(s *ScriptState, op string) (*objtype.LocType, error) {
+	if err := requireConfigs(s, op); err != nil {
 		return nil, err
 	}
 	id := s.PopInt()
-	if err := checkLocType(s, id); err != nil {
+	if err := checkLocType(s, id, op); err != nil {
 		return nil, err
 	}
 	return s.Configs.LocType(id), nil
@@ -123,12 +124,12 @@ func resolveLocType(s *ScriptState) (*objtype.LocType, error) {
 // resolveNpcType is the NC_* analog of resolveLocType — folds
 // requireConfigs → PopInt → checkNpcType → Configs.NpcType. Shared by
 // NC_NAME, NC_CATEGORY, NC_DESC, NC_DEBUGNAME, NC_SIZE, NC_VISLEVEL.
-func resolveNpcType(s *ScriptState) (*objtype.NpcType, error) {
-	if err := requireConfigs(s); err != nil {
+func resolveNpcType(s *ScriptState, op string) (*objtype.NpcType, error) {
+	if err := requireConfigs(s, op); err != nil {
 		return nil, err
 	}
 	id := s.PopInt()
-	if err := checkNpcType(s, id); err != nil {
+	if err := checkNpcType(s, id, op); err != nil {
 		return nil, err
 	}
 	return s.Configs.NpcType(id), nil
@@ -139,12 +140,12 @@ func resolveNpcType(s *ScriptState) (*objtype.NpcType, error) {
 // the single-id OC_* config-read handlers (OC_NAME, OC_CATEGORY,
 // OC_DESC, OC_MEMBERS, OC_WEIGHT, OC_WEARPOS/2/3, OC_COST,
 // OC_TRADEABLE, OC_DEBUGNAME, OC_CERT, OC_UNCERT, OC_STACKABLE).
-func resolveObjType(s *ScriptState) (*objtype.ObjType, error) {
-	if err := requireConfigs(s); err != nil {
+func resolveObjType(s *ScriptState, op string) (*objtype.ObjType, error) {
+	if err := requireConfigs(s, op); err != nil {
 		return nil, err
 	}
 	id := s.PopInt()
-	if err := checkObjType(s, id); err != nil {
+	if err := checkObjType(s, id, op); err != nil {
 		return nil, err
 	}
 	return s.Configs.ObjType(id), nil
@@ -180,7 +181,7 @@ func pushNameOrDebugOrNull(s *ScriptState, name, debug string) {
 // (key is stack top, matching TS popInts(4)), validates enum input/output
 // types, looks up the value, and pushes it via the output-type dispatch.
 func handleEnum(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "ENUM"); err != nil {
 		return err
 	}
 	key := s.PopInt()
@@ -188,14 +189,13 @@ func handleEnum(s *ScriptState) error {
 	outputType := s.PopInt()
 	inputType := s.PopInt()
 
-	if err := checkEnumType(s, enumID); err != nil {
+	if err := checkEnumType(s, enumID, "ENUM"); err != nil {
 		return err
 	}
 	et := s.Configs.EnumType(enumID)
 	if int(et.InputType) != inputType || int(et.OutputType) != outputType {
-		// EnumOps.ts:13-15 @e1dea19f
-		return fmt.Errorf("Type validation error: %s key: %d. Expected input: %d got: %d. Expected output: %d got: %d",
-			printName(et.DebugName), key, inputType, int(et.InputType), outputType, int(et.OutputType))
+		return throwf("Type validation error: %s key: %d. Expected input: %d got: %d. Expected output: %d got: %d",
+			et.DebugName, key, inputType, int(et.InputType), outputType, int(et.OutputType))
 	}
 
 	// TS EnumOps.ts:17-22 dispatches by the VALUE's runtime type:
@@ -237,11 +237,11 @@ func handleEnum(s *ScriptState) error {
 // handleEnumGetOutputCount (ENUM_GETOUTPUTCOUNT, opcode 4401) pops an enum
 // id and pushes the number of entries in its Values map.
 func handleEnumGetOutputCount(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "ENUM_GETOUTPUTCOUNT"); err != nil {
 		return err
 	}
 	enumID := s.PopInt()
-	if err := checkEnumType(s, enumID); err != nil {
+	if err := checkEnumType(s, enumID, "ENUM_GETOUTPUTCOUNT"); err != nil {
 		return err
 	}
 	et := s.Configs.EnumType(enumID)
@@ -249,12 +249,14 @@ func handleEnumGetOutputCount(s *ScriptState) error {
 	return nil
 }
 
-// -- StructOps --
+// -- STRUCT_PARAM (244: ServerOps; StructOps.ts deleted upstream) --
 
-// handleStructParam (STRUCT_PARAM, opcode 4700) pops [structID, paramID]
-// (paramID is stack top) and delegates to paramLookup.
+// handleStructParam (STRUCT_PARAM, opcode 1028) pops [structID, paramID]
+// (paramID is stack top) and delegates to paramLookup. 244 deleted
+// StructOps.ts and moved STRUCT_PARAM into the server block
+// (ServerOps.ts:254-264 at pin 9aadcec4).
 func handleStructParam(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "STRUCT_PARAM"); err != nil {
 		return err
 	}
 	paramID := s.PopInt()
@@ -262,14 +264,14 @@ func handleStructParam(s *ScriptState) error {
 	// TS checks the PARAM first, then the struct (StructOps.ts:12-13) — the
 	// reverse of the *C_PARAM config ops, which check their type first. It
 	// only decides which error a script passing two bad ids gets.
-	if err := checkParamType(s, paramID); err != nil {
+	if err := checkParamType(s, paramID, "STRUCT_PARAM"); err != nil {
 		return err
 	}
-	if err := checkStructType(s, structID); err != nil {
+	if err := checkStructType(s, structID, "STRUCT_PARAM"); err != nil {
 		return err
 	}
 	st := s.Configs.StructType(structID)
-	return paramLookup(s, st.Params, paramID)
+	return paramLookup(s, st.Params, paramID, "STRUCT_PARAM")
 }
 
 // -- LocConfigOps --
@@ -277,7 +279,7 @@ func handleStructParam(s *ScriptState) error {
 // handleLcName (LC_NAME) pops a loc id and pushes its name, falling
 // back to debugname, then "null".
 func handleLcName(s *ScriptState) error {
-	lt, err := resolveLocType(s)
+	lt, err := resolveLocType(s, "LC_NAME")
 	if err != nil {
 		return err
 	}
@@ -287,21 +289,21 @@ func handleLcName(s *ScriptState) error {
 
 // handleLcParam (LC_PARAM) pops [locID, paramID] and delegates to paramLookup.
 func handleLcParam(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LC_PARAM"); err != nil {
 		return err
 	}
 	paramID := s.PopInt()
 	locID := s.PopInt()
-	if err := checkLocType(s, locID); err != nil {
+	if err := checkLocType(s, locID, "LC_PARAM"); err != nil {
 		return err
 	}
 	lt := s.Configs.LocType(locID)
-	return paramLookup(s, lt.Params, paramID)
+	return paramLookup(s, lt.Params, paramID, "LC_PARAM")
 }
 
 // handleLcCategory (LC_CATEGORY) pops a loc id and pushes its category.
 func handleLcCategory(s *ScriptState) error {
-	lt, err := resolveLocType(s)
+	lt, err := resolveLocType(s, "LC_CATEGORY")
 	if err != nil {
 		return err
 	}
@@ -312,7 +314,7 @@ func handleLcCategory(s *ScriptState) error {
 // handleLcDesc (LC_DESC) pops a loc id and pushes its description.
 // Empty Desc pushes "null" matching TS fallback.
 func handleLcDesc(s *ScriptState) error {
-	lt, err := resolveLocType(s)
+	lt, err := resolveLocType(s, "LC_DESC")
 	if err != nil {
 		return err
 	}
@@ -322,7 +324,7 @@ func handleLcDesc(s *ScriptState) error {
 
 // handleLcDebugName (LC_DEBUGNAME) pops a loc id and pushes its debugname.
 func handleLcDebugName(s *ScriptState) error {
-	lt, err := resolveLocType(s)
+	lt, err := resolveLocType(s, "LC_DEBUGNAME")
 	if err != nil {
 		return err
 	}
@@ -332,7 +334,7 @@ func handleLcDebugName(s *ScriptState) error {
 
 // handleLcWidth (LC_WIDTH) pops a loc id and pushes its tile width.
 func handleLcWidth(s *ScriptState) error {
-	lt, err := resolveLocType(s)
+	lt, err := resolveLocType(s, "LC_WIDTH")
 	if err != nil {
 		return err
 	}
@@ -342,7 +344,7 @@ func handleLcWidth(s *ScriptState) error {
 
 // handleLcLength (LC_LENGTH) pops a loc id and pushes its tile length.
 func handleLcLength(s *ScriptState) error {
-	lt, err := resolveLocType(s)
+	lt, err := resolveLocType(s, "LC_LENGTH")
 	if err != nil {
 		return err
 	}
@@ -355,7 +357,7 @@ func handleLcLength(s *ScriptState) error {
 // handleNcName (NC_NAME) pops a npc id and pushes its name (or debugname
 // fallback; "null" when both are empty).
 func handleNcName(s *ScriptState) error {
-	nt, err := resolveNpcType(s)
+	nt, err := resolveNpcType(s, "NC_NAME")
 	if err != nil {
 		return err
 	}
@@ -371,41 +373,46 @@ func handleNcName(s *ScriptState) error {
 
 // handleNcParam (NC_PARAM) pops [npcID, paramID] and delegates to paramLookup.
 func handleNcParam(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NC_PARAM"); err != nil {
 		return err
 	}
 	paramID := s.PopInt()
 	npcID := s.PopInt()
-	if err := checkNpcType(s, npcID); err != nil {
+	if err := checkNpcType(s, npcID, "NC_PARAM"); err != nil {
 		return err
 	}
 	nt := s.Configs.NpcType(npcID)
-	return paramLookup(s, nt.Params, paramID)
+	return paramLookup(s, nt.Params, paramID, "NC_PARAM")
 }
 
-// handleNpcParam (NPC_PARAM, opcode 2529) reads a param from the
+// handleNpcParam (NPC_PARAM, opcode 2523) reads a param from the
 // ACTIVE npc's NpcType (vs. NC_PARAM which pops an explicit npcID).
 // Pop order: paramID. Mirrors TS NpcOps.ts:132-141 — checkedHandler
 // (ActiveNpc) + ParamHelper.getIntParam / getStringParam.
 func handleNpcParam(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NPC_PARAM"); err != nil {
 		return err
 	}
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
+	// `check(state.popInt(), ParamTypeValid)` comes before
+	// `check(state.activeNpc.type, NpcTypeValid)`.
 	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "NPC_PARAM"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_PARAM"); err != nil {
+		return err
+	}
 	npcID := s.activeNpc().NpcType()
-	if err := checkNpcType(s, npcID); err != nil {
+	if err := checkNpcType(s, npcID, "NPC_PARAM"); err != nil {
 		return err
 	}
 	nt := s.Configs.NpcType(npcID)
-	return paramLookup(s, nt.Params, paramID)
+	return paramLookup(s, nt.Params, paramID, "NPC_PARAM")
 }
 
 // handleNcCategory (NC_CATEGORY) pops a npc id and pushes its category.
 func handleNcCategory(s *ScriptState) error {
-	nt, err := resolveNpcType(s)
+	nt, err := resolveNpcType(s, "NC_CATEGORY")
 	if err != nil {
 		return err
 	}
@@ -415,7 +422,7 @@ func handleNcCategory(s *ScriptState) error {
 
 // handleNcDesc (NC_DESC) pops a npc id and pushes its description.
 func handleNcDesc(s *ScriptState) error {
-	nt, err := resolveNpcType(s)
+	nt, err := resolveNpcType(s, "NC_DESC")
 	if err != nil {
 		return err
 	}
@@ -425,7 +432,7 @@ func handleNcDesc(s *ScriptState) error {
 
 // handleNcDebugName (NC_DEBUGNAME) pops a npc id and pushes its debugname.
 func handleNcDebugName(s *ScriptState) error {
-	nt, err := resolveNpcType(s)
+	nt, err := resolveNpcType(s, "NC_DEBUGNAME")
 	if err != nil {
 		return err
 	}
@@ -439,16 +446,16 @@ func handleNcDebugName(s *ScriptState) error {
 // op==-1 (null sentinel) returns an error per TS NumberNotNull
 // (NpcConfigOps.ts:43).
 func handleNcOp(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NC_OP"); err != nil {
 		return err
 	}
 	op := s.PopInt()
 	npcID := s.PopInt()
 	// TS order (NpcConfigOps.ts:42-43): the npc type, then the op.
-	if err := checkNpcType(s, npcID); err != nil {
+	if err := checkNpcType(s, npcID, "NC_OP"); err != nil {
 		return err
 	}
-	if err := checkNotNull(op); err != nil {
+	if err := checkNotNull(op, "NC_OP"); err != nil {
 		return err
 	}
 	nt := s.Configs.NpcType(npcID)
@@ -463,7 +470,7 @@ func handleNcOp(s *ScriptState) error {
 
 // handleNcSize (NC_SIZE) pops a npc id and pushes its tile size.
 func handleNcSize(s *ScriptState) error {
-	nt, err := resolveNpcType(s)
+	nt, err := resolveNpcType(s, "NC_SIZE")
 	if err != nil {
 		return err
 	}
@@ -474,7 +481,7 @@ func handleNcSize(s *ScriptState) error {
 // handleNcVisLevel (NC_VISLEVEL) pops a npc id and pushes its visible
 // combat level (vislevel).
 func handleNcVisLevel(s *ScriptState) error {
-	nt, err := resolveNpcType(s)
+	nt, err := resolveNpcType(s, "NC_VISLEVEL")
 	if err != nil {
 		return err
 	}
@@ -487,7 +494,7 @@ func handleNcVisLevel(s *ScriptState) error {
 // handleOcName (OC_NAME) pops an obj id and pushes its name (or debugname
 // fallback; "null" when both are empty).
 func handleOcName(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_NAME")
 	if err != nil {
 		return err
 	}
@@ -497,21 +504,21 @@ func handleOcName(s *ScriptState) error {
 
 // handleOcParam (OC_PARAM) pops [objID, paramID] and delegates to paramLookup.
 func handleOcParam(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "OC_PARAM"); err != nil {
 		return err
 	}
 	paramID := s.PopInt()
 	objID := s.PopInt()
-	if err := checkObjType(s, objID); err != nil {
+	if err := checkObjType(s, objID, "OC_PARAM"); err != nil {
 		return err
 	}
 	ot := s.Configs.ObjType(objID)
-	return paramLookup(s, ot.Params, paramID)
+	return paramLookup(s, ot.Params, paramID, "OC_PARAM")
 }
 
 // handleOcCategory (OC_CATEGORY) pops an obj id and pushes its category.
 func handleOcCategory(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_CATEGORY")
 	if err != nil {
 		return err
 	}
@@ -521,7 +528,7 @@ func handleOcCategory(s *ScriptState) error {
 
 // handleOcDesc (OC_DESC) pops an obj id and pushes its description.
 func handleOcDesc(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_DESC")
 	if err != nil {
 		return err
 	}
@@ -531,7 +538,7 @@ func handleOcDesc(s *ScriptState) error {
 
 // handleOcMembers (OC_MEMBERS) pops an obj id and pushes 1/0 for members.
 func handleOcMembers(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_MEMBERS")
 	if err != nil {
 		return err
 	}
@@ -545,7 +552,7 @@ func handleOcMembers(s *ScriptState) error {
 
 // handleOcWeight (OC_WEIGHT) pops an obj id and pushes its weight (grams).
 func handleOcWeight(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_WEIGHT")
 	if err != nil {
 		return err
 	}
@@ -555,7 +562,7 @@ func handleOcWeight(s *ScriptState) error {
 
 // handleOcWearPos (OC_WEARPOS) pops an obj id and pushes its primary wearpos.
 func handleOcWearPos(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_WEARPOS")
 	if err != nil {
 		return err
 	}
@@ -565,7 +572,7 @@ func handleOcWearPos(s *ScriptState) error {
 
 // handleOcWearPos2 (OC_WEARPOS2) pops an obj id and pushes its 2nd wearpos.
 func handleOcWearPos2(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_WEARPOS2")
 	if err != nil {
 		return err
 	}
@@ -575,7 +582,7 @@ func handleOcWearPos2(s *ScriptState) error {
 
 // handleOcWearPos3 (OC_WEARPOS3) pops an obj id and pushes its 3rd wearpos.
 func handleOcWearPos3(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_WEARPOS3")
 	if err != nil {
 		return err
 	}
@@ -585,7 +592,7 @@ func handleOcWearPos3(s *ScriptState) error {
 
 // handleOcCost (OC_COST) pops an obj id and pushes its shop cost.
 func handleOcCost(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_COST")
 	if err != nil {
 		return err
 	}
@@ -595,7 +602,7 @@ func handleOcCost(s *ScriptState) error {
 
 // handleOcTradeable (OC_TRADEABLE) pops an obj id and pushes 1/0 tradeable.
 func handleOcTradeable(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_TRADEABLE")
 	if err != nil {
 		return err
 	}
@@ -609,7 +616,7 @@ func handleOcTradeable(s *ScriptState) error {
 
 // handleOcDebugName (OC_DEBUGNAME) pops an obj id and pushes its debugname.
 func handleOcDebugName(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_DEBUGNAME")
 	if err != nil {
 		return err
 	}
@@ -623,7 +630,7 @@ func handleOcDebugName(s *ScriptState) error {
 //	certtemplate == -1 && certlink >= 0  →  push certlink (swap to cert)
 //	otherwise                            →  push input id unchanged
 func handleOcCert(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_CERT")
 	if err != nil {
 		return err
 	}
@@ -641,7 +648,7 @@ func handleOcCert(s *ScriptState) error {
 //	certtemplate >= 0 && certlink >= 0  →  push certlink (swap to base)
 //	otherwise                           →  push input id unchanged
 func handleOcUncert(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_UNCERT")
 	if err != nil {
 		return err
 	}
@@ -655,7 +662,7 @@ func handleOcUncert(s *ScriptState) error {
 
 // handleOcStackable (OC_STACKABLE) pops an obj id and pushes 1/0 stackable.
 func handleOcStackable(s *ScriptState) error {
-	ot, err := resolveObjType(s)
+	ot, err := resolveObjType(s, "OC_STACKABLE")
 	if err != nil {
 		return err
 	}

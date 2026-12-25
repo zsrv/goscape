@@ -27,17 +27,12 @@ func (c *ServerScriptCompiler) Setup() {
 		c.CommandPointers = map[string]*pointer.PointerHolder{}
 	}
 
-	// The type names a source can write are the ones the bundled
-	// @lostcityrs/runescript 0.9.4 registers, no more and no fewer:
-	// PrimitiveType.ALL (ScriptCompiler.ts:102 at RuneScriptTS 497c0a3),
-	// ScriptVarType.ALL, proc, label, walktrigger, ai_walktrigger, queue,
-	// timer, varp, varbit, softtimer and dbcolumn
-	// (ServerScriptCompiler.ts:49-151). `any` and `type` (RuneScriptTS
-	// 44bc420), `param` (d33444b) and `intparam` (a94dc62) became type names
-	// later and are "'any' is not a valid type." here.
+	// TS ScriptCompiler constructor L96-115: primitives + any/type aliases.
 	for _, p := range typ.PrimitiveAll {
 		_ = c.TypeManager.RegisterByRepresentation(p)
 	}
+	_ = c.TypeManager.Register("any", typ.MetaAny)
+	_ = c.TypeManager.Register("type", typ.MetaAny)
 	registerDefaultTypeCheckers(c.TypeManager)
 	_ = c.Triggers.RegisterTrigger(trigger.CommandTrigger)
 
@@ -46,8 +41,11 @@ func (c *ServerScriptCompiler) Setup() {
 
 	c.registerScriptVarTypes()
 
-	// ServerScriptCompiler.ts:51-53 at 0.9.4, long.allowDeclaration = false,
-	// is typ.PrimitiveLong's own option: nothing shared is written here.
+	// TS L70: long.AllowDeclaration=false, AllowParameter=true.
+	_ = c.TypeManager.ChangeOptions("long", func(o *typ.TypeOptions) {
+		o.AllowDeclaration = false
+		o.AllowParameter = true
+	})
 
 	// TS L78-80: proc gated on DisableProcs.
 	if !c.Features.DisableProcs {
@@ -62,11 +60,8 @@ func (c *ServerScriptCompiler) Setup() {
 
 	c.addSymConstantLoaders()
 
-	// ServerScriptCompiler.ts:64-77 at 0.9.4: walktrigger, ai_walktrigger,
-	// queue, timer MetaScript. (ai_walktrigger is a type name in 0.9.4 only
-	// as far as this compiler's later versions go; nothing takes one.)
+	// TS L88-93: walktrigger, queue, timer MetaScript.
 	_ = c.TypeManager.Register("walktrigger", typ.NewMetaScript("walktrigger", typ.MetaAny, typ.MetaNothing))
-	_ = c.TypeManager.Register("ai_walktrigger", typ.NewMetaScript("ai_walktrigger", typ.MetaAny, typ.MetaNothing))
 	_ = c.TypeManager.Register("queue", typ.NewMetaScript("queue", typ.MetaAny, typ.MetaNothing))
 	_ = c.TypeManager.Register("timer", typ.NewMetaScript("timer", typ.MetaAny, typ.MetaNothing))
 
@@ -84,8 +79,9 @@ func (c *ServerScriptCompiler) Setup() {
 	c.addSymLoader("idk", typ.ScriptVarIdKit)
 	c.addSymLoader("mesanim", typ.ScriptVarMesAnim)
 
-	// param symbols are ParamType wrappers; `param` itself is no type name
-	// at 0.9.4 (ServerScriptCompiler.ts:102).
+	// param + intparam — TS L138-140 ParamType wrappers.
+	_ = c.TypeManager.Register("param", typ.NewParamType(typ.MetaAny))
+	_ = c.TypeManager.Register("intparam", typ.NewParamType(typ.PrimitiveInt))
 	c.addSymLoaderWithSupplier("param", func(sub typ.Type) typ.Type {
 		return typ.NewParamType(sub)
 	})

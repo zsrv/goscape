@@ -109,11 +109,11 @@ func (g *CodeGenerator) visitClientScript(cse *ast.ClientScriptExpression) {
 	if len(cse.TransmitList) > 0 {
 		g.visitExpressions(cse.TransmitList)
 		typecodes = append(typecodes, 'Y')
-		g.Instruction(PushConstantInt, len(cse.TransmitList), lexer.NodeSourceLocation{}) // no source: CodeGenerator.ts:669
+		g.Instruction(PushConstantInt, len(cse.TransmitList), lexer.NodeSourceLocation{}) // TS: no source
 	}
 
 	// 4. Emit the final typecode string.
-	g.Instruction(PushConstantString, string(typecodes), lexer.NodeSourceLocation{}) // no source: CodeGenerator.ts:673
+	g.Instruction(PushConstantString, string(typecodes), lexer.NodeSourceLocation{}) // TS: no source
 }
 
 // emitDynamicCommand looks up a DynamicCommandHandler by name and dispatches

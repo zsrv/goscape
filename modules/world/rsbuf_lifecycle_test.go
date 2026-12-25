@@ -2,6 +2,8 @@ package world
 
 import (
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/gamemap"
 )
 
 // Smoke test for NAI-29 Bundle 4 Task 4.2 — AddPlayer / RemovePlayer
@@ -17,18 +19,18 @@ func TestServer_PlayerLifecycleRoundTripSmoke(t *testing.T) {
 	if p.slot < 1 {
 		t.Fatalf("addPlayer didn't assign slot (got %d)", p.slot)
 	}
-	pid := p.slot
+	slot := p.slot
 
 	s.removePlayerInternal(p)
 
 	// After removePlayer:
 	//  - s.players[slot] should be nil (existing assertion)
 	//  - s.rsbuf must not panic on follow-up queries (nil-slot guards in *Buf)
-	if s.players[pid] != nil {
-		t.Errorf("after removePlayer: s.players[%d] = %v, want nil", pid, s.players[pid])
+	if s.players.get(slot) != nil {
+		t.Errorf("after removePlayer: s.players[%d] = %v, want nil", slot, s.players.get(slot))
 	}
 	// Smoke: query rsbuf — must not panic.
-	_ = s.rsbuf.HasPlayer(int32(pid), 99)
+	_ = s.rsbuf.HasPlayer(int32(slot), 99)
 	_ = s.rsbuf.GetNpcObservers(0)
 
 	// Re-add at same slot must succeed.
@@ -90,17 +92,32 @@ func TestServer_RemoveNpcCleansRsbufSlot(t *testing.T) {
 	}
 }
 
-// TestDeadRespawnNpcPushesActiveFalseToRsbuf pins that a dead
-// RESPAWN-lifecycle npc is computed into rsbuf with active=false.
+// TestDeadRespawnNpcPushesActiveFalseToRsbuf is the regression gate for the
+// B6 live-smoke bug: "NPC corpse remains on ground indefinitely after death."
 //
-// TS World.processInfo (World.ts:1045-1074 @e1dea19f) iterates every npc,
-// dead ones included, and passes npc.isActive to rsbuf.computeNpc; the info
-// encoder then drops a tracked npc whose entry is not active (rsbuf 225
-// info.rs:478). goscape's compute loop used to skip dead npcs, so rsbuf kept
-// the last alive state and clients kept drawing the corpse until the npc
-// respawned.
+// Root cause (tick.go processInfo compute loop): the loop skipped dead NPCs
+// with `if n.dead { continue }`, never calling ComputeNpc with active=false.
+// The rsbuf retained the NPC's last-alive Active=true state. Clients kept
+// tracking the corpse indefinitely.
+//
+// TS reference: World.ts:1066-1096 iterates all NPCs (including dead) and
+// calls rsbuf.computeNpc(..., npc.isActive, ...) unconditionally. Dead NPCs
+// (isActive=false) therefore receive Active=false each tick, causing
+// writeNpcs to remove them from client tracking on the first dead tick.
+//
+// Fix: remove the n.dead guard from the compute loop so RESPAWN-lifecycle
+// dead NPCs receive ComputeNpc(active=false) each tick until respawn.
 func TestDeadRespawnNpcPushesActiveFalseToRsbuf(t *testing.T) {
 	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	// rev-274 processInfo gate (World.ts:979-981): processInfo is skipped when
+	// the world is empty. This test drives the NPC compute pass, so it needs a
+	// player online to make the world non-empty.
+	_ = setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	// Spawn a RESPAWN-lifecycle NPC (default for NewNpc).
 	n := newTestNpc(0)
@@ -138,7 +155,10 @@ func TestDeadRespawnNpcPushesActiveFalseToRsbuf(t *testing.T) {
 		t.Fatal("rsbuf NPC slot should not be nil for RESPAWN-lifecycle dead NPC (only DESPAWN nils the slot)")
 	}
 	if entry.Active {
-		t.Error("rsbuf NPC Active = true after the npc was marked dead; want false " +
-			"(processInfo must compute dead RESPAWN npcs with active=false)")
+		t.Errorf("rsbuf NPC Active = true after NPC marked dead; want false. " +
+			"Root cause: processInfo skipped ComputeNpc(active=false) for dead NPC " +
+			"(tick.go dead-bool guard), leaving corpse visible to clients indefinitely. " +
+			"Fix: remove n.dead guard so dead RESPAWN NPCs get ComputeNpc(active=false). " +
+			"TS ref: World.ts:1066-1096 iterates ALL npcs with npc.isActive.")
 	}
 }

@@ -99,30 +99,18 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	// Extract the column inner's BaseVarType from arg 0's resolved type.
 	// Should not get to this point unless arg 0 is a dbcolumn.
-	// DbFindCommandHandler.ts:43-58 at runescript 0.9.4:
-	//
-	//	const columnType = (context.arguments[0].type as DbColumnType).inner;
-	//	const baseType = columnType.baseType;
-	//
-	// "Should not get to this point unless first argument is a dbcolumn" —
-	// but a jump does: `nothing` passes every type check. Its type has no
-	// inner, and reading baseType of undefined is the TypeError below, in
-	// the words of the engine Engine-TS runs on (bun), minified name
-	// included (RUN: `db_find(@l, 1);`).
-	var inner typ.Type
+	var stackType typ.BaseVarType
 	if len(args) > 0 {
 		if t := semantics.ExprType(args[0]); t != nil {
-			inner, _ = typ.IsDbColumnType(t)
+			if inner, ok := typ.IsDbColumnType(t); ok {
+				if base, ok2 := inner.BaseType(); ok2 {
+					stackType = base
+				}
+			}
 		}
 	}
-	if inner == nil {
-		panic("undefined is not an object (evaluating '_.arguments[0].type.inner.baseType')")
-	}
-	stackType, ok := inner.BaseType()
-	if !ok {
-		panic("Unsupported base type: " + typ.JSBaseType(stackType, false) + ".")
-	}
 
+	// Emit all arguments.
 	for _, arg := range args {
 		cgc.VisitNode(arg)
 	}

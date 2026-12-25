@@ -27,9 +27,9 @@ type Lexer struct {
 	// madeEmpty: the token made last had no text (and was not EOF).
 	madeEmpty bool
 
-	// lineColAt's scan so far: the line and column count after the bytes
-	// before lcNext, reached for the offset lcAt.
-	lcAt, lcNext, lcLine, lcCol int
+	// lineColAt's scan so far: the next offset to read and the line and
+	// column counted up to it. lcLine 0 means no scan yet.
+	lcNext, lcLine, lcCol int
 }
 
 // mode is the lexer-mode enum. The stack is owned by Lexer and starts

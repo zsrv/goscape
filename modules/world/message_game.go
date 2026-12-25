@@ -15,15 +15,16 @@ var _ script.ActivePlayer = (*Player)(nil)
 // one byte, and the string's terminator takes one of the 255.
 const messageGameMax = 254
 
-// MessageGame writes a MESSAGE_GAME packet (opcode 4) with a newline-terminated
+// MessageGame writes a MESSAGE_GAME packet with a newline-terminated
 // JagString payload. Used by the MES script opcode.
 //
 // DEVIATION MSG-D1 (deliberate, the client's packet stream): a text of more
 // than 254 characters is cut to 254. Engine-TS writes the length modulo 256
-// (Packet.psize1 is a setUint8, Packet.ts:352-354 @e1dea19f) and then the
-// whole text, so the client reads the rest of the text as packets and its
-// stream is lost. wrappedMessageGame does not prevent it: FontType.split
-// breaks at spaces only, and a word wider than the chat box goes out whole.
+// (Packet.psize1 is a setUint8, Packet.ts:364-366 @1d25566c; RUN: 255 characters,
+// length byte 0) and then the whole text, so the client reads the rest of the
+// text as packets and its stream is lost. wrappedMessageGame does not prevent
+// it: FontType.split breaks at spaces only, and a word wider than the chat
+// box goes out whole.
 func (p *Player) MessageGame(msg string) {
 	if len(msg) > messageGameMax {
 		msg = msg[:messageGameMax]
@@ -33,8 +34,8 @@ func (p *Player) MessageGame(msg string) {
 	p.writeOut(gameserver.OpMessageGame, buf.Bytes())
 }
 
-// wrappedMessageGame is TS Player.wrappedMessageGame (Player.ts:2153-2159
-// @e1dea19f):
+// wrappedMessageGame is TS Player.wrappedMessageGame (Player.ts:2231-2237
+// @1d25566c):
 //
 //	const font = FontType.get(1);
 //	const lines = font.split(mes, 456);

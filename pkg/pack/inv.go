@@ -74,21 +74,26 @@ func parseInvConfigFor(objPack *PackFile) ParseFn {
 	}
 }
 
-// packInvConfigs walks every id, pre-finds size, then walks config
-// lines emitting opcodes 1/2/3/5/6/7/8/9 inline. Stock entries are
-// collected into a sparse []*[]int slot map by stockN index, then the
-// stock-list trailer (opcode 4) is emitted at end of config.
+// packInvConfigs walks every id and emits opcodes 1/2/3/5/6/7/8/9 inline.
+// Stock entries are collected into a SPARSE slice indexed by the N in
+// stockN (stockN → slot N-1), then the stock block (opcode 4) is emitted
+// after all other opcodes with 0xffff,0,0 filler rows for the holes.
 //
-// Error paths (TS packStepError analogue):
-//   - duplicate stockN line     → "%s: duplicate stockN"
-//   - stockN index >= size      → "%s: stockN exceeds size"
+// 254 changes vs 244 (TS InvConfig.ts:104-184 @ 2e3bcf43 — surfaced at
+// the T23 full-tree gate via adventurershop, which skips stock2):
+//   - size pre-scan pass restored (TS:106-113).
+//   - stock[index] keyed by parseInt(key[5:]) - 1 (TS:125), not push order.
+//   - Duplicate-stockN → packStepError (TS:126-128).
+//   - stockN index >= size → packStepError (TS:130-132).
+//   - Holes emit p2(-1) p2(0) p4(0) filler rows (TS:167-172).
 //
-// TS source: tools/pack/config/InvConfig.ts:94-197.
+// TS source: tools/pack/config/InvConfig.ts:94-197 (2e3bcf43).
 func packInvConfigs(configs map[string][]ConfigLine, pf *PackFile) (*PackedData, error) {
 	pd := NewPackedData(pf.Max)
 	for id := range pf.Max {
 		name := pf.GetByID(id)
 		if cfg, ok := configs[name]; ok {
+			// TS:106-113: size pre-scan (last size= line wins).
 			size := 0
 			for _, line := range cfg {
 				if line.Key == "size" {
@@ -96,6 +101,7 @@ func packInvConfigs(configs map[string][]ConfigLine, pf *PackFile) (*PackedData,
 				}
 			}
 
+			// Sparse stock slots; nil = hole (TS sparse array, :125-134).
 			var stock [][]int
 			for _, line := range cfg {
 				switch {
@@ -151,20 +157,22 @@ func packInvConfigs(configs map[string][]ConfigLine, pf *PackFile) (*PackedData,
 				}
 			}
 
+			// TS:162-184: emit stock block only when non-empty; holes
+			// (skipped stockN) become 0xffff,0,0 filler rows (TS:167-172).
 			if len(stock) > 0 {
 				pd.P1(4)
 				pd.P1(uint8(len(stock)))
-				for _, slot := range stock {
-					if slot == nil {
-						pd.P2(uint16(0xffff)) // -1 as uint16
+				for _, entry := range stock {
+					if entry == nil {
+						pd.P2(0xffff) // TS p2(-1)
 						pd.P2(0)
 						pd.P4(0)
 						continue
 					}
-					pd.P2(uint16(slot[0]))
-					pd.P2(uint16(slot[1]))
-					if len(slot) == 3 {
-						pd.P4(uint32(slot[2]))
+					pd.P2(uint16(entry[0]))
+					pd.P2(uint16(entry[1]))
+					if len(entry) == 3 {
+						pd.P4(uint32(entry[2]))
 					} else {
 						pd.P4(0)
 					}

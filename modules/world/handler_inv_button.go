@@ -6,71 +6,86 @@ import (
 )
 
 // handleInvButton is the shared implementation for INV_BUTTON1..INV_BUTTON5.
-// op is 1..5. Wire format: obj:G2 | slot:G2 | com:G2 (6 bytes).
+// op is 1..5. Wire format: obj:G2 | slot:G2 | component:G2 (6 bytes).
 //
-// Gates per TS InvButtonHandler.ts:
-//  1. delayed player → drop
-//  2. payload < 6 bytes → drop
-//  3. nil component or !IsComponentVisible → drop
-//  4. com.Iop nil → drop (a blank option is NOT a missing one)
-//  5. comId not in invListeners → drop
-//  6. listener's inventory unresolved → drop
-//  7. inv.HasAt(slot, obj) false → drop
+// Gates per TS InvButtonHandler.ts @2e3bcf43 (the 254 pin moves the
+// delayed check FIRST — 244 had it last — and reorders the iop gate to
+// sit between the visibility and listener checks):
+//  1. delayed player → drop. TS:15-18.
+//  2. payload < 6 bytes → drop (goscape defensive).
+//  3. com undefined, then !isComponentVisible → drop. TS:20-27.
+//  4. !com.iop || com.iop[op-1] === null → drop ("" encodes TS null;
+//     goscape's InventoryOptions field is the TS iop). TS:29-32.
+//  5. listener/inv unresolved → drop. TS:34-39.
+//  6. !validSlot(slot) || !hasAt(slot, obj) → drop. TS:41-47.
 //
-// On pass: set p.lastItem=obj, p.lastSlot=slot, look up
-// [inv_button<op>,<comId>] via GetByTrigger and run with
-// protect = !rootLayer.Overlay (rootLayer nil → protect=true).
+// On pass: set p.lastItem=obj, p.lastSlot=slot; dispatch trigger via
+// INV_BUTTON1 + (op-1); run with protect = !rootLayer.Overlay
+// (rootLayer nil → protect=true). TS:49-60.
 func (s *Server) handleInvButton(p *Player, payload []byte, op int) (bool, error) {
+	// Gate 1: delayed — FIRST at the 254 pin. TS InvButtonHandler.ts:15-18.
 	if p.delayed {
 		return false, nil
 	}
+
 	if len(payload) < 6 {
 		return false, nil
 	}
 	r := packet.NewPacket(payload)
-	obj := int(r.G2())
+	item := int(r.G2())
 	slot := int(r.G2())
 	comId := int(r.G2())
 
+	// Gate 3: component + visibility. TS InvButtonHandler.ts:20-27 @2e3bcf43.
 	com := s.lookupComponent(comId)
-	if com == nil {
-		return false, nil
-	}
-	if !p.IsComponentVisible(com) {
-		return false, nil
-	}
-	// Gate 4: iop slot. TS InvButtonHandler.ts:29-32 @e1dea19f:
-	// `!com.iop || com.iop[message.op - 1] === null`.
-	//
-	// At this pin every decoded iop entry is a string — `com.iop[i] =
-	// dat.gjstr()` (Component.ts:140-143, 208-211 @e1dea19f), which yields ''
-	// for a blank option, never null — so the `=== null` half only rejects a
-	// component built without options at all. A BLANK option is accepted
-	// and its [inv_buttonN] script runs: content hides an option's menu
-	// text while still handling the click. goscape also rejected "".
-	if com.Iop == nil {
+	if com == nil || !p.IsComponentVisible(com) {
 		return false, nil
 	}
 
+	// Gate 4: iop slot. TS InvButtonHandler.ts:29-32 @2e3bcf43:
+	// `!com.iop || com.iop[message.op - 1] === null`.
+	//
+	// At this pin every decoded iop entry is a string — `com.iop[i] =
+	// dat.gjstr()` (Component.ts:142-145 @1d25566c), which yields '' for a
+	// blank option, never null — so the `=== null` half only rejects a
+	// component built without options at all. A BLANK option is accepted
+	// and its [inv_buttonN] script runs: content hides an option's menu
+	// text while still handling the click. goscape also rejected "".
+	if com.InventoryOptions == nil {
+		return false, nil
+	}
+
+	// Gates 5+6: listener → inv → slot → item. TS InvButtonHandler.ts:34-47.
 	listener, ok := p.invListeners[comId]
 	if !ok {
 		return false, nil
 	}
 	inv := resolveListenerInv(s, listener)
-	if inv == nil {
-		return false, nil
-	}
-	if !inv.HasAt(slot, obj) {
+	if inv == nil || !inv.HasAt(slot, item) {
 		return false, nil
 	}
 
-	p.lastItem = obj
+	p.lastItem = item
 	p.lastSlot = slot
 
-	trigger := script.TriggerInvButton1 + script.ServerTriggerType(op-1)
+	// TS InvButtonHandler.ts:52 @2e3bcf43: INV_BUTTON1 + (message.op - 1).
+	var trigger script.ServerTriggerType
+	switch op {
+	case 1:
+		trigger = script.TriggerInvButton1
+	case 2:
+		trigger = script.TriggerInvButton2
+	case 3:
+		trigger = script.TriggerInvButton3
+	case 4:
+		trigger = script.TriggerInvButton4
+	default:
+		trigger = script.TriggerInvButton5
+	}
+
 	sf := s.scriptProvider.GetByTrigger(trigger, comId, -1)
 	if sf == nil {
-		// TS InvButtonHandler.ts:56-58.
+		// TS InvButtonHandler.ts:55-57.
 		s.debugNoTrigger(p, trigger, com.ComName)
 		return true, nil
 	}
@@ -80,22 +95,20 @@ func (s *Server) handleInvButton(p *Player, payload []byte, op int) (bool, error
 	return true, nil
 }
 
-// handleInvButtonD is the handler for INV_BUTTOND (opcode 159, 6-byte payload).
-// Inventory drag-and-drop. Wire format: com:G2 | slot:G2 | targetSlot:G2.
+// handleInvButtonD is the handler for INV_BUTTOND (6-byte payload).
+// Inventory drag-and-drop. Wire format: component:G2 | slot:G2 | targetSlot:G2
+// (the drag mode came with 244).
 //
-// Gates per TS InvButtonDHandler.ts (note: visual-revert delayed-gate is
-// AFTER inv-listener gates, matching TS):
-//  1. payload < 6 bytes → drop
-//  2. nil component or !Draggable → drop
-//  3. !IsComponentVisible → drop
-//  4. comId not in invListeners → drop
-//  5. listener's inventory unresolved → drop
-//  6. slot or targetSlot out of inv.Capacity bounds → drop
-//  7. source slot empty (inv.Get(slot)==nil) → drop
-//  8. player delayed → sendUpdateInvPartial to revert visual, then drop
+// Gates per TS InvButtonDHandler.ts @ba0a2ae0:
+//  1. payload < 6 bytes → drop (goscape defensive).
+//  2. com undefined || !draggable, then !isVisible →
+//     drop. TS:16-23.
+//  3. listener/inv unresolved → drop. TS:25-30.
+//  4. !validSlot(slot) || !validSlot(targetSlot) || src empty → drop. TS:32-38.
+//  5. player delayed → sendUpdateInvPartial to revert visual, then drop. TS:40-44.
 //
 // On pass: set p.lastSlot, p.lastTargetSlot, look up [inv_buttond,<comId>]
-// and run with protect = !rootLayer.Overlay.
+// and run with protect = !rootLayer.Overlay. TS:46-56.
 func (s *Server) handleInvButtonD(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 6 {
 		return false, nil
@@ -105,14 +118,13 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) (bool, error) {
 	slot := int(r.G2())
 	targetSlot := int(r.G2())
 
+	// Gate 2.
 	com := s.lookupComponent(comId)
-	if com == nil || !com.Draggable {
-		return false, nil
-	}
-	if !p.IsComponentVisible(com) {
+	if com == nil || !com.Draggable || !p.IsComponentVisible(com) {
 		return false, nil
 	}
 
+	// Gates 3+4: listener → inv → slots → source. TS InvButtonDHandler.ts:25-38.
 	listener, ok := p.invListeners[comId]
 	if !ok {
 		return false, nil
@@ -128,6 +140,7 @@ func (s *Server) handleInvButtonD(p *Player, payload []byte) (bool, error) {
 		return false, nil
 	}
 
+	// Gate 5: delayed → revert the client visual. TS InvButtonDHandler.ts:40-44.
 	if p.delayed {
 		sendUpdateInvPartial(p, comId, inv, slot, targetSlot)
 		return false, nil

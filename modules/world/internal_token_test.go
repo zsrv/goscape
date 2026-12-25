@@ -41,7 +41,7 @@ func TestInternalToken_WorldToLoginAndFriends(t *testing.T) {
 		t.Fatalf("login.New: %v", err)
 	}
 	friendsSvc, err := friends.New(friends.Config{
-		NodeProfile:             "main",
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          friendsPort,
 		WorldPlayerLimit:        100,

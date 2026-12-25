@@ -17,9 +17,9 @@ import (
 // missing, empty, unreadable, negative, 0, 1, 2, 50, 99, 100, 101, 150, hex,
 // trailing letters, an exponent, eleven digits, a leading tab, a plus sign.
 //
-// The file was produced by RUNNING Engine-TS @e1dea19f under bun:
+// The file was produced by RUNNING Engine-TS @1d25566c under bun:
 // testdata/statcheat/gen.ts cuts the two arms out of ClientCheatHandler.handle
-// (ClientCheatHandler.ts:401-431) and setLevel, addXp, getCombatLevel,
+// (ClientCheatHandler.ts:453-483) and setLevel, addXp, getCombatLevel,
 // getExpByLevel and getLevelByExp out of Player.ts, as text, and runs them on
 // a player with every stat at level 40 and the stat under test drained to 35.
 // For each cheat it records what handle() returned, whether anything threw

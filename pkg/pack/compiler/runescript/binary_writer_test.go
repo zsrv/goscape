@@ -4,7 +4,6 @@ package runescript_test
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
@@ -142,7 +141,7 @@ func TestWriteDefineArray(t *testing.T) {
 
 // TestWriteDefineArray_CodeOutsideASCII: the element type's code goes in as
 // `code.charCodeAt(0)` — 208 for dbrow's 'Ð', where the first byte of its
-// UTF-8 form is 195. RUN against the bundled runescript 0.9.4:
+// UTF-8 form is 195. RUN against the bundled runescript 0.9.7:
 // `def_dbrow $v(5);` compiles to `PUSH_CONSTANT_INT 5 | DEFINE_ARRAY 208`.
 func TestWriteDefineArray_CodeOutsideASCII(t *testing.T) {
 	arr, _ := typ.NewArrayType(typ.ScriptVarDbRow)
@@ -204,12 +203,11 @@ func TestWriteCommand(t *testing.T) {
 }
 
 // TestWritePushConstantLong_Panics pins NAI-209-D-PUSHLONG-PANIC: the panic
-// carries the text of the reference's throw, "Not supported."
-// (BinaryScriptWriter.ts:100 at runescript 0.9.4; RUN).
+// carries the reference's "Not supported.".
 func TestWritePushConstantLong_Panics(t *testing.T) {
 	defer func() {
 		if r := recover(); r != "Not supported." {
-			t.Errorf("WritePushConstantLong: recovered %v, want the panic \"Not supported.\"", r)
+			t.Errorf("WritePushConstantLong: recovered %v, want the panic %q", r, "Not supported.")
 		}
 	}()
 	b := codegen.NewBlock(&codegen.Label{Name: "e"})
@@ -257,10 +255,10 @@ func TestWriteSwitch_OneCase(t *testing.T) {
 	}
 }
 
-// TestWriteSwitch_NullKey pins the `case null` key: it reaches the writer as
-// the number -1 and is written as such (runescript 0.9.4 BinaryScriptWriter
-// findCaseKeyValue: `typeof key === 'number'` → key).
-func TestWriteSwitch_NullKey(t *testing.T) {
+// TestWriteSwitch_BooleanAndNullKeys pins findCaseKeyValue
+// (BinaryScriptWriter.ts:239-249): boolean keys are written as 1/0 and the
+// `case null` key as -1. Go used to panic on the boolean.
+func TestWriteSwitch_BooleanAndNullKeys(t *testing.T) {
 	la := &codegen.Label{Name: "a"}
 	lb := &codegen.Label{Name: "b"}
 	ba := codegen.NewBlock(la)
@@ -270,7 +268,7 @@ func TestWriteSwitch_NullKey(t *testing.T) {
 	ss := &symbol.ServerScriptSymbol{Trigger: procTrig, Name: "x", Parameters: typ.MetaUnit, Returns: typ.MetaUnit}
 	s := codegen.NewRuneScript("smoke.rs2", ss, procTrig, "x", nil)
 	st := s.GenerateSwitchTable()
-	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{int32(-1)}})
+	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{true, false, int32(-1)}})
 	ba.Add(codegen.Instruction{Opcode: codegen.Switch, Operand: st})
 	bb.Add(codegen.Instruction{Opcode: codegen.Return})
 	s.Blocks = []*codegen.Block{ba, bb}
@@ -281,7 +279,9 @@ func TestWriteSwitch_NullKey(t *testing.T) {
 
 	off := len(s.FullName) + 1 + len(s.SourceName) + 1 + 4 + 1 + 2 + 6 + 3 + 4 + 8 + 1
 	wantSw := []byte{
-		0x00, 0x01,
+		0x00, 0x03,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
 	}
 	if !bytes.Equal(out.data[off:off+len(wantSw)], wantSw) {
@@ -317,54 +317,5 @@ func TestWrite_LookupKey_ModeName(t *testing.T) {
 	off := len(s.FullName) + 1 + len(s.SourceName) + 1
 	if got := int32(binary.BigEndian.Uint32(out.data[off:])); got != -1 {
 		t.Errorf("lookupKey = %d, want -1 (ModeName)", got)
-	}
-}
-
-// TestWriteSwitch_BooleanKey_IsAnError pins what the writer does with a
-// boolean case key (`case true :` in a switch_boolean). The compiler this pin
-// runs, @lostcityrs/runescript 0.9.4, has no encoding for one: run on such a
-// script it throws from BinaryScriptWriter.findCaseKeyValue's id lookup with
-//
-//	error: Unable to find id for 'false'.
-//
-// (the text of the first key written). Write returns that as an error and
-// emits nothing for the script. It used to panic.
-func TestWriteSwitch_BooleanKey_IsAnError(t *testing.T) {
-	la := &codegen.Label{Name: "a"}
-	lb := &codegen.Label{Name: "b"}
-	ba := codegen.NewBlock(la)
-	bb := codegen.NewBlock(lb)
-
-	procTrig := &trigger.TriggerType{ID: 5, Identifier: "proc", SubjectMode: trigger.ModeName}
-	ss := &symbol.ServerScriptSymbol{Trigger: procTrig, Name: "x", Parameters: typ.MetaUnit, Returns: typ.MetaUnit}
-	s := codegen.NewRuneScript("smoke.rs2", ss, procTrig, "x", nil)
-	st := s.GenerateSwitchTable()
-	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{false}})
-	st.AddCase(codegen.SwitchCase{Label: lb, Keys: []any{true}})
-	ba.Add(codegen.Instruction{Opcode: codegen.Switch, Operand: st})
-	bb.Add(codegen.Instruction{Opcode: codegen.Return})
-	s.Blocks = []*codegen.Block{ba, bb}
-
-	out := &recOutput{}
-	w := runescript.NewBinaryScriptWriter(stubIdProvider{}, out)
-	err := w.Write(s)
-
-	var keyErr *runescript.UnsupportedSwitchKeyError
-	if !errors.As(err, &keyErr) {
-		t.Fatalf("Write: got %v, want an UnsupportedSwitchKeyError", err)
-	}
-	if keyErr.Key != any(false) {
-		t.Errorf("key: got %#v, want false (the first key written)", keyErr.Key)
-	}
-	if want := "[proc,x] (smoke.rs2): Unable to find id for 'false'."; err.Error() != want {
-		t.Errorf("error text: got %q, want %q", err.Error(), want)
-	}
-	if out.data != nil {
-		t.Errorf("the script was emitted (%d bytes); want nothing", len(out.data))
-	}
-
-	// The writer is usable again for the next script.
-	if err := w.Write(minimalScript(t, "y")); err != nil {
-		t.Errorf("a following script: unexpected error %v", err)
 	}
 }

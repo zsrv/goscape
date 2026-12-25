@@ -299,12 +299,36 @@ func TestPostDecode_ActiveInference(t *testing.T) {
 		}
 	})
 
-	t.Run("shapes_single_10_sets_active_1", func(t *testing.T) {
+	// `if (this.shapes && this.shapes.length === 1 && this.shapes[0] === 10)`
+	// (postDecode, LocType.ts @ba0a2ae0).
+	for _, tc := range []struct {
+		name   string
+		shapes []uint8
+		want   int
+	}{
+		{"one centrepiece", []uint8{10}, 1},
+		{"one of another shape", []uint8{0}, 0},
+		{"a centrepiece among others", []uint8{10, 11}, 0},
+		{"no shapes", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lt := NewLocType(0)
+			lt.Models = make([]uint16, max(len(tc.shapes), 1))
+			lt.Shapes = tc.shapes
+			lt.PostDecode()
+			if lt.Active != tc.want {
+				t.Errorf("Active: got %d, want %d", lt.Active, tc.want)
+			}
+		})
+	}
+
+	t.Run("models_with_empty_shapes_stays_0", func(t *testing.T) {
 		lt := NewLocType(0)
-		lt.Shapes = []uint8{10}
+		lt.Models = []uint16{}
+		lt.Shapes = []uint8{}
 		lt.PostDecode()
-		if lt.Active != 1 {
-			t.Errorf("Active: got %d, want 1 (Shapes==[10] branch)", lt.Active)
+		if lt.Active != 0 {
+			t.Errorf("Active: got %d, want 0", lt.Active)
 		}
 	})
 
@@ -326,17 +350,9 @@ func TestPostDecode_ActiveInference(t *testing.T) {
 		}
 	})
 
-	t.Run("shapes_multi_no_active_inference", func(t *testing.T) {
+	t.Run("shapes_first_non10_no_active_inference", func(t *testing.T) {
 		lt := NewLocType(0)
-		lt.Shapes = []uint8{10, 11}
-		lt.PostDecode()
-		if lt.Active != 0 {
-			t.Errorf("Active: got %d, want 0 (Shapes len != 1)", lt.Active)
-		}
-	})
-
-	t.Run("shapes_single_non10_no_active_inference", func(t *testing.T) {
-		lt := NewLocType(0)
+		lt.Models = []uint16{1}
 		lt.Shapes = []uint8{5}
 		lt.PostDecode()
 		if lt.Active != 0 {
@@ -476,15 +492,6 @@ func TestLocTypeDecodeNewArms(t *testing.T) {
 			assert: func(t *testing.T, lt *LocType) {
 				if lt.Anim != -1 {
 					t.Errorf("Anim: got %d, want -1 (65535 → -1)", lt.Anim)
-				}
-			},
-		},
-		{
-			name:    "code25_hasalpha_true",
-			payload: []byte{25},
-			assert: func(t *testing.T, lt *LocType) {
-				if !lt.HasAlpha {
-					t.Errorf("HasAlpha: got false, want true")
 				}
 			},
 		},
@@ -644,6 +651,15 @@ func TestLocTypeDecodeNewArms(t *testing.T) {
 				}
 			},
 		},
+		{
+			name:    "code25_hasalpha_true",
+			payload: []byte{25},
+			assert: func(t *testing.T, lt *LocType) {
+				if !lt.HasAlpha {
+					t.Error("HasAlpha: got false, want true")
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -720,5 +736,15 @@ func TestLocTypeConfigs_ByName_LinearScanWhenConfigNamesEmpty(t *testing.T) {
 	got := lc.ByName("scan_me")
 	if got == nil || got.ID != 0 {
 		t.Errorf("ByName(scan_me) with nil ConfigNames = %+v, want non-nil id=0", got)
+	}
+}
+
+// TestLocTypeLaterCodes pins that the client opcodes of later revisions, 5
+// (the models of a plain centrepiece) and 75 (raiseobject), are unknown here.
+func TestLocTypeLaterCodes(t *testing.T) {
+	for _, code := range []uint8{5, 75} {
+		if err := DecodeType(packet2.NewPacket([]byte{code, 0, 0}), NewLocType(0)); err == nil {
+			t.Errorf("DecodeType(opcode %d): got nil error, want unrecognized-opcode error", code)
+		}
 	}
 }

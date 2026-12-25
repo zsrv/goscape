@@ -1,24 +1,23 @@
 package script
 
 import (
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"strconv"
 	"strings"
-
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // checkMesanimType mirrors TS MesanimValid (ScriptValidators.ts:132).
-func checkMesanimType(s *ScriptState, id int) error {
+func checkMesanimType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.MesanimType(id) == nil {
-		return errConfigType("Mesanim", id)
+		return errConfigInput("Mesanim", id)
 	}
 	return nil
 }
 
 // checkFontType mirrors TS FontTypeValid (ScriptValidators.ts:131).
-func checkFontType(s *ScriptState, id int) error {
+func checkFontType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.FontType(id) == nil {
-		return errConfigType("Font", id)
+		return errConfigInput("Font", id)
 	}
 	return nil
 }
@@ -229,7 +228,7 @@ func handleTextSwitch(s *ScriptState) error {
 // -- SPLIT_* dialog pagination handlers (NAI-75 light-fidelity port;
 // NAI-179 wired font.Split + MesanimType resolution).
 
-// handleSplitInit ports TS SPLIT_INIT (StringOps.ts:76-94 @e1dea19f):
+// handleSplitInit ports TS SPLIT_INIT (StringOps.ts:76-94 @1d25566c):
 //
 //	const [maxWidth, linesPerPage, fontId] = state.popInts(3);
 //	let text = state.popString();
@@ -264,10 +263,10 @@ func handleSplitInit(s *ScriptState) error {
 	text := s.PopString()
 
 	// goscape-only guard: a fixture without Configs.
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "SPLIT_INIT"); err != nil {
 		return err
 	}
-	if err := checkFontType(s, fontId); err != nil {
+	if err := checkFontType(s, fontId, "SPLIT_INIT"); err != nil {
 		return err
 	}
 	font := s.Configs.FontType(fontId)
@@ -300,22 +299,20 @@ func handleSplitInit(s *ScriptState) error {
 }
 
 // splitPage returns splitPages[page], or the error that stands for the
-// TypeError TS dies of when it reads a property of `state.splitPages[page]`
+// TypeError TS dies of when it reads property prop of `state.splitPages[page]`
 // and there is no such page (a negative index is as absent as one past the
-// end). ScriptRunner.execute catches it and aborts the script.
-//
-// The TypeError's text quotes the expression that read it, so expr is that
-// expression as the TS handler writes it: `state.splitPages[page][line]`
-// (SPLIT_GET, StringOps.ts:101) or `state.splitPages[page].length`
-// (SPLIT_LINECOUNT :111, SPLIT_GETANIM :121).
-func splitPage(s *ScriptState, page int, expr string) ([]string, error) {
+// end). ScriptRunner.execute catches it and aborts the script; the message
+// is the JavaScript engine's and names the property the handler read:
+// `.length` in SPLIT_LINECOUNT and SPLIT_GETANIM, `[line]` in SPLIT_GET
+// (StringOps.ts:101, :111, :121 @1d25566c).
+func splitPage(s *ScriptState, page int, prop string) ([]string, error) {
 	if page < 0 || page >= len(s.SplitPages) {
-		return nil, errTypeError("undefined is not an object (evaluating '" + expr + "')")
+		return nil, errUndefinedRead(prop)
 	}
 	return s.SplitPages[page], nil
 }
 
-// handleSplitGet ports TS SPLIT_GET (StringOps.ts:98-102 @e1dea19f):
+// handleSplitGet ports TS SPLIT_GET (StringOps.ts:98-102 @1d25566c):
 //
 //	const [page, line] = state.popInts(2);
 //	state.pushString(state.splitPages[page][line]);
@@ -327,7 +324,7 @@ func splitPage(s *ScriptState, page int, expr string) ([]string, error) {
 func handleSplitGet(s *ScriptState) error {
 	line := s.PopInt()
 	page := s.PopInt()
-	pg, err := splitPage(s, page, "state.splitPages[page][line]")
+	pg, err := splitPage(s, page, strconv.Itoa(line))
 	if err != nil {
 		return err
 	}
@@ -339,7 +336,7 @@ func handleSplitGet(s *ScriptState) error {
 	return nil
 }
 
-// handleSplitGetAnim ports TS SPLIT_GETANIM (StringOps.ts:114-122 @e1dea19f):
+// handleSplitGetAnim ports TS SPLIT_GETANIM (StringOps.ts:114-122 @1d25566c):
 //
 //	const page = state.popInt();
 //	if (state.splitMesanim === -1) {
@@ -359,11 +356,11 @@ func handleSplitGetAnim(s *ScriptState) error {
 		s.PushInt(-1)
 		return nil
 	}
-	if err := checkMesanimType(s, int(s.SplitMesanim)); err != nil {
+	if err := checkMesanimType(s, int(s.SplitMesanim), "SPLIT_GETANIM"); err != nil {
 		return err
 	}
 	typ := s.Configs.MesanimType(int(s.SplitMesanim))
-	pg, err := splitPage(s, page, "state.splitPages[page].length")
+	pg, err := splitPage(s, page, "length")
 	if err != nil {
 		return err
 	}
@@ -377,11 +374,11 @@ func handleSplitGetAnim(s *ScriptState) error {
 }
 
 // handleSplitLineCount ports TS SPLIT_LINECOUNT (StringOps.ts:108-112
-// @e1dea19f): `state.pushInt(state.splitPages[page].length)`. A missing page
+// @1d25566c): `state.pushInt(state.splitPages[page].length)`. A missing page
 // throws (see splitPage); goscape used to push 0.
 func handleSplitLineCount(s *ScriptState) error {
 	page := s.PopInt()
-	pg, err := splitPage(s, page, "state.splitPages[page].length")
+	pg, err := splitPage(s, page, "length")
 	if err != nil {
 		return err
 	}
@@ -389,7 +386,7 @@ func handleSplitLineCount(s *ScriptState) error {
 	return nil
 }
 
-// handleSplitPageCount ports TS SPLIT_PAGECOUNT (StringOps.ts:104-106).
+// handleSplitPageCount ports TS SPLIT_PAGECOUNT (ServerOps.ts:234-236).
 // Pushes len(s.SplitPages). Returns 0 before any SPLIT_INIT call
 // (Go zero-value: SplitPages is nil, len(nil) == 0).
 func handleSplitPageCount(s *ScriptState) error {

@@ -2,8 +2,6 @@ package parser
 
 import (
 	"fmt"
-	"math"
-	"math/big"
 	"strconv"
 	"unicode/utf16"
 
@@ -16,34 +14,24 @@ import (
 // precedence-climber land in T9; T8 covers literals, variables, and
 // bare-identifier subset plus joined-string-collapse.
 func (p *Parser) parseExpression() ast.Expression {
-	// A call's name is an `identifier`, and so are the tokens of several
-	// literals and keywords (RuneScriptParser.g4: IDENTIFIER, HEX_LITERAL,
-	// BOOLEAN_LITERAL, NULL_LITERAL, COORD_LITERAL, MAPZONE_LITERAL,
-	// TYPE_ARRAY, SWITCH_TYPE, DEF_TYPE, DEFAULT): with a `(` after it,
-	// `true(1)`, `null(1)`, `0x1F(1)`, `0_1_2_3_4(1)`, `def_int(1)` are
-	// command calls — "'true' cannot be resolved to a command." — not a
-	// literal with something stray behind it.
-	if isIdentifierStart(p.ts.LA(1)) {
-		if p.ts.LA(2) == lexer.LPAREN {
-			return exprOrNil(p.parseCommandCallTail(p.parseIdentifier() /*star=*/, false))
+	// `call : identifier LPAREN … | identifier MUL LPAREN … RPAREN LPAREN …`,
+	// and a hex, boolean, null or coord literal is an identifier too: with an
+	// argument list behind it, it is the name of a command (`true(1)` is
+	// "'true' cannot be resolved to a command." in the reference, RUN).
+	if isIdentifierStart(p.ts.LA(1)) && (p.ts.LA(2) == lexer.LPAREN || p.ts.LA(2) == lexer.MUL && p.starCallAt(p.ts.LT(2))) {
+		name := p.parseIdentifier()
+		if name == nil {
+			return nil
 		}
-		if p.ts.LA(2) == lexer.MUL && p.ts.LA(3) == lexer.LPAREN && p.starCallAhead() {
-			name := p.parseIdentifier()
-			p.ts.Consume() // MUL
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
+		star := p.ts.LA(1) == lexer.MUL
+		if star {
+			p.ts.Consume()
 		}
-		if p.spec != nil && p.ts.LA(2) == lexer.MUL {
-			// the name alone is taken; the star call it might have been
-			// ends further on (speculation.far)
-			end := p.ts.LT(3).Index
-			if p.ts.LA(3) == lexer.LPAREN {
-				end = p.starCalls[p.ts.LT(1).Index].callEnd
-			}
-			p.spec.far = max(p.spec.far, end)
-		}
+		return exprOrNil(p.parseCommandCallTail(name, star))
 	}
 	switch p.ts.LA(1) {
-	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
+	// Literals
+	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL, lexer.BIN_LITERAL:
 		return exprOrNil(p.parseIntegerLiteral())
 	case lexer.COORD_LITERAL:
 		return exprOrNil(p.parseCoordLiteral())
@@ -55,113 +43,61 @@ func (p *Parser) parseExpression() ast.Expression {
 		return exprOrNil(p.parseNullLiteral())
 	case lexer.QUOTE_OPEN:
 		return p.parseStringLiteralOrJoined()
+
+	// Variables
 	case lexer.DOLLAR:
 		return exprOrNil(p.parseLocalVariableOrArray())
 	case lexer.MOD, lexer.DOTMOD:
 		return exprOrNil(p.parseGameVariable())
 	case lexer.CARET:
 		return exprOrNil(p.parseConstantVariable())
+
+	// Call shapes
 	case lexer.TILDE:
 		return exprOrNil(p.parseProcCall())
 	case lexer.AT:
 		return exprOrNil(p.parseJumpCall())
+
+	// Parenthesized expression or calc
 	case lexer.LPAREN:
 		return exprOrNil(p.parseParenthesizedExpression())
 	case lexer.CALC:
 		return exprOrNil(p.parseCalcExpression())
 	}
+
+	// Bare identifier — covers all identifier-start tokens per grammar
+	// `identifier` rule. May be followed by LPAREN for a command call.
 	if isIdentifierStart(p.ts.LA(1)) {
-		return exprOrNil(p.parseIdentifier())
+		name := p.parseIdentifier()
+		if name == nil {
+			return nil
+		}
+		return name
 	}
-	// No alternative of `expression` starts with this token. The reference
-	// finds that before it predicts an alternative — the generated parser
-	// calls its error strategy's sync at the head of the rule — and that
-	// looks one token further ("mismatched input", "extraneous input").
+
 	p.reportError(p.ts.LT(1), "expected expression but found %s", p.ts.LA(1))
 	return nil
 }
 
-// arithmeticFollow are the tokens that can follow an `arithmetic`
-// (RuneScriptParser.g4: the closing parenthesis of a calc or of a
-// parenthesised arithmetic, and the arithmetic operators).
-var arithmeticFollow = map[lexer.TokenType]bool{
-	lexer.RPAREN: true, lexer.MUL: true, lexer.DIV: true, lexer.MOD: true,
-	lexer.PLUS: true, lexer.MINUS: true, lexer.AND: true, lexer.OR: true,
-}
-
-// starCallAhead decides, at a name followed by `*(`, whether that is a star
-// command call — `name*(…)(…)` — or the name alone with a `*` after it, as
-// the reference's parser decides it.
+// starCallAt reports whether the MUL token tok is the `*` of a star
+// command's call,
 //
-// ANTLR predicts the alternative of `expression` by reading ahead with the
-// two readings side by side: the call, `identifier MUL LPAREN
-// expressionList? RPAREN LPAREN …`, and the bare identifier, after which —
-// the prediction not knowing where the expression stands — comes whatever
-// can follow an expression anywhere in the grammar: here the `*` of an
-// arithmetic, `MUL arithmetic`. The reading that survives the other is
-// taken. So:
+//	identifier MUL LPAREN expressionList? RPAREN LPAREN expressionList? RPAREN
 //
-//   - `foo*(1)(2)`: the second `(` ends the arithmetic reading. A call.
-//   - `foo*(1, 2)…`: the comma ends the arithmetic reading. A call — whose
-//     second list is then missing wherever it is (`calc(foo*(1, 2))`: at
-//     the last `)`).
-//   - `foo*(1) + 2`: the `+` ends the call reading. The name.
-//   - `foo*(1);`, `foo*(return)()`, `foo*(a ^b)()`: both readings end at one
-//     token. ANTLR then takes an alternative that had completed the rule
-//     before the dead end — the name — and the statement fails at the `*`.
-//
-// The answer is kept per token: the readings nest (`a*(b*(c*(…`), and each
-// level would otherwise be read twice by the one above.
-func (p *Parser) starCallAhead() bool {
-	at := p.ts.LT(1).Index
-	if known, ok := p.starCalls[at]; ok {
-		return known.star
-	}
-	callOK, callAt := p.try(func() bool {
-		p.ts.Consume() // the name
-		p.ts.Consume() // MUL
-		p.ts.Consume() // LPAREN
-		if p.parseArgumentList() == nil {
-			return false
-		}
-		if _, ok := p.consumeIf(lexer.RPAREN); !ok {
-			p.reportError(p.ts.LT(1), "expected RPAREN")
-			return false
-		}
-		if p.ts.LA(1) != lexer.LPAREN {
-			p.reportError(p.ts.LT(1), "expected LPAREN")
-			return false
-		}
-		return true
-	})
-	star := callOK
-	if !callOK {
-		arithOK, arithAt := p.try(func() bool {
-			p.ts.Consume() // the name
-			p.ts.Consume() // MUL
-			if p.parseArithmeticAtom() == nil {
-				return false
-			}
-			if !arithmeticFollow[p.ts.LA(1)] {
-				p.reportError(p.ts.LT(1), "expected an arithmetic operator or RPAREN")
-				return false
-			}
-			return true
-		})
-		star = !arithOK && callAt > arithAt
-	}
+// rather than a multiplication sign after a name: the answer the reference's
+// parser comes to, worked out for the whole file by tagStarCalls.
+func (p *Parser) starCallAt(tok *lexer.Token) bool {
 	if p.starCalls == nil {
-		p.starCalls = map[int]starCall{}
+		p.starCalls = map[int]bool{}
+		seen, types := p.seenTokens()
+		tagged, _ := tagStarCalls(types)
+		for i, t := range tagged {
+			if t == starCall {
+				p.starCalls[seen[i].Index] = true
+			}
+		}
 	}
-	p.starCalls[at] = starCall{star: star, callEnd: callAt}
-	return star
-}
-
-// starCall is what starCallAhead found at a name: whether it is a star call,
-// and the token at which the reading as one ends when it is not.
-type starCall struct {
-	star    bool
-	callEnd int
+	return p.starCalls[tok.Index]
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or
@@ -172,7 +108,7 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 		p.reportError(p.ts.LT(1), "expected LPAREN after command name but found %s", p.ts.LA(1))
 		return nil
 	}
-	args := p.parseArgumentList()
+	args := p.parseExpressionList()
 	if args == nil {
 		return nil
 	}
@@ -188,7 +124,7 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 			p.reportError(p.ts.LT(1), "expected LPAREN after `*` for star command but found %s", p.ts.LA(1))
 			return nil
 		}
-		args2 = p.parseArgumentList()
+		args2 = p.parseExpressionList()
 		if args2 == nil {
 			return nil
 		}
@@ -222,7 +158,7 @@ func (p *Parser) parseProcCall() *ast.ProcCallExpression {
 	var args []ast.Expression
 	endLoc := name.SrcLoc
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		args = p.parseArgumentList()
+		args = p.parseExpressionList()
 		if args == nil {
 			return nil
 		}
@@ -256,7 +192,7 @@ func (p *Parser) parseJumpCall() *ast.JumpCallExpression {
 	var args []ast.Expression
 	endLoc := name.SrcLoc
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		args = p.parseArgumentList()
+		args = p.parseExpressionList()
 		if args == nil {
 			return nil
 		}
@@ -322,87 +258,22 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 }
 
-// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL
-// the way the compiler this pin bundles does (@lostcityrs/runescript 0.9.4,
-// AstBuilder.visitIntegerLiteral):
-//
-//	const text = ctx.getText();
-//	if (text.length > 1 && text[0] === "0" && (text[1] === "x" || text[1] === "X"))
-//	    return new IntegerLiteral(location, parseInt(text.slice(2), 16));
-//	return new IntegerLiteral(location, parseInt(text, 10));
-//
-// The value is a JavaScript number, never range-checked; it becomes 32 bits
-// only where it is written (p4), i.e. ToInt32. So a literal outside the int
-// range is not an error there: 2147483648 is -2147483648, 99999999999 is
-// 1215752191, 0x100000000 is 0. goscape reported "invalid integer literal"
-// and stopped. (RUN: both compilers over the same sources, see
-// TestIntegerLiteral_ReferenceCompilerVectors.)
+// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL.
+// Mirrors TS AstBuilder.visitIntegerLiteral / visitHexLiteral /
+// visitBinLiteral (AstBuilder.ts:297-307 @ runescript 0.9.7): the literal is
+// kept as text plus radix, `0x` / `0b` stripped. Its value — and whether it
+// fits its type — is decided by type checking, so a literal of any length
+// parses.
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	n := decodeIntegerLiteralText(tok.Text)
-	return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: jsToInt32(n), Number: n}
-}
-
-// decodeIntegerLiteralText is parseInt(digits, radix) over an
-// integer-literal token's text, with the radix chosen as the reference
-// chooses it (see parseIntegerLiteral): hex only for a text that STARTS with
-// 0x / 0X; everything else is read as decimal, so parseInt stops at the
-// first character that is not a decimal digit ("0b101" is 0).
-func decodeIntegerLiteralText(text string) float64 {
-	radix := 10
-	if len(text) > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
-		text, radix = text[2:], 16
+	switch tok.Type {
+	case lexer.HEX_LITERAL:
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixHexadecimal}
+	case lexer.BIN_LITERAL:
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixBinary}
+	default: // INTEGER_LITERAL
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text, Radix: ast.RadixDecimal}
 	}
-	return jsParseInt(text, radix)
-}
-
-// jsParseInt is JavaScript's parseInt(text, radix) for radix 10 and 16 on a
-// text without leading white space: an optional sign, then the longest run
-// of digits of the radix; no digits is NaN. The result is the nearest
-// double, as a JavaScript number is.
-func jsParseInt(text string, radix int) float64 {
-	neg := false
-	if text != "" && (text[0] == '-' || text[0] == '+') {
-		neg = text[0] == '-'
-		text = text[1:]
-	}
-	if radix == 16 && len(text) > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
-		text = text[2:]
-	}
-	end := 0
-	for end < len(text) {
-		c := text[end]
-		isDigit := c >= '0' && c <= '9'
-		if radix == 16 {
-			isDigit = isDigit || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
-		}
-		if !isDigit {
-			break
-		}
-		end++
-	}
-	if end == 0 {
-		return math.NaN()
-	}
-	n, _ := new(big.Int).SetString(text[:end], radix)
-	f, _ := new(big.Float).SetInt(n).Float64()
-	if neg {
-		f = -f
-	}
-	return f
-}
-
-// jsToInt32 is the ECMAScript ToInt32 conversion: NaN and the infinities are
-// 0; otherwise the number, truncated, modulo 2^32, as a signed 32-bit value.
-func jsToInt32(f float64) int32 {
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return 0
-	}
-	m := math.Mod(math.Trunc(f), 4294967296)
-	if m < 0 {
-		m += 4294967296
-	}
-	return int32(uint32(m))
 }
 
 // parseCoordLiteral handles COORD_LITERAL. Bit-packs per TS
@@ -470,20 +341,22 @@ func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 		p.reportError(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
 		return nil
 	}
-	// AstBuilder.visitCharacterLiteral in the bundled runescript 0.9.4
-	// (AstBuilder.ts at RuneScriptTS 497c0a3): `if (cleaned.length !== 1)
-	// throw Error(`invalid character literal: text=${text},
-	// cleaned=${cleaned}`)`. The length is in UTF-16 units, so the one
-	// character the lexer lets through that fails here is one outside the
-	// BMP (RUN: `def_char $c = '😀';` ends the compile in that throw).
+	// AstBuilder.visitCharacterLiteral in the bundled runescript 0.9.7:
+	// `if (cleaned.length !== 1) throw Error(`invalid character literal:
+	// text=${text}, cleaned=${cleaned}`)`. The length is in UTF-16 units, so
+	// the one character the lexer lets through that fails here is one outside
+	// the BMP (RUN: `def_char $c = '😀';` ends the compile in that throw).
 	//
-	// The throw is the tree builder's, and the tree is only built from a
-	// file the parser found no syntax error in (ScriptParser.ts: `if
-	// (parser.numberOfSyntaxErrors > 0) return null`): with `mes(;` further
-	// down the same file the compile is rejected for that instead (RUN). So
-	// the throw is kept until the file is parsed (Parser.finish).
-	if utf16.RuneLen(runes[0]) != 1 && p.spec == nil && p.treeThrow == "" {
-		p.treeThrow = fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned)
+	// The throw is the tree builder's, and the reference builds a file's tree
+	// only when its parser reported no syntax error (ScriptParser.invokeParser:
+	// `if (parser.numberOfSyntaxErrors > 0) return null`): beside a parser
+	// syntax error anywhere in the file the literal is never looked at and
+	// the file is rejected for the syntax error; beside a lexer error alone
+	// the tree is built and the throw stands. So it is only noted here
+	// (BuilderThrow); the parse phase raises it when the file has no parser
+	// syntax error. goscape used to panic on the spot.
+	if utf16.RuneLen(runes[0]) != 1 && p.builderThrow == "" {
+		p.builderThrow = fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned)
 	}
 	return &ast.CharacterLiteral{SrcLoc: tok.Source, Value: cleaned}
 }
@@ -627,12 +500,10 @@ func (e errUnsupportedEscape) Error() string {
 func (p *Parser) parseLocalVariableOrArray() *ast.LocalVariableExpression {
 	startTok := p.ts.LT(1)
 	p.ts.Consume() // DOLLAR
-	// the reference's parser is choosing between `$x` and `$x(…)` here
-	if !isAdvancedIdentifierStart(p.ts.LA(1)) {
-		p.reportNoViable(p.ts.LT(1), "expected (advanced) identifier but found %s", p.ts.LA(1))
+	name := p.parseAdvancedIdentifier()
+	if name == nil {
 		return nil
 	}
-	name := p.parseAdvancedIdentifier()
 	if p.ts.LA(1) != lexer.LPAREN {
 		return &ast.LocalVariableExpression{
 			SrcLoc: lexer.NodeSourceLocation{

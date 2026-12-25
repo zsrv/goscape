@@ -20,7 +20,7 @@ var objStringKeys = map[string]struct{}{
 }
 
 // objNumberKeys is the set of keys parsed as signed/unsigned integers
-// via TS parseInt (accepts 0x-prefixed hex). TS source: ObjConfig.ts:18-21.
+// via TS parseInt (accepts 0x-prefixed hex). TS source: ObjConfig.ts:18-23 (244).
 var objNumberKeys = map[string]struct{}{
 	"2dzoom":      {},
 	"2dxan":       {},
@@ -164,7 +164,7 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 
 		// Variadic-suffix cases.
 
-		// TS ObjConfig.ts:70-76. The `parseInt(key[5]) > 9` guard can never
+		// TS ObjConfig.ts:72-78. The `parseInt(key[5]) > 9` guard can never
 		// fire (one character), so every recol-prefixed key is valid, and
 		// the value is a bare parseInt with no NaN check: a value with no
 		// number is NaN, written by p2 as 0.
@@ -182,7 +182,7 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 			if obj == -1 {
 				return nil, true, fmt.Errorf("unknown obj: %s: %w", parts[0], ErrUnknownObj)
 			}
-			// TS ObjConfig.ts:152-155: bare parseInt + isNaN + range.
+			// TS ObjConfig.ts:154-157: bare parseInt + isNaN + range.
 			c, ok := parseLenientInt(parts[1])
 			if !ok || c < 1 || c > 65535 {
 				return nil, true, fmt.Errorf("invalid count: %s", parts[1])
@@ -207,7 +207,7 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 			if model == -1 {
 				return nil, true, fmt.Errorf("unknown model: %s: %w", parts[0], ErrUnknownModel)
 			}
-			// TS ObjConfig.ts:102-105: bare parseInt + isNaN.
+			// TS ObjConfig.ts:104-107: bare parseInt + isNaN.
 			offset, ok := parseLenientInt(parts[1])
 			if !ok {
 				return nil, true, fmt.Errorf("invalid offset: %s", parts[1])
@@ -215,7 +215,7 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 			return objManWomanWearPair{Model: model, Offset: jsnum.ToInt(offset)}, true, nil
 
 		case "weight":
-			// Resolve unit suffix → grams. TS ObjConfig.ts:109-129: the
+			// Resolve unit suffix → grams. TS ObjConfig.ts:111-131: the
 			// text before the unit goes through Number() — "" is 0 and
 			// anything that is not wholly a number is NaN — and nothing
 			// checks for NaN: both range comparisons are false for it, so
@@ -292,20 +292,20 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 
 // packObjConfigs walks each id ∈ [0, objPack.Max), emitting per-id
 // bodies into separate server + client PackedData buffers per
-// ObjConfig.ts:195-444.
+// ObjConfig.ts:197-444 (244).
 //
 // Cert/uncert pairing: when debugname starts with "cert_", the config
 // slice is REPLACED with [{certlink, uncertID}, {certtemplate,
 // template_for_cert_ID}] before per-key emit. Reverse-lookup ("cert_"+
 // debugname → opcode 97 on server) runs at the end of the per-id loop
-// for non-cert names (TS:389-394).
+// for non-cert names (TS:439-444).
 //
 // Server gets: opcodes 13/14/15/27 (wearpos/tradeable), 75 (weight),
 // 94 (category), 96 (dummyitem), 97-reverse-lookup, 201 (respawnrate),
 // 249 (params), 250 (debugname). Client gets all other client-facing
 // fields including the certlink/certtemplate emits at 97/98.
 //
-// TS source: tools/pack/config/ObjConfig.ts:195-444.
+// TS source: tools/pack/config/ObjConfig.ts:197-444 (244).
 func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile) (server, client *PackedData, err error) {
 	server = NewPackedData(objPack.Max)
 	client = NewPackedData(objPack.Max)
@@ -352,12 +352,14 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile) (server,
 		}
 
 		if cfg != nil {
-			// First-pass collectors (mirror TS L245-248).
+			// First-pass collectors (mirror TS L245-253).
 			var (
 				recolS []int
 				recolD []int
 				name   *string
 				params []ParamValue
+
+				// model_index tracking (TS ObjConfig.ts:250-253, 244).
 			)
 
 			for _, line := range cfg {
@@ -368,7 +370,7 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile) (server,
 					s := line.Value.(string)
 					name = &s
 				case strings.HasPrefix(key, "recol"):
-					// TS ObjConfig.ts:256: index = parseInt(key.substring(5,
+					// TS ObjConfig.ts:263: index = parseInt(key.substring(5,
 					// length - 1)) - 1 — every digit of the key, so recol10s
 					// is slot 9.
 					idx, ok := keySuffixIndex(key[5:max(len(key)-1, 5)])
@@ -516,7 +518,7 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile) (server,
 				}
 			}
 
-			// Reverse-lookup the certificate (TS L389-394). Only fires for
+			// Reverse-lookup the certificate (TS L439-444). Only fires for
 			// NON-cert names (cfg above is the synthesised pair for cert_).
 			//
 			// NAI-196-D-CERT-REVLOOKUP: TS enters the reverse-lookup block for

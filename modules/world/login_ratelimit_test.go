@@ -1,223 +1,216 @@
 package world
 
+// login_ratelimit_test.go pins the per-address and per-device login rate limits
+// of op 16/18 and the ttlAttemptCache behind them.
+//
+// TS contracts, Engine-TS @ba0a2ae0:
+//
+//	World.ts:177-178   — TTLCache windows: address 60s, device 15s.
+//	World.ts:2176-2188 — the address, before anything in the login block is
+//	    looked at; gated on node.production and a threshold above 0; EVERY
+//	    attempt counts; attempts >= threshold → [16] + close.
+//	World.ts:2235-2246 — the device: key `${uid}@${remoteAddress}` (uid read
+//	    signed, g4s); same gate, count and threshold → [16] + close.
+
 import (
-	"strconv"
+	"net"
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/util/ttlcache"
+	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 )
 
-// newRateLimitTestServer builds a bare *Server with only the fields the
-// rate-limit helpers touch (cfg, log, addressLoginCache, deviceLoginCache),
-// so tests don't need the full NewServer pipeline.
-func newRateLimitTestServer(addressLimit, deviceLimit int, production bool, addressTTL, deviceTTL time.Duration) *Server {
-	return &Server{
-		cfg: Config{
-			NodeProduction:            production,
-			NodeRateLimitAddressLogin: addressLimit,
-			NodeRateLimitDeviceLogin:  deviceLimit,
-		},
-		log:               discardLogger(),
-		addressLoginCache: ttlcache.New[string, int](addressTTL),
-		deviceLoginCache:  ttlcache.New[string, int](deviceTTL),
+// loginAttempt feeds one login block through handleLogin and returns the reply
+// byte. The block is of another revision, so an attempt the address limit lets
+// through is answered with OpClientOutOfDate.
+func loginAttempt(t *testing.T, c *client, clientConn net.Conn) byte {
+	t.Helper()
+	c.bufferData(buildRawLoginRequest([]byte{0xff}, [9]uint32{}))
+
+	received := make(chan []byte, 1)
+	go func() {
+		buf := make([]byte, 64)
+		_ = clientConn.SetReadDeadline(time.Now().Add(time.Second))
+		n, _ := clientConn.Read(buf)
+		received <- buf[:n]
+	}()
+
+	if err := c.handleLogin(); err != errCloseConn {
+		t.Errorf("err = %v, want errCloseConn", err)
+	}
+	got := <-received
+	if len(got) != 1 {
+		t.Fatalf("reply %v, want one byte", got)
+	}
+	return got[0]
+}
+
+// newRatelimitedClient builds a client wired to a production-mode test
+// server with the given thresholds.
+func newRatelimitedClient(t *testing.T, addressLimit, deviceLimit int) (*client, net.Conn, *Server) {
+	t.Helper()
+	c, clientConn := newTestClient(t)
+	s := newTestServer(t)
+	s.cfg.NodeProduction = true
+	s.cfg.NodeRatelimitAddressLogin = addressLimit
+	s.cfg.NodeRatelimitDeviceLogin = deviceLimit
+	c.server = s
+	return c, clientConn, s
+}
+
+// TestTTLAttemptCacheSlidingWindow pins the isaacs/ttlcache subset the TS
+// attempt pattern exercises: every set re-arms the FULL TTL, so the window
+// slides from the LAST attempt; an expired entry restarts at 1.
+func TestTTLAttemptCacheSlidingWindow(t *testing.T) {
+	var now time.Time
+	base := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+	cache := &ttlAttemptCache{nowFn: func() time.Time { return now }}
+	const ttl = 10 * time.Second
+
+	now = base
+	if got := cache.bump("k", ttl); got != 1 {
+		t.Fatalf("bump 1: got %d, want 1", got)
+	}
+	// 9s later — inside the window → 2, and the window re-arms from here.
+	now = base.Add(9 * time.Second)
+	if got := cache.bump("k", ttl); got != 2 {
+		t.Fatalf("bump 2 (+9s): got %d, want 2", got)
+	}
+	// 18s after base but only 9s after the LAST attempt → still counting.
+	now = base.Add(18 * time.Second)
+	if got := cache.bump("k", ttl); got != 3 {
+		t.Fatalf("bump 3 (+18s): got %d, want 3 (sliding window)", got)
+	}
+	// 10s exactly after the last attempt — entry expired (now !< expires) → reset.
+	now = base.Add(28 * time.Second)
+	if got := cache.bump("k", ttl); got != 1 {
+		t.Fatalf("bump after expiry: got %d, want 1", got)
+	}
+	// Independent keys do not interact.
+	if got := cache.bump("other", ttl); got != 1 {
+		t.Fatalf("bump other key: got %d, want 1", got)
 	}
 }
 
-func TestAddressLoginRateLimit_UnderLimitAllowed(t *testing.T) {
-	s := newRateLimitTestServer(3 /*addressLimit*/, 0, true, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
+// The default threshold is 30: attempts 1 to 29 get through to the other checks,
+// the 30th does not.
+//
+// The loop reuses one *client: sendLoginError neither closes the connection nor
+// changes the state. If handleLogin ever does either on a refusal, give each
+// attempt a fresh client instead.
+func TestAddressLimitThirtiethAttemptRejected(t *testing.T) {
+	c, clientConn, _ := newRatelimitedClient(t, 30, 5)
+	for i := 1; i <= 29; i++ {
+		if got, want := loginAttempt(t, c, clientConn), loginresp.OpClientOutOfDate.Opcode; got != want {
+			t.Fatalf("attempt %d: reply %d, want %d", i, got, want)
+		}
+	}
+	if got, want := loginAttempt(t, c, clientConn), loginresp.OpTooManyAttempts.Opcode; got != want {
+		t.Errorf("attempt 30: reply %d, want %d", got, want)
+	}
+}
 
-	// 2 attempts under limit=3 (rejection fires on attempts>=limit, i.e. 3rd attempt).
-	for i := 1; i <= 2; i++ {
-		if s.addressLoginRateLimitExceeded(addr) {
-			t.Fatalf("attempt %d under limit=3 should be allowed", i)
+// The window slides: once 60 seconds have passed since the LAST attempt the
+// count starts again.
+func TestAddressLimitWindowExpiryResets(t *testing.T) {
+	c, clientConn, s := newRatelimitedClient(t, 3, 5)
+	now := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+	s.loginAddressAttempts.nowFn = func() time.Time { return now }
+	attempt := func(want byte) {
+		t.Helper()
+		if got := loginAttempt(t, c, clientConn); got != want {
+			t.Fatalf("reply %d, want %d", got, want)
+		}
+	}
+	through, refused := loginresp.OpClientOutOfDate.Opcode, loginresp.OpTooManyAttempts.Opcode
+	attempt(through)
+	attempt(through)
+	now = now.Add(loginAddressAttemptTTL + time.Second)
+	attempt(through) // counts as the first again
+	attempt(through)
+	attempt(refused)
+}
+
+func TestAddressLimitGating(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		production bool
+		limit      int
+	}{{"not production", false, 3}, {"threshold 0", true, 0}} {
+		c, clientConn, s := newRatelimitedClient(t, tc.limit, 5)
+		s.cfg.NodeProduction = tc.production
+		for i := 1; i <= 5; i++ {
+			if got, want := loginAttempt(t, c, clientConn), loginresp.OpClientOutOfDate.Opcode; got != want {
+				t.Fatalf("%s, attempt %d: reply %d, want %d", tc.name, i, got, want)
+			}
 		}
 	}
 }
 
-func TestAddressLoginRateLimit_OverLimitRejected(t *testing.T) {
-	s := newRateLimitTestServer(3, 0, true, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
-
-	// Attempts 1,2 allowed; 3rd attempt triggers rejection (attempts>=limit).
-	_ = s.addressLoginRateLimitExceeded(addr)
-	_ = s.addressLoginRateLimitExceeded(addr)
-	if !s.addressLoginRateLimitExceeded(addr) {
-		t.Fatalf("3rd attempt at limit=3 should be rejected")
-	}
-}
-
-func TestAddressLoginRateLimit_TTLExpiryReleases(t *testing.T) {
-	// Short TTL so we don't have to inject a clock through helpers.
-	s := newRateLimitTestServer(2, 0, true, 50*time.Millisecond, time.Minute)
-	addr := "203.0.113.7:54321"
-
-	_ = s.addressLoginRateLimitExceeded(addr) // attempts=1
-	if !s.addressLoginRateLimitExceeded(addr) {
-		t.Fatalf("2nd attempt at limit=2 should be rejected")
-	}
-
-	time.Sleep(60 * time.Millisecond)
-
-	// TTL window has elapsed; counter resets. 1st attempt after reset is allowed again.
-	if s.addressLoginRateLimitExceeded(addr) {
-		t.Fatalf("attempt after TTL window should be allowed again")
-	}
-}
-
-func TestAddressLoginRateLimit_GateDisabledWhenNotProduction(t *testing.T) {
-	s := newRateLimitTestServer(1, 0, false /*production off*/, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
-	// Even with limit=1 and many attempts, gate stays open when production=false.
-	for i := range 10 {
-		if s.addressLoginRateLimitExceeded(addr) {
-			t.Fatalf("attempt %d should be allowed when production=false", i)
+// TestDeviceLoginLimited pins the per-device limit helper feeding the
+// op-16/18 path (World.ts:2235-2246 @ba0a2ae0): keyed `${uid}@${remoteAddress}`
+// with the uid rendered SIGNED (TS g4s), threshold compare is >=, the
+// 15s window slides, and the gate honors production/threshold.
+func TestDeviceLoginLimited(t *testing.T) {
+	t.Run("fifth_attempt_limited_and_uid_keyed", func(t *testing.T) {
+		c, _, s := newRatelimitedClient(t, 30, 5)
+		for i := 1; i <= 4; i++ {
+			if c.deviceLoginLimited(1234) {
+				t.Fatalf("uid 1234 attempt %d: limited early (want attempts < 5 admitted)", i)
+			}
 		}
-	}
-}
-
-func TestAddressLoginRateLimit_GateDisabledWhenLimitZero(t *testing.T) {
-	s := newRateLimitTestServer(0 /*limit=0 disables*/, 0, true, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
-	for i := range 10 {
-		if s.addressLoginRateLimitExceeded(addr) {
-			t.Fatalf("attempt %d should be allowed when limit=0", i)
+		if !c.deviceLoginLimited(1234) {
+			t.Error("uid 1234 attempt 5: want limited (attempts >= 5)")
 		}
-	}
-}
-
-func TestAddressLoginRateLimit_KeysOnBareIPNotPort(t *testing.T) {
-	// Two clients from the same IP but different ports must share the bucket.
-	s := newRateLimitTestServer(2, 0, true, time.Minute, time.Minute)
-
-	if s.addressLoginRateLimitExceeded("198.51.100.1:11111") {
-		t.Fatalf("attempt 1 from :11111 should be allowed")
-	}
-	// Same IP, different port: counted in the same bucket → 2nd attempt rejects.
-	if !s.addressLoginRateLimitExceeded("198.51.100.1:22222") {
-		t.Fatalf("attempt 2 from same IP different port should hit the same bucket and reject")
-	}
-}
-
-func TestAddressLoginRateLimit_DifferentIPsIndependent(t *testing.T) {
-	s := newRateLimitTestServer(2, 0, true, time.Minute, time.Minute)
-
-	// Saturate IP A.
-	_ = s.addressLoginRateLimitExceeded("198.51.100.1:11111")
-	if !s.addressLoginRateLimitExceeded("198.51.100.1:11112") {
-		t.Fatalf("IP A should be at limit")
-	}
-
-	// IP B is unaffected.
-	if s.addressLoginRateLimitExceeded("203.0.113.50:11111") {
-		t.Fatalf("IP B should be allowed while IP A is throttled")
-	}
-}
-
-func TestDeviceLoginRateLimit_UnderLimitAllowed(t *testing.T) {
-	s := newRateLimitTestServer(0, 3, true, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
-	const uid uint32 = 0xdeadbeef
-	for i := 1; i <= 2; i++ {
-		if s.deviceLoginRateLimitExceeded(uid, addr) {
-			t.Fatalf("device attempt %d under limit=3 should be allowed", i)
+		// A different uid from the same address counts independently.
+		for i := 1; i <= 4; i++ {
+			if c.deviceLoginLimited(99) {
+				t.Fatalf("uid 99 attempt %d: limited early — key must include the uid", i)
+			}
 		}
-	}
-}
-
-func TestDeviceLoginRateLimit_OverLimitRejected(t *testing.T) {
-	s := newRateLimitTestServer(0, 3, true, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
-	const uid uint32 = 0xdeadbeef
-	_ = s.deviceLoginRateLimitExceeded(uid, addr)
-	_ = s.deviceLoginRateLimitExceeded(uid, addr)
-	if !s.deviceLoginRateLimitExceeded(uid, addr) {
-		t.Fatalf("3rd device attempt at limit=3 should be rejected")
-	}
-}
-
-func TestDeviceLoginRateLimit_TTLExpiryReleases(t *testing.T) {
-	s := newRateLimitTestServer(0, 2, true, time.Minute, 50*time.Millisecond)
-	addr := "203.0.113.7:54321"
-	const uid uint32 = 0x1234
-
-	_ = s.deviceLoginRateLimitExceeded(uid, addr)
-	if !s.deviceLoginRateLimitExceeded(uid, addr) {
-		t.Fatalf("2nd device attempt at limit=2 should be rejected")
-	}
-
-	time.Sleep(60 * time.Millisecond)
-
-	if s.deviceLoginRateLimitExceeded(uid, addr) {
-		t.Fatalf("device attempt after TTL window should be allowed again")
-	}
-}
-
-func TestDeviceLoginRateLimit_KeysOnUidPlusIP(t *testing.T) {
-	// Same IP, different uid → independent buckets.
-	s := newRateLimitTestServer(0, 2, true, time.Minute, time.Minute)
-	addr := "203.0.113.7:54321"
-
-	_ = s.deviceLoginRateLimitExceeded(1, addr)
-	if !s.deviceLoginRateLimitExceeded(1, addr) {
-		t.Fatalf("uid=1 should be at limit")
-	}
-
-	// Different uid from same IP still allowed.
-	if s.deviceLoginRateLimitExceeded(2, addr) {
-		t.Fatalf("uid=2 from same IP should be in its own bucket")
-	}
-
-	// Different IP, same uid → also independent.
-	if s.deviceLoginRateLimitExceeded(1, "192.0.2.99:5555") {
-		t.Fatalf("uid=1 from a different IP should be in its own bucket")
-	}
-}
-
-func TestDeviceLoginRateLimit_GateDisabledWhenNotProduction(t *testing.T) {
-	s := newRateLimitTestServer(0, 1, false, time.Minute, time.Minute)
-	for i := range 10 {
-		if s.deviceLoginRateLimitExceeded(7, "203.0.113.7:5") {
-			t.Fatalf("device attempt %d should be allowed when production=false", i)
+		// Rejected attempts kept incrementing uid 1234's count.
+		if !c.deviceLoginLimited(1234) {
+			t.Error("uid 1234 attempt 6: want still limited")
 		}
-	}
-}
-
-func TestDeviceLoginRateLimit_GateDisabledWhenLimitZero(t *testing.T) {
-	s := newRateLimitTestServer(0, 0, true, time.Minute, time.Minute)
-	for i := range 10 {
-		if s.deviceLoginRateLimitExceeded(7, "203.0.113.7:5") {
-			t.Fatalf("device attempt %d should be allowed when device-limit=0", i)
+		// Signed key rendering: TS reads the uid via g4s, so 0xFFFFFFFF
+		// renders as "-1" in the key (World.ts:2168+2173).
+		c.deviceLoginLimited(0xFFFFFFFF)
+		s.loginDeviceAttempts.mu.Lock()
+		_, negKey := s.loginDeviceAttempts.entries["-1@pipe"]
+		s.loginDeviceAttempts.mu.Unlock()
+		if !negKey {
+			t.Error(`uid 0xFFFFFFFF: want cache key "-1@pipe" (signed g4s rendering)`)
 		}
-	}
-}
+	})
+	t.Run("window_expiry_resets", func(t *testing.T) {
+		c, _, s := newRatelimitedClient(t, 30, 3)
+		var now time.Time
+		base := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+		s.loginDeviceAttempts.nowFn = func() time.Time { return now }
 
-func TestBareHost(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"127.0.0.1:34567", "127.0.0.1"},
-		{"[::1]:80", "::1"},
-		{"192.0.2.5:5", "192.0.2.5"},
-		// Malformed (no port) — returns input as-is.
-		{"not-an-addr", "not-an-addr"},
-	}
-	for _, tc := range cases {
-		if got := bareHost(tc.in); got != tc.want {
-			t.Errorf("bareHost(%q) = %q, want %q", tc.in, got, tc.want)
+		now = base
+		c.deviceLoginLimited(7)
+		c.deviceLoginLimited(7)
+		now = base.Add(loginDeviceAttemptTTL + time.Second)
+		if c.deviceLoginLimited(7) {
+			t.Error("post-expiry attempt: want admitted (count reset to 1)")
 		}
-	}
-}
-
-// Sanity check: the cache key format matches what TS uses
-// (`${uid}@${remoteAddress}`) so logs and any future shared-store
-// migrations stay aligned.
-func TestDeviceLoginRateLimit_KeyFormatMatchesTS(t *testing.T) {
-	s := newRateLimitTestServer(0, 999, true, time.Minute, time.Minute)
-	_ = s.deviceLoginRateLimitExceeded(42, "203.0.113.7:54321")
-	wantKey := strconv.FormatUint(42, 10) + "@" + "203.0.113.7"
-	if _, ok := s.deviceLoginCache.Get(wantKey); !ok {
-		t.Fatalf("expected device cache to be keyed as %q", wantKey)
-	}
+	})
+	t.Run("gating", func(t *testing.T) {
+		c, _, s := newRatelimitedClient(t, 30, 1)
+		s.cfg.NodeProduction = false
+		if c.deviceLoginLimited(1) {
+			t.Error("non-production: want limit disabled")
+		}
+		s.cfg.NodeProduction = true
+		s.cfg.NodeRatelimitDeviceLogin = 0
+		if c.deviceLoginLimited(1) {
+			t.Error("threshold 0: want limit disabled")
+		}
+		// No server at all (unit-test clients): disabled.
+		c.server = nil
+		if c.deviceLoginLimited(1) {
+			t.Error("nil server: want limit disabled")
+		}
+	})
 }

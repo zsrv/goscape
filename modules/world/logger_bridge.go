@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/script"
@@ -21,19 +22,29 @@ type slogLoggerBridge struct {
 }
 
 // NewSlogLoggerBridge wraps parent in a child logger keyed
-// component=world.report. nodeID and profile are stamped on the
-// wealth_event record, as TS LoggerClient.wealthEvent stamps world and
-// profile on its message (LoggerClient.ts:26-41 @e1dea19f).
-func NewSlogLoggerBridge(parent *slog.Logger, nodeID int, profile string) *slogLoggerBridge {
-	return &slogLoggerBridge{log: parent.With("component", compReport), nodeID: nodeID, profile: profile}
+// component=world.report. nodeID/profile are stamped on records whose
+// TS message shapes carry world/profile (LoggerClient.ts:48-87).
+func NewSlogLoggerBridge(parent *slog.Logger, nodeID int, profile string) LoggerBridge {
+	return &slogLoggerBridge{
+		log:     parent.With("component", compReport),
+		nodeID:  nodeID,
+		profile: profile,
+	}
 }
 
 // NotifyPlayerReport emits a 'report' record. Mirrors TS
-// World.notifyPlayerReport's loggerThread.postMessage call (World.ts:2305).
+// World.notifyPlayerReport's loggerThread.postMessage call. rev-254 A3
+// re-key: the 'report' message carries session_uuid: player.session
+// instead of the 244-era username (World.ts:2309-2324 @2e3bcf43,
+// LoggerThread.ts:45-51 @2e3bcf43). Proto message shapes stay with the
+// private sibling; this is the dev/debug slog seam only.
 func (b *slogLoggerBridge) NotifyPlayerReport(p *Player, offender, reason string) {
 	b.log.Info("player_report",
 		"type", "report",
-		"session", p.session,
+		"world", b.nodeID,
+		"profile", b.profile,
+		"session_uuid", p.sessionOrHeadless(),
+		"timestamp_ms", time.Now().UnixMilli(),
 		"coord", coordgrid.PackCoord(p.level, p.x, p.z),
 		"offender", offender,
 		"reason", reason,
@@ -41,15 +52,23 @@ func (b *slogLoggerBridge) NotifyPlayerReport(p *Player, offender, reason string
 }
 
 // SubmitInputTracking emits an 'input_track' record. Mirrors TS
-// World.submitInputTracking's loggerThread.postMessage call (World.ts:2315).
-// blob is base64-encoded for log readability and to match TS
-// Buffer.from(buf).toString('base64') (World.ts:2319).
-func (b *slogLoggerBridge) SubmitInputTracking(p *Player, blob []byte) {
+// World.submitInputTracking's loggerThread.postMessage call
+// (World.ts:2436 @6a3536c5):
+//
+//	{ type: 'input_track', session_uuid: player.session,
+//	  timestamp: Date.now(), buf: Buffer.from(buf).toString('base64') }
+//
+// The message is assembled here (base64, session, timestamp). NOTE world/profile are
+// NOT stamped — unlike report/session_log/wealth_event, the
+// LoggerClient.inputTrack envelope omits them (LoggerClient.ts:64-79
+// @2e3bcf43). Proto message shapes are owned by B5/private-sibling;
+// this is the dev/debug slog seam only.
+func (b *slogLoggerBridge) SubmitInputTracking(p *Player, buf []byte) {
 	b.log.Info("input_track",
 		"type", "input_track",
-		"session", p.session,
-		"blob_len", len(blob),
-		"blob_b64", base64.StdEncoding.EncodeToString(blob),
+		"session_uuid", p.sessionOrHeadless(),
+		"timestamp_ms", time.Now().UnixMilli(),
+		"buf", base64.StdEncoding.EncodeToString(buf),
 	)
 }
 
@@ -58,6 +77,11 @@ func (b *slogLoggerBridge) SubmitInputTracking(p *Player, blob []byte) {
 // SubmitSessionLogs call per tick); per-entry record emission is
 // chosen for grep/filter friendliness — this is a dev/debug sink, not
 // the production LoggerClient WS transport which would JSON-batch.
+//
+// rev-254 A3: account_id dropped — the row is keyed by session_uuid
+// only (World.addSessionLog @2e3bcf43 World.ts:2234-2243). Proto shape
+// is unchanged (B5/private-sibling owns message shapes); this is the
+// dev/debug slog seam adaptation only.
 func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 	for _, lg := range logs {
 		b.log.Info("session_log",
@@ -71,7 +95,7 @@ func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 	}
 }
 
-// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @e1dea19f) as the
+// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @1d25566c) as the
 // logger serialises it.
 type wealthItemJSON struct {
 	ID    int    `json:"id"`
@@ -90,11 +114,11 @@ func wealthItemsJSON(items []script.WealthItem) string {
 
 // SubmitWealthEvents emits one 'wealth_event' record per event, with the
 // columns TS's logger writes to session_wealth (LoggerServer.ts:38-56
-// @e1dea19f): session_uuid, timestamp, coord, event_type, account_items
+// @1d25566c): session_uuid, timestamp, coord, event_type, account_items
 // (JSON), account_value and, when the event has a counterparty,
 // recipient_session, recipient_items (JSON) and recipient_value. world and
 // profile are stamped as LoggerClient.wealthEvent stamps them
-// (LoggerClient.ts:26-41). All eleven WealthEventType values pass through.
+// (LoggerClient.ts:27-41). All eleven WealthEventType values pass through.
 func (b *slogLoggerBridge) SubmitWealthEvents(events []WealthTransaction) {
 	for _, ev := range events {
 		attrs := []any{

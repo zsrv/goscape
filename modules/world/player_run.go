@@ -16,6 +16,9 @@ import (
 // stepsTaken >= 2 is the running-this-tick drain branch (a clean
 // run-step emits walk + run for stepsTaken==2).
 //
+// Recovery formula (Player.ts:698 @ba0a2ae0): floor(agility/9) + 8. The
+// later revisions divide by 6.
+//
 // runweight is in grams; TS divides by 1000 to convert to kg, then
 // clamps to [0, 64]. Loss formula = floor(67 + 67*kg/64).
 //

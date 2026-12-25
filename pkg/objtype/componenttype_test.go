@@ -376,8 +376,8 @@ func TestComponentDecode_TypeInventory(t *testing.T) {
 	if !c.Draggable {
 		t.Errorf("Draggable: want true")
 	}
-	if c.Operable {
-		t.Errorf("Operable: want false")
+	if c.Interactable {
+		t.Errorf("Interactable: want false")
 	}
 	if !c.Usable {
 		t.Errorf("Usable: want true")
@@ -394,8 +394,8 @@ func TestComponentDecode_TypeInventory(t *testing.T) {
 	if c.InventorySlotOffsetX[3] != -1 || c.InventorySlotOffsetY[3] != -2 || c.InventorySlotGraphic[3] != "sprite3" {
 		t.Errorf("slot[3]: offsetX=%d offsetY=%d graphic=%q, want -1/-2/sprite3", c.InventorySlotOffsetX[3], c.InventorySlotOffsetY[3], c.InventorySlotGraphic[3])
 	}
-	if len(c.Iop) != 5 || c.Iop[0] != "use1" || c.Iop[4] != "use5" {
-		t.Errorf("Iop: got %v, want [use1..use5]", c.Iop)
+	if len(c.InventoryOptions) != 5 || c.InventoryOptions[0] != "use1" || c.InventoryOptions[4] != "use5" {
+		t.Errorf("InventoryOptions: got %v, want [use1..use5]", c.InventoryOptions)
 	}
 	if c.ActionVerb != "Wield" {
 		t.Errorf("ActionVerb: got %q, want Wield", c.ActionVerb)
@@ -600,11 +600,11 @@ func TestComponentDecode_TypeInventoryText(t *testing.T) {
 	if c.MarginY != -3 {
 		t.Errorf("MarginY: got %d, want -3", c.MarginY)
 	}
-	if !c.Operable {
-		t.Errorf("Operable: want true")
+	if !c.Interactable {
+		t.Errorf("Interactable: want true")
 	}
-	if len(c.Iop) != 5 || c.Iop[0] != "op1" || c.Iop[4] != "op5" {
-		t.Errorf("Iop: got %v, want [op1..op5]", c.Iop)
+	if len(c.InventoryOptions) != 5 || c.InventoryOptions[0] != "op1" || c.InventoryOptions[4] != "op5" {
+		t.Errorf("InventoryOptions: got %v, want [op1..op5]", c.InventoryOptions)
 	}
 }
 

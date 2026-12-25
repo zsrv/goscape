@@ -35,7 +35,7 @@ type recordedLoggerCall struct {
 type recordedInputTrackingCall struct {
 	method string // "SubmitInputTracking"
 	player *Player
-	blob   []byte
+	buf    []byte // defensive copy (caller's slice aliases the live buffer)
 }
 type recordedPrivateMessageCall struct {
 	method         string // "PrivateMessage"
@@ -86,11 +86,14 @@ func (r *recordingBridges) NotifyPlayerMute(staff, username string, until time.T
 func (r *recordingBridges) NotifyPlayerReport(player *Player, offender, reason string) {
 	r.logger = append(r.logger, recordedLoggerCall{method: "NotifyPlayerReport", player: player, offender: offender, reason: reason})
 }
-func (r *recordingBridges) SubmitInputTracking(player *Player, blob []byte) {
-	// Copy blob to defend against caller mutation.
-	cp := make([]byte, len(blob))
-	copy(cp, blob)
-	r.inputTracks = append(r.inputTracks, recordedInputTrackingCall{method: "SubmitInputTracking", player: player, blob: cp})
+func (r *recordingBridges) SubmitInputTracking(player *Player, buf []byte) {
+	// Snapshot buf — it aliases the live accumulation buffer (rev-254 A5
+	// contract: implementations must copy before returning).
+	r.inputTracks = append(r.inputTracks, recordedInputTrackingCall{
+		method: "SubmitInputTracking",
+		player: player,
+		buf:    bytes.Clone(buf),
+	})
 }
 func (r *recordingBridges) SubmitSessionLogs(logs []SessionLog) {
 	// Snapshot: defends against caller mutation between the call and assertion.
@@ -143,7 +146,7 @@ func TestNoopBridgesAllMethods(t *testing.T) {
 	b.NotifyPlayerBan("s", "u", now)
 	b.NotifyPlayerMute("s", "u", now)
 	b.NotifyPlayerReport(nil, "off", "REASON")
-	b.SubmitInputTracking(nil, []byte{1, 2, 3})
+	b.SubmitInputTracking(nil, []byte{0x01, 0x02})
 	b.SubmitSessionLogs(nil)
 }
 
@@ -197,8 +200,9 @@ func TestRecordingBridgesCapturesPrivateMessage(t *testing.T) {
 
 func TestRecordingBridgesCapturesSubmitInputTracking(t *testing.T) {
 	rec := &recordingBridges{}
-	callerBlob := []byte{0xDE, 0xAD, 0xBE, 0xEF}
-	rec.SubmitInputTracking(nil, callerBlob)
+	p := &Player{username: "alice", session: "sess-uuid-1"}
+	callerBuf := []byte{0x01, 0x02, 0x03}
+	rec.SubmitInputTracking(p, callerBuf)
 	if len(rec.inputTracks) != 1 {
 		t.Fatalf("inputTracks: got %d, want 1", len(rec.inputTracks))
 	}
@@ -206,14 +210,17 @@ func TestRecordingBridgesCapturesSubmitInputTracking(t *testing.T) {
 	if got.method != "SubmitInputTracking" {
 		t.Errorf("method: got %q, want SubmitInputTracking", got.method)
 	}
-	want := []byte{0xDE, 0xAD, 0xBE, 0xEF}
-	if !bytes.Equal(got.blob, want) {
-		t.Errorf("blob: got %x, want %x", got.blob, want)
+	if got.player != p {
+		t.Errorf("player: got %p, want %p", got.player, p)
 	}
-	// Mutation defense: mutate caller's original slice; stored copy must be unaffected.
-	callerBlob[0] = 0x00
-	if rec.inputTracks[0].blob[0] != 0xDE {
-		t.Error("blob copy must be defensive (not aliasing caller bytes)")
+	if !bytes.Equal(got.buf, []byte{0x01, 0x02, 0x03}) {
+		t.Errorf("buf: got % X, want 01 02 03", got.buf)
+	}
+	// Mutation defense: the caller's slice aliases the live accumulation
+	// buffer (rev-254 A5 contract) — the stored copy must be unaffected.
+	callerBuf[0] = 0xFF
+	if rec.inputTracks[0].buf[0] != 0x01 {
+		t.Error("buf copy must be defensive (not aliasing caller slice)")
 	}
 }
 
@@ -355,7 +362,7 @@ func TestDefaultLoginBridgeMod_NilClient_ReturnsNoop(t *testing.T) {
 }
 
 // TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords pins TS
-// World.notifyPlayerBan (World.ts:2265-2281): the online target is flagged
+// World.notifyPlayerBan (World.ts:2307-2323): the online target is flagged
 // for logout AND the ban is sent to the login service. Only the second half
 // used to happen.
 func TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords(t *testing.T) {
@@ -386,7 +393,7 @@ func TestNotifyPlayerBan_LogsOutOnlineTargetAndRecords(t *testing.T) {
 }
 
 // TestNotifyPlayerMute_MutesOnlineTargetAndRecords pins TS
-// World.notifyPlayerMute (World.ts:2283-2295): `other.muted_until = new
+// World.notifyPlayerMute (World.ts:2325-2337): `other.muted_until = new
 // Date(until)` on the online target, plus the login-service record.
 func TestNotifyPlayerMute_MutesOnlineTargetAndRecords(t *testing.T) {
 	p, cc, s := teleTestPlayer(t)

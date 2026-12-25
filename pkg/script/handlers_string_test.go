@@ -12,19 +12,6 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
-// ref225FontPackDir resolves the rev-225 reference cache pack dir from
-// GOSCAPE_REF225_DIR, or "" when unset/unavailable (see the cross-revision
-// cache note on the fonttype tests).
-func ref225FontPackDir() string {
-	if ref := os.Getenv("GOSCAPE_REF225_DIR"); ref != "" {
-		dir := filepath.Join(ref, "data", "pack")
-		if _, err := os.Stat(filepath.Join(dir, "client", "title")); err == nil {
-			return dir
-		}
-	}
-	return ""
-}
-
 // -- Config-registry validator unit tests --
 
 func TestCheckMesanimType(t *testing.T) {
@@ -69,7 +56,7 @@ func TestCheckMesanimType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkMesanimType(s, tc.id)
+			err := checkMesanimType(s, tc.id, "OP")
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkMesanimType(%d): want error, got nil", tc.id)
@@ -128,7 +115,7 @@ func TestCheckFontType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkFontType(s, tc.id)
+			err := checkFontType(s, tc.id, "OP")
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkFontType(%d): want error, got nil", tc.id)
@@ -687,7 +674,7 @@ func TestSplitLineCountAfterInit(t *testing.T) {
 }
 
 // A page that does not exist: TS reads `.length` of undefined and the script
-// aborts on the TypeError (StringOps.ts:108-112 @e1dea19f).
+// aborts on the TypeError (StringOps.ts:108-112 @1d25566c).
 func TestSplitLineCountOutOfBounds(t *testing.T) {
 	for _, page := range []int{1, 99, -1} {
 		err := runSplitThenErr(t, newTestConfigs(), "a|b", splitTestFontID, OpSplitLineCount, []int{page})
@@ -709,7 +696,7 @@ func TestSplitGetAfterInit(t *testing.T) {
 }
 
 // A page that does not exist aborts the script (TypeError in TS,
-// StringOps.ts:98-102 @e1dea19f); a line that does not exist on a page that
+// StringOps.ts:98-102 @1d25566c); a line that does not exist on a page that
 // does is `undefined`, which reads back as "".
 func TestSplitGetOutOfBounds(t *testing.T) {
 	err := runSplitThenErr(t, newTestConfigs(), "a", splitTestFontID, OpSplitGet, []int{99, 99})
@@ -747,13 +734,13 @@ func TestSplitGetAnim_NoMesanimReturnsNegOne(t *testing.T) {
 }
 
 // A split mesanim id that no mesanim has: TS MesanimValid throws
-// (StringOps.ts:121 @e1dea19f).
+// (StringOps.ts:121 @1d25566c).
 func TestSplitGetAnim_UnknownMesanimAborts(t *testing.T) {
 	cfg := newTestConfigs()
 	cfg.mesanimsByName = map[string]int{"ghost": 42}
 	// mesanims map is empty → MesanimType(42) returns nil.
 	err := runSplitThenErr(t, cfg, "<p,ghost>hello", splitTestFontID, OpSplitGetAnim, []int{0})
-	if err == nil || !strings.Contains(err.Error(), "split_getanim An input for a Mesanim type was not valid to use. Input was 42.") {
+	if err == nil || !strings.Contains(err.Error(), "An input for a Mesanim type was not valid to use.") {
 		t.Errorf("SPLIT_GETANIM with an unknown mesanim: got %v, want a MesanimType validation error", err)
 	}
 }
@@ -804,10 +791,29 @@ func TestSplitInitMesanimPrefixResolves(t *testing.T) {
 	}
 }
 
+// ref244FontPackDir resolves the Server225-ref cache-pack dir holding the
+// rev-274 *_full 256-glyph fonts from GOSCAPE_REF225_DIR (pointing at
+// .../engine, pack derived as data/pack). The local repo data/pack is still
+// 254-era (p11.dat, NO *_full) until plan T21 refreshes it, so a real-glyph
+// font-wrap test must use the 274 ref cache. Returns "" when the env var is
+// unset or its pack lacks client/title.
+func ref244FontPackDir() string {
+	if ref := os.Getenv("GOSCAPE_REF225_DIR"); ref != "" {
+		dir := filepath.Join(ref, "data", "pack")
+		if _, err := os.Stat(filepath.Join(dir, "client", "title")); err == nil {
+			return dir
+		}
+	}
+	return ""
+}
+
 func TestSplitInitFontWrap_BreaksOnMaxWidth(t *testing.T) {
-	packDir := ref225FontPackDir()
+	// rev-274: needs the *_full 256-glyph fonts (real glyph metrics). The
+	// local data/pack is 254-era until plan T21, so load from the 274 ref
+	// cache. See pkg/fonttype tests for the same convention.
+	packDir := ref244FontPackDir()
 	if packDir == "" {
-		t.Skip("Server225-ref cache not available; set GOSCAPE_REF225_DIR")
+		t.Skip("Server225-ref cache not available (set GOSCAPE_REF225_DIR or provision the worktree)")
 	}
 	fonts, err := fonttype.Load(packDir)
 	if err != nil {
@@ -829,11 +835,11 @@ func TestSplitInitFontWrap_BreaksOnMaxWidth(t *testing.T) {
 }
 
 // A font id no font has: TS FontTypeValid throws after the pops and before
-// anything is assigned (StringOps.ts:76-80 @e1dea19f).
+// anything is assigned (StringOps.ts:76-80 @1d25566c).
 func TestSplitInitInvalidFontAborts(t *testing.T) {
 	cfg := newTestConfigs()
 	err := runSplitThenErr(t, cfg, "a|b", 999, OpReturn, nil)
-	if err == nil || !strings.Contains(err.Error(), "split_init An input for a Font type was not valid to use. Input was 999.") {
+	if err == nil || !strings.Contains(err.Error(), "An input for a Font type was not valid to use.") {
 		t.Fatalf("SPLIT_INIT with font 999: got %v, want a FontType validation error", err)
 	}
 }

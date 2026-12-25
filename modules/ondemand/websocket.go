@@ -18,49 +18,48 @@ import (
 
 // WebSocketHandler upgrades HTTP requests with `Upgrade: websocket` to a
 // WebSocket and bridges binary frames into the world module's TCP connection
-// handler. Mirrors the `/` route and the `websocket` block of Bun.serve in
-// Engine-TS web.ts:43-165 @e1dea19f:
+// handler. Mirrors the `/` route's wsHandler and the FastifyWebsocket options
+// of Engine-TS web.ts:63-136 @1d25566c:
 //
-//	const upgraded = server.upgrade(req, { data: {
-//	    client: new WSClientSocket(),
-//	    origin: req.headers.get('origin'),
-//	    remoteAddress: getIp(req)
-//	} });
-//	...
-//	websocket: {
-//	    maxPayloadLength: 2000,
-//	    open(ws) {
-//	        if (Environment.WEB_ALLOWED_ORIGIN && ws.data.origin !== Environment.WEB_ALLOWED_ORIGIN) {
-//	            ws.terminate();
-//	            return;
+//	await fastify.register(FastifyWebsocket, {
+//	    options: {
+//	        maxPayload: 1600,
+//	        perMessageDeflate: false,
+//	        verifyClient: function (info, next) {
+//	            if (Environment.web.allowedOrigin && info.req.headers.origin !== Environment.web.allowedOrigin) {
+//	                next(false);
+//	                return;
+//	            }
+//	            next(true);
 //	        }
-//	        ws.data.client.init(ws, ws.data.remoteAddress ?? ws.remoteAddress);
-//	    },
+//	    }
+//	});
 //
 // # Origin
 //
-// At this pin the origin is tested in open(), AFTER the upgrade: a client
-// from another origin completes the handshake and is then cut off with no
-// close frame (ws.terminate()). goscape does the same — it used to answer
-// 403 before upgrading. (From the 274 pin the test moves into the ws
-// library's verifyClient and becomes a 401 before the upgrade.) The one
-// difference is that goscape takes a list where TS takes a single origin.
+// verifyClient runs before the upgrade; `next(false)` makes the ws library
+// abort the handshake with 401. goscape checks its AllowedOrigins list at
+// the same point and answers 401. (An older pin had the check commented
+// out, and goscape's was documented as an addition; at this pin it is TS's.)
+// The one difference is that goscape takes a list where TS takes a single
+// origin.
 //
-// # Client address
+// # Message size and compression
 //
-// getIp (web.ts:16-24) is the first entry of `cf-connecting-ip`, else of
-// `x-forwarded-for`; with neither header TS uses the socket's own address
-// (`?? ws.remoteAddress`). The net.Conn handed to the world reports that
-// address from RemoteAddr — it is what the login rate limits
-// (World.ts:2107, 2164 @e1dea19f), the login request and the logs read. TS
-// itself notes that trusting the header is not safe when the origin is
-// reachable directly.
+// maxPayload is MaxPayloadBytes (default 1600): a larger inbound message
+// closes the connection with 1009 and none of it reaches the world (see
+// wsMessageConn). perMessageDeflate: false — no compression is negotiated.
 //
-// # Message size
+// # What a WS connection may do
 //
-// maxPayloadLength is MaxPayloadBytes (default 2000): a larger inbound
-// message closes the connection with 1009 and none of it reaches the world
-// (see wsMessageConn). No compression is negotiated.
+// TS dispatches each message by connection state — `if (client.state === 0)
+// World.onClientData(client); else if (client.state === 2)
+// OnDemand.onClientData(client);` (web.ts:108-112) — so a WS client logs
+// in, plays, or switches to the on-demand protocol exactly as a TCP client
+// does. There is no switch that withholds on-demand from WS connections at
+// this pin. goscape hands the connection to the world's state machine,
+// which treats it like any other; the `ws_ondemand` option that used to be
+// declared here, and was never enforced, is gone.
 //
 // # Fallthrough
 //
@@ -80,22 +79,22 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// verifyClient: refused before the upgrade, 401 (see doc comment above).
+	if !a.originAllowed(r.Header.Get("Origin")) {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+
 	wsConn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// The origin is tested after the upgrade, as in TS open(); disable
-		// coder/websocket's own same-host check so ours is authoritative.
+		// We enforce our own origin allowlist (empty-default-allow-all to
+		// mirror TS); InsecureSkipVerify disables coder/websocket's stricter
+		// same-host default so the pre-upgrade gate above is authoritative.
 		InsecureSkipVerify: true,
-		// Bun negotiates no compression unless perMessageDeflate is set.
+		// perMessageDeflate: false.
 		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
 		a.log.Debug("websocket upgrade failed", "err", err, "sourceIPs", a.clientIP(r))
-		return
-	}
-
-	// open(): `ws.terminate()` for a foreign origin — the socket is dropped
-	// without a close handshake and the world never sees the connection.
-	if !a.originAllowed(r.Header.Get("Origin")) {
-		_ = wsConn.CloseNow()
 		return
 	}
 
@@ -105,14 +104,14 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// for the duration of HandleConn (which owns close), not r.Context()
 	// (which is cancelled when this handler returns per http.Hijacker docs).
 	netConn := newWSMessageConn(context.Background(), wsConn, a.cfg.WebSocket.MaxPayloadBytes)
-	netConn.remote = wsRemoteAddr(wsClientAddr(r))
+	netConn.remote = remoteAddr(r, a.trustedProxies)
 
 	// HandleConn takes ownership of netConn (including closing it) and
 	// blocks for the lifetime of the connection.
 	a.worldConn.HandleConn(netConn)
 }
 
-// originAllowed is the test of TS open(): with nothing configured any
+// originAllowed is TS verifyClient's test: with nothing configured any
 // Origin (including none) passes; otherwise the Origin header must equal a
 // configured origin exactly.
 func (a *OnDemand) originAllowed(origin string) bool {
@@ -122,35 +121,12 @@ func (a *OnDemand) originAllowed(origin string) bool {
 	return slices.Contains(a.cfg.WebSocket.AllowedOrigins, origin)
 }
 
-// wsClientAddr is the address TS gives the client socket:
-// `getIp(req) ?? ws.remoteAddress` (web.ts:16-24, 132 @e1dea19f) — the first
-// comma-separated entry of cf-connecting-ip, or failing that of
-// x-forwarded-for, trimmed; with neither header (or an empty one) the
-// address of the socket itself.
-func wsClientAddr(r *http.Request) string {
-	forwarded := r.Header.Get("cf-connecting-ip")
-	if forwarded == "" {
-		forwarded = r.Header.Get("x-forwarded-for")
-	}
-	if forwarded == "" {
-		return r.RemoteAddr
-	}
-	first, _, _ := strings.Cut(forwarded, ",")
-	return strings.TrimSpace(first)
-}
-
-// wsRemoteAddr is the net.Addr a WS connection reports for its peer.
-type wsRemoteAddr string
-
-func (a wsRemoteAddr) Network() string { return "websocket" }
-func (a wsRemoteAddr) String() string  { return string(a) }
-
 // wsMessageConn is the net.Conn the world reads a WebSocket client through.
-// Writes, Close and the write deadline are websocket.NetConn's.
+// Writes, Close, the local address and the write deadline are websocket.NetConn's.
 // Reads are its own, one whole message at a time, for the sake of the size
 // limit:
 //
-// Bun enforces maxPayloadLength on the message. One that is too large
+// TS's ws library enforces maxPayload on the message. One that is too large
 // is never emitted — the 'message' handler does not run for it, so no byte
 // of it is buffered for World.onClientData — and the socket is closed with
 // 1009. websocket.NetConn instead streams a message to its reader as it
@@ -162,6 +138,10 @@ func (a wsRemoteAddr) String() string  { return string(a) }
 type wsMessageConn struct {
 	net.Conn
 	ws *websocket.Conn
+
+	// remote is the player's address if a trusted proxy is in between, else
+	// nil (see remoteAddr).
+	remote net.Addr
 
 	// rest is what Read has not yet returned of the current message.
 	rest []byte
@@ -175,18 +155,6 @@ type wsMessageConn struct {
 	readTimer   *time.Timer
 	readExpired atomic.Bool
 	readEOFed   bool
-
-	// remote, when set, is what RemoteAddr reports (see wsClientAddr);
-	// websocket.NetConn has no peer address of its own.
-	remote net.Addr
-}
-
-// RemoteAddr reports the client address TS would use for this connection.
-func (c *wsMessageConn) RemoteAddr() net.Addr {
-	if c.remote != nil {
-		return c.remote
-	}
-	return c.Conn.RemoteAddr()
 }
 
 // newWSMessageConn wraps ws. maxPayload <= 0 means no limit.
@@ -244,6 +212,14 @@ func (c *wsMessageConn) Read(p []byte) (int, error) {
 	n := copy(p, c.rest)
 	c.rest = c.rest[n:]
 	return n, nil
+}
+
+// RemoteAddr is the address the world bans, limits and records a login by.
+func (c *wsMessageConn) RemoteAddr() net.Addr {
+	if c.remote != nil {
+		return c.remote
+	}
+	return c.Conn.RemoteAddr()
 }
 
 func (c *wsMessageConn) SetReadDeadline(t time.Time) error {

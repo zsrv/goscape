@@ -145,6 +145,89 @@ func TestIfSetText(t *testing.T) {
 	}
 }
 
+// TestIfSetTextColourPersist pins the rev-274 multi-line colour-
+// persistence transform (TS PlayerOps.ts:734-771 @dee467c8). The
+// delimiter is the literal two-char `\n` (backslash + n), written in Go
+// as "\\n". Cases are derived by hand-tracing the TS loop.
+func TestIfSetTextColourPersist(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			// No \n delimiter → returned unchanged.
+			"no delimiter",
+			"@red@just one line",
+			"@red@just one line",
+		},
+		{
+			// Has \n but no @ → returned unchanged.
+			"no at-sign",
+			"line one\\nline two",
+			"line one\\nline two",
+		},
+		{
+			// Continuation line lacks its own code → savedCol prepended.
+			"colour carries to continuation",
+			"@red@line one\\nline two",
+			"@red@line one\\n@red@line two",
+		},
+		{
+			// @str@ on a continuation line: inserts @bla@ after it and
+			// clears savedCol (so a third line gets no prepend).
+			"str special case inserts bla",
+			"@red@line one\\n@str@line two",
+			"@red@line one\\n@str@@bla@line two",
+		},
+		{
+			// Continuation line that already begins with its own code is
+			// still prepended with the carried savedCol (TS only skips the
+			// prepend on the @str@ branch; a normal leading code does not
+			// suppress it). savedCol carried from line one is @red@.
+			"continuation with own code still prepended",
+			"@red@line one\\n@gre@line two",
+			"@red@line one\\n@red@@gre@line two",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ifSetTextColourPersist(tc.in); got != tc.want {
+				t.Errorf("ifSetTextColourPersist(%q):\n got %q\nwant %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestIfSetTextHandlerAppliesColourPersist pins that the handler runs the
+// transform before writing the op (end-to-end through Execute).
+func TestIfSetTextHandlerAppliesColourPersist(t *testing.T) {
+	sf := &ScriptFile{
+		Name: "if_settext_colour",
+		Opcodes: []Opcode{
+			OpPushConstantInt,    // com
+			OpPushConstantString, // text
+			OpIfSetText,
+			OpReturn,
+		},
+		IntOperands:      []int32{555, 0, 0, 0},
+		StringOperands:   []string{"", "@red@line one\\nline two", "", ""},
+		InstructionCount: 4,
+	}
+	mp := &mockPlayer{}
+	state := Init(sf, mp, false, nil, nil)
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := struct {
+		com  int
+		text string
+	}{555, "@red@line one\\n@red@line two"}
+	if mp.lastIfSetText != want {
+		t.Errorf("IfSetText: got %+v, want %+v", mp.lastIfSetText, want)
+	}
+}
+
 func TestIfSetModel(t *testing.T) {
 	sf := &ScriptFile{
 		Name: "if_setmodel",
@@ -233,11 +316,13 @@ func TestIfSetAnim(t *testing.T) {
 	}
 }
 
-// TestIfSetAnimSuppressesOnMinusOne verifies the TS guard that skips
-// the wire op when seq == -1 (client would crash).
-func TestIfSetAnimSuppressesOnMinusOne(t *testing.T) {
+// TestIfSetAnimPassesThroughMinusOne pins the rev-274 change (TS
+// PlayerOps.ts @dee467c8 dropped the `if (seq === -1) return;` early
+// return): seq=-1 now reaches IfSetAnim instead of suppressing the op.
+// The wire encodes -1 as 0xFFFF (see world-layer TestIfSetAnimWireMinusOne).
+func TestIfSetAnimPassesThroughMinusOne(t *testing.T) {
 	sf := &ScriptFile{
-		Name: "if_setanim_skip",
+		Name: "if_setanim_minus_one",
 		Opcodes: []Opcode{
 			OpPushConstantInt, // com
 			OpPushConstantInt, // seq = -1
@@ -253,10 +338,8 @@ func TestIfSetAnimSuppressesOnMinusOne(t *testing.T) {
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	// lastIfSetAnim should remain zero-valued because the handler
-	// returned before calling IfSetAnim.
-	if mp.lastIfSetAnim != (struct{ com, seqID int }{0, 0}) {
-		t.Errorf("IfSetAnim seq=-1: expected no call, got %+v", mp.lastIfSetAnim)
+	if mp.lastIfSetAnim != (struct{ com, seqID int }{5, -1}) {
+		t.Errorf("IfSetAnim seq=-1: got %+v, want {5, -1} (must pass through)", mp.lastIfSetAnim)
 	}
 }
 
@@ -409,30 +492,6 @@ func TestIfSetPosition(t *testing.T) {
 	}
 }
 
-func TestIfSetRecol(t *testing.T) {
-	sf := &ScriptFile{
-		Name: "if_setrecol",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // com
-			OpPushConstantInt, // src
-			OpPushConstantInt, // dst
-			OpIfSetRecol,
-			OpReturn,
-		},
-		IntOperands:      []int32{7, 0x123, 0x456, 0, 0},
-		StringOperands:   []string{"", "", "", "", ""},
-		InstructionCount: 5,
-	}
-	mp := &mockPlayer{}
-	state := Init(sf, mp, false, nil, nil)
-	if err := Execute(state); err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-	if mp.lastIfSetRecol != (struct{ com, src, dst int }{7, 0x123, 0x456}) {
-		t.Errorf("IfSetRecol: got %+v, want {7, 0x123, 0x456}", mp.lastIfSetRecol)
-	}
-}
-
 // -- Misc ---------------------------------------------------------------
 
 func TestIfSetTabActive(t *testing.T) {
@@ -453,31 +512,31 @@ func TestIfSetTabActive(t *testing.T) {
 	}
 }
 
-func TestIfSetResumeButtons(t *testing.T) {
-	// TS: const [button1, button2, button3, button4, button5] =
-	// state.popInts(5); b5 is on stack top, so push b1..b5 in order.
+func TestIfAddResumeButton(t *testing.T) {
+	// 2e3bcf43: IF_ADDRESUMEBUTTON pops ONE com id and appends it to the
+	// player's resumeButtons (TS PlayerOps.ts:
+	// `state.activePlayer.resumeButtons.push(state.popInt())`).
+	// Two consecutive ops append in order.
 	sf := &ScriptFile{
-		Name: "if_setresumebuttons",
+		Name: "if_addresumebutton",
 		Opcodes: []Opcode{
-			OpPushConstantInt, // b1
-			OpPushConstantInt, // b2
-			OpPushConstantInt, // b3
-			OpPushConstantInt, // b4
-			OpPushConstantInt, // b5
-			OpIfSetResumeButtons,
+			OpPushConstantInt, // com id 1
+			OpIfAddResumeButton,
+			OpPushConstantInt, // com id 2
+			OpIfAddResumeButton,
 			OpReturn,
 		},
-		IntOperands:      []int32{11, 22, 33, 44, 55, 0, 0},
-		StringOperands:   []string{"", "", "", "", "", "", ""},
-		InstructionCount: 7,
+		IntOperands:      []int32{11, 0, 22, 0, 0},
+		StringOperands:   []string{"", "", "", "", ""},
+		InstructionCount: 5,
 	}
 	mp := &mockPlayer{}
 	state := Init(sf, mp, false, nil, nil)
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if mp.lastSetResumeButtons != [5]int{11, 22, 33, 44, 55} {
-		t.Errorf("SetResumeButtons: got %v, want [11 22 33 44 55]", mp.lastSetResumeButtons)
+	if len(mp.addedResumeButtons) != 2 || mp.addedResumeButtons[0] != 11 || mp.addedResumeButtons[1] != 22 {
+		t.Errorf("AddResumeButton: got %v, want [11 22]", mp.addedResumeButtons)
 	}
 }
 
@@ -494,7 +553,7 @@ func TestIfCloseNoActivePlayer(t *testing.T) {
 	// nil Self → Pointers never get PtrActivePlayer set.
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_CLOSE with no active player, got nil")
+		t.Fatal("expected error from IF_CLOSE with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -511,28 +570,27 @@ func TestIfOpenMainNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_OPENMAIN with no active player, got nil")
+		t.Fatal("expected error from IF_OPENMAIN with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
 	}
 }
 
-func TestIfSetResumeButtonsNoActivePlayer(t *testing.T) {
+func TestIfAddResumeButtonNoActivePlayer(t *testing.T) {
 	sf := &ScriptFile{
-		Name: "if_setresumebuttons_nap",
+		Name: "if_addresumebutton_nap",
 		Opcodes: []Opcode{
-			OpPushConstantInt, OpPushConstantInt, OpPushConstantInt,
-			OpPushConstantInt, OpPushConstantInt,
-			OpIfSetResumeButtons, OpReturn,
+			OpPushConstantInt,
+			OpIfAddResumeButton, OpReturn,
 		},
-		IntOperands:      []int32{1, 2, 3, 4, 5, 0, 0},
-		StringOperands:   []string{"", "", "", "", "", "", ""},
-		InstructionCount: 7,
+		IntOperands:      []int32{1, 0, 0},
+		StringOperands:   []string{"", "", ""},
+		InstructionCount: 3,
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from IF_SETRESUMEBUTTONS with no active player, got nil")
+		t.Fatal("expected error from IF_ADDRESUMEBUTTON with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -1070,37 +1128,6 @@ func TestHandleIfSetPositionNullComRejected(t *testing.T) {
 	}
 }
 
-// TestHandleIfSetRecolNullComRejected pins IF_SETRECOL: TS wraps com with
-// NumberNotNull (PlayerOps.ts:689). src and dest are NOT wrapped in TS so
-// only com is covered here.
-func TestHandleIfSetRecolNullComRejected(t *testing.T) {
-	mp := &mockPlayer{}
-	sf := &ScriptFile{
-		Name: "if_setrecol_null_com",
-		Opcodes: []Opcode{
-			OpPushConstantInt, // push com = -1 (bottom)
-			OpPushConstantInt, // push src
-			OpPushConstantInt, // push dest (top)
-			OpIfSetRecol,
-			OpReturn,
-		},
-		IntOperands: []int32{-1, 0x123, 0x456, 0, 0},
-	}
-	state := Init(sf, mp, false, nil, nil)
-
-	err := Execute(state)
-	if err == nil {
-		t.Fatalf("Execute: want error for com=-1, got nil")
-	}
-	want := "An input number was null(-1)."
-	if !strings.Contains(err.Error(), want) {
-		t.Errorf("error: got %q, want substring %q", err.Error(), want)
-	}
-	if mp.lastIfSetRecol != (struct{ com, src, dst int }{0, 0, 0}) {
-		t.Errorf("IfSetRecol: should not have been called, got %+v", mp.lastIfSetRecol)
-	}
-}
-
 // TestHandleIfSetTabActiveNullRejected pins IF_SETTABACTIVE: TS wraps tab with
 // NumberNotNull (PlayerOps.ts:674).
 func TestHandleIfSetTabActiveNullRejected(t *testing.T) {
@@ -1191,7 +1218,7 @@ func TestTutOpenNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from TUT_OPEN with no active player, got nil")
+		t.Fatal("expected error from TUT_OPEN with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
@@ -1234,9 +1261,9 @@ func TestTutCloseNoActivePlayer(t *testing.T) {
 	state := Init(sf, nil, false, nil, nil)
 	err := Execute(state)
 	if err == nil {
-		t.Fatal("expected error from TUT_CLOSE with no active player, got nil")
+		t.Fatal("expected error from TUT_CLOSE with Attempt to access null active_player, got nil")
 	}
-	want := "tut_close Attempt to access null active_player"
+	want := "Attempt to access null active_player"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error: got %q, want substring %q", err.Error(), want)
 	}
@@ -1314,9 +1341,64 @@ func TestTutFlashNoActivePlayer(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	if err := Execute(state); err == nil {
-		t.Fatal("expected error from TUT_FLASH with no active player, got nil")
+		t.Fatal("expected error from TUT_FLASH with Attempt to access null active_player, got nil")
 	}
 	if state.Execution != Aborted {
 		t.Errorf("Execution: got %v, want Aborted", state.Execution)
+	}
+}
+
+func TestIfSetRecol(t *testing.T) {
+	sf := &ScriptFile{
+		Name: "if_setrecol",
+		Opcodes: []Opcode{
+			OpPushConstantInt, // com
+			OpPushConstantInt, // src
+			OpPushConstantInt, // dst
+			OpIfSetRecol,
+			OpReturn,
+		},
+		IntOperands:      []int32{7, 0x123, 0x456, 0, 0},
+		StringOperands:   []string{"", "", "", "", ""},
+		InstructionCount: 5,
+	}
+	mp := &mockPlayer{}
+	state := Init(sf, mp, false, nil, nil)
+	if err := Execute(state); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if mp.lastIfSetRecol != (struct{ com, src, dst int }{7, 0x123, 0x456}) {
+		t.Errorf("IfSetRecol: got %+v, want {7, 0x123, 0x456}", mp.lastIfSetRecol)
+	}
+}
+
+// TestHandleIfSetRecolNullComRejected pins IF_SETRECOL: TS wraps com with
+// NumberNotNull (PlayerOps.ts:689). src and dest are NOT wrapped in TS so
+// only com is covered here.
+func TestHandleIfSetRecolNullComRejected(t *testing.T) {
+	mp := &mockPlayer{}
+	sf := &ScriptFile{
+		Name: "if_setrecol_null_com",
+		Opcodes: []Opcode{
+			OpPushConstantInt, // push com = -1 (bottom)
+			OpPushConstantInt, // push src
+			OpPushConstantInt, // push dest (top)
+			OpIfSetRecol,
+			OpReturn,
+		},
+		IntOperands: []int32{-1, 0x123, 0x456, 0, 0},
+	}
+	state := Init(sf, mp, false, nil, nil)
+
+	err := Execute(state)
+	if err == nil {
+		t.Fatalf("Execute: want error for com=-1, got nil")
+	}
+	want := "An input number was null(-1)."
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("error: got %q, want substring %q", err.Error(), want)
+	}
+	if mp.lastIfSetRecol != (struct{ com, src, dst int }{0, 0, 0}) {
+		t.Errorf("IfSetRecol: should not have been called, got %+v", mp.lastIfSetRecol)
 	}
 }

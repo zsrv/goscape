@@ -3,7 +3,7 @@ package typ
 import "testing"
 
 // TestJSCharCode: a type's character code is the character's UTF-16 unit, as
-// `code.charCodeAt(0)` gives it in the bundled runescript 0.9.4, not the
+// `code.charCodeAt(0)` gives it in the bundled runescript 0.9.7, not the
 // first byte of the code's UTF-8 form. The numbers are from a RUN of that
 // compiler: the DEFINE_ARRAY operand of `def_<type> $v(5);` (0:5 | 44:208
 // for dbrow) and the type pushed for `enum(<type>, string, ...)`.
@@ -30,7 +30,7 @@ func TestJSCharCode(t *testing.T) {
 }
 
 // TestJSCode_GetterThrows: the code getter of a meta type and of an array
-// type throws in the reference (MetaType.ts:23, ArrayType.ts:31); JSCode
+// type throws in the reference (MetaType and ArrayType, `get code()`); JSCode
 // panics with the same text. RUN: `[debugproc,d](queue $v)` ends in "MetaType
 // has no character representation.", `[debugproc,d](intarray $v)` in
 // "ArrayType has no character representation.".

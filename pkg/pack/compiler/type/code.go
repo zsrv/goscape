@@ -3,7 +3,7 @@ package typ
 import "unicode/utf8"
 
 // The two throws of the reference's `code` getters (@lostcityrs/runescript
-// 0.9.4: MetaType.ts:23, ArrayType.ts:31 at RuneScriptTS 497c0a3). A meta
+// 0.9.7: MetaType and ArrayType, `get code()`). A meta
 // type (any, nothing, error, unit, type<…>, a script type such as queue or
 // proc, hook<…>) and an array type have no `code` property but a getter
 // that throws, so reading the code of one ends the compile wherever it is

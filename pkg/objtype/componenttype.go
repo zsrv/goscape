@@ -43,7 +43,7 @@ const (
 )
 
 // ComponentType is a single interface component (widget) config record.
-// Mirrors Engine-TS/src/cache/config/Component.ts (fields at L270-318).
+// Mirrors Engine-TS/src/cache/config/Component.ts (fields at L277-318).
 type ComponentType struct {
 	ConfigType
 	RootLayer            int
@@ -61,14 +61,14 @@ type ComponentType struct {
 	Scroll               int
 	Hide                 bool
 	Draggable            bool
-	Operable             bool
+	Interactable         bool // TS Component.ts:288
 	Usable               bool
 	MarginX              int
 	MarginY              int
 	InventorySlotOffsetX []int16
 	InventorySlotOffsetY []int16
 	InventorySlotGraphic []string
-	Iop                  []string
+	InventoryOptions     []string // TS Component.ts:295
 	Fill                 bool
 	Center               bool
 	Font                 int
@@ -224,7 +224,7 @@ func parseComponentTypes(client *packet.Packet, server *packet.Packet) (*Compone
 			client.Pos += 10
 		case ComTypeInventory:
 			com.Draggable = client.GBool()
-			com.Operable = client.GBool()
+			com.Interactable = client.GBool() // TS Component.ts:124
 			com.Usable = client.GBool()
 			com.MarginX = int(client.G1())
 			com.MarginY = int(client.G1())
@@ -238,9 +238,9 @@ func parseComponentTypes(client *packet.Packet, server *packet.Packet) (*Compone
 					com.InventorySlotGraphic[i] = client.GJStrLF()
 				}
 			}
-			com.Iop = make([]string, 5)
+			com.InventoryOptions = make([]string, 5) // TS Component.ts:141
 			for i := range 5 {
-				com.Iop[i] = client.GJStrLF()
+				com.InventoryOptions[i] = client.GJStrLF() // TS Component.ts:143
 			}
 			com.ActionVerb = client.GJStrLF()
 			com.Action = client.GJStrLF()
@@ -297,10 +297,10 @@ func parseComponentTypes(client *packet.Packet, server *packet.Packet) (*Compone
 			com.Colour = int32(client.G4())
 			com.MarginX = int(client.G2S())
 			com.MarginY = int(client.G2S())
-			com.Operable = client.GBool()
-			com.Iop = make([]string, 5)
+			com.Interactable = client.GBool()        // TS Component.ts:208
+			com.InventoryOptions = make([]string, 5) // TS Component.ts:209
 			for i := range 5 {
-				com.Iop[i] = client.GJStrLF()
+				com.InventoryOptions[i] = client.GJStrLF() // TS Component.ts:211
 			}
 		}
 

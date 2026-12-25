@@ -1,6 +1,7 @@
 package script
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -91,18 +92,18 @@ func TestLastOpsTriggerAllowlistRejects(t *testing.T) {
 		trigger ServerTriggerType
 		errSub  string
 	}{
-		{"item_proc_default", OpLastItem, TriggerProc, "last_item"},
-		{"item_inv_buttond_outside", OpLastItem, TriggerInvButtonD, "last_item"},
-		{"slot_proc_default", OpLastSlot, TriggerProc, "last_slot"},
-		{"slot_apnpcu_outside", OpLastSlot, TriggerApNpcU, "last_slot"},
-		{"useitem_proc_default", OpLastUseItem, TriggerProc, "last_useitem"},
-		{"useitem_opheldt_outside", OpLastUseItem, TriggerOpHeldT, "last_useitem"},
-		{"useitem_invbutton1_outside", OpLastUseItem, TriggerInvButton1, "last_useitem"},
-		{"useslot_proc_default", OpLastUseSlot, TriggerProc, "last_useslot"},
-		{"useslot_opheld1_outside", OpLastUseSlot, TriggerOpHeld1, "last_useslot"},
-		{"targetslot_proc_default", OpLastTargetSlot, TriggerProc, "last_targetslot"},
-		{"targetslot_invbutton1_outside", OpLastTargetSlot, TriggerInvButton1, "last_targetslot"},
-		{"targetslot_opheldu_outside", OpLastTargetSlot, TriggerOpHeldU, "last_targetslot"},
+		{"item_proc_default", OpLastItem, TriggerProc, "LAST_ITEM"},
+		{"item_inv_buttond_outside", OpLastItem, TriggerInvButtonD, "LAST_ITEM"},
+		{"slot_proc_default", OpLastSlot, TriggerProc, "LAST_SLOT"},
+		{"slot_apnpcu_outside", OpLastSlot, TriggerApNpcU, "LAST_SLOT"},
+		{"useitem_proc_default", OpLastUseItem, TriggerProc, "LAST_USEITEM"},
+		{"useitem_opheldt_outside", OpLastUseItem, TriggerOpHeldT, "LAST_USEITEM"},
+		{"useitem_invbutton1_outside", OpLastUseItem, TriggerInvButton1, "LAST_USEITEM"},
+		{"useslot_proc_default", OpLastUseSlot, TriggerProc, "LAST_USESLOT"},
+		{"useslot_opheld1_outside", OpLastUseSlot, TriggerOpHeld1, "LAST_USESLOT"},
+		{"targetslot_proc_default", OpLastTargetSlot, TriggerProc, "LAST_TARGETSLOT"},
+		{"targetslot_invbutton1_outside", OpLastTargetSlot, TriggerInvButton1, "LAST_TARGETSLOT"},
+		{"targetslot_opheldu_outside", OpLastTargetSlot, TriggerOpHeldU, "LAST_TARGETSLOT"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,7 +112,7 @@ func TestLastOpsTriggerAllowlistRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("want allowlist rejection, got nil")
 			}
-			if want := tc.errSub + " is not safe to use in this trigger"; err.Error() != want {
+			if want := strings.ToLower(tc.errSub) + " is not safe to use in this trigger"; err.Error() != want {
 				t.Errorf("err = %q, want %q", err.Error(), want)
 			}
 		})

@@ -49,9 +49,12 @@ func (s *Server) processNpcHunt(n *Npc) {
 	// matches TS Npc.ts:164 "hunt && hunt.type !== HuntModeType.PLAYER".
 	// HuntModePlayer is driven instead by the world-level pass
 	// processNpcHuntPlayers (mirroring TS World.processWorld at
-	// World.ts:577-589), which runs before processNpcs each tick. huntClock
-	// is still advanced here for player hunts (TS Npc.ts:169 is outside the
-	// non-player guard), so the world pass's huntAll sees a current clock.
+	// World.ts:577-589 @2e3bcf43), which runs before processNpcs each tick.
+	// huntClock is still advanced here for player hunts (TS Npc.ts:169 is
+	// outside the non-player guard), so the world pass's huntAll sees a
+	// current clock. The already-resolved hunt is passed down — TS
+	// Npc.ts:165 @2e3bcf43 `this.huntAll(hunt);` (the pin range changed
+	// huntAll from no-arg re-derivation to caller-passed).
 	if hunt.Type != objtype.HuntModePlayer {
 		n.huntAll(s, hunt)
 	}
@@ -60,7 +63,7 @@ func (s *Server) processNpcHunt(n *Npc) {
 
 // processNpcHuntPlayers is the world-level player-hunt pass: every alive,
 // observed NPC whose hunt config is HuntModePlayer acquires a player
-// huntTarget this tick. Mirrors TS World.processWorld (World.ts:577-589).
+// huntTarget this tick. Mirrors TS World.processWorld (World.ts:603-617).
 //
 // This must run BEFORE processNpcs so the huntTarget set here is converted
 // into a real interaction by the same tick's consumeHuntTarget (TS order:
@@ -69,15 +72,21 @@ func (s *Server) processNpcHunt(n *Npc) {
 // attacked, because the per-NPC turn() hunt (processNpcHunt) deliberately
 // skips HuntModePlayer.
 //
-// Gate (TS World.ts:579-584): isActive (the base Entity flag, i.e. !dead)
+// Gate (TS World.ts:607-612): isActive (the base Entity flag, i.e. !dead)
 // AND huntMode != -1 AND observers > 0 AND hunt.Type == HuntModePlayer.
 // TS does NOT skip delayed NPCs here ("Hunts will process even if the
-// npc is delayed during this portion", World.ts:580) — so this site
+// npc is delayed during this portion", World.ts:608) — so this site
 // must gate on the base `!n.dead` directly rather than calling
 // Npc.IsValid (which mirrors the stricter TS Npc.isValid override that
 // excludes delayed; see npc.go:453).
 func (s *Server) processNpcHuntPlayers() {
 	if s.rsbuf == nil || s.huntTypes == nil {
+		return
+	}
+	// rev-274 perf gate (TS World.ts:576 @dee467c8): the whole npc-hunt-
+	// players loop is wrapped in `if (this.getTotalPlayers() > 0)`. With no
+	// players online there is nothing to hunt; skip the per-NPC scan entirely.
+	if s.getTotalPlayers() == 0 {
 		return
 	}
 	for _, n := range s.npcLoop {
@@ -92,16 +101,34 @@ func (s *Server) processNpcHuntPlayers() {
 		}
 		hunt := s.huntTypes.Configs[n.huntMode]
 		if hunt != nil && hunt.Type == objtype.HuntModePlayer {
+			// The resolved hunt is passed down — TS World.ts:582-585
+			// @2e3bcf43: `const hunt = HuntType.get(npc.huntMode); if (hunt
+			// && hunt.type === HuntModeType.PLAYER) { npc.huntAll(hunt); }`.
 			n.huntAll(s, hunt)
 		}
 	}
 }
 
 // huntAll dispatches to a hunted-type variant and sets huntTarget.
-// Matches TS Npc.ts:249-277. Variants are stubs at NAI-7; NAI-8
-// fills huntPlayers; NAI-9 fills huntNpcs/huntObjs/huntLocs.
+// Matches TS Npc.huntAll at Npc.ts:251-279 @2e3bcf43. Variants are stubs
+// at NAI-7; NAI-8 fills huntPlayers; NAI-9 fills huntNpcs/huntObjs/huntLocs.
+//
+// rev-254 (pin range 43e02957..2e3bcf43): hunt is once again passed by
+// the caller — TS `huntAll(hunt: HuntType): void` (the internal
+// `HuntType.get(this.huntMode)` re-derivation was removed). Both callers
+// (processNpcHunt and processNpcHuntPlayers) resolve hunt for their gate
+// checks and hand it down. s is a Go-only plumbing param for the variant
+// iterators.
+//
+// Go-defensive guard: nil hunt no-ops (TS would have thrown at the
+// caller's HuntType.get on an invalid id).
 func (n *Npc) huntAll(s *Server, hunt *objtype.HuntType) {
 	n.huntTarget = nil
+
+	if hunt == nil {
+		return
+	}
+
 	if n.huntClock < hunt.Rate-1 {
 		return
 	}
@@ -272,35 +299,36 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 				continue
 			}
 
-			// checkInv (TS Npc.ts:959-969 @e1dea19f): if CheckInv is set,
-			// compute quantity per the CheckObj or CheckObjParam branch — in
-			// that order, first one set wins — then evaluate
-			// CheckHuntCondition. With neither set the quantity is 0 and the
-			// inventory is never looked up. (There is no category branch at
-			// this pin.)
+			// checkInv (TS Npc.ts:1034-1046 @1d25566c): if CheckInv is set,
+			// compute quantity per the CheckObj, CheckObjParam or CheckObjCat
+			// branch — in that order, first one set wins — then evaluate
+			// CheckHuntCondition. With none of the three set the quantity is
+			// 0 and the inventory is never looked up.
 			//
-			// The inventory is Player.getInventory's (Player.ts:1415-1439),
+			// The inventory is Player.getInventory's (Player.ts:1467-1491),
 			// which invLookupView.Get ports: a shared inv is the world's, and
 			// one the player has not touched yet is created on the spot —
 			// stock included — and stays in player.invs (so it reaches the
 			// save when its scope is perm).
 			//
 			// PORTING-EXCEPTION (hunt-inv-throw): for an inv id with no
-			// InvType getInventory returns null and invTotal / invTotalParam
-			// throw. Nothing between here and World.cycle catches it (the
-			// player hunt runs in processWorld, World.ts:574-587), so cycle's
-			// catch removes every player and calls process.exit(1). goscape
-			// does not take the server down for a bad hunt config: the
+			// InvType getInventory returns null and invTotal / invTotalParam /
+			// invTotalCat throw. Nothing between here and World.cycle catches
+			// it (the player hunt runs in processWorld, World.ts:577-590), so
+			// cycle's catch removes every player and calls process.exit(1).
+			// goscape does not take the server down for a bad hunt config: the
 			// quantity stays 0 and the condition decides.
 			if hunt.CheckInv != -1 {
 				quantity := 0
-				if hunt.CheckObj != -1 || hunt.CheckObjParam != -1 {
+				if hunt.CheckObj != -1 || hunt.CheckObjParam != -1 || hunt.CheckObjCat != -1 {
 					if pInv := (invLookupView{s: s}).Get(p, hunt.CheckInv); pInv != nil {
 						if hunt.CheckObj != -1 {
 							quantity = pInv.GetItemCount(hunt.CheckObj)
-						} else {
+						} else if hunt.CheckObjParam != -1 {
 							quantity = invTotalParam(pInv, hunt.CheckObjParam,
 								s.objTypes, s.paramTypes)
+						} else {
+							quantity = invTotalCat(pInv, hunt.CheckObjCat, s.objTypes)
 						}
 					}
 				}
@@ -318,7 +346,7 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 }
 
 // invTotalParam is TS Player._invTotalParam with stack=false
-// (Player.ts:1668-1694 @e1dea19f) for the hunt, which has no ScriptState: the sum of
+// (Player.ts:1718-1744) for the hunt, which has no ScriptState: the sum of
 // ObjType.Params[param] over every slot holding an item with a known obj id,
 // the param's DefaultInt standing in where the obj has no int value for it
 // (ParamHelper.getIntParam: a string value counts as absent).
@@ -365,13 +393,48 @@ func invTotalParam(inv *inventory.Inventory, param int,
 	return total
 }
 
+// invTotalCat sums the stack counts of every item in inv whose ObjType
+// category is `category`. Mirrors TS Player.invTotalCat (Player.ts:1709-1716):
+//
+//	container.itemsFiltered.filter(obj => ObjType.get(obj.id).category == category)
+//	    .reduce((count, obj) => count + obj.count, 0)
+//
+// The same computation as the INV_TOTALCAT script handler
+// (pkg/script/handlers_inv.go), for the hunt path which has no ScriptState.
+//
+// PORTING-EXCEPTION (hunt-inv-throw): an item whose id has no ObjType makes
+// TS throw (`.category` of undefined), which from the hunt ends the process
+// (see huntPlayers). Here such an item is not counted.
+func invTotalCat(inv *inventory.Inventory, category int, objs *objtype.ObjTypeConfigs) int {
+	if inv == nil || objs == nil {
+		return 0
+	}
+	total := 0
+	for _, it := range inv.Items {
+		if it == nil || it.Id < 0 || it.Id >= len(objs.Configs) {
+			continue
+		}
+		ot := objs.Configs[it.Id]
+		if ot == nil {
+			continue
+		}
+		if ot.Category == category {
+			total += it.Count
+		}
+	}
+	return total
+}
+
 // consumeHuntTarget converts a hunt-phase result (n.huntTarget) into
 // interaction state. Matches TS Npc.consumeHuntTarget at
-// Engine-TS/.../Npc.ts:887-919.
+// Engine-TS/.../Npc.ts:893-925 @2e3bcf43.
 //
 // Control flow:
 //   - Entry guards: huntTarget non-nil, huntMode in bounds, hunt config
 //     non-nil, hunt.Type != HuntModeOff. Any guard fires → no-op.
+//     The hunt-config nil guard is the Go analog of the 93b6e557
+//     undefined-guard at TS Npc.ts:897 @2e3bcf43: `if (!this.huntTarget
+//     || typeof hunt === 'undefined' || hunt.type === HuntModeType.OFF)`.
 //   - Branch on hunt.FindNewMode:
 //     QUEUE1..QUEUE20 → fire TriggerAiQueueN directly via runNpcScript.
 //     else           → n.SetInteraction(InteractionScript, huntTarget,

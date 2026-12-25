@@ -1,5 +1,5 @@
 {
- "source": "@2004scape/rsbuf 225.1.7 (wasm), the rsbuf build Engine-TS @e1dea19f depends on",
+ "source": "@2004scape/rsbuf 225.1.7 (wasm), the rsbuf build Engine-TS @ba0a2ae0 depends on",
  "cases": [
   {
    "name": "player-face-entity-on-add",

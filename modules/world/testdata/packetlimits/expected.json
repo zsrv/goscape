@@ -1,5 +1,5 @@
 {
- "pin": "e1dea19f",
+ "pin": "ba0a2ae0",
  "source": "src/engine/entity/NetworkPlayer.ts decodeIn()/read(), run under bun by gen.ts",
  "limits": {
   "client": 20,

@@ -32,7 +32,7 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 
 // TestRemovePlayerOnTick_PendingLoginIsNoOp pins the TS
 // World.removePlayer guard (`if (player.slot === -1) return;`,
-// World.ts:1587-1590 @e1dea19f) for a Player that is still only queued in
+// World.ts:1602-1605 @1d25566c) for a Player that is still only queued in
 // s.newPlayers.
 //
 // Regression: a removal that reached a still-pending Player made
@@ -124,9 +124,7 @@ func TestProcessLogins_WorldFullReleasesTickRef(t *testing.T) {
 
 	// Fill every slot so addPlayer returns errWorldFull.
 	s.playersMu.Lock()
-	for i := 1; i < len(s.players); i++ {
-		s.players[i] = &Player{}
-	}
+	s.players = newPlayerList(1)
 	s.playersMu.Unlock()
 
 	c.dropConnRef()

@@ -25,12 +25,13 @@ import (
 )
 
 // runSmokePack implements the `smoke-pack` verb: a best-effort driver
-// over all 11 packall.PackAll stages (PackConfigs + 10 downstream) plus
-// the standalone Worldmap packer, with per-stage logging and an end-of-run
-// summary table. See docs/superpowers/specs/2026-05-17-smoke-pack-verb-design.md
-// for the design contract. The first 11 stages mirror pkg/packall/packall.go;
-// Worldmap is appended last (TS parity keeps it out of PackAll itself but it
-// produces a Jagfile worth byte-pinning against the TS reference).
+// over all PackAll stages (PackConfigs + downstream) plus the standalone
+// Worldmap packer, with per-stage logging and an end-of-run summary table.
+// See docs/superpowers/specs/2026-05-17-smoke-pack-verb-design.md for the
+// design contract. The stages mirror pkg/packall/packall.go; Worldmap is
+// appended last as an explicit re-run stage. (Since 254 the Maps stage
+// already packs the worldmap when maps were rebuilt — TS Pack.js:383-385
+// @ 2e3bcf43; the standalone stage forces a repack for inspection.)
 //
 // Exit codes:
 //
@@ -115,7 +116,11 @@ func runSmokePack(args []string, stdout, stderr io.Writer) int {
 		effectiveDataPack = effectiveOut
 	}
 	runStart := time.Now()
-	results := runStages(*contentDir, effectiveOut, effectiveDataPack, *refDir, *stopOnError, verify(), logger)
+	results, err := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, verify(), logger)
+	if err != nil {
+		fmt.Fprintf(stderr, "smoke-pack: cache setup failed: %v\n", err)
+		return 3
+	}
 	totalElapsed := time.Since(runStart)
 	printSummary(stdout, results, totalElapsed, *refDir != "")
 
@@ -329,20 +334,19 @@ func safeRun(fn func() error) (err error) {
 	return fn()
 }
 
-// runStages drives all 11 PackAll stages plus the standalone Worldmap
-// packer best-effort (PackConfigs + 11 downstream). PackConfigs is
-// special: if it fails, all 11 downstream stages render as SKIP because
-// they consume the *pack.Registry it produces. When refDir != "", every
-// successful stage is also byte-diffed against the same relpath under
-// refDir; results are attached to stageResult.Diffs.
+// runStages drives all PackAll stages plus the standalone Worldmap packer
+// best-effort. PackConfigs is special: if it fails, all downstream stages
+// render as SKIP because they consume the *pack.Registry it produces. When
+// refDir != "", every successful stage is also byte-diffed against the same
+// relpath under refDir; results are attached to stageResult.Diffs.
 //
 // verify is the build-verification settings every stage runs under, as in
 // packall.PackAll: with the defaults a stage whose output fails a check is an
 // ERR row, and a PackConfigs failure skips everything after it.
-func runStages(srcDir, outDir, dataPackDir, refDir string, stopOnError bool, verify pack.Verify, logger *slog.Logger) []stageResult {
+func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, verify pack.Verify, logger *slog.Logger) ([]stageResult, error) {
 	pack.ClearFsCache()
 
-	results := make([]stageResult, 0, 11)
+	results := make([]stageResult, 0, 16)
 
 	// prevSnapshot is the outDir state after the most recently
 	// successful stage. Empty when refDir is unset (snapshots are
@@ -352,29 +356,29 @@ func runStages(srcDir, outDir, dataPackDir, refDir string, stopOnError bool, ver
 		prevSnapshot, _ = snapshotOutDir(outDir)
 	}
 
+	// PackConfigs: special — owns the registry the others use.
 	logger.Info("stage_start", "stage", "PackConfigs")
 	pcStart := time.Now()
 	var reg *pack.Registry
 	pcErr := safeRun(func() error {
-		var err error
-		reg, err = pack.PackConfigsForRegistry(srcDir, outDir, verify)
-		return err
+		reg = pack.NewPackRegistry(srcDir, verify)
+		return pack.PackConfigsForPackAll(srcDir, outDir, reg)
 	})
 	pcElapsed := time.Since(pcStart)
 	pcFiles, pcBytes, _ := walkOutDir(outDir)
 	if pcErr != nil || reg == nil {
 		if pcErr == nil {
-			pcErr = fmt.Errorf("PackConfigsForRegistry returned nil registry")
+			pcErr = fmt.Errorf("PackConfigsForPackAll returned nil registry")
 		}
 		logger.Error("stage_err", "stage", "PackConfigs", "elapsed_ms", pcElapsed.Milliseconds(), "files", pcFiles, "bytes", pcBytes, "err", pcErr)
 		results = append(results, stageResult{Name: "PackConfigs", Status: stageErr, Elapsed: pcElapsed, OutputFiles: pcFiles, OutputBytes: pcBytes, Err: pcErr})
 		for _, name := range []string{
-			"ClientInterface", "RunServerCompiler", "Title", "Media", "Texture",
+			"ClientInterface", "CompilerSymbols", "RunServerCompiler", "Title", "Media", "Texture",
 			"Wordenc", "Sound", "Graphics", "Midi", "Maps", "Worldmap",
 		} {
 			results = append(results, stageResult{Name: name, Status: stageSkip})
 		}
-		return results
+		return results, nil
 	}
 	pcDiffs, pcPrev := computeStageDiffs(refDir, outDir, prevSnapshot)
 	prevSnapshot = pcPrev
@@ -387,15 +391,19 @@ func runStages(srcDir, outDir, dataPackDir, refDir string, stopOnError bool, ver
 	}
 	rest := []stage{
 		{"ClientInterface", func() error { return clientinterface.Pack(reg, srcDir, outDir) }},
+		{"CompilerSymbols", func() error {
+			symbolsDir := filepath.Join(filepath.Dir(outDir), "symbols")
+			return compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir)
+		}},
 		{"RunServerCompiler", func() error { return compiler.RunServerCompiler(srcDir, outDir, dataPackDir) }},
-		{"Title", func() error { return sprites.PackTitle(srcDir, outDir) }},
-		{"Media", func() error { return sprites.PackMedia(srcDir, outDir) }},
+		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, verify) }},
+		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, verify) }},
 		{"Texture", func() error { return sprites.PackTexture(reg, srcDir, outDir) }},
-		{"Wordenc", func() error { return wordenc.Pack(srcDir, outDir) }},
+		{"Wordenc", func() error { return wordenc.Pack(rawDir, outDir, verify) }},
 		{"Sound", func() error { return audio.PackSound(reg, srcDir, outDir) }},
 		{"Graphics", func() error { return graphics.Pack(reg, srcDir, outDir) }},
 		{"Midi", func() error { return audio.PackMidi(srcDir, outDir) }},
-		{"Maps", func() error { return maps.Pack(srcDir, outDir) }},
+		{"Maps", func() error { return maps.Pack(srcDir, outDir, maps.ChecksFor(reg, rawDir, verify)) }},
 		{"Worldmap", func() error { return worldmap.Pack(srcDir, outDir) }},
 	}
 	for i, st := range rest {
@@ -411,7 +419,7 @@ func runStages(srcDir, outDir, dataPackDir, refDir string, stopOnError bool, ver
 				for _, remaining := range rest[i+1:] {
 					results = append(results, stageResult{Name: remaining.name, Status: stageSkip})
 				}
-				return results
+				return results, nil
 			}
 			continue
 		}
@@ -420,7 +428,7 @@ func runStages(srcDir, outDir, dataPackDir, refDir string, stopOnError bool, ver
 		logger.Info("stage_done", "stage", st.name, "elapsed_ms", elapsed.Milliseconds(), "files", files, "bytes", bytesSum)
 		results = append(results, stageResult{Name: st.name, Status: stageOK, Elapsed: elapsed, OutputFiles: files, OutputBytes: bytesSum, Diffs: diffs})
 	}
-	return results
+	return results, nil
 }
 
 // computeStageDiffs is a no-op when refDir is empty. Otherwise it

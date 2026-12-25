@@ -19,12 +19,13 @@ import (
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/io/protocol"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
+	"github.com/zsrv/goscape/pkg/midi"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/packall"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/tapper"
-	"github.com/zsrv/goscape/pkg/util/ttlcache"
 	"github.com/zsrv/goscape/pkg/wordenc/encfilter"
 	"github.com/zsrv/goscape/pkg/zone"
 )
@@ -38,11 +39,6 @@ type SignalHandler interface {
 	// Stop blocked Loop method.
 	Stop()
 }
-
-// tsSocketCloseDelay is the 1000 of TS TcpClientSocket.close
-// (`setTimeout(() => this.socket.end(), 1000)`, TcpClientSocket.ts:22
-// @e1dea19f).
-const tsSocketCloseDelay = 1000 * time.Millisecond
 
 type Server struct {
 	handler     SignalHandler
@@ -113,8 +109,8 @@ type Server struct {
 	// by bridgesCancel mid-flight.
 	saveWg sync.WaitGroup
 
-	// logoutRequests is TS World.logoutRequests (World.ts:804-813, 822,
-	// 2326 @e1dea19f): the usernames of players who have LEFT the world and
+	// logoutRequests is TS World.logoutRequests (World.ts:794-803, 811,
+	// 2238 @1d25566c): the usernames of players who have LEFT the world and
 	// whose final save has not yet been accepted by the login server. A
 	// login for one of them is turned away with reply 5 until it has. The
 	// value counts in-flight saves for the name. Guarded by
@@ -123,29 +119,23 @@ type Server struct {
 	logoutRequests   map[string]int
 	logoutRequestsMu sync.Mutex
 
-	// addressLoginCache tracks per-remote-IP login attempts in a 60s
-	// window. Populated only when cfg.NodeProduction=true and
-	// cfg.NodeRateLimitAddressLogin>0. Mirrors TS World.loginAddressAttempts
-	// (Engine-TS/src/engine/World.ts:176). Bare-IP keys (port stripped).
-	addressLoginCache *ttlcache.Cache[string, int]
-	// deviceLoginCache tracks per-(uid@address) login attempts in a 15s
-	// window. Populated only when cfg.NodeProduction=true and
-	// cfg.NodeRateLimitDeviceLogin>0. Mirrors TS World.loginDeviceAttempts
-	// (Engine-TS/src/engine/World.ts:177).
-	deviceLoginCache *ttlcache.Cache[string, int]
-
-	players [2048]*Player
-	// playerLoop is TS World.playerLoop (World.ts:146 @e1dea19f), the
-	// address-bucketed table every per-tick pass over the players iterates;
-	// players above is the slot array and says nothing about order. See
-	// playerLoopTable. (Until this was ported the loop was a flat,
-	// login-ordered slice, recorded as exception gap-db-datastruct-4.)
-	playerLoop playerLoopTable
+	// players bundles the rev-254 World player containers (TS
+	// World.ts:145-148 @2e3bcf43, upstream a8186b95): the protocol slot
+	// array (`players: (Player|null)[2048]`, lowest-free assignment via
+	// getNextPlayerSlot) plus the IP-bucketed playerLoop
+	// (HashTable<Player>(8)) that fixes per-tick processing order.
+	// players.all() iterates the playerLoop (bucket order then login
+	// order), NOT slot order. Keeps PORTING-EXCEPTION
+	// (gap-db-datastruct-4) closed, now via the playerLoop port.
+	// TS refs: login insert World.ts:875-922, removePlayer
+	// World.ts:1576-1599, getNextPlayerSlot World.ts:1634-1642,
+	// getTotalPlayers World.ts:1691-1702.
+	players    *playerList
 	newPlayers []*Player // guarded by playersMu; drained by processLogins
 	playersMu  sync.RWMutex
 	// playerScratch is the reusable snapshot buffer behind snapshotPlayers
 	// (tick.go). Tick-goroutine-only: the per-tick passes that snapshot
-	// playerLoop run strictly sequentially on the tick goroutine, so one
+	// players run strictly sequentially on the tick goroutine, so one
 	// buffer serves them all. Off-tick snapshotters (saveAllOnShutdown)
 	// must keep allocating their own copies.
 	playerScratch []*Player
@@ -161,32 +151,13 @@ type Server struct {
 	// lastTickNano/currentTickAtomic/lastCycleMillis mirror tick-goroutine
 	// state into atomics so HealthSnapshot (arch-29.6) can be called from
 	// any goroutine (the ondemand /healthz + /debug/status handlers) without
-	// racing s.currentTick, which is tick-goroutine-owned. Stamped together,
-	// once per tick, by stampTick (tick.go, immediately after s.currentTick++)
-	// — zero locks added to the tick path. lastCycleMillis carries the just-
-	// completed tick's wall-clock work duration (rev-225 has no lastCycleStats
-	// array, so stampTick receives time.Since(start) directly from the loop).
+	// taking playersMu or racing s.currentTick/s.lastCycleStats, which are
+	// tick-goroutine-owned. Stamped together, once per tick, by stampTick
+	// (tick.go, immediately after s.currentTick++) — zero locks added to
+	// the tick path.
 	lastTickNano      atomic.Int64 // UnixNano of the last completed tick; 0 before the first tick
 	currentTickAtomic atomic.Int64 // snapshot of s.currentTick
-	lastCycleMillis   atomic.Int64 // last tick's wall-clock work duration in ms
-
-	// cycleStats is TS World.cycleStats (World.ts:161 @e1dea19f): what the
-	// current cycle spent in each of its phases, in ms, and the bytes it
-	// read from and wrote to clients. Indexed by the stat* constants
-	// (world_stats.go). Tick goroutine only. TS's second array,
-	// lastCycleStats (World.ts:160), is not kept: at this pin TS copies
-	// into it at the end of the cycle and nothing reads it.
-	cycleStats [numWorldStats]uint16
-
-	// playerCount is the live player count HealthSnapshot reports as
-	// PlayersOnline (arch-29.6). rev-225 stores players in a bare
-	// [2048]*Player array (no playerList wrapper with an atomic count), so
-	// this atomic is maintained at the two guarded write sites: incremented
-	// in addPlayer on a successful slot claim, decremented in
-	// removePlayerInternal only past its slot-identity guard (making a double
-	// removal idempotent — the count never drifts negative). Read lock-free
-	// from any goroutine.
-	playerCount atomic.Int32
+	lastCycleMillis   atomic.Int64 // snapshot of lastCycleStats[statCycle]
 
 	// bootTime is the boot-grace reference CheckReady measures against
 	// (ready.go): how long this world has been allowed to reach its first
@@ -201,6 +172,12 @@ type Server struct {
 	// Mirrors TS World.shutdownTick (World.ts:166). NAI-182.
 	shutdownTick int
 
+	// mapUpdateTick is the tick on which the players in mapUpdatePlayers are
+	// logged out because the map they are on has changed; -1 when none are
+	// waiting for that. See map_update.go. TS World.mapUpdateTick.
+	mapUpdateTick    int
+	mapUpdatePlayers map[*Player]struct{}
+
 	// shutdownGraceful is set by Server.processShutdown when zero
 	// players remain after a reboot. The tick loop returns when set,
 	// and world.go runFn distinguishes this from an "unexpected" stop
@@ -212,11 +189,6 @@ type Server struct {
 	// ::speed dev-block cheat (NAI-188; mirrors TS World.tickRate).
 	// Read/written exclusively on the tick goroutine.
 	tickRate time.Duration
-	// socketCloseDelay is how long a connection the server has closed stays
-	// open: TS TcpClientSocket.close ends the socket 1000 ms after the call
-	// (TcpClientSocket.ts:19-23 @e1dea19f). NewServer sets it; a Server built
-	// by hand in a test closes at once.
-	socketCloseDelay time.Duration
 
 	// gracefulExit is closed by Server.processShutdown to unblock
 	// Server.Run()'s errChan select. Distinct from s.quit (which is
@@ -279,9 +251,16 @@ type Server struct {
 
 	// wordenc filters player-visible chat text through the RS2 word-encoding
 	// substitution rules loaded from the wordenc jagfile. Populated at
-	// NewServer via encfilter.Load; test paths inject encfilter.Empty().
-	// TS ref: Engine-TS/src/cache/wordenc/WordEnc.ts:37-44.
+	// NewServer via encfilter.Load(cfg.WordEncPath) (default
+	// "data/raw/wordenc"); test paths inject encfilter.Empty(). TS ref:
+	// Engine-TS/src/cache/wordenc/WordEnc.ts:35-37.
 	wordenc *encfilter.Filter
+
+	// midi holds the names of the songs and jingles by id and how long each
+	// plays, read at world start (TS Midi.load). PlaySong and PlayJingle send
+	// the client the name; the lengths are PlayJingle's delay and the
+	// MIDI_LENGTH op. Nil-safe: without it no track has a name.
+	midi *midi.Cache
 
 	npcs          [8192]*Npc
 	npcLoop       []*Npc
@@ -337,12 +316,15 @@ type Server struct {
 	loggerBridge              LoggerBridge
 
 	// bridgesCtx is the parent context for fire-and-forget gRPC calls
-	// from grpcFriendsBridge / loginGRPCBridgeMod and from the inline
-	// PlayerLogout / PlayerForceLogout / PlayerAutosave / PlayerLogin
-	// goroutines spawned in server.go and tick.go. Each call wraps it
-	// with a per-call WithTimeout (bridgeCallTimeout). bridgesCancel is
-	// invoked from Shutdown so in-flight bridge calls observe cancellation
-	// promptly instead of running until their per-call deadline.
+	// from grpcFriendsBridge / loginGRPCBridgeMod, from the inline login-side
+	// PlayerLogout (sendPlayerLogoutWithRetry) and PlayerAutosave
+	// goroutines spawned in server.go, and from the friends
+	// PlayerLogin / PlayerLogout mutations that server.go and tick.go now
+	// enqueue on the single friendsMutationDispatcher worker (arch-29.13)
+	// instead of spawning a goroutine per call. Each call wraps it with a
+	// per-call WithTimeout (bridgeCallTimeout). bridgesCancel is invoked
+	// from Shutdown so in-flight bridge calls observe cancellation promptly
+	// instead of running until their per-call deadline.
 	// Arc 18 R3 — concurrency / shutdown-safety.
 	bridgesCtx    context.Context
 	bridgesCancel context.CancelFunc
@@ -388,7 +370,7 @@ type Server struct {
 	sessionLogs   []SessionLog
 
 	// wealthTransactions / wealthGroups are TS World.wealthTransactions and
-	// World.wealthTransactionGroup (World.ts:173-174 @e1dea19f): the
+	// World.wealthTransactionGroup (World.ts:173-174 @1d25566c): the
 	// cycle's wealth events, appended by addWealthEvent and emptied by
 	// processWealthEvents at the end of every tick. wealthGroups keeps the
 	// grouped records in the order their groups were opened (a JS Map's
@@ -398,6 +380,15 @@ type Server struct {
 	wealthTransactions []WealthTransaction
 	wealthGroups       []WealthTransaction
 	wealthGroupIndex   map[wealthGroupKey]int
+
+	// Login rate-limit attempt counters (rev-254 A4). Mirror TS
+	// World.loginAddressAttempts / loginDeviceAttempts (World.ts:176-177
+	// @2e3bcf43): per-remote-address (60s TTL) and per-uid@address (15s
+	// TTL) counters consulted by handleLogin when NodeProduction is on.
+	// Zero values are ready to use; internally mutex-guarded (handleLogin
+	// runs on per-connection goroutines). See login_ratelimit.go.
+	loginAddressAttempts ttlAttemptCache
+	loginDeviceAttempts  ttlAttemptCache
 
 	testPathfinder pathfinderForTarget // injected by tests; nil in production
 
@@ -429,11 +420,6 @@ type Server struct {
 	// impossible.
 	rebuildResult chan rebuildResult
 
-	// rebuildProgress carries the worker's "Packing changes" line (TS
-	// dev_progress) to the tick, which broadcasts it. Depth 1, non-blocking
-	// send; drained ahead of rebuildResult.
-	rebuildProgress chan string
-
 	// rebuildMu guards rebuildBusy + rebuildPending.
 	// Held only across state transitions; never across packFn.
 	rebuildMu sync.Mutex
@@ -448,12 +434,12 @@ type Server struct {
 	rebuildPending bool
 
 	// packFn is the function the worker invokes. Defaults to
-	// packall.PackAll; test code overrides to avoid 7s real-content packs.
-	packFn func(srcDir, outDir, dataPackDir string) error
+	// packall.Build; test code overrides to avoid 7s real-content packs.
+	packFn func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error)
 
 	// reloadFn is the function the tick-drain invokes on success. Defaults
-	// to s.Reload; test code overrides to record invocations / inject errors.
-	reloadFn func(clearInvs bool) error
+	// to s.reload; test code overrides to record invocations / inject errors.
+	reloadFn func(clearInvs bool, changed map[string]bool) error
 
 	// watchSessionFn is the function runContentWatcher's supervisor loop
 	// invokes for each fsnotify watcher session. Defaults to
@@ -493,6 +479,15 @@ type Server struct {
 	// tick keeps writing into a dead connection's buffers (arch-28.4a).
 	removalQueue []func()
 	removalMu    sync.Mutex
+
+	// cycleStats/lastCycleStats mirror TS World.cycleStats /
+	// lastCycleStats (Uint16Array(12), World.ts — both pins; the surface
+	// is new to goscape at rev-244 B4, closing a pre-existing 225-era
+	// gap). Tick-goroutine-owned; uint16 wrap is TS-faithful.
+	// worldStats.go defines the stat constants and the three helpers
+	// (addCycleTime, resetCycleTimes, snapshotCycleStats).
+	cycleStats     [numWorldStats]uint16
+	lastCycleStats [numWorldStats]uint16
 }
 
 // appendNewPlayer queues a player for registration on the next tick.
@@ -518,13 +513,12 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	}
 
 	s := &Server{
-		cfg:              cfg,
-		socketCloseDelay: tsSocketCloseDelay,
-		handler:          handler,
-		loginClient:      loginClient,
-		friendsClient:    friendsClient,
-		tap:              tap,
-		quit:             make(chan struct{}),
+		cfg:           cfg,
+		handler:       handler,
+		loginClient:   loginClient,
+		friendsClient: friendsClient,
+		tap:           tap,
+		quit:          make(chan struct{}),
 
 		log:              logger.With("component", compServer),
 		invs:             make(map[int]*inventory.Inventory),
@@ -533,20 +527,13 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		locObjTracker:    newLocObjTracker(),
 		rsbuf:            rsbuf.New(),
 		shutdownTick:     -1,
+		mapUpdateTick:    -1,
 		tickRate:         defaultTickRate,
 		gracefulExit:     make(chan struct{}),
 		rebuildReq:       make(chan struct{}, 1),
 		rebuildResult:    make(chan rebuildResult, 1),
-		rebuildProgress:  make(chan string, 1),
 		relayActionQueue: make(chan func(), 64),
-
-		// Login rate-limit caches. TTLs mirror TS World.ts:176-177.
-		// Address: 60s window, Device: 15s window. Allocated even when
-		// the gate is disabled so the wiring stays uniform — cost is
-		// one empty map per server instance.
-		addressLoginCache: ttlcache.New[string, int](60 * time.Second),
-		deviceLoginCache:  ttlcache.New[string, int](15 * time.Second),
-
+		players:          newPlayerList(2048),
 		// ready.go's boot grace is measured from here: module init, which
 		// is ≈ process start and precedes the slow startingFn work (cache
 		// load, Listen, WorldStartup) the grace is meant to cover.
@@ -561,10 +548,10 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.pmCount.Store(1)
 	s.initChildLoggers(logger)
 	s.rsaKey = rsaKey
-	s.packFn = func(srcDir, outDir, dataPackDir string) error {
-		return packall.PackAll(srcDir, outDir, dataPackDir, cfg.packVerify())
+	s.packFn = func(srcDir, outDir, dataPackDir, rawDir string) (packall.Result, error) {
+		return packall.Build(srcDir, outDir, dataPackDir, rawDir, cfg.packVerify())
 	}
-	s.reloadFn = s.Reload
+	s.reloadFn = s.reload
 	s.watchSessionFn = s.runWatchSession
 	s.runScriptFn = s.runScript
 	s.tickBodyFn = s.tickOnce
@@ -583,14 +570,23 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	// the field doc comment — so this stays a plain allocation, no
 	// goroutine spawn, safe during NewServer/module-init.
 	s.friendsMutationDispatcher = newFriendsMutationDispatcher(logger.With("component", compFriends))
-	s.friendsBridge = defaultFriendsBridge(friendsClient, int32(cfg.NodeID), s.friendsMutationDispatcher, logger.With("component", compFriends))
+	s.friendsBridge = defaultFriendsBridge(friendsClient, int32(cfg.NodeID), cfg.NodeProfile, s.friendsMutationDispatcher, logger.With("component", compFriends))
 	s.friendsDispatcher = newEmitFriendsDispatcher(s, logger.With("component", compFriends))
-	s.friendsAdminBridge = defaultFriendsAdminBridge(friendsClient, logger.With("component", compFriends))
+	s.friendsAdminBridge = defaultFriendsAdminBridge(friendsClient, cfg.NodeProfile, logger.With("component", compFriends))
 	// Slice 5b: production dispatcher composes the slice-5a slog
 	// dispatcher with WorldStateOps so each RELAY_* event both logs
 	// AND applies its world-state effect.
 	innerSlog := newSlogWorldEventsDispatcher(logger.With("component", compFriends))
 	s.worldEventsDispatcher = newActionWorldEventsDispatcher(innerSlog, s)
+	// arch-29.8: the world-events subscriber goroutine (talks to friends over
+	// the bridge client) is spawned by startWorldEventsSubscriber, called from
+	// world.go's startingBody — NOT here. Construction must not spawn
+	// goroutines that call out to a peer server before that peer is
+	// guaranteed to be up; the module DAG only guarantees friends is Running
+	// by the time world's OWN starting phase runs (World: {Common, Login,
+	// Friends} in cmd/goscape/app/modules.go), not by the time NewServer
+	// (called from world.New, which runs during world's module initFn,
+	// before any service reaches Running) returns.
 	s.loginBridgeMod = defaultLoginBridgeMod(loginClient, s.bridgesCtx, logger.With("component", compLogin))
 	s.loggerBridge = NewSlogLoggerBridge(logger, s.cfg.NodeID, s.cfg.NodeProfile)
 	s.locOps = &serverLocOps{s: s}
@@ -739,24 +735,28 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	}
 	s.componentTypes = componentTypes
 
-	// Load word-encoding filter. TS ref: Engine-TS/src/cache/wordenc/WordEnc.ts:37-44.
-	s.wordenc, err = encfilter.Load(cfg.CachePath)
+	// Load word-encoding filter from the raw jagfile. Rev-244: TS dropped the
+	// existence check and hardcoded "data/raw/wordenc" — missing file is now a
+	// fatal boot error. TS ref: Engine-TS/src/cache/wordenc/WordEnc.ts:35-37.
+	// cfg.WordEncPath defaults to that same literal, resolved against the
+	// process working directory as before; embedders may override it.
+	s.wordenc, err = encfilter.Load(cfg.WordEncPath)
 	if err != nil {
 		return nil, fmt.Errorf("load wordenc: %w", err)
 	}
 
+	s.scriptProvider = script.NewProvider(s.log)
 	// Scripts (World.reload -> ScriptProvider.load, World.ts:272-285 and
-	// ScriptProvider.ts:35-88 @e1dea19f):
+	// ScriptProvider.ts:35-91 @1d25566c):
 	//   - an empty script.dat / script.idx, or scripts from another compiler
-	//     version, stop the reference at startup (printFatalError exits), and
-	//     stop goscape too;
+	//     version, stop the reference at start-up (printFatalError exits),
+	//     and stop goscape too;
 	//   - one script that does not decode costs the whole pack: the reference
-	//     logs "There was an issue while reloading scripts." and runs with NO
+	//     says "There was an issue while reloading scripts." and runs with NO
 	//     scripts, and so does goscape;
 	//   - DEVIATION (crash): a missing file, or a pack whose framing is
 	//     truncated, kills the reference with an uncaught exception; goscape
 	//     starts, without scripts, and says so.
-	s.scriptProvider = script.NewProvider(s.log)
 	if count, err := s.scriptProvider.Load(filepath.Join(cfg.CachePath, "server")); err != nil {
 		if errors.Is(err, script.ErrNoServerCache) || errors.Is(err, script.ErrCompilerVersion) {
 			return nil, fmt.Errorf("load scripts: %w", err)
@@ -767,27 +767,20 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		s.log.Info("script provider loaded", "count", count)
 	}
 
-	for _, spawn := range s.gamemap.NpcSpawns() {
-		if spawn.TypeID < 0 || spawn.TypeID >= len(npcTypes.Configs) {
-			continue
-		}
-		typ := npcTypes.Configs[spawn.TypeID]
-		if !shouldSpawnNpc(typ, cfg.NodeMembers) {
-			continue
-		}
-		n := NewNpc(0, spawn.TypeID, spawn.X, spawn.Z, spawn.Level, typ)
-		if err := s.addNpc(n, -1, true); err != nil {
-			s.log.Warn("npc registry full; dropping remaining spawns", "err", err)
-			break
-		}
-	}
-
+	s.spawnStaticNpcs()
 	s.populateStaticLocsIntoZones()
 	s.populateStaticObjsIntoZones()
 
 	// Build the initial concurrent-reader snapshot now that all type-config
 	// fields have been populated. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
 	s.storeConfigsSnapshot()
+
+	// The names and lengths of the songs and jingles: TS Midi.load, called
+	// from World.start before reload() (@ba0a2ae0). A cache without a track
+	// list gets a "No MIDI pack found." and plays none.
+	s.midi = midi.Load(cfg.CachePath, func(format string, args ...any) {
+		s.log.Warn(fmt.Sprintf(format, args...))
+	})
 
 	return s, nil
 }
@@ -826,20 +819,27 @@ func (s *Server) startWorldEventsSubscriber() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.worldEventsCancel = cancel
-	sub := newWorldEventsSubscriber(s.friendsClient, int32(s.cfg.NodeID), s.worldEventsDispatcher, s.logFriends)
+	sub := newWorldEventsSubscriber(s.friendsClient, int32(s.cfg.NodeID), s.cfg.NodeProfile, s.worldEventsDispatcher, s.logFriends)
 	go sub.run(ctx)
 }
 
 // shouldSpawnNpc gates a boot-time NPC spawn against the world's members
-// flag, mirroring TS GameMap.loadNpcs (GameMap.ts:131): a members-only
-// NpcType (npcType.members == true) spawns only on a members world
-// (this.members == true). The TS expression
+// flag, mirroring TS GameMap.loadNpcs (GameMap.ts:132 at pin 9aadcec4): a
+// members-only NpcType (npcType.members == true) spawns only on a members
+// world (this.members == true). The TS expression
 // `(npcType.members && this.members) || !npcType.members` reduces to:
-// skip iff npcType is members-only AND world is F2P. The tile F2P gate
-// (GameMap.ts:122-124) is already enforced upstream in
+// skip iff npcType is members-only AND world is F2P.
+//
+// At the 254 pin (GameMap.ts:132-136 @2e3bcf43) the members gate wraps
+// Npc construction, so getNextNid() is only consumed for NPCs that pass.
+// goscape's analog is spawnBootNpc (npc_registry.go [gamemap-2]) which
+// calls shouldSpawnNpc BEFORE allocNpcSlot. shouldSpawnNpc itself is the
+// gate predicate.
+//
+// The tile F2P gate (GameMap.ts:122-124) is already enforced upstream in
 // pkg/gamemap/load.go's loadNPCs and stays orthogonal to this gate.
-// A nil typ is also rejected (the spawn loop's pre-existing nil-guard
-// is folded in here for a single early-out).
+// A nil typ is rejected by the spawn loop's bounds check before calling
+// spawnBootNpc — see [gamemap-2] in npc_registry.go.
 // [gamemap-1]
 func shouldSpawnNpc(typ *objtype.NpcType, worldMembers bool) bool {
 	if typ == nil {
@@ -849,6 +849,28 @@ func shouldSpawnNpc(typ *objtype.NpcType, worldMembers bool) bool {
 		return false
 	}
 	return true
+}
+
+// spawnStaticNpcs puts the npcs of the map into the world, at boot.
+func (s *Server) spawnStaticNpcs() {
+	for _, spawn := range s.gamemap.NpcSpawns() {
+		// Nil/bounds guard: invalid type IDs are rejected before nid
+		// consumption (TS GameMap.ts:126-129 at 9aadcec4 — printFatalError
+		// + continue fires before `new Npc`).
+		typ := configOrNil(s.npcTypes.Configs, spawn.TypeID)
+		if typ == nil {
+			s.logInvalidSpawn("npc", spawn.TypeID, spawn.X, spawn.Z)
+			continue
+		}
+		// 254 pin: spawnBootNpc gates on members BEFORE allocating a nid
+		// (TS GameMap.ts:132-136 @2e3bcf43 — the Npc ctor moved inside the
+		// members gate; the 244 nid-burn hoist is gone). [gamemap-2]
+		_, err := s.spawnBootNpc(typ, spawn.TypeID, spawn.X, spawn.Z, spawn.Level, s.cfg.NodeMembers)
+		if err != nil {
+			s.log.Warn("npc registry full; dropping remaining spawns", "err", err)
+			break
+		}
+	}
 }
 
 // populateStaticLocsIntoZones pushes each parsed static loc from the gamemap
@@ -864,12 +886,29 @@ func shouldSpawnNpc(typ *objtype.NpcType, worldMembers bool) bool {
 // in NAI-92 smoke).
 func (s *Server) populateStaticLocsIntoZones() {
 	for _, loc := range s.gamemap.StaticLocs() {
-		if s.locTypes != nil {
-			if lt := s.locTypeOrNil(loc.Type()); lt != nil && lt.BlockWalk {
-				s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange,
-					loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
-			}
-		}
+		s.placeStaticLoc(loc)
+	}
+}
+
+// placeStaticLoc puts one loc of the map into the world.
+func (s *Server) placeStaticLoc(loc *entitypkg.Loc) {
+	lt := s.locTypeOrNil(loc.Type())
+	// Collision is written REGARDLESS of active, gated only on blockwalk
+	// (TS GameMap.ts:280-282 @dee467c8: `if (type.blockwalk)
+	// changeLocCollision(...)`).
+	if lt != nil && lt.BlockWalk {
+		s.gamemap.ChangeLocCollision(loc.Shape(), loc.Angle(), lt.BlockRange,
+			loc.Length, loc.Width, lt.Active, loc.X, loc.Z, loc.Level, true)
+	}
+	// rev-274 zone-registration gate (TS GameMap.ts:284-286 @dee467c8:
+	// `if (type.active) { ...addStaticLoc(...) }`): a static loc is added
+	// to its owning zone ONLY when its LocType is active. Inactive locs
+	// still contribute collision (above) but are absent from the zone's
+	// loc list, so they cannot be op'd/animated as scenery. When the
+	// LocType registry is unloaded (lt == nil — the empty-cache test
+	// fixture path; TS would printFatalError on a missing type), preserve
+	// the prior permissive add since there is no active flag to consult.
+	if lt == nil || lt.Active != 0 {
 		z := s.zoneMap.Get(loc.Level, loc.X, loc.Z)
 		z.AddStaticLoc(loc)
 	}
@@ -899,9 +938,9 @@ func (s *Server) populateStaticObjsIntoZones() {
 // world.go's startingFn spawns run() in a goroutine and returns immediately,
 // so stoppingFn — and therefore Shutdown — can reach tickWg.Wait() before that
 // goroutine has been scheduled as far as the .Go() call here. Wait would then
-// see a zero counter, return at once, and the tick loop would start AFTER
-// Shutdown reported it finished, which is exactly what the tickWg doc comment
-// above promises cannot happen (Arc 18 R2). The race detector reports it as a
+// see a zero counter, return at once, and the loop would start AFTER Shutdown
+// reported it finished, which is exactly what the tickWg doc comment above
+// promises cannot happen (Arc 18 R2). The race detector reports it as a
 // write/read race on tickWg.
 //
 // Registering in the starting phase closes that window: startingBody
@@ -910,7 +949,7 @@ func (s *Server) populateStaticObjsIntoZones() {
 // dispatcher out of NewServer and into startingBody.
 //
 // A Server whose starting phase never ran has registered nothing, so
-// Shutdown's Wait returns immediately rather than wedging — which is what lets
+// Shutdown's Waits return immediately rather than wedging — which is what lets
 // tests construct a bare Server and call Shutdown directly
 // (conn_handler_test.go, server_shutdown_test.go).
 func (s *Server) startBackgroundLoops() {
@@ -998,7 +1037,7 @@ func (s *Server) Shutdown() {
 	s.log.Debug("all tcp connections closed")
 	// Arc 18 R2 — wait for the tick goroutine to observe s.quit and exit
 	// before returning from Shutdown. Without this, tick-phase code could
-	// still be running (touching s.sessionLogs / s.playerLoop / etc.)
+	// still be running (touching s.sessionLogs / s.players / etc.)
 	// after Shutdown returned. The tickWg is no-op for graceful-exit
 	// paths (processShutdown returns from runTickLoop without taking the
 	// quit branch, but Done still fires via the defer).
@@ -1019,3 +1058,26 @@ func (s *Server) Shutdown() {
 	s.bridgeWg.Wait()
 	s.log.Debug("player saves flushed")
 }
+
+var errWorldFull = errors.New("world full")
+
+// logoutSaveAttempts bounds sendPlayerLogoutWithRetry's retry loop
+// (arch-28.5): TS's login "server" is an in-process worker whose message
+// queue survives with the process, so a momentary outage never lost a
+// save; the gRPC split introduced a loss window (last-autosave rollback,
+// up to ~15 min) that a couple of retries close for restart-blip outages.
+// Retries abort early once bridgesCtx is cancelled (shutdown's
+// waitForSaveFlush stays bounded).
+const logoutSaveAttempts = 3
+
+// playerSaveFlushTimeout bounds how long Shutdown waits for in-flight save
+// RPCs to flush before cancelling bridgesCtx — long enough for one bridge
+// call (bridgeCallTimeout) plus margin, but bounded so a hung login server
+// cannot wedge shutdown indefinitely.
+const playerSaveFlushTimeout = bridgeCallTimeout + 2*time.Second
+
+// PlayerSaveRate is the autosave cadence in ticks. 1500 ticks at ~600ms
+// ≈ 15 minutes. Mirrors TS World.PLAYER_SAVERATE.
+const PlayerSaveRate = 1500
+
+const expectedRevision = revision.Expected

@@ -13,13 +13,12 @@ set -u
 side="$1"; scen="$2"; shift 2
 mkdir -p "$WORK/out"
 out="$WORK/out/$scen.$side.txt"; log="$WORK/out/$scen.$side.log"
-rm -f "$log"   # a stale log would answer the "DIFF ready" wait below
 SEED="${SEED:-12345}"
 if [ "$side" = ts ]; then
     cd "$WORK/ts"
     [ "${KEEP:-0}" = 1 ] || { rm -rf data/players db.sqlite; cp db.template.sqlite db.sqlite; }
     mkdir -p data/players
-    DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" bun run diffapp.ts > "$log" 2>&1 &
+    DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" node --import tsx diffapp.ts > "$log" 2>&1 &
     pid=$!; ctrl=127.0.0.1:$SERVERDIFF_TS_CTRL_PORT
 else
     cd "$WORK/go"
@@ -42,7 +41,5 @@ done
 rc=$?
 sleep 0.2
 kill $pid 2>/dev/null
-( sleep 3; kill -9 $pid 2>/dev/null ) &
-exec 2>/dev/null # the shell's own "Killed" notice for a bun that had to be killed
-wait $pid
+wait $pid 2>/dev/null
 exit $rc

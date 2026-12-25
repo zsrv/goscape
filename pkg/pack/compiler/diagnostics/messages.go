@@ -36,6 +36,9 @@ const (
 	MessageGenericTypeMismatch     = "Type mismatch: '%s' was given but '%s' was expected."
 	MessageGenericUnresolvedSymbol = "'%s' could not be resolved to a symbol."
 	MessageArithmeticInvalidType   = "Type mismatch: '%s' was given but 'int' or 'long' was expected."
+	// MessageIntegerValueOutOfRange mirrors TS INTEGER_VALUE_OUT_OF_RANGE
+	// (runescript 0.9.7).
+	MessageIntegerValueOutOfRange = "Integer value is out of range for type '%s'."
 
 	// Script node specific
 	MessageScriptRedeclaration             = "[%s,%s] is already defined."
@@ -54,14 +57,13 @@ const (
 	// Switch statement
 	MessageSwitchInvalidType      = "'%s' is not allowed within a switch statement."
 	MessageSwitchDuplicateDefault = "Duplicate default label."
+	MessageSwitchDuplicateCase    = "Duplicate case label is ignored because a later case uses the same value."
 	MessageSwitchCaseNotConstant  = "Switch case value is not a constant expression."
 
 	// Assignment
 	MessageAssignMultiArray = "Arrays are not allowed in multi-assignment statements."
 
-	// Expression statement. A message of the compiler's later versions
-	// (RuneScriptTS 4c2df97); the runescript 0.9.4 this pin bundles has no
-	// such warning and goscape reports none (TypeChecker.visitExpressionStatement).
+	// Expression statement
 	MessageExpressionStatementNoSideEffect = "Value is discarded."
 
 	// Condition
@@ -70,7 +72,9 @@ const (
 
 	// Binary expr
 	MessageBinopInvalidTypes = "Operator '%s' cannot be applied to '%s', '%s'."
-	MessageBinopTupleType    = "%s side of binary expressions can only have one type but has '%s'."
+	// MessageNullAmbiguous mirrors TS NULL_AMBIGUOUS (runescript 0.9.7).
+	MessageNullAmbiguous  = "Cannot infer type of 'null' from context."
+	MessageBinopTupleType = "%s side of binary expressions can only have one type but has '%s'."
 
 	// Call expr
 	MessageCommandReferenceUnresolved      = "'%s' cannot be resolved to a command."
@@ -85,6 +89,7 @@ const (
 
 	// Local
 	MessageLocalDeclarationInvalidType = "'%s' is not allowed to be declared as a type."
+	MessageLocalParameterInvalidType   = "'%s' is not allowed to be used as a parameter."
 	MessageLocalReferenceUnresolved    = "'$%s' cannot be resolved to a local variable."
 	MessageLocalReferenceNotArray      = "Access of indexed value of non-array type variable '$%s'."
 	MessageLocalArrayInvalidType       = "'%s' is not allowed to be used as an array."

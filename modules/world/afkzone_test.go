@@ -1,20 +1,24 @@
 package world
 
 import (
-	"math"
 	"testing"
 )
 
-// TestAfkChanceConstants pins the AFK roll constants to the values defined in
-// TS World.ts:128-129. AFK_CHANCE1 = 1/24, AFK_CHANCE2 = 1/12. A prior bug
-// used a hand-rounded 0.0167 (~2.5× too low) instead of the correct ~0.04167.
+// TestAfkChanceConstants pins the AFK roll constants to the 254 named
+// constants from TS World.ts:128-129 (pin 2e3bcf43):
+//
+//	private static readonly AFK_CHANCE1: number = 1 / (120 / 5); // 1/24
+//	private static readonly AFK_CHANCE2: number = 1 / (60 / 5);  // 1/12
+//
+// History: 225 used the fractions 1/24 / 1/12; 244 doubled them to inline
+// decimal literals (0.0833 / 0.1666); the 254 pin restores the fractions.
+// We pin the exact division expressions so the float64 values match TS.
 func TestAfkChanceConstants(t *testing.T) {
-	const eps = 1e-12
-	if math.Abs(afkChance1-1.0/24.0) > eps {
-		t.Errorf("afkChance1: got %v, want %v (1/24)", afkChance1, 1.0/24.0)
+	if afkChance1 != 1.0/24.0 {
+		t.Errorf("afkChance1: got %v, want 1/24 (TS AFK_CHANCE1 @2e3bcf43)", afkChance1)
 	}
-	if math.Abs(afkChance2-1.0/12.0) > eps {
-		t.Errorf("afkChance2: got %v, want %v (1/12)", afkChance2, 1.0/12.0)
+	if afkChance2 != 1.0/12.0 {
+		t.Errorf("afkChance2: got %v, want 1/12 (TS AFK_CHANCE2 @2e3bcf43)", afkChance2)
 	}
 	if afkChance2 <= afkChance1 {
 		t.Errorf("afkChance2 (%v) must be strictly greater than afkChance1 (%v)", afkChance2, afkChance1)

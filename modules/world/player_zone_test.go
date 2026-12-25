@@ -26,8 +26,7 @@ func newZoneTestPlayer(t *testing.T, s *Server, slot, x, z, level int) (*Player,
 	// the production REBUILD path: rebuildScenery → ... → rebuildZones.
 	_ = p.buildArea.rebuildScenery(0)
 	p.buildArea.rebuildZones()
-	s.players[slot] = p
-	s.addToLoop(p)
+	s.players.set(slot, p)
 	return p, cc
 }
 
@@ -78,9 +77,9 @@ func TestUpdateZonesSendsPartialEnclosedForActiveZone(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("expected zone packets, got none")
 	}
-	// Expect: FullFollows (opcode 135, 2 payload) + PartialFollows wrapper
-	// (opcode 7, 2 payload) + OpLocAddChange (59, 4 payload) for the replay
-	// + PartialEnclosed (162, -2) with the current-tick shared bytes.
+	// Expect: FullFollows (opcode 131, 2 payload) + PartialFollows wrapper
+	// (opcode 94, 2 payload) + OpLocAddChange (232, 4 payload) for the replay
+	// + PartialEnclosed (233, -2) with the current-tick shared bytes.
 	// That's at minimum 4 packets → many bytes. Assert > 15 bytes as a smoke test.
 	if len(got) < 15 {
 		t.Errorf("got %d bytes, expected many (full+partial+replay+enclosed)", len(got))
@@ -159,7 +158,7 @@ func TestWriteFullFollowsSkipsThisTickTransitions(t *testing.T) {
 	p.writeFullFollows(z, 100)
 	p.client.flushWrite()
 	got := <-received
-	// Only the FullFollows header (opcode 135 + 2 header bytes = 3 bytes).
+	// Only the FullFollows header (opcode 131 + 2 header bytes = 3 bytes).
 	if len(got) != 3 {
 		t.Errorf("want exactly 3 bytes (FullFollows header, no replay); got %d", len(got))
 	}
@@ -168,7 +167,7 @@ func TestWriteFullFollowsSkipsThisTickTransitions(t *testing.T) {
 func TestPartialFollowsFiltersByReceiverID(t *testing.T) {
 	s := newZoneTestServer(t)
 	// Player at slot 7. The receiver of a zone event is a hash64 (TS
-	// `event.receiver64 !== player.hash64`, Zone.ts:190 @e1dea19f).
+	// `event.receiver64 !== player.hash64`, Zone.ts:214 @1d25566c).
 	p, cc := newZoneTestPlayer(t, s, 7, 3094, 3106, 0)
 	p.username37 = 1001
 	p.uid = composeUID(p.username37, 7)
@@ -256,7 +255,7 @@ func TestPartialFollowsHidesPrivateDropFromNonOwnerByHash64(t *testing.T) {
 	got := <-received
 	// The UpdateZonePartialFollows header (opcode + 2 bytes) and nothing
 	// behind it: TS writes the header whenever the zone has an event this
-	// tick, before filtering by receiver (Zone.ts:185-188 @e1dea19f). This
+	// tick, before filtering by receiver (Zone.ts:208-211 @1d25566c). This
 	// test used to expect no bytes at all.
 	if len(got) != 3 {
 		t.Errorf("non-owner must receive the bare header (3 bytes); got %d (%v)", len(got), got)
@@ -330,7 +329,7 @@ func TestFullFollowsHidesPrivateDropFromNonOwnerInReplay(t *testing.T) {
 // schedules LifecycleTick > current; RemoveLoc sets IsActive=false AND removes
 // the loc from z.Locs, so no Despawn+!IsActive state is reachable in production).
 // Wire shape: FullFollows header (3) + LocAddChange (5) = 8 bytes. Loc replay
-// carries no PartialFollows wrapper (TS Zone.ts:150-163 @e1dea19f); this test
+// carries no PartialFollows wrapper (TS Zone.ts:174-187 @1d25566c); this test
 // used to expect one.
 func TestWriteFullFollows_DespawnActiveLoc_EmitsLocAddChange(t *testing.T) {
 	s := newZoneTestServer(t)

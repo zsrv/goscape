@@ -105,15 +105,10 @@ func render(evs []event, conn string, withTicks, dropFloating bool) []string {
 
 // floating reports packets that originate from the friend server. Engine-TS
 // writes them to the socket when the friend server's answer arrives, between
-// ticks (World.onFriendMessage -> Player.write -> socket, World.ts:1942-1990
-// @e1dea19f); goscape applies the answer at the start of the next tick. The
+// ticks (World.onFriendMessage -> Player.write -> socket, World.ts @ba0a2ae0); goscape applies the answer at the start of the next tick. The
 // stream order is compared like any other packet's; only the tick they are
 // attributed to is left out of the TICKS pass, since the driver cannot tell
 // "end of tick N" from "between N and N+1".
-//
-// The end of a connection is NOT floating: both servers keep a socket they
-// have closed open for one second (TcpClientSocket.ts:19-23 @e1dea19f;
-// outboundWriter.closeDelay), and the driver sees it end in the same place.
 func floating(line string) bool {
 	for _, name := range []string{"UPDATE_IGNORELIST", "UPDATE_FRIENDLIST", "MESSAGE_PRIVATE"} {
 		if strings.Contains(line, "< "+name+" ") {

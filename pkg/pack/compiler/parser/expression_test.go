@@ -16,89 +16,32 @@ func parseSingleExprStmt(t *testing.T, src string) ast.Expression {
 	return es.Expression
 }
 
-func TestParseExpression_IntegerDecimal(t *testing.T) {
-	e := parseSingleExprStmt(t, "42")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 42 {
-		t.Errorf("Value = %d, want 42", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerNegative(t *testing.T) {
-	e := parseSingleExprStmt(t, "-5")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != -5 {
-		t.Errorf("Value = %d, want -5", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerHex(t *testing.T) {
-	e := parseSingleExprStmt(t, "0xff")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 0xff {
-		t.Errorf("Value = %d, want 0xff", il.Value)
-	}
-}
-
-// The compiler this pin bundles (@lostcityrs/runescript 0.9.4) has no binary
-// literal: `0b1010` is an identifier there ("'0b1010' could not be resolved
-// to a symbol.", RUN), and it is parsed as one here.
-func TestParseExpression_IntegerBinIsAnIdentifier(t *testing.T) {
-	e := parseSingleExprStmt(t, "0b1010")
-	id, ok := e.(*ast.Identifier)
-	if !ok {
-		t.Fatalf("expr = %T, want *Identifier", e)
-	}
-	if id.Text != "0b1010" {
-		t.Errorf("Text = %q, want 0b1010", id.Text)
-	}
-}
-
-// TestIntegerLiteral_ReferenceCompilerVectors: the value each literal is
-// compiled to by the compiler this pin bundles, @lostcityrs/runescript 0.9.4
-// — RUN through Engine-TS's tools/pack/Compiler.ts under bun on
-// `[proc,t]()(int) return(<literal>);` and read back out of the script.dat
-// it wrote. The reference keeps parseInt's JavaScript number and wraps it to
-// 32 bits when it writes the operand; nothing is out of range. goscape
-// reported every value outside the int range as a syntax error.
-func TestIntegerLiteral_ReferenceCompilerVectors(t *testing.T) {
-	for text, want := range map[string]int32{
-		"5":                    5,
-		"-5":                   -5,
-		"007":                  7,
-		"2147483647":           2147483647,
-		"2147483648":           -2147483648,
-		"-2147483648":          -2147483648,
-		"-2147483649":          2147483647,
-		"99999999999":          1215752191,
-		"-99999999999":         -1215752191,
-		"9007199254740993":     0, // 2^53 + 1 is the double 2^53
-		"12345678901234567890": -350287872,
-		"1234567890123456789012345678901234567890": 0,
-		"0x7fffffff":          2147483647,
-		"0x80000000":          -2147483648,
-		"0xffffffff":          -1,
-		"0X1F":                31,
-		"0x100000000":         0,
-		"0x1ffffffffffffffff": 0,
+// The parser keeps an integer literal as written — text plus radix, the
+// `0x` / `0b` prefix dropped (TS AstBuilder.ts:297-307 @ runescript 0.9.7).
+// Its value is type checking's business, so a literal too large for any type
+// still parses.
+func TestParseExpression_IntegerLiteralIsTextAndRadix(t *testing.T) {
+	for _, tc := range []struct {
+		src, value string
+		radix      int
+	}{
+		{"42", "42", ast.RadixDecimal},
+		{"-5", "-5", ast.RadixDecimal},
+		{"007", "007", ast.RadixDecimal},
+		{"0xff", "ff", ast.RadixHexadecimal},
+		{"0XaB", "aB", ast.RadixHexadecimal},
+		{"0b1010", "1010", ast.RadixBinary},
+		{"99999999999999999999999999", "99999999999999999999999999", ast.RadixDecimal},
+		{"0x1ffffffffffffffffffff", "1ffffffffffffffffffff", ast.RadixHexadecimal},
 	} {
-		e := parseSingleExprStmt(t, text)
+		e := parseSingleExprStmt(t, tc.src)
 		il, ok := e.(*ast.IntegerLiteral)
 		if !ok {
-			t.Errorf("%s: expr = %T, want *IntegerLiteral", text, e)
-			continue
+			t.Fatalf("%s: expr = %T, want *IntegerLiteral", tc.src, e)
 		}
-		if il.Value != want {
-			t.Errorf("%s: Value = %d, want %d", text, il.Value, want)
+		if il.Value != tc.value || il.Radix != tc.radix || il.NumberValue != nil {
+			t.Errorf("%s: got {%q radix %d number %v}, want {%q radix %d number <nil>}",
+				tc.src, il.Value, il.Radix, il.NumberValue, tc.value, tc.radix)
 		}
 	}
 }
@@ -320,7 +263,7 @@ func TestParseExpression_StringWithPTagIsJoinedWithPTagPart(t *testing.T) {
 
 // TestParse_StarCallNeedsItsSecondList: `name*(…)` is a star command only
 // with its second argument list (starCallAhead). Every row is from a RUN of
-// the bundled runescript 0.9.4 over the statement on line 2 of a proc
+// the bundled runescript 0.9.7 over the statement on line 2 of a proc
 // (fixture vectors n-star-*): the sources without a syntax error there must
 // parse here, and the first syntax error of the others must be at the same
 // column — the `*`, where goscape reported the token after the first list.

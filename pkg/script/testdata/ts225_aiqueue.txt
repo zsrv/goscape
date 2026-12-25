@@ -1,0 +1,13 @@
+#pack 0
+NPC_QUEUE	-1	script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was -1.		-
+NPC_QUEUE	0		116	116=none
+NPC_QUEUE	1		117	117=[ai_queue1,_]
+NPC_QUEUE	19		135	135=[ai_queue19,_]
+NPC_QUEUE	20	script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 20.		-
+NPC_QUEUE	21	script error: npc_queue An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21.		-
+NPC_WALKTRIGGER	-1	script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was -1.	-1	-
+NPC_WALKTRIGGER	0		-1	-
+NPC_WALKTRIGGER	1		0	117=[ai_queue1,_]
+NPC_WALKTRIGGER	19		18	135=[ai_queue19,_]
+NPC_WALKTRIGGER	20	script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 20.	-1	-
+NPC_WALKTRIGGER	21	script error: npc_walktrigger An input for a AIQueue was out of range. Range should be: 0 to 19. Input was 21.	-1	-

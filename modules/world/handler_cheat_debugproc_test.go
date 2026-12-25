@@ -39,11 +39,11 @@ func (p *debugprocParam) UnmarshalJSON(b []byte) error {
 }
 
 // TestMarshalDebugprocArgsMatchTS replays testdata/debugproc/expected.json.
-// The file was produced by RUNNING Engine-TS @e1dea19f under bun:
+// The file was produced by RUNNING Engine-TS @1d25566c under bun:
 // testdata/debugproc/gen.ts cuts the parameter loop out of
-// ClientCheatHandler.handle (ClientCheatHandler.ts:66-146) and the split of
+// ClientCheatHandler.handle (ClientCheatHandler.ts:67-146) and the split of
 // the arguments into int and string locals out of the ScriptState
-// constructor (ScriptState.ts:135-145), as text, and runs them on a list of
+// constructor (ScriptState.ts:134-144), as text, and runs them on a list of
 // cheats.
 //
 //	bun run testdata/debugproc/gen.ts <Engine-TS checkout> > testdata/debugproc/expected.json
@@ -120,7 +120,7 @@ func TestMarshalDebugprocArgsMatchTS(t *testing.T) {
 // TestDebugprocScriptNameMatchesTS: which script a cheat is looked up under
 // as a debugproc, for a given node_debugproc_char. The expected values were
 // produced by RUNNING the head of ClientCheatHandler.handle and its
-// debugproc test (ClientCheatHandler.ts:46-61 @e1dea19f), cut out of the
+// debugproc test (ClientCheatHandler.ts:47-62 @1d25566c), cut out of the
 // pinned file as text, under bun; "" is "not a debugproc" (the lookup was
 // never made).
 func TestDebugprocScriptNameMatchesTS(t *testing.T) {
@@ -161,14 +161,14 @@ func TestHandleClientCheat_DebugprocCharLongerThanOneCharacter(t *testing.T) {
 	stageDebugprocSuspendScript(t, s, "~ping", []byte{})
 
 	// Not a debugproc: no command is called "~~ping", so TS :686 `return true`.
-	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, cheatPayload("~~ping")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686")(handleClientCheat(p, cheatPayload("~~ping")))
 	if p.faceSquareX != -1 {
 		t.Errorf("faceSquareX = %d: a debugproc ran for \"~~ping\" with node_debugproc_char \"~~\"", p.faceSquareX)
 	}
 
 	// With the one-character setting the same cheat is [debugproc,~ping].
 	s.cfg.NodeDebugprocChar = "~"
-	handlerResult(t, true, "ClientCheatHandler.ts:619")(handleClientCheat(p, cheatPayload("~~ping")))
+	handlerResult(t, true, "ClientCheatHandler.ts:686")(handleClientCheat(p, cheatPayload("~~ping")))
 	if p.faceSquareX == -1 {
 		t.Error("[debugproc,~ping] did not run for \"~~ping\" with node_debugproc_char \"~\"")
 	}

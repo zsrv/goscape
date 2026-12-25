@@ -21,7 +21,7 @@ import (
 // rebuiltOnce (on *Player) is goscape's spelling of TS's first-build
 // sentinel. TS starts originX at -1, which makes the reload test in
 // BuildArea.rebuildNormal true the first time it runs — in Player.onLogin
-// (Player.ts:486). goscape's onLogin makes the same call; the bool rather
+// (Player.ts:503). goscape's onLogin makes the same call; the bool rather
 // than the origin value decides it. The buildArea struct otherwise matches
 // TS one-to-one (4 fields + backref + 3 methods).
 type buildArea struct {
@@ -30,7 +30,7 @@ type buildArea struct {
 	activeZones map[int]bool
 	// activeZoneOrder lists activeZones in the order rebuildZones added
 	// them. TS's activeZones is a Set, which iterates in insertion order
-	// (NetworkPlayer.updateZones, NetworkPlayer.ts:310 @e1dea19f); a Go map
+	// (NetworkPlayer.updateZones, NetworkPlayer.ts:306 @1d25566c); a Go map
 	// does not, so the zones' packets used to leave in a different order
 	// every tick. Read it through activeZoneList().
 	activeZoneOrder []int
@@ -70,17 +70,10 @@ func (b *buildArea) clear(reconnecting bool) {
 // current zone, intersected with the 13×13-zone build-area window
 // centered on origin.
 //
-// Called from two sites:
-//
-//  1. handleRebuildGetMaps (data_map.go:153) — after client confirms
-//     maps loaded post-REBUILD_NORMAL.
-//  2. updateBuildArea (player.go, top of processOut) — per-tick zone
-//     transition (NAI-142, mirroring TS NetworkPlayer.ts:269-271).
-//
-// Both sites fire on the same tick on a REBUILD path; rebuildZones
-// resets activeZones at its top, so the duplication is idempotent.
-// Matches TS ordering (TS World.ts:1097 → NetworkPlayer.updateMap also
-// calls rebuildZones unconditionally on lastZone change).
+// Called from updateBuildArea (player.go, top of processOut) — per-tick
+// zone transition (NAI-142, mirroring TS NetworkPlayer.ts:269-271) — and from
+// handleRebuildGetMaps, once the client has been sent its maps. rebuildZones
+// resets activeZones at its top, so the two do not get in each other's way.
 func (b *buildArea) rebuildZones() {
 	p := b.player
 	b.activeZones = map[int]bool{}
@@ -213,9 +206,9 @@ func (b *buildArea) rebuildNormal() {
 	if !b.shouldRebuild() {
 		return
 	}
-	ms := b.rebuildScenery(p.client.server.currentTick)
+	mapsquares := b.rebuildScenery(p.client.server.currentTick)
 	p.reconnecting = false
-	sendRebuildNormal(p, ms)
+	sendRebuildNormal(p, mapsquares)
 }
 
 // activeZoneList returns the active zones in TS Set order (see

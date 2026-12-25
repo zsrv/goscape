@@ -7,6 +7,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 )
 
@@ -23,8 +24,7 @@ func setupInfoPlayer(t *testing.T, s *Server, slot, x, z, level int) *Player {
 	p.originX, p.originZ = x, z
 	p.lastTickX, p.lastTickZ, p.lastLevel = x, z, level
 	p.slot = slot
-	s.players[slot] = p
-	s.addToLoop(p)
+	s.players.set(slot, p)
 	p.active = true
 	if s.rsbuf != nil {
 		s.rsbuf.AddPlayer(int32(slot))
@@ -98,6 +98,26 @@ func TestSayProducesSayBlockOnTheWire(t *testing.T) {
 	wantInfoBlock(t, payload, []byte{rsbuf.MaskSay, 'h', 'e', 'l', 'l', 'o', '\n'})
 }
 
+// TestSecondHitReplacesTheFirstOnTheWire_Player: a player has one hitmark at
+// this revision (Player.applyDamage, Player.ts:1903-1916 @ba0a2ae0), so of two
+// hits in one tick PLAYER_INFO has the second, with the health both left.
+func TestSecondHitReplacesTheFirstOnTheWire_Player(t *testing.T) {
+	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	p := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
+	p.baseLevels[objtype.PlayerStatHitpoints] = 50
+	p.levels[objtype.PlayerStatHitpoints] = 50
+	p.Damage(3, 0)
+	p.Damage(5, 1)
+
+	s.processInfo()
+	wantInfoBlock(t, infoPayload(t, p, "PLAYER_INFO", p.updatePlayers), []byte{rsbuf.MaskDamage, 5, 1, 42, 50})
+}
+
 // trackNpcs runs one whole info tick for the observer, so that the npcs
 // around it are in its tracked set and a later tick's block for them is the
 // high-definition one (the npc's own masks, nothing forced).
@@ -106,4 +126,25 @@ func trackNpcs(t *testing.T, s *Server, observer *Player) {
 	s.processInfo()
 	infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
 	s.processCleanup()
+}
+
+// TestSecondHitReplacesTheFirstOnTheWire_Npc is the same for an npc, in the
+// NPC_INFO of a player beside it.
+func TestSecondHitReplacesTheFirstOnTheWire_Npc(t *testing.T) {
+	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	if err := s.gamemap.Init(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	observer := setupInfoPlayer(t, s, 1, 3095, 3106, 0)
+	n := setupNpc(t, s, 3094, 3106, 0)
+	n.baseLevels[objtype.NpcStatHitpoints] = 50
+	n.levels[objtype.NpcStatHitpoints] = 50
+	trackNpcs(t, s, observer)
+	n.Damage(3, 0)
+	n.Damage(5, 1)
+
+	s.processInfo()
+	wantInfoBlock(t, infoPayload(t, observer, "NPC_INFO", observer.updateNpcs), []byte{rsbuf.NpcMaskDamage, 5, 1, 42, 50})
 }

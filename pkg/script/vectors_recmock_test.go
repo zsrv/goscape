@@ -209,6 +209,11 @@ func (r *recPlayer) SetRun(a0 int) {
 	r.mockPlayer.SetRun(a0)
 }
 
+func (r *recPlayer) SetTempRun(a0 int) {
+	r.rec.call(r.label, "SetTempRun", false, a0)
+	r.mockPlayer.SetTempRun(a0)
+}
+
 func (r *recPlayer) RunEnergy() int {
 	r.rec.call(r.label, "RunEnergy", true)
 	return r.mockPlayer.RunEnergy()
@@ -254,9 +259,9 @@ func (r *recPlayer) OpenSide(a0 int) {
 	r.mockPlayer.OpenSide(a0)
 }
 
-func (r *recPlayer) OpenMainSide(a0 int, a1 int) {
-	r.rec.call(r.label, "OpenMainSide", false, a0, a1)
-	r.mockPlayer.OpenMainSide(a0, a1)
+func (r *recPlayer) OpenMainModalSide(a0 int, a1 int) {
+	r.rec.call(r.label, "OpenMainModalSide", false, a0, a1)
+	r.mockPlayer.OpenMainModalSide(a0, a1)
 }
 
 func (r *recPlayer) OpenTutorial(a0 int) {
@@ -319,14 +324,14 @@ func (r *recPlayer) IfSetColour(a0 int, a1 int) {
 	r.mockPlayer.IfSetColour(a0, a1)
 }
 
-func (r *recPlayer) IfSetPosition(a0 int, a1 int, a2 int) {
-	r.rec.call(r.label, "IfSetPosition", false, a0, a1, a2)
-	r.mockPlayer.IfSetPosition(a0, a1, a2)
-}
-
 func (r *recPlayer) IfSetRecol(a0 int, a1 int, a2 int) {
 	r.rec.call(r.label, "IfSetRecol", false, a0, a1, a2)
 	r.mockPlayer.IfSetRecol(a0, a1, a2)
+}
+
+func (r *recPlayer) IfSetPosition(a0 int, a1 int, a2 int) {
+	r.rec.call(r.label, "IfSetPosition", false, a0, a1, a2)
+	r.mockPlayer.IfSetPosition(a0, a1, a2)
 }
 
 func (r *recPlayer) IfSetTabActive(a0 int) {
@@ -334,9 +339,9 @@ func (r *recPlayer) IfSetTabActive(a0 int) {
 	r.mockPlayer.IfSetTabActive(a0)
 }
 
-func (r *recPlayer) SetResumeButtons(a0 int, a1 int, a2 int, a3 int, a4 int) {
-	r.rec.call(r.label, "SetResumeButtons", false, a0, a1, a2, a3, a4)
-	r.mockPlayer.SetResumeButtons(a0, a1, a2, a3, a4)
+func (r *recPlayer) AddResumeButton(a0 int) {
+	r.rec.call(r.label, "AddResumeButton", false, a0)
+	r.mockPlayer.AddResumeButton(a0)
 }
 
 func (r *recPlayer) LastCom() int {
@@ -599,14 +604,14 @@ func (r *recPlayer) LowMemory() bool {
 	return r.mockPlayer.LowMemory()
 }
 
-func (r *recPlayer) PlaySong(a0 string) {
+func (r *recPlayer) PlaySong(a0 int) {
 	r.rec.call(r.label, "PlaySong", false, a0)
 	r.mockPlayer.PlaySong(a0)
 }
 
-func (r *recPlayer) PlayJingle(a0 int, a1 string) {
-	r.rec.call(r.label, "PlayJingle", false, a0, a1)
-	r.mockPlayer.PlayJingle(a0, a1)
+func (r *recPlayer) PlayJingle(a0 int) {
+	r.rec.call(r.label, "PlayJingle", false, a0)
+	r.mockPlayer.PlayJingle(a0)
 }
 
 func (r *recPlayer) PlaySynth(a0 int, a1 int, a2 int) {
@@ -931,6 +936,16 @@ func (r *recNpc) TargetWithinMaxRange() bool {
 	return r.mockNpc.TargetWithinMaxRange()
 }
 
+func (r *recNpc) HasWaypoints() bool {
+	r.rec.call(r.label, "HasWaypoints", true)
+	return r.mockNpc.HasWaypoints()
+}
+
+func (r *recNpc) WaypointDestination() int {
+	r.rec.call(r.label, "WaypointDestination", true)
+	return r.mockNpc.WaypointDestination()
+}
+
 func (r *recNpc) HeroPointsClear() {
 	r.rec.call(r.label, "HeroPointsClear", false)
 	r.mockNpc.HeroPointsClear()
@@ -946,6 +961,11 @@ type recLoc struct {
 func (r *recLoc) LocType() int {
 	r.rec.call(r.label, "LocType", true)
 	return r.mockActiveLoc.LocType()
+}
+
+func (r *recLoc) BaseType() int {
+	r.rec.call(r.label, "BaseType", true)
+	return r.mockActiveLoc.BaseType()
 }
 
 func (r *recLoc) Coords() (int, int, int) {
@@ -1067,9 +1087,14 @@ func (r *recWorld) MapMembers() int {
 	return r.mockWorld.MapMembers()
 }
 
-func (r *recWorld) MapLive() int {
-	r.rec.call(r.label, "MapLive", true)
-	return r.mockWorld.MapLive()
+func (r *recWorld) MapProduction() int {
+	r.rec.call(r.label, "MapProduction", true)
+	return r.mockWorld.MapProduction()
+}
+
+func (r *recWorld) MidiTickLength(a0 int) int {
+	r.rec.call(r.label, "MidiTickLength", true, a0)
+	return r.mockWorld.MidiTickLength(a0)
 }
 
 func (r *recWorld) IsMapBlocked(a0 int, a1 int, a2 int) bool {

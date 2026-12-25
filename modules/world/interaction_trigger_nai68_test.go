@@ -219,12 +219,19 @@ func TestFireOpTriggerObjClearsWaypoints(t *testing.T) {
 func TestFireOpTriggerPlayerCapturesNextTargetFromScript(t *testing.T) {
 	s, clicker, target, _, _ := newPlayerTriggerFixture(t)
 
+	// 2e3bcf43: HINT_PL reads the secondary active player (the OPPLAYER
+	// trigger binds the clicked target into activePlayer2) — no uid
+	// lookup. Keep the target registered + active so the trigger fixture
+	// wiring stays realistic.
+	target.uid = 42
+	target.active = true
+
 	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1))
 
 	// Make target visible to rsbuf so the HINT_PL dispatch doesn't fail.
-	s.players[target.slot] = target
+	s.players.set(target.slot, target)
 	s.rsbuf.AddPlayer(int32(target.slot))
-	s.players[clicker.slot] = clicker
+	s.players.set(clicker.slot, clicker)
 	s.rsbuf.AddPlayer(int32(clicker.slot))
 
 	fireOpTriggerPlayer(clicker, s, target)
@@ -248,9 +255,13 @@ func TestFireOpTriggerPlayerClearsWaypoints(t *testing.T) {
 	clicker.waypointIndex = 4
 	clicker.waypoints[4] = 0x0EADBEEF
 
-	s.players[target.slot] = target
+	// 2e3bcf43: HINT_PL reads the secondary active player (no uid pop).
+	target.uid = 42
+	target.active = true
+
+	s.players.set(target.slot, target)
 	s.rsbuf.AddPlayer(int32(target.slot))
-	s.players[clicker.slot] = clicker
+	s.players.set(clicker.slot, clicker)
 	s.rsbuf.AddPlayer(int32(clicker.slot))
 
 	s.scriptProvider.Register(buildOpPlayerHintPlScript(script.TriggerOpPlayer1))

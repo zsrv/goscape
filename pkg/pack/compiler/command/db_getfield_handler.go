@@ -78,14 +78,13 @@ func (h *DbGetFieldCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext)
 		return
 	}
 
-	// Set the return type to the column's inner type.
-	// DbGetFieldCommandHandler.ts:50 at runescript 0.9.4: `context.expression
-	// .type = columnReturnType`. Where the column argument is no dbcolumn and
-	// passed the check all the same — a jump, whose `nothing` passes every
-	// check — that is undefined: the handler leaves the call without a
-	// type, and the type checker reports "Internal compiler error: Custom
-	// command handler did not assign return type." (RUN:
-	// `db_getfield(db_findnext, @l, 0)`).
+	// Set the return type to the column's inner type. A column argument
+	// that is no dbcolumn — a name that resolves to nothing or to something
+	// else — has none, and TS assigns that nothing (`context.expression.type
+	// = columnReturnType`, undefined): the expression is left without a
+	// type, which the type checker then reports as "Internal compiler error:
+	// Custom command handler did not assign return type." at the command.
+	// goscape used to set the error type here and report nothing more.
 	if columnReturnType != nil {
 		ctx.SetType(columnReturnType)
 	}

@@ -34,20 +34,20 @@ func captureMessages(t *testing.T, p *Player) func() []string {
 }
 
 // TestHandlers_DebugNoTriggerMessage pins the `else if
-// (Environment.NODE_DEBUG)` arm of six TS packet handlers: when no script
+// (Environment.node.debug)` arm of six TS packet handlers: when no script
 // answers the input, a debug world tells the player which trigger is
 // missing —
 //
 //	player.messageGame(`No trigger for [if_button,${com.comName}]`);                           IfButtonHandler.ts:36
 //	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${com.comName}]`);   InvButtonHandler.ts:57
 //	player.messageGame(`No trigger for [inv_buttond,${com.comName}]`);                         InvButtonDHandler.ts:54
-//	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${type.debugname}]`); OpHeldHandler.ts:72
-//	player.messageGame(`No trigger for [opheldt,${spellCom.comName}]`);                        OpHeldTHandler.ts:68
-//	player.messageGame(`No trigger for [opheldu,${objType.debugname}]`);                       OpHeldUHandler.ts:123
+//	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${obj.debugname}]`); OpHeldHandler.ts:70
+//	player.messageGame(`No trigger for [opheldt,${spellCom.comName}]`);                        OpHeldTHandler.ts:66
+//	player.messageGame(`No trigger for [opheldu,${objType.debugname}]`);                       OpHeldUHandler.ts:121
 //
-// (@e1dea19f) — and any other world says nothing. OPHELDT and OPHELDU follow
+// (@1d25566c) — and any other world says nothing. OPHELDT and OPHELDU follow
 // it with their unconditional "Nothing interesting happens.". goscape had
-// the default-op one (Player.ts:1092) and none of these six.
+// the default-op one (Player.ts:1139) and none of these six.
 func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 	cases := []struct {
 		name string
@@ -80,7 +80,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				s, p := setupInvButtonServer(t)
 				s.cfg.NodeDebug = debug
 				seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-					149: {RootLayer: 149, ComName: "inventory:inv", Iop: []string{"a", "b", "", "", ""}},
+					149: {RootLayer: 149, ComName: "inventory:inv", InventoryOptions: []string{"a", "b", "", "", ""}},
 				})
 				p.tabs[0] = 149
 				read := captureMessages(t, p)
@@ -121,7 +121,7 @@ func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 				s, p := setupOpHeldServer(t)
 				s.cfg.NodeDebug = debug
 				seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-					149: {RootLayer: 149, Operable: true, Usable: true},
+					149: {RootLayer: 149, Interactable: true, Usable: true},
 					200: {RootLayer: 200, ComName: "magic:wind_strike", ActionTarget: objtype.ComActionTargetHeld},
 				})
 				p.tabs[1] = 200

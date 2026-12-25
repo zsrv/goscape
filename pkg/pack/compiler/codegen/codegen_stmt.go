@@ -4,7 +4,6 @@ package codegen
 
 import (
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -34,20 +33,19 @@ func (g *CodeGenerator) visitIfStatement(is *ast.IfStatement) {
 		falseTarget = ifElse
 	}
 	g.generateCondition(is.Condition, g.block, ifTrue, falseTarget)
+	g.Instruction(Branch, falseTarget, lexer.NodeSourceLocation{})
 
-	// if_true block. The trailing Branch carries no source — mirrors TS
-	// CodeGenerator.ts L254 (`this.instruction(Opcode.Branch, ifEnd)` with
-	// undefined source). A real source would inflate LineNumberTable with a
-	// spurious back-edge entry.
+	// if_true block.
 	g.bind(g.generateBlockLabel(ifTrue))
 	g.VisitNodeOrNull(is.ThenStatement)
-	g.Instruction(Branch, ifEnd, lexer.NodeSourceLocation{})
 
-	// Optional if_else block. Trailing Branch unsourced (TS L263).
+	// Optional if_else block, which the if_true block has to step over. That
+	// Branch carries no source, as in TS: a real source would inflate
+	// LineNumberTable with a spurious back-edge entry.
 	if ifElse != nil {
+		g.Instruction(Branch, ifEnd, lexer.NodeSourceLocation{})
 		g.bind(g.generateBlockLabel(ifElse))
 		g.VisitNodeOrNull(is.ElseStatement)
-		g.Instruction(Branch, ifEnd, lexer.NodeSourceLocation{})
 	}
 
 	// if_end block.
@@ -61,6 +59,7 @@ func (g *CodeGenerator) visitWhileStatement(ws *ast.WhileStatement) {
 
 	startBlock := g.bind(g.generateBlockLabel(whileStart))
 	g.generateCondition(ws.Condition, startBlock, whileBody, whileEnd)
+	g.Instruction(Branch, whileEnd, lexer.NodeSourceLocation{})
 
 	g.bind(g.generateBlockLabel(whileBody))
 	g.VisitNodeOrNull(ws.ThenStatement)
@@ -103,7 +102,8 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 		g.Instruction(Branch, target, lexer.NodeSourceLocation{})
 	}
 
-	for _, caseEntry := range ss.Cases {
+	seenKeys := map[any]ast.Expression{}
+	for i, caseEntry := range ss.Cases {
 		var caseLabel *Label
 		if caseEntry.IsDefault() {
 			if switchDefault == nil {
@@ -119,9 +119,17 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 			k := resolveConstantValue(keyExpr)
 			if k == nil {
 				diagnostics.ReportErrorAt(g.diagnostics, keyExpr,
-					diagnostics.MessageNullConstant, BundledClassName(keyExpr))
+					diagnostics.MessageNullConstant, opShorthand(keyExpr))
 				continue
 			}
+			// The table finds the last case of a key, so the earlier one
+			// is the one that does nothing.
+			seen := switchKeyIdentity(k)
+			if earlier, ok := seenKeys[seen]; ok {
+				diagnostics.ReportAt(g.diagnostics, earlier, diagnostics.DiagnosticWarning,
+					diagnostics.MessageSwitchDuplicateCase)
+			}
+			seenKeys[seen] = keyExpr
 			keys = append(keys, k)
 		}
 		table.AddCase(SwitchCase{Label: caseLabel, Keys: keys})
@@ -130,11 +138,23 @@ func (g *CodeGenerator) visitSwitchStatement(ss *ast.SwitchStatement) {
 		for _, st := range caseEntry.Statements {
 			g.VisitNodeOrNull(st)
 		}
-		// Case-trailer Branch unsourced (TS L380).
-		g.Instruction(Branch, switchEnd, lexer.NodeSourceLocation{})
+		// The last case ends where the switch does. Case-trailer Branch
+		// unsourced, as in TS.
+		if i < len(ss.Cases)-1 {
+			g.Instruction(Branch, switchEnd, lexer.NodeSourceLocation{})
+		}
 	}
 
 	g.bind(g.generateBlockLabel(switchEnd))
+}
+
+// switchKeyIdentity is what tells one case key from another: a number is a
+// number whichever literal it was written as.
+func switchKeyIdentity(key any) any {
+	if v, ok := key.(int32); ok {
+		return int(v)
+	}
+	return key
 }
 
 // visitBlockStatement iterates over the block's statements. Mirrors TS
@@ -257,11 +277,10 @@ func (g *CodeGenerator) visitExpressionStatement(es *ast.ExpressionStatement) {
 			diagnostics.ReportErrorAt(g.diagnostics, es, diagnostics.MessageTypeHasNoBaseType, t)
 			return
 		}
-		// CodeGenerator.ts:501 at runescript 0.9.4: `this.instruction(Opcode
-		// .Discard, baseType)`, no source — the discard starts no line-table
-		// entry. goscape gave it the statement's source, which shows where
-		// the value discarded has no source either: `"<null>";` on a line
-		// of its own.
+		// TS: `this.instruction(Opcode.Discard, baseType)` — no source: the
+		// discard stays on the line of the instruction before it in the
+		// line table (a value computed over several lines and dropped keeps
+		// its last line; goscape gave it the statement's first).
 		g.Instruction(Discard, base, lexer.NodeSourceLocation{})
 	}
 }
@@ -271,18 +290,12 @@ func (g *CodeGenerator) visitEmptyStatement(es *ast.EmptyStatement) {
 	_ = es
 }
 
-// defaultValueFor returns the language-level zero value for a type. Mirrors
-// TS visitDeclarationStatement (CodeGenerator.ts L420-L427) which reads
-// `symbol.type.defaultValue` directly — each Type carries its own default
-// (PrimitiveInt = 0, PrimitiveBoolean = 0, PrimitiveCoord/Char/Mapzone/etc.
-// = -1, PrimitiveString = "", PrimitiveLong = -1L, ScriptVarType / ParamType
-// / DbColumn = -1).
-//
-// For BaseVarInteger types the type's DefaultValue() returns either 0 (Int,
-// Boolean) or -1 (Coord, Char, Mapzone, Category) — both are int. For
-// BaseVarLong the wire format requires int64, so we promote here regardless
-// of the underlying Type's int default. BaseVarString returns the string
-// default ("").
+// defaultValueFor returns the value an uninitialised local of type t starts
+// with. Mirrors TS visitDeclarationStatement (CodeGenerator.ts L420-L431 @
+// runescript 0.9.7), which reads `symbol.type.defaultValue` and picks the
+// push by its JS type: a number is a PushConstantInt, a string a
+// PushConstantString, a bigint a PushConstantLong. Each Type carries its own
+// default — int and boolean 0, string "", long 0L, every other type -1.
 //
 // PRECONDITION: t is non-nil. Caller (visitDeclaration) guards sym != nil.
 func defaultValueFor(t typ.Type) any {
@@ -302,7 +315,10 @@ func defaultValueFor(t typ.Type) any {
 		}
 		return ""
 	case typ.BaseVarLong:
-		return int64(-1)
+		if dv, ok := t.DefaultValue().(int64); ok {
+			return dv
+		}
+		return int64(0)
 	default:
 		return 0
 	}
@@ -337,27 +353,19 @@ func resolveConstantValue(expr ast.Expression) any {
 		}
 		return nil
 	case *ast.IntegerLiteral:
+		// TS: `expression.reference ?? expression.numberValue`.
 		if e.Reference != nil {
 			return e.Reference
 		}
-		// The reference's key is the JavaScript number itself. One outside
-		// the int range is handed on as that number: the binary writer
-		// refuses it (runescript.SwitchKeyOutOfRangeError) where an
-		// instruction operand would have been wrapped.
-		if e.Number < math.MinInt32 || e.Number > math.MaxInt32 {
-			return e.Number
-		}
-		return e.Value
+		return e.NumberValue
 	case *ast.StringLiteral:
 		if e.Reference != nil {
 			return e.Reference
 		}
 		return e.Value
 	case *ast.BooleanLiteral:
-		// TS returns the raw boolean (`reference ?? value`). What the
-		// writer makes of it depends on the compiler version: runescript
-		// 0.9.7 maps it to 1/0, the 0.9.4 this pin bundles has no boolean
-		// arm in findCaseKeyValue (see binary_writer.go).
+		// TS returns the raw boolean (`reference ?? value`); the writer
+		// maps it to 1/0 (BinaryScriptWriter.ts findCaseKeyValue).
 		return e.Value
 	case *ast.CharacterLiteral:
 		return e.Value

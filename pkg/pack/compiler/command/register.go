@@ -92,7 +92,19 @@ func RegisterAllDynCommands(
 	}
 
 	// db_find / db_find_refine / db_find_with_count / db_find_refine_with_count /
-	// db_getfield. Mirrors TS L129-L155.
+	// db_getfield.
+	//
+	// 254 (RuneScriptTS b8c3388 ServerScriptCompiler.ts:187-190): db_find and
+	// db_find_refine register with withCount=FALSE → MetaType.Unit return →
+	// NO Discard in statement context (DbFindCommandHandler.ts:41). Only the
+	// *_with_count variants return PrimitiveInt. The rev-244 era pinned
+	// withCount=true for all four from the RuneScriptKt-26 lineage
+	// (ClientScriptCompiler.kt L88-89, the B6 Class-2 fix); the 254 reference
+	// script.dat proves the TS compiler is authoritative here — goscape's
+	// extra POP_INT_DISCARD after every statement-context db_find produced
+	// +3 bytes and +1 instruction of branch-offset drift in ~50 scripts
+	// (caught by the T23 full-tree gate).
+	//
 	// Gated on features.DisableDBTables per TS L129-155.
 	if !features.DisableDBTables {
 		register("db_find", NewDbFindCommandHandler(false))
@@ -107,14 +119,16 @@ func RegisterAllDynCommands(
 	register("script", &ScriptCommandHandler{})
 }
 
-// noSource is the source of an instruction a command handler emits itself:
-// none. The reference's handlers call `context.instruction(opcode, operand)`
-// without the third argument (QueueVarArgCommandHandler.ts:48,
-// DbFindCommandHandler.ts:66, DumpCommandHandler.ts:53 … at runescript
-// 0.9.4), and an instruction without a source starts no entry in the
-// script's line table (BaseScriptWriter.ts:226-230). goscape gave these
-// instructions the call's source, which starts an entry whenever the
-// instruction before is of another line — a call whose last argument is on
-// another line than its name, or is a constant (whose expansion carries the
-// line before).
-var noSource = lexer.NodeSourceLocation{}
+// noSource is the source location of the instructions a handler emits
+// itself — the type string of a queue or timer, db_find's stack type, the
+// pieces of a dump, a placeholder's value. The TS handlers call
+// `context.instruction(opcode, operand)` without the optional source, and
+// the writer's line table (BaseScriptWriter.generateLineNumberTable) only
+// starts an entry at an instruction that has one: such an instruction stays
+// on the line of the one before it, and the command that follows — emitted
+// with the expression's source — is where the line changes back. goscape
+// gave these instructions the expression's source, which moved the entry one
+// instruction up whenever the argument before it came from another line (an
+// argument list over several lines, a constant: its text is parsed as line
+// 1). RUN: fixture vectors g3-01249, r-line-*.
+var noSource lexer.NodeSourceLocation

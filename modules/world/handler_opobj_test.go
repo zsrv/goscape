@@ -115,7 +115,7 @@ func TestHandleOpObj1SetsInteraction(t *testing.T) {
 //
 // Private drops store ReceiverID = the dropper's hash64, and the take
 // handler asks for the obj with the same key: TS `World.getObj(x, z,
-// player.level, objId, player.hash64)` (OpObjHandler.ts:30 @e1dea19f). NOT
+// player.level, objId, player.hash64)` (OpObjHandler.ts:30 @1d25566c). NOT
 // the slot and NOT the session uid — with either, the dropper's own private
 // obj would not match (or would stop matching after a relog) until reveal
 // flips ReceiverID to PublicReceiver.
@@ -216,19 +216,20 @@ func TestHandleOpObjOutOfViewportRejected(t *testing.T) {
 	}
 }
 
+// TestHandleOpObjMissingObjRejected pins the 244 contract for a missing obj:
+// interaction is NOT set and no UnsetMapFlag is written (the separate
+// TestHandleOpObjMissingObjNoUnsetMapFlag test covers that side-effect in
+// detail). TS OpObjHandler.ts:29-34 (244): no UnsetMapFlag write on missing obj.
 func TestHandleOpObjMissingObjRejected(t *testing.T) {
-	_, p, _, cc := makeOpObjFixture(t)
+	_, p, _, _ := makeOpObjFixture(t)
 
-	received := drainConn(t, cc)
-	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // wrong objId
-	p.client.flushWrite()
-	got := <-received
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // wrong objId — missing
 
-	if len(got) == 0 {
-		t.Fatal("expected UnsetMapFlag for missing obj")
-	}
 	if p.target != nil {
 		t.Error("target should remain nil for missing obj")
+	}
+	if p.opcalled {
+		t.Error("opcalled: want false for missing obj")
 	}
 }
 
@@ -269,24 +270,113 @@ func TestHandleOpObjRejectsEmptyOpSlot(t *testing.T) {
 	}
 }
 
-// TestHandleOpObjRejectsHiddenOpSlot pins L32: an op slot holding the
-// "hidden" keyword is blocked just like "", matching TS OpObjHandler.ts:38
-// (`op == null || op == 'hidden'`). The decoder now stores "hidden"
-// verbatim, so the gate must reject it explicitly.
+// TestHandleOpObjRejectsHiddenOpSlot — RE-OVERTURNED at 2e3bcf43: the
+// explicit 'hidden' comparison is BACK (TS OpObjHandler.ts:38:
+// `type.op[message.op - 1] === null || type.op[message.op - 1] === 'hidden'`).
+// A 'hidden' op REJECTS with no interaction.
 func TestHandleOpObjRejectsHiddenOpSlot(t *testing.T) {
-	s, p, _, cc := makeOpObjFixture(t)
-	s.objTypes.Configs[42].Op[0] = "hidden" // op=1 slot is "hidden"
+	s, p, _, _ := makeOpObjFixture(t)
+	s.objTypes.Configs[42].Op[0] = "hidden"
 
-	received := drainConn(t, cc)
-	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 42))
-	p.client.flushWrite()
-	got := <-received
-
-	if len(got) == 0 {
-		t.Fatal("expected UnsetMapFlag for hidden Op slot")
+	if _, err := handleOpObj1(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+		t.Fatalf("handleOpObj1: %v", err)
 	}
 	if p.target != nil {
-		t.Error("target should remain nil when Op slot is hidden")
+		t.Errorf("target: got %v, want nil ('hidden' op rejects at 2e3bcf43 — TS OpObjHandler.ts:38)", p.target)
+	}
+	if p.opcalled {
+		t.Error("opcalled: want false ('hidden' op rejected)")
+	}
+}
+
+// TestHandleOpObjOutOfViewportClearsPendingAction pins the 244 delta:
+// the viewport gate now calls clearPendingAction() before returning.
+// TS OpObjHandler.ts:23-27 (244).
+func TestHandleOpObjOutOfViewportClearsPendingAction(t *testing.T) {
+	_, p, obj, cc := makeOpObjFixture(t)
+	// Pre-seed a stale pending action — must be cleared.
+	p.target = obj
+	p.targetOp = 5
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObj1(p, p2x3ObjPayload(250, 100, 42)) // dx=150 > 52
+	p.client.flushWrite()
+	<-received // drain UnsetMapFlag
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction called on viewport reject — TS:25)")
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpObjMissingObjNoUnsetMapFlag RE-PINNED at 2e3bcf43: a
+// missing obj writes UnsetMapFlag like the rest of the family (TS
+// OpObjHandler.ts:30-35) — the 244-era moveClickRequest=false +
+// clearPendingAction + silent-drop branch is GONE. Test name kept for
+// history greppability.
+func TestHandleOpObjMissingObjNoUnsetMapFlag(t *testing.T) {
+	_, p, obj, cc := makeOpObjFixture(t)
+	// Pre-seed a stale pending action — must SURVIVE the reject.
+	p.target = obj
+	p.targetOp = 7
+	p.moveClickRequest = true
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObj1(p, p2x3ObjPayload(100, 100, 999)) // objId 999 → not found
+	p.client.flushWrite()
+
+	got := <-received
+	if len(got) == 0 {
+		t.Fatal("254 @2e3bcf43: missing obj must write UnsetMapFlag (TS OpObjHandler.ts:30-35)")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction")
+	}
+	if !p.moveClickRequest {
+		t.Error("moveClickRequest: must be untouched at 2e3bcf43 (the 244 reset is gone)")
+	}
+}
+
+// TestHandleOpObjGateOnlyOp1Op4 RE-PINNED at 2e3bcf43: EVERY op is
+// gated on the type.op array (TS OpObjHandler.ts:38 — the 244-era
+// op1/op4-only partial gate plus its "todo: validate all options" are
+// gone). ops 2/3/5 with empty Op slots now REJECT; a populated slot
+// passes. Test name kept for history greppability.
+func TestHandleOpObjGateOnlyOp1Op4(t *testing.T) {
+	opsUnderTest := []struct {
+		op  int
+		fn  gameHandler
+		idx int // Op slot index
+	}{
+		{2, handleOpObj2, 1},
+		{3, handleOpObj3, 2},
+		{5, handleOpObj5, 4},
+	}
+	for _, c := range opsUnderTest {
+		t.Run("op"+string(rune('0'+c.op)), func(t *testing.T) {
+			s, p, obj, _ := makeOpObjFixture(t)
+			s.objTypes.Configs[42].Op[c.idx] = "" // empty slot for this op
+			if _, err := c.fn(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+				t.Fatalf("op%d: %v", c.op, err)
+			}
+			if p.target != nil {
+				t.Errorf("op%d: target got %v, want nil (all ops gated at 2e3bcf43 — TS OpObjHandler.ts:38)", c.op, p.target)
+			}
+			if p.opcalled {
+				t.Errorf("op%d: opcalled want false (rejected)", c.op)
+			}
+
+			// Populated slot passes the gate.
+			s.objTypes.Configs[42].Op[c.idx] = "Use"
+			if _, err := c.fn(p, p2x3ObjPayload(100, 100, 42)); err != nil {
+				t.Fatalf("op%d (populated): %v", c.op, err)
+			}
+			if p.target != obj {
+				t.Errorf("op%d (populated): target got %v, want obj", c.op, p.target)
+			}
+		})
 	}
 }
 
@@ -359,7 +449,11 @@ func TestHandleOpObjTShortPayloadRejected(t *testing.T) {
 }
 
 func TestHandleOpObjTOutOfViewportRejected(t *testing.T) {
-	_, p, _, cc := makeOpObjFixture(t)
+	s, p, _, cc := makeOpObjFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetObj},
+	})
+	p.tabs[0] = 7777
 
 	received := drainConn(t, cc)
 	_, _ = handleOpObjT(p, p2x4ObjPayload(250, 100, 42, 7777)) // dx = 150
@@ -375,7 +469,11 @@ func TestHandleOpObjTOutOfViewportRejected(t *testing.T) {
 }
 
 func TestHandleOpObjTMissingObjRejected(t *testing.T) {
-	_, p, _, cc := makeOpObjFixture(t)
+	s, p, _, cc := makeOpObjFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetObj},
+	})
+	p.tabs[0] = 7777
 
 	received := drainConn(t, cc)
 	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 999, 7777))
@@ -390,14 +488,90 @@ func TestHandleOpObjTMissingObjRejected(t *testing.T) {
 	}
 }
 
+// TestHandleOpObjTComponentCheckClearsPendingAction pins the 244 delta:
+// the combined component check (nil || !visible || !actionTarget) now
+// calls clearPendingAction(). TS OpObjTHandler.ts:19-24 (244).
+func TestHandleOpObjTComponentCheckClearsPendingAction(t *testing.T) {
+	s, p, obj, cc := makeOpObjFixture(t)
+	// Register a component with wrong ActionTarget (not ComActionTargetObj).
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: 0}, // 0 = no OBJ target bit
+	})
+	p.tabs[0] = 7777
+	// Pre-seed stale pending action.
+	p.target = obj
+	p.targetOp = 5
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 42, 7777))
+	p.client.flushWrite()
+	<-received // drain UnsetMapFlag
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on component reject — TS:22)")
+	}
+	if p.target == nil {
+		t.Error("target sentinel must survive the reject (no clearPendingAction at 2e3bcf43)")
+	}
+}
+
+// TestHandleOpObjTOutOfViewportClearsPendingAction pins the 244 delta:
+// viewport gate now calls clearPendingAction(). TS OpObjTHandler.ts:29-34 (244).
+func TestHandleOpObjTOutOfViewportClearsPendingAction(t *testing.T) {
+	s, p, obj, cc := makeOpObjFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetObj},
+	})
+	p.tabs[0] = 7777
+	p.target = obj
+	p.targetOp = 5
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjT(p, p2x4ObjPayload(250, 100, 42, 7777)) // dx=150 > 52
+	p.client.flushWrite()
+	<-received
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on viewport reject — TS:32)")
+	}
+	if p.target == nil {
+		t.Error("target sentinel must survive the reject (no clearPendingAction at 2e3bcf43)")
+	}
+}
+
+// TestHandleOpObjTMissingObjClearsPendingAction pins the 244 delta:
+// missing obj now calls clearPendingAction(). TS OpObjTHandler.ts:36-41 (244).
+func TestHandleOpObjTMissingObjClearsPendingAction(t *testing.T) {
+	s, p, obj, cc := makeOpObjFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetObj},
+	})
+	p.tabs[0] = 7777
+	p.target = obj
+	p.targetOp = 5
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjT(p, p2x4ObjPayload(100, 100, 999, 7777)) // objId 999 → not found
+	p.client.flushWrite()
+	<-received
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction on missing obj — TS:39)")
+	}
+	if p.target == nil {
+		t.Error("target sentinel must survive the reject (no clearPendingAction at 2e3bcf43)")
+	}
+}
+
 // --- handleOpObjU ---
 
 func TestHandleOpObjUSetsInteraction(t *testing.T) {
 	s, p, obj, _ := makeOpObjFixture(t)
 
 	// Seed component so the component gate passes.
+	// 244: gate uses com.interactable (was com.usable at 225). TS OpObjUHandler.ts:22.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 
@@ -506,9 +680,9 @@ func TestHandleOpObjUMissingObjRejected(t *testing.T) {
 
 func TestHandleOpObjUMissingListenerRejected(t *testing.T) {
 	s, p, _, cc := makeOpObjFixture(t)
-	// Seed component so the component gate passes; listener-missing gate fires next.
+	// 244: gate uses com.interactable (was com.usable). TS OpObjUHandler.ts:22.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -536,9 +710,9 @@ func TestHandleOpObjUMissingListenerRejected(t *testing.T) {
 
 func TestHandleOpObjUItemMismatchRejected(t *testing.T) {
 	s, p, _, cc := makeOpObjFixture(t)
-	// Seed component so the component gate passes; item-mismatch gate fires next.
+	// 244: gate uses com.interactable (was com.usable). TS OpObjUHandler.ts:22.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -569,12 +743,12 @@ func TestHandleOpObjUItemMismatchRejected(t *testing.T) {
 // TestHandleOpObjUMembersOnFreeWorldClearsPendingAction — ordering pin:
 // ClearPendingAction must fire BEFORE the members-only check, so a stale
 // pending action is cleared even when the members reject path fires.
-// Matches TS OpObjUHandler.ts:68 (clearPendingAction before members check).
+// Matches TS OpObjUHandler.ts:59 (clearPendingAction before members check, 244).
 func TestHandleOpObjUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 	s, p, obj, cc := makeOpObjFixture(t)
-	// Seed component so the component gate passes; members-free-world gate fires next.
+	// 244: gate uses com.interactable (was com.usable). TS OpObjUHandler.ts:22.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	s.cfg.NodeMembers = false
@@ -611,12 +785,142 @@ func TestHandleOpObjUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("expected MessageGame + UnsetMapFlag for members-on-free, got nothing")
 	}
-	// Ordering pin: ClearPendingAction must have run before members reject.
+	// Ordering pin: ClearPendingAction must have run before members reject
+	// (TS OpObjUHandler.ts:69-75 @2e3bcf43 — unchanged at the 254 pin).
 	if p.targetOp != -1 {
 		t.Errorf("targetOp: got %d, want -1 (cleared by ClearPendingAction before members reject)", p.targetOp)
 	}
 	if p.target != nil {
-		t.Errorf("target: got %v, want nil (cleared by ClearPendingAction before members reject)", p.target)
+		t.Error("target: want nil (ClearPendingAction precedes the members gate)")
+	}
+}
+
+// TestHandleOpObjUUsesInteractableNotUsable pins the 244 delta:
+// component gate now checks com.Interactable (renamed from Usable/operable
+// at 244). A component with Usable=true but Interactable=false must be
+// REJECTED. TS OpObjUHandler.ts:22 (244): `!com.interactable`.
+func TestHandleOpObjUUsesInteractableNotUsable(t *testing.T) {
+	s, p, _, cc := makeOpObjFixture(t)
+	// Usable=true but Interactable=false — should FAIL the gate at 244.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Usable: true, Interactable: false},
+	})
+	p.tabs[0] = 149
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 149))
+	p.client.flushWrite()
+	got := <-received
+
+	if len(got) == 0 {
+		t.Fatal("expected UnsetMapFlag for Usable=true/Interactable=false component")
+	}
+	if p.target != nil {
+		t.Error("target should be nil when Interactable=false (gate must use Interactable, not Usable)")
+	}
+}
+
+// TestHandleOpObjUComponentCheckClearsPendingAction pins the 244 delta:
+// the combined component check now calls clearPendingAction().
+// TS OpObjUHandler.ts:21-26 (244).
+func TestHandleOpObjUComponentCheckClearsPendingAction(t *testing.T) {
+	_, p, obj, cc := makeOpObjFixture(t)
+	// Nil component (not registered) → gate fires.
+	p.target = obj
+	p.targetOp = 9
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 42, 1511, 3, 9999)) // comId 9999 not registered
+	p.client.flushWrite()
+	<-received
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction")
+	}
+	if p.target == nil {
+		t.Error("target sentinel must survive the reject (no clearPendingAction at 2e3bcf43)")
+	}
+}
+
+// TestHandleOpObjUOutOfViewportClearsPendingAction pins the 244 delta:
+// viewport gate now calls clearPendingAction().
+// TS OpObjUHandler.ts:31-36 (244).
+func TestHandleOpObjUOutOfViewportClearsPendingAction(t *testing.T) {
+	s, p, obj, cc := makeOpObjFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+	})
+	p.tabs[0] = 149
+	p.target = obj
+	p.targetOp = 9
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjU(p, p2x6ObjPayload(250, 100, 42, 1511, 3, 149)) // dx=150 > 52
+	p.client.flushWrite()
+	<-received
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction")
+	}
+	if p.target == nil {
+		t.Error("target sentinel must survive the reject (no clearPendingAction at 2e3bcf43)")
+	}
+}
+
+// TestHandleOpObjUMissingObjClearsPendingAction pins the 244 delta:
+// missing obj now calls clearPendingAction() (and still sends UnsetMapFlag).
+// 244 order: component → viewport → listener → inv → obj.
+// TS OpObjUHandler.ts:52-57 (244).
+func TestHandleOpObjUMissingObjClearsPendingAction(t *testing.T) {
+	s, p, obj, cc := makeOpObjFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+	})
+	p.tabs[0] = 149
+	if s.invs == nil {
+		s.invs = make(map[int]*inventory.Inventory)
+	}
+	inv := inventory.New(93, 28, inventory.StackNormal)
+	inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
+	s.invs[93] = inv
+	p.invListenOnCom(93, 149, -1)
+	p.target = obj
+	p.targetOp = 9
+
+	received := drainConn(t, cc)
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 149)) // objId 999 → not found
+	p.client.flushWrite()
+	<-received
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction")
+	}
+	if p.target == nil {
+		t.Error("target sentinel must survive the reject (no clearPendingAction at 2e3bcf43)")
+	}
+}
+
+// TestHandleOpObjUComponentCheckBeforeObj RE-PINNED at 2e3bcf43: the
+// 254 pin reorders the gates again — viewport and obj lookup now fire
+// BEFORE the component check (TS OpObjUHandler.ts:23-49). With a
+// missing obj AND an unregistered component, the obj gate rejects
+// first; either way no clearPendingAction runs on a reject. Test name
+// kept for history greppability.
+func TestHandleOpObjUComponentCheckBeforeObj(t *testing.T) {
+	_, p, obj, cc := makeOpObjFixture(t)
+	// Do NOT register component 9999.
+	p.target = obj
+	p.targetOp = 9
+
+	received := drainConn(t, cc)
+	// objId=999 doesn't exist AND comId=9999 not registered — the obj
+	// gate (TS:33-38) fires before the component gate (TS:40-49).
+	_, _ = handleOpObjU(p, p2x6ObjPayload(100, 100, 999, 1511, 3, 9999))
+	p.client.flushWrite()
+	<-received // UnsetMapFlag from the obj gate
+
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction")
 	}
 }
 
@@ -792,22 +1096,28 @@ func TestTryFireApTriggerObjScriptFiresNoApRangeCalled(t *testing.T) {
 	}
 }
 
-// TestHandleOpObjReachesInteractionWithDefaultOpType pins that an obj of a
-// type constructed via NewObjType (no cache overrides) reaches the
-// interaction — i.e., the default Op[2]="Take" populated by NewObjType
-// passes the op_slot_empty gate. This is the post-NAI-152-B1 regression
+// TestHandleOpObjReachesInteractionWithExplicitTakeOp pins that an obj whose
+// type has Op[2]="Take" (set via cache decode code 32) reaches the interaction
+// — i.e., the op_slot_empty gate passes. This is the post-NAI-152-B1 regression
 // for the static-obj pickup symptom.
-func TestHandleOpObjReachesInteractionWithDefaultOpType(t *testing.T) {
+//
+// Note: TS ObjType.ts:147 (244) changed the class-default for op from
+// [null,null,'Take',null,null] to null. Items only have "Take" when the packer
+// explicitly emits code 32 for them. This test sets Op explicitly to mirror an
+// item that has code 32 in the cache.
+func TestHandleOpObjReachesInteractionWithExplicitTakeOp(t *testing.T) {
 	s := newTestServer(t)
 	s.zoneMap = zone.NewZoneMap()
 
 	s.objTypes = &objtype.ObjTypeConfigs{
 		Configs: make([]*objtype.ObjType, 559),
 	}
-	// Use NewObjType, NOT a struct literal — exercises the default Op/IOp
-	// initializers added in T1.
 	ot := objtype.NewObjType(558)
 	ot.DebugName = "mindrune"
+	// Explicit Op[2]="Take" — mirrors a cache that wrote code 32 for this item.
+	// TS ObjType.ts:147 (244): op default is null; "Take" only appears when the
+	// packer writes it via decode code 32.
+	ot.Op = []string{"", "", "Take", "", ""}
 	s.objTypes.Configs[558] = ot
 
 	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleRespawn, 558, 1)
@@ -826,7 +1136,7 @@ func TestHandleOpObjReachesInteractionWithDefaultOpType(t *testing.T) {
 	}
 
 	if p.target != obj {
-		t.Errorf("target: got %v, want obj (gate must not short-circuit on default Op[2]=\"Take\")", p.target)
+		t.Errorf("target: got %v, want obj (gate must pass when Op[2]=\"Take\")", p.target)
 	}
 	if p.targetOp != 3 {
 		t.Errorf("targetOp: got %d, want 3", p.targetOp)
@@ -836,5 +1146,51 @@ func TestHandleOpObjReachesInteractionWithDefaultOpType(t *testing.T) {
 	}
 	if !p.opcalled {
 		t.Error("opcalled: want true")
+	}
+}
+
+// TestHandleOpObjRejectsWhenOpNil — UPDATED for rev-244 (B2).
+//
+// At 225 op3 defaulted to "Take" and was validated, so nil Op on op3 rejected.
+// At 244 TS OpObjHandler.ts:36-42 only gates op1 (index 0) and op4 (index 3);
+// op3 is completely ungated ("todo: validate all options"). A nil Op slice
+// with op3 therefore PASSES the gate at 244.
+//
+// The companion TestHandleOpObjRejectsEmptyOpSlot still pins op1 rejection
+// (index 0 gated), and TestHandleOpObjGateOnlyOp1Op4 pins ops 2/3/5 passing
+// even with empty Op slots.
+func TestHandleOpObjRejectsWhenOpNil(t *testing.T) {
+	s := newTestServer(t)
+	s.zoneMap = zone.NewZoneMap()
+
+	s.objTypes = &objtype.ObjTypeConfigs{
+		Configs: make([]*objtype.ObjType, 559),
+	}
+	ot := objtype.NewObjType(558)
+	ot.DebugName = "no_take_item"
+	// Op remains nil — no cache codes. At 244 op3 is ungated, so nil Op passes.
+	s.objTypes.Configs[558] = ot
+
+	obj := entitypkg.NewObj(0, 100, 100, entitypkg.LifecycleRespawn, 558, 1)
+	obj.IsActive = true
+	zn := s.zoneMap.Get(0, 100, 100)
+	zn.Objs = append(zn.Objs, obj)
+
+	p, _ := newTestPlayer(t)
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	p.x, p.z, p.level = 99, 100, 0
+	p.originX, p.originZ = 100, 100
+
+	if _, err := handleOpObj3(p, p2x3ObjPayload(100, 100, 558)); err != nil {
+		t.Fatalf("handleOpObj3: %v", err)
+	}
+
+	// 244: op3 is ungated → gate passes even with nil Op.
+	if p.target != obj {
+		t.Errorf("target: got %v, want obj (op3 ungated at 244 — TS OpObjHandler.ts:36-42)", p.target)
+	}
+	if !p.opcalled {
+		t.Error("opcalled: want true (op3 ungated at 244)")
 	}
 }

@@ -25,7 +25,7 @@ func TestPackSpotAnimRoundTrip(t *testing.T) {
 
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.spotanim"),
 		"[flame]\nmodel=flame_model\nanim=flame_anim\nangle=180\n")
-	// seq.pack has entries that must match source (transmitted packs are validated):
+	// seq.pack has entries that must match source (244 invariant):
 	writeFile(t, filepath.Join(srcDir, "scripts", "test.seq"), "[flame_anim]\n")
 
 	ClearFsCache()
@@ -48,7 +48,7 @@ func TestPackSpotAnimRoundTrip(t *testing.T) {
 		t.Errorf("Anim: got %d, want 0", spot.Anim)
 	}
 	// angle=180 → Orientation field (opcode 6)
-	if spot.Orientation != 180 {
-		t.Errorf("Orientation: got %d, want 180", spot.Orientation)
+	if spot.Angle != 180 {
+		t.Errorf("Orientation: got %d, want 180", spot.Angle)
 	}
 }

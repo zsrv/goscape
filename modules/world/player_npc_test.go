@@ -19,8 +19,7 @@ func setupNpcInfoPlayer(t *testing.T, s *Server, slot, x, z, level int) *Player 
 	p.originX, p.originZ = x, z
 	p.lastTickX, p.lastTickZ, p.lastLevel = x, z, level
 	p.slot = slot
-	s.players[slot] = p
-	s.addToLoop(p)
+	s.players.set(slot, p)
 	p.active = true
 	if s.rsbuf != nil {
 		s.rsbuf.AddPlayer(int32(slot))
@@ -71,7 +70,8 @@ func TestNpcSayProducesSayBlockOnTheWire(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Someone has to be sent the block.
+	// rev-274 processInfo gate (World.ts:979-981): processInfo short-circuits
+	// on an empty world, and someone has to be sent the block.
 	observer := setupInfoPlayer(t, s, 1, 3094, 3106, 0)
 
 	npc := setupNpc(t, s, 3095, 3106, 0)
@@ -87,8 +87,8 @@ func TestNpcSayProducesSayBlockOnTheWire(t *testing.T) {
 // TestNpcChangeTypeBlockCarriesCurrentType: the CHANGE_TYPE block an observer
 // is sent names the npc's CURRENT type - the morph on the change, the base
 // type on the KEEPALL revert. TS passes npc.type to rsbuf.computeNpc
-// (World.ts:1047-1052 @e1dea19f) and the renderer caches
-// NpcInfoChangeType(npc.ntype) (rsbuf 225 renderer.rs:304-310). goscape once kept
+// (World.ts:1055-1060 @1d25566c) and the renderer caches
+// NpcInfoChangeType(npc.ntype) (rsbuf/renderer.ts:183-184). goscape once kept
 // a separate id that only npc_changetype wrote, so the revert re-sent the
 // morph id and the npc never visibly changed back.
 func TestNpcChangeTypeBlockCarriesCurrentType(t *testing.T) {
@@ -137,7 +137,7 @@ func TestNpcFirstSightFaceCoordOnTheWire(t *testing.T) {
 	s.processInfo()
 	payload := infoPayload(t, observer, "NPC_INFO", observer.updateNpcs)
 
-	// FACE_COORD is the last block of an npc's update (the rsbuf crate's
-	// info.rs block order): two big-endian shorts.
+	// FACE_COORD is the last block of an npc's update (rsbuf/info.ts
+	// writeBlocks): two big-endian shorts.
 	wantInfoBlock(t, payload, []byte{byte(x >> 8), byte(x), byte(z >> 8), byte(z)})
 }

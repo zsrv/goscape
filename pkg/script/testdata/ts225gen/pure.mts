@@ -229,8 +229,7 @@ export function configOps(dir: string) {
             nids.push(name);
         }
     };
-    putNpc('NPCNONAME', npcs.find(n => n.name === null));
-    putNpc('NPCEMPTYNAME', npcs.find(n => n.name === ''));
+    putNpc('NPCNONAME', npcs.find(n => !n.name));
     putNpc('NPCNODESC', npcs.find(n => n.name && !n.desc));
     putNpc('NPCNOOP', npcs.find(n => !n.op));
     putNpc('NPCBIG', npcs.find(n => n.size > 1 && n.category !== -1 && n.vislevel > 0));

@@ -2,11 +2,15 @@ package sprites
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/jagfile"
@@ -50,7 +54,7 @@ func TestPackTitle_AllArtifactsPresent(t *testing.T) {
 	}
 
 	out := filepath.Join(tmp, "out")
-	if err := PackTitle(src, out); err != nil {
+	if err := PackTitle(src, out, pack.NoVerify()); err != nil {
 		t.Fatalf("PackTitle: %v", err)
 	}
 	jag, err := jagfile.LoadJagfile(filepath.Join(out, "client", "title"))
@@ -68,32 +72,93 @@ func TestPackTitle_AllArtifactsPresent(t *testing.T) {
 	}
 }
 
-func TestPackMedia_SortsSpritesheetsLast(t *testing.T) {
-	tmp := t.TempDir()
-	src := filepath.Join(tmp, "src")
+// TestPackMedia_Members: the archive has the sprites, the thirteen pieces of the
+// frame and the index in the order of the original, and in front of them the
+// ones it does not know. TS packMedia (Images.ts @ba0a2ae0).
+func TestPackMedia_Members(t *testing.T) {
+	src := t.TempDir()
 	spritesDir := filepath.Join(src, "sprites")
-	metaDir := filepath.Join(spritesDir, "meta")
-	_ = os.MkdirAll(metaDir, 0o755)
+	if err := os.MkdirAll(filepath.Join(spritesDir, "meta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"aaa_new", "backtop1", "compass", "invback", "mapback", "zzz_new"} {
+		writePNG(t, filepath.Join(spritesDir, name+".png"), 2, 2, color.RGBA{uint8(i), 2, 3, 255})
+	}
+	writeFrame(t, filepath.Join(spritesDir, "back.png"))
+	// 1x1 tiles over a 2x2 image: four sprites. It does not move the sheet.
+	if err := os.WriteFile(filepath.Join(spritesDir, "meta", "compass.opt"), []byte("1x1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	writePNG(t, filepath.Join(spritesDir, "plain.png"), 2, 2, color.RGBA{1, 2, 3, 255})
-	writePNG(t, filepath.Join(spritesDir, "sheet.png"), 2, 2, color.RGBA{4, 5, 6, 255})
-	// Single-sprite .opt — triggers len(sprites)==1 branch and marks
-	// "sheet" as a spritesheet for the sort-last comparator.
-	_ = os.WriteFile(filepath.Join(metaDir, "sheet.opt"), []byte("0,0,2,2,row\n"), 0o644)
-
-	out := filepath.Join(tmp, "out")
-	if err := PackMedia(src, out); err != nil {
+	out := t.TempDir()
+	if err := PackMedia(src, out, pack.NoVerify()); err != nil {
 		t.Fatalf("PackMedia: %v", err)
 	}
 	jag, err := jagfile.LoadJagfile(filepath.Join(out, "client", "media"))
 	if err != nil {
 		t.Fatalf("LoadJagfile: %v", err)
 	}
-	if _, err := jag.Read("plain.dat"); err != nil {
-		t.Errorf("Read plain.dat: %v", err)
+	want := append([]string{"", ""}, strings.Fields(`
+		backleft1.dat backleft2.dat compass.dat mapback.dat index.dat
+		backtop1.dat backtop2.dat backbase1.dat backbase2.dat
+		backhmid1.dat backhmid2.dat backvmid1.dat backvmid2.dat backvmid3.dat
+		invback.dat backright1.dat backright2.dat`)...) // the client knows no name for the new ones
+	if !slices.Equal(jag.FileName, want) {
+		t.Errorf("members %q, want %q", jag.FileName, want)
 	}
-	if _, err := jag.Read("sheet.dat"); err != nil {
-		t.Errorf("Read sheet.dat: %v", err)
+	for _, name := range []string{"aaa_new.dat", "zzz_new.dat"} {
+		if _, err := jag.Read(name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// The pieces share the palette of the whole frame, so each has the colour
+	// that only the corner of another one has.
+	index, err := jag.Read("index.dat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, piece := range BackPieces {
+		dat, err := jag.Read(piece.Name + ".dat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		index.Pos = int(dat.G2())
+		if w, h := int(index.G2()), int(index.G2()); w != piece.W || h != piece.H {
+			t.Errorf("%s is %dx%d, want %dx%d", piece.Name, w, h, piece.W, piece.H)
+		}
+		if n := index.G1(); n != 3 {
+			t.Errorf("%s has %d colours, want 3", piece.Name, n)
+		}
+	}
+}
+
+// TestPackMedia_Verify: under build.verify the archive has to be the original.
+func TestPackMedia_Verify(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "sprites"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFrame(t, filepath.Join(src, "sprites", "back.png"))
+	err := PackMedia(src, out, pack.DefaultVerify())
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "media checksum mismatch!") {
+		t.Errorf("PackMedia = %v, want a checksum mismatch", err)
+	}
+}
+
+// writeFrame writes a frame of one colour with a pixel of another in a corner.
+func writeFrame(t *testing.T, path string) {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 789, 532))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{1, 2, 3, 255}), image.Point{}, draw.Src)
+	img.SetNRGBA(788, 531, color.NRGBA{9, 9, 9, 255})
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -107,7 +172,7 @@ func TestPackTexture_FixedLoop(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(packDir, "texture.pack"), []byte("0=t0\n"), 0o644)
 	writePNG(t, filepath.Join(texDir, "t0.png"), 2, 2, color.RGBA{1, 2, 3, 255})
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureTexture(); err != nil {
 		t.Fatalf("EnsureTexture: %v", err)
 	}
@@ -125,5 +190,53 @@ func TestPackTexture_FixedLoop(t *testing.T) {
 	}
 	if _, err := jag.Read("index.dat"); err != nil {
 		t.Errorf("Read index.dat: %v", err)
+	}
+}
+
+// TestPackTitle_VerifyRejectsForeignArchive: under build.verify an archive
+// other than the original one fails the pack. TS packTitle,
+// tools/pack/sprite/Images.ts @ba0a2ae0.
+func TestPackTitle_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	for _, p := range []string{"title", "fonts", "binary"} {
+		_ = os.MkdirAll(filepath.Join(src, p), 0o755)
+	}
+	for _, name := range []string{"logo", "runes", "titlebox", "titlebutton"} {
+		writePNG(t, filepath.Join(src, "title", name+".png"), 2, 2, color.RGBA{1, 2, 3, 255})
+	}
+	for _, name := range []string{"b12", "p11", "p12", "q8"} {
+		writePNG(t, filepath.Join(src, "fonts", name+".png"), 2, 2, color.RGBA{4, 5, 6, 255})
+	}
+	_ = os.WriteFile(filepath.Join(src, "binary", "title.jpg"), []byte("jpg-bytes"), 0o644)
+
+	out := filepath.Join(tmp, "out")
+	err := PackTitle(src, out, pack.DefaultVerify())
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "title checksum mismatch!") {
+		t.Fatalf("PackTitle(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+	}
+	if err := PackTitle(src, out, pack.Verify{SkipBuild: true}); err != nil {
+		t.Fatalf("PackTitle(build.verify off) = %v, want nil", err)
+	}
+}
+
+// TestPackTexture_VerifyRejectsForeignArchive is the same for the textures; the
+// Registry's Verify decides, and its zero value is the TS default.
+func TestPackTexture_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	_ = os.MkdirAll(filepath.Join(src, "textures"), 0o755)
+	_ = os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	_ = os.WriteFile(filepath.Join(src, "pack", "texture.pack"), []byte("0=t0\n"), 0o644)
+	writePNG(t, filepath.Join(src, "textures", "t0.png"), 2, 2, color.RGBA{1, 2, 3, 255})
+
+	out := filepath.Join(tmp, "out")
+	err := PackTexture(&pack.Registry{SrcDir: src}, src, out)
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "textures checksum mismatch!") {
+		t.Fatalf("PackTexture(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+	}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
+	if err := PackTexture(reg, src, out); err != nil {
+		t.Fatalf("PackTexture(build.verify off) = %v, want nil", err)
 	}
 }

@@ -51,11 +51,12 @@ type LoggerBridge interface {
 	// of the ReportAbuseReason enum value (e.g. "MACROING").
 	NotifyPlayerReport(player *Player, offender, reason string)
 
-	// SubmitInputTracking posts a per-player input-recording blob from the
-	// anti-cheat tracking subsystem (TS World.submitInputTracking at
-	// World.ts:2314-2321, channel 'input_track'). blob is the raw bytes
-	// from the EVENT_TRACKING client packet.
-	SubmitInputTracking(player *Player, blob []byte)
+	// SubmitInputTracking posts one input recording of player, the bytes of
+	// an EVENT_TRACKING report as the client sent them. TS
+	// World.submitInputTracking(player, buf) (World.ts:2436 @6a3536c5): the
+	// receiver assembles the message {type: 'input_track', session_uuid:
+	// player.session, timestamp: Date.now(), buf: base64(buf)}.
+	SubmitInputTracking(player *Player, buf []byte)
 
 	// SubmitSessionLogs posts the per-tick batch of session-log entries.
 	// Mirrors TS LoggerThread 'session_log' channel (LoggerThread.ts:31-37,
@@ -65,7 +66,7 @@ type LoggerBridge interface {
 
 	// SubmitWealthEvents posts the per-tick batch of wealth events.
 	// Mirrors TS LoggerThread 'wealth_event' channel (LoggerThread.ts:38-44
-	// @e1dea19f, dispatched from World.cycle at World.ts:450-457). Called
+	// @1d25566c, dispatched from World.cycle at World.ts:452-459). Called
 	// once per tick by Server.processWealthEvents when there are any.
 	SubmitWealthEvents(events []WealthTransaction)
 }
@@ -381,8 +382,10 @@ func defaultLoginBridgeMod(client LoginClient, parentCtx context.Context, log *s
 
 // grpcFriendsBridge is the production FriendsBridge impl. Translates
 // social-list mutations / chat-mode propagation / private-message
-// posting into gRPC RPCs against the friends server. worldID is
-// captured at construction time from cfg.NodeID.
+// posting into gRPC RPCs against the friends server. worldID and
+// profile are captured at construction time from cfg.NodeID and
+// cfg.NodeProfile respectively; profile is threaded into every outbound
+// request for multi-profile routing (rev-244 B5).
 //
 // arch-29.13: each call now ENQUEUES a closure on dispatcher (the single
 // global friendsMutationDispatcher — see friends_dispatcher.go) instead
@@ -398,6 +401,7 @@ func defaultLoginBridgeMod(client LoginClient, parentCtx context.Context, log *s
 type grpcFriendsBridge struct {
 	client     FriendsClient
 	worldID    int32
+	profile    string
 	dispatcher *friendsMutationDispatcher
 	log        *slog.Logger
 }
@@ -405,6 +409,7 @@ type grpcFriendsBridge struct {
 func (b *grpcFriendsBridge) AddFriend(playerUsername string, target uint64) {
 	req := &friendspb.FriendlistAddRequest{
 		WorldId:          b.worldID,
+		Profile:          b.profile,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 	}
@@ -416,6 +421,7 @@ func (b *grpcFriendsBridge) AddFriend(playerUsername string, target uint64) {
 func (b *grpcFriendsBridge) RemoveFriend(playerUsername string, target uint64) {
 	req := &friendspb.FriendlistDelRequest{
 		WorldId:          b.worldID,
+		Profile:          b.profile,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 	}
@@ -427,6 +433,7 @@ func (b *grpcFriendsBridge) RemoveFriend(playerUsername string, target uint64) {
 func (b *grpcFriendsBridge) AddIgnore(playerUsername string, target uint64) {
 	req := &friendspb.IgnorelistAddRequest{
 		WorldId:          b.worldID,
+		Profile:          b.profile,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 	}
@@ -438,6 +445,7 @@ func (b *grpcFriendsBridge) AddIgnore(playerUsername string, target uint64) {
 func (b *grpcFriendsBridge) RemoveIgnore(playerUsername string, target uint64) {
 	req := &friendspb.IgnorelistDelRequest{
 		WorldId:          b.worldID,
+		Profile:          b.profile,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 	}
@@ -449,6 +457,7 @@ func (b *grpcFriendsBridge) RemoveIgnore(playerUsername string, target uint64) {
 func (b *grpcFriendsBridge) SetChatMode(playerUsername string, privateChat int) {
 	req := &friendspb.ChatSetModeRequest{
 		WorldId:     b.worldID,
+		Profile:     b.profile,
 		Username37:  jstring.ToBase37(playerUsername),
 		PrivateChat: int32(privateChat),
 	}
@@ -460,6 +469,7 @@ func (b *grpcFriendsBridge) SetChatMode(playerUsername string, privateChat int) 
 func (b *grpcFriendsBridge) PrivateMessage(playerUsername string, staffLvl int32, pmId uint32, target uint64, message string, coord int) {
 	req := &friendspb.PrivateMessageRequest{
 		WorldId:          b.worldID,
+		Profile:          b.profile,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 		StaffLvl:         staffLvl,
@@ -475,15 +485,17 @@ func (b *grpcFriendsBridge) PrivateMessage(playerUsername string, staffLvl int32
 var _ FriendsBridge = (*grpcFriendsBridge)(nil)
 
 // defaultFriendsBridge returns the production FriendsBridge for the
-// given FriendsClient + worldID: a dispatcher-enqueuing gRPC adapter
-// when client != nil, otherwise noopBridges{}. Called from NewServer;
-// broken out for testability without spinning up the full Server.
-// dispatcher is the single global friendsMutationDispatcher
+// given FriendsClient + worldID + profile: a dispatcher-enqueuing gRPC
+// adapter when client != nil, otherwise noopBridges{}. Called from
+// NewServer; broken out for testability without spinning up the full
+// Server. dispatcher is the single global friendsMutationDispatcher
 // (arch-29.13); every method enqueues onto it instead of firing its own
-// goroutine, so friends mutations execute in strict FIFO order.
-func defaultFriendsBridge(client FriendsClient, worldID int32, dispatcher *friendsMutationDispatcher, log *slog.Logger) FriendsBridge {
+// goroutine, so friends mutations execute in strict FIFO order. profile
+// is threaded into every outbound request for multi-profile routing
+// (rev-244 B5; sourced from cfg.NodeProfile).
+func defaultFriendsBridge(client FriendsClient, worldID int32, profile string, dispatcher *friendsMutationDispatcher, log *slog.Logger) FriendsBridge {
 	if client != nil {
-		return &grpcFriendsBridge{client: client, worldID: worldID, dispatcher: dispatcher, log: log}
+		return &grpcFriendsBridge{client: client, worldID: worldID, profile: profile, dispatcher: dispatcher, log: log}
 	}
 	return noopBridges{}
 }

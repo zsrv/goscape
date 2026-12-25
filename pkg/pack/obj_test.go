@@ -255,16 +255,20 @@ func TestPackObjConfigs_Yof2d(t *testing.T) {
 	}
 }
 
-func TestPackObjConfigs_Code9True(t *testing.T) {
-	objPack := objOneSlotPack("x")
-	configs := map[string][]ConfigLine{"x": {{Key: "code9", Value: true}}}
-	_, client, err := packObjConfigs(configs, objPack)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []byte{0x00, 0x01, 0x09, 0x00}
-	if !bytes.Equal(client.Dat.Data, want) {
-		t.Fatalf("got % x, want % x", client.Dat.Data, want)
+// TestPackObjConfigs_Code9 pins client opcode 9.
+func TestPackObjConfigs_Code9(t *testing.T) {
+	for value, want := range map[bool][]byte{
+		true:  {0x00, 0x01, 0x09, 0x00},
+		false: {0x00, 0x01, 0x00},
+	} {
+		configs := map[string][]ConfigLine{"x": {{Key: "code9", Value: value}}}
+		_, client, err := packObjConfigs(configs, objOneSlotPack("x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(client.Dat.Data, want) {
+			t.Errorf("code9=%v: got % x, want % x", value, client.Dat.Data, want)
+		}
 	}
 }
 

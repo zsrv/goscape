@@ -3,7 +3,7 @@ package rsbuf
 import "github.com/zsrv/goscape/pkg/coordgrid"
 
 // A note on the references in this package. At this branch's pin (Engine-TS
-// e1dea19f, rev 225) rsbuf is not part of the TS tree: it is the
+// ba0a2ae0, rev 225) rsbuf is not part of the TS tree: it is the
 // @2004scape/rsbuf 225.1.7 crate (build.rs, grid.rs, info.rs, renderer.rs),
 // compiled to wasm. Comments that cite `rsbuf/build.ts`, `rsbuf/info.ts` or
 // `rsbuf/grid.ts` refer to Engine-TS's later in-tree TypeScript port of that

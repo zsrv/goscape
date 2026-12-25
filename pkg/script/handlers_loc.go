@@ -1,19 +1,20 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
 )
 
-// requireActiveLoc is TS `state.activeLoc` (ScriptState.ts:269-275 @e1dea19f):
-// an error if the operand-resolved slot (`.loc`/`.loc2`) holds no loc. The
-// pointer check the LOC_* commands are wrapped in comes before the handler
-// (checked.go).
-func requireActiveLoc(s *ScriptState) error {
+// requireActiveLoc returns the activeLoc getter's throw if the
+// script has no ActiveLoc bound in the operand-resolved slot. All LOC_* read
+// handlers start with this check to mirror TS `checkedHandler(ActiveLoc, ...)`,
+// which resolves `.loc`/`.loc2` via the operand-aware getter.
+func requireActiveLoc(s *ScriptState, op string) error {
 	if s.activeLoc() == nil {
-		return refErr(ErrNoActiveLoc, "Attempt to access null active_loc")
+		return errNullActiveLoc()
 	}
 	return nil
 }
@@ -50,7 +51,7 @@ func setActiveLocSlot(s *ScriptState, loc ActiveLoc) {
 // handlers_npc.go:714-716).
 func handleLocFindAllZone(s *ScriptState) error {
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "LOC_FINDALLZONE")
 	if err != nil {
 		return err
 	}
@@ -121,20 +122,20 @@ func handleLocFindNext(s *ScriptState) error {
 // than silent push-0, because the TS `check` operator throws on
 // LocTypeValid lookup failure.
 func handleLocFind(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_FIND"); err != nil {
 		return err
 	}
 	locId := s.PopInt()
 	coord := s.PopInt()
-	if err := checkLocType(s, locId); err != nil {
+	if err := checkLocType(s, locId, "LOC_FIND"); err != nil {
 		return err
 	}
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "LOC_FIND")
 	if err != nil {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
 	}
 	loc := s.LocOps.GetLoc(level, x, z, locId)
 	if loc == nil {
@@ -146,14 +147,46 @@ func handleLocFind(s *ScriptState) error {
 	return nil
 }
 
+// handleLocOp pops a 1-indexed op slot and pushes the ActiveLoc's
+// LocType.Op[op-1] string. Pushes "" if:
+//   - Configs is nil (test-only defensive guard)
+//   - LocType is not loaded for the ActiveLoc's type ID
+//   - op is out of [1, len(Op)] range
+//
+// Mirrors handleNpcHasOp (handlers_npc.go:87) in structure — same read
+// path through Configs → LocType.Op — but returns the string rather
+// than a bool (NPC_HASOP's boolean form).
+func handleLocOp(s *ScriptState) error {
+	if err := requireActiveLoc(s, "LOC_OP"); err != nil {
+		return err
+	}
+	op := s.PopInt()
+	if s.Configs == nil {
+		s.PushString("")
+		return nil
+	}
+	cfg := s.Configs.LocType(s.activeLoc().LocType())
+	if cfg == nil {
+		s.PushString("")
+		return nil
+	}
+	idx := op - 1
+	if idx < 0 || idx >= len(cfg.Op) {
+		s.PushString("")
+		return nil
+	}
+	s.PushString(cfg.Op[idx])
+	return nil
+}
+
 // handleLocCoord pushes the ActiveLoc's packed (level, x, z) coord onto
 // the int stack. TS:
 //
 //	pushInt(CoordGrid.packCoord(activeLoc.level, activeLoc.x, activeLoc.z));
 //
-// Requires an ActiveLoc; returns "Attempt to access null active_loc" otherwise.
+// Requires an ActiveLoc; throws as the activeLoc getter does otherwise.
 func handleLocCoord(s *ScriptState) error {
-	if err := requireActiveLoc(s); err != nil {
+	if err := requireActiveLoc(s, "LOC_COORD"); err != nil {
 		return err
 	}
 	x, z, level := s.activeLoc().Coords()
@@ -166,9 +199,9 @@ func handleLocCoord(s *ScriptState) error {
 //
 //	pushInt(check(activeLoc.angle, LocAngleValid));
 //
-// Requires an ActiveLoc; returns "Attempt to access null active_loc" otherwise.
+// Requires an ActiveLoc; throws as the activeLoc getter does otherwise.
 func handleLocAngle(s *ScriptState) error {
-	if err := requireActiveLoc(s); err != nil {
+	if err := requireActiveLoc(s, "LOC_ANGLE"); err != nil {
 		return err
 	}
 	angle := s.activeLoc().Angle()
@@ -189,14 +222,14 @@ func handleLocAngle(s *ScriptState) error {
 // branches on `loc_category = tut_mining_exit`); spec §1's claim that
 // downstream LOC_* handlers "all already exist" missed this one.
 func handleLocCategory(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_CATEGORY"); err != nil {
 		return err
 	}
-	if err := requireActiveLoc(s); err != nil {
+	if err := requireActiveLoc(s, "LOC_CATEGORY"); err != nil {
 		return err
 	}
 	id := s.activeLoc().LocType()
-	if err := checkLocType(s, id); err != nil {
+	if err := checkLocType(s, id, "LOC_CATEGORY"); err != nil {
 		return err
 	}
 	lt := s.Configs.LocType(id)
@@ -211,14 +244,14 @@ func handleLocCategory(s *ScriptState) error {
 // LocTypeValid non-null check translates to a Configs lookup nil-check
 // (matches handleNpcParam pattern at handlers_config.go:307-308).
 func handleLocType(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_TYPE"); err != nil {
 		return err
 	}
-	if err := requireActiveLoc(s); err != nil {
+	if err := requireActiveLoc(s, "LOC_TYPE"); err != nil {
 		return err
 	}
 	id := s.activeLoc().LocType()
-	if err := checkLocType(s, id); err != nil {
+	if err := checkLocType(s, id, "LOC_TYPE"); err != nil {
 		return err
 	}
 	s.PushInt(id)
@@ -233,14 +266,14 @@ func handleLocType(s *ScriptState) error {
 // locID-arg LC_NAME (handlers_config.go:159-165) does. LC_NAME is already
 // TS-correct (Name → DebugName → "null" per TS LocConfigOps.ts:12).
 func handleLocName(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_NAME"); err != nil {
 		return err
 	}
-	if err := requireActiveLoc(s); err != nil {
+	if err := requireActiveLoc(s, "LOC_NAME"); err != nil {
 		return err
 	}
 	id := s.activeLoc().LocType()
-	if err := checkLocType(s, id); err != nil {
+	if err := checkLocType(s, id, "LOC_NAME"); err != nil {
 		return err
 	}
 	lt := s.Configs.LocType(id)
@@ -257,11 +290,11 @@ func handleLocName(s *ScriptState) error {
 //
 //	pushInt(check(activeLoc.shape, LocShapeValid));
 //
-// Requires an ActiveLoc; returns "Attempt to access null active_loc" otherwise.
+// Requires an ActiveLoc; throws as the activeLoc getter does otherwise.
 // Range-validates because Loc.Shape()'s mask is [0,31] — wider than
 // the LocShape valid range.
 func handleLocShape(s *ScriptState) error {
-	if err := requireActiveLoc(s); err != nil {
+	if err := requireActiveLoc(s, "LOC_SHAPE"); err != nil {
 		return err
 	}
 	shape := s.activeLoc().Shape()
@@ -278,9 +311,9 @@ func handleLocShape(s *ScriptState) error {
 // into "s.Configs.LocType(id) != nil" per the Configs interface
 // contract at configs.go:7. State-aware signature matches sibling
 // checkInvType / checkSeqType / checkNpcType.
-func checkLocType(s *ScriptState, id int) error {
+func checkLocType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.LocType(id) == nil {
-		return errConfigType("Loc", id)
+		return errConfigInput("Loc", id)
 	}
 	return nil
 }
@@ -290,7 +323,7 @@ func checkLocType(s *ScriptState, id int) error {
 // LOC_ADD, LOC_DEL.
 func checkDuration(v int) error {
 	if v < 1 || v > 2147483647 {
-		return errRange("Duration", 1, 2147483647, v)
+		return errRangeInput("Duration", 1, 2147483647, v)
 	}
 	return nil
 }
@@ -304,10 +337,7 @@ func checkDuration(v int) error {
 //	check(id, LocTypeValid);
 //	World.changeLoc(state.activeLoc, id, state.activeLoc.shape, state.activeLoc.angle, duration);
 func handleLocChange(s *ScriptState) error {
-	if err := requireActiveLoc(s); err != nil {
-		return err
-	}
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_CHANGE"); err != nil {
 		return err
 	}
 	duration := s.PopInt()
@@ -315,11 +345,14 @@ func handleLocChange(s *ScriptState) error {
 	if err := checkDuration(duration); err != nil {
 		return err
 	}
-	if err := checkLocType(s, id); err != nil {
+	if err := checkLocType(s, id, "LOC_CHANGE"); err != nil {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_CHANGE"); err != nil {
+		return err
 	}
 	return s.LocOps.ChangeLoc(s.activeLoc(), id, s.activeLoc().Shape(), s.activeLoc().Angle(), duration)
 }
@@ -328,33 +361,38 @@ func handleLocChange(s *ScriptState) error {
 // delegates to paramLookup. Mirrors TS LOC_PARAM (LocOps.ts:114-123) —
 // the active-loc-bound counterpart of LC_PARAM (handlers_config.go:163).
 func handleLocParam(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_PARAM"); err != nil {
 		return err
 	}
-	if err := requireActiveLoc(s); err != nil {
-		return err
-	}
+	// `check(state.popInt(), ParamTypeValid)` comes before
+	// `check(state.activeLoc.type, LocTypeValid)`.
 	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "LOC_PARAM"); err != nil {
+		return err
+	}
+	if err := requireActiveLoc(s, "LOC_PARAM"); err != nil {
+		return err
+	}
 	id := s.activeLoc().LocType()
-	if err := checkLocType(s, id); err != nil {
+	if err := checkLocType(s, id, "LOC_PARAM"); err != nil {
 		return err
 	}
 	lt := s.Configs.LocType(id)
-	return paramLookup(s, lt.Params, paramID)
+	return paramLookup(s, lt.Params, paramID, "LOC_PARAM")
 }
 
 // handleLocDel pops [duration] and removes the ActiveLoc. Mirrors TS
 // LOC_DEL (LocOps.ts:74-77).
 func handleLocDel(s *ScriptState) error {
-	if err := requireActiveLoc(s); err != nil {
-		return err
-	}
 	duration := s.PopInt()
 	if err := checkDuration(duration); err != nil {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_DEL"); err != nil {
+		return err
 	}
 	return s.LocOps.RemoveLoc(s.activeLoc(), duration)
 }
@@ -363,18 +401,18 @@ func handleLocDel(s *ScriptState) error {
 // dispatches an animation event for the ActiveLoc. Mirrors TS LOC_ANIM
 // (LocOps.ts:50-54).
 func handleLocAnim(s *ScriptState) error {
-	if err := requireActiveLoc(s); err != nil {
-		return err
-	}
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_ANIM"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
 	if s.Configs.SeqType(seq) == nil {
-		return errConfigType("Seq", seq)
+		return errConfigInput("Seq", seq)
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
+	}
+	if err := requireActiveLoc(s, "LOC_ANIM"); err != nil {
+		return err
 	}
 	return s.LocOps.AnimLoc(s.activeLoc(), seq)
 }
@@ -391,7 +429,7 @@ func handleLocAnim(s *ScriptState) error {
 //	const created = new Loc(level, x, z, locType.width, locType.length, DESPAWN, type, shape, angle);
 //	World.addLoc(created, duration);
 func handleLocAdd(s *ScriptState) error {
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "LOC_ADD"); err != nil {
 		return err
 	}
 	duration := s.PopInt()
@@ -403,11 +441,11 @@ func handleLocAdd(s *ScriptState) error {
 	// TS LOC_ADD (LocOps.ts:23) calls `check(coord, CoordValid)` FIRST,
 	// before the type/angle/shape/duration validators. 2026-05-28 audit
 	// row h-loc-3.
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "LOC_ADD")
 	if err != nil {
 		return err
 	}
-	if err := checkLocType(s, typ); err != nil {
+	if err := checkLocType(s, typ, "LOC_ADD"); err != nil {
 		return err
 	}
 	if err := checkLocAngle(angle); err != nil {
@@ -420,7 +458,7 @@ func handleLocAdd(s *ScriptState) error {
 		return err
 	}
 	if s.LocOps == nil {
-		return fmt.Errorf("LocOps unavailable")
+		return errors.New("LocOps unavailable")
 	}
 
 	wantLayer := int(loc.LayerOf(loc.Shape(shape)))

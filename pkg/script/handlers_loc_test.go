@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 
@@ -19,9 +20,12 @@ type fakeActiveLoc struct {
 	active      bool
 	// width/length are the loc entity's own dimensions; zero means 1.
 	width, length int
+	// base is the type the loc was created as; zero means id (not changed).
+	base int
 }
 
 func (f fakeActiveLoc) LocType() int              { return f.id }
+func (f fakeActiveLoc) BaseType() int             { return cmp.Or(f.base, f.id) }
 func (f fakeActiveLoc) Coords() (x, z, level int) { return f.x, f.z, f.level }
 func (f fakeActiveLoc) Angle() int                { return f.angle }
 func (f fakeActiveLoc) Shape() int                { return f.shape }
@@ -57,6 +61,7 @@ func (f *fakeConfigs) FindDbRowsStr(query string, packed int) []int { return nil
 func (f *fakeConfigs) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
 	return objtype.ScriptVarTypeInt, false, true
 }
+func (f *fakeConfigs) VarpName(id int) string { return "" }
 func (f *fakeConfigs) VarnType(id int) (objtype.ScriptVarType, bool) {
 	return objtype.ScriptVarTypeInt, true
 }
@@ -127,7 +132,7 @@ func TestCheckLocType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkLocType(s, tc.id)
+			err := checkLocType(s, tc.id, "OP")
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkLocType(%d): want error, got nil", tc.id)
@@ -141,6 +146,113 @@ func TestCheckLocType(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestHandleLocOpHappyPath verifies a valid op index returns the configured
+// Op-slot string.
+func TestHandleLocOpHappyPath(t *testing.T) {
+	lt := &objtype.LocType{
+		ID: 42,
+		Op: []string{"Chop", "Examine", "", "", ""},
+	}
+	s := newLocOpState(42, 1, lt)
+
+	if err := handleLocOp(s); err != nil {
+		t.Fatalf("handleLocOp: %v", err)
+	}
+
+	if s.SSP != 1 {
+		t.Fatalf("SSP: got %d, want 1", s.SSP)
+	}
+	if got := s.StringStack[0]; got != "Chop" {
+		t.Errorf("top of string stack: got %q, want \"Chop\"", got)
+	}
+}
+
+// TestHandleLocOpRequiresActiveLoc verifies a nil ActiveLoc returns an
+// error tagged "LOC_OP".
+func TestHandleLocOpRequiresActiveLoc(t *testing.T) {
+	s := &ScriptState{
+		IntStack:    make([]int, StackCapacity),
+		StringStack: make([]string, StackCapacity),
+	}
+	s.PushInt(1)
+
+	err := handleLocOp(s)
+	if err == nil {
+		t.Fatal("handleLocOp: expected error, got nil")
+	}
+	if got := err.Error(); got != "Attempt to access null active_loc" {
+		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
+	}
+}
+
+// TestHandleLocOpOutOfRangeLow verifies op=0 (below 1) pushes "".
+func TestHandleLocOpOutOfRangeLow(t *testing.T) {
+	lt := &objtype.LocType{
+		ID: 42,
+		Op: []string{"Chop", "", "", "", ""},
+	}
+	s := newLocOpState(42, 0, lt)
+
+	if err := handleLocOp(s); err != nil {
+		t.Fatalf("handleLocOp: %v", err)
+	}
+	if got := s.StringStack[0]; got != "" {
+		t.Errorf("got %q, want \"\" for op=0", got)
+	}
+}
+
+// TestHandleLocOpOutOfRangeHigh verifies op=6 (above 5) pushes "".
+func TestHandleLocOpOutOfRangeHigh(t *testing.T) {
+	lt := &objtype.LocType{
+		ID: 42,
+		Op: []string{"Chop", "", "", "", ""},
+	}
+	s := newLocOpState(42, 6, lt)
+
+	if err := handleLocOp(s); err != nil {
+		t.Fatalf("handleLocOp: %v", err)
+	}
+	if got := s.StringStack[0]; got != "" {
+		t.Errorf("got %q, want \"\" for op=6", got)
+	}
+}
+
+// TestHandleLocOpEmptySlot verifies an in-range op with an empty Op
+// slot pushes "" (an unset slot; "hidden" slots are now stored verbatim
+// and would push "hidden", matching TS truthy reads).
+func TestHandleLocOpEmptySlot(t *testing.T) {
+	lt := &objtype.LocType{
+		ID: 42,
+		Op: []string{"Chop", "", "", "", ""},
+	}
+	s := newLocOpState(42, 2, lt) // Op[1] == ""
+
+	if err := handleLocOp(s); err != nil {
+		t.Fatalf("handleLocOp: %v", err)
+	}
+	if got := s.StringStack[0]; got != "" {
+		t.Errorf("got %q, want \"\" for empty slot", got)
+	}
+}
+
+// TestHandleLocOpLocTypeNotLoaded verifies a nil LocType lookup pushes "".
+func TestHandleLocOpLocTypeNotLoaded(t *testing.T) {
+	s := &ScriptState{
+		IntStack:    make([]int, StackCapacity),
+		StringStack: make([]string, StackCapacity),
+		ActiveLoc:   fakeActiveLoc{id: 999}, // id not in fakeConfigs
+		Configs:     &fakeConfigs{locs: map[int]*objtype.LocType{}},
+	}
+	s.PushInt(1)
+
+	if err := handleLocOp(s); err != nil {
+		t.Fatalf("handleLocOp: %v", err)
+	}
+	if got := s.StringStack[0]; got != "" {
+		t.Errorf("got %q, want \"\" for missing LocType", got)
 	}
 }
 
@@ -167,7 +279,7 @@ func TestLocReadOpsOperandAware_ReadsSecondary(t *testing.T) {
 
 // TestLocReadOpsOperandAware_SecondaryOnly pins that requireActiveLoc resolves
 // the operand: with .loc2 and only OtherActiveLoc set (primary nil) the read
-// succeeds instead of erroring "Attempt to access null active_loc".
+// succeeds instead of erroring "no active loc".
 func TestLocReadOpsOperandAware_SecondaryOnly(t *testing.T) {
 	s := &ScriptState{
 		IntStack:       make([]int, StackCapacity),
@@ -558,7 +670,7 @@ func TestHandleLocParamRequiresActiveLoc(t *testing.T) {
 		StringStack: make([]string, StackCapacity),
 		// the param is validated before the loc is read
 		// (`check(state.popInt(), ParamTypeValid)` first, LocOps.ts LOC_PARAM
-		// @e1dea19f), so it has to exist for the loc to be missed
+		// @1d25566c), so it has to exist for the loc to be missed
 		Configs: &fakeConfigs{locs: map[int]*objtype.LocType{}, params: map[int]*objtype.ParamType{1: objtype.NewParamType(1)}},
 	}
 	s.PushInt(1) // paramID
@@ -965,8 +1077,8 @@ func TestLocAddRejectsBadCoord(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocAdd with negative coord (-1): expected error, got nil (TS LocOps.ts:23 must reject coord<0 via CoordValid)")
 	}
-	if !strings.Contains(err.Error(), "An input for a Coord was out of range") {
-		t.Errorf("error message: got %q, want substring 'An input for a Coord was out of range' (matches checkCoord at handlers_npc.go:57)", err.Error())
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
+		t.Errorf("error message: got %q, want substring 'An input for a Coord was out of range.' (matches checkCoord at handlers_npc.go:57)", err.Error())
 	}
 	ops := s.LocOps.(*fakeLocOps)
 	if len(ops.addCalls) != 0 || len(ops.changeCalls) != 0 {
@@ -1136,9 +1248,9 @@ func TestLocFindAllZoneCoordValid(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocFindAllZone(-1): want error, got nil")
 	}
-	// Error string should be checkCoord's.
-	if want := "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1."; !strings.Contains(err.Error(), want) {
-		t.Errorf("err: got %q, want substring %q", err.Error(), want)
+	// CoordValid's message, as the handler returns it (the runner names the opcode).
+	if want := "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1."; err.Error() != want {
+		t.Errorf("err: got %q, want %q", err.Error(), want)
 	}
 }
 
@@ -1443,11 +1555,11 @@ func TestHandleLocFindBadCoordErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("handleLocFind bad coord: want error, got nil")
 	}
-	if !strings.Contains(err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.") {
-		t.Errorf("error: got %q, want substring %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
+	if err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
-	if !strings.Contains(err.Error(), "An input for a Coord was out of range") {
-		t.Errorf("error: got %q, want substring %q", err.Error(), "An input for a Coord was out of range")
+	if !strings.Contains(err.Error(), "An input for a Coord was out of range.") {
+		t.Errorf("error: got %q, want substring %q", err.Error(), "An input for a Coord was out of range.")
 	}
 }
 

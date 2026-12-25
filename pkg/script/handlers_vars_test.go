@@ -10,14 +10,16 @@ import (
 
 // mockWorld implements WorldVars for tests.
 type mockWorld struct {
-	ints        map[int]int32
-	strings     map[int]string
-	tick        int
-	players     int
-	mapMembers  int
-	mapLive     int
-	nodeID      int
-	nodeProfile string
+	ints       map[int]int32
+	strings    map[int]string
+	tick       int
+	players    int
+	mapMembers int
+	// mapProduction backs MapProduction() — renamed from mapLive at 244
+	// (DebugOps.ts:16-18 MAP_PRODUCTION).
+	mapProduction int
+	nodeID        int
+	nodeProfile   string
 	// NAI-127 Bundle 1: LookupPlayerByUID lookup table. Distinct from
 	// the existing `players int` field (which backs PlayerCount).
 	playersByUID map[int]ActivePlayer
@@ -29,6 +31,17 @@ type mockWorld struct {
 	// addNpcAtFn (default-nil returns an error so unstubbed tests fail
 	// obviously rather than silently push nil).
 	addNpcAtFn func(level, x, z, typeID, duration int) (ActiveNpc, error)
+	// 244 count ops (ServerOps.ts:402-417).
+	totalNpcs  int
+	totalZones int
+	totalLocs  int
+	totalObjs  int
+	// 244 MAP_LAST* debug ops (DebugOps.ts:20-66): per-cycle stat snapshot.
+	// Index order mirrors TS WorldStat enum (WorldStat.ts:1-14).
+	lastCycleStats [12]int
+	// A10 MIDI_LENGTH (ServerOps.ts:383-387 @2e3bcf43): seeded per-track
+	// tick lengths. Nil map → 0 for every track.
+	midiTickLengths map[int]int
 
 	// Optional programmable answers; nil keeps the fixed defaults below.
 	isMapBlockedFn func(level, x, z int) bool
@@ -52,7 +65,9 @@ func (m *mockWorld) SetVarsString(id int, val string) { m.strings[id] = val }
 func (m *mockWorld) CurrentTick() int                 { return m.tick }
 func (m *mockWorld) PlayerCount() int                 { return m.players }
 func (m *mockWorld) MapMembers() int                  { return m.mapMembers }
-func (m *mockWorld) MapLive() int                     { return m.mapLive }
+func (m *mockWorld) MapProduction() int               { return m.mapProduction }
+func (m *mockWorld) MidiTickLength(track int) int     { return m.midiTickLengths[track] }
+func (m *mockWorld) LastCycleStat(stat int) int       { return m.lastCycleStats[stat] }
 func (m *mockWorld) NodeID() int                      { return m.nodeID }
 func (m *mockWorld) NodeProfile() string              { return m.nodeProfile }
 
@@ -169,6 +184,12 @@ func (m *mockWorld) IsIndoors(x, z, level int) bool {
 // exercising MergeLoc override via a recorder type in handlers_player_test.go.
 func (m *mockWorld) MergeLoc(loc ActiveLoc, player ActivePlayer, startCycle, endCycle, south, east, north, west int) {
 }
+
+// 244 count ops (ServerOps.ts:402-417): stubs backed by the explicit fields.
+func (m *mockWorld) TotalNpcs() int  { return m.totalNpcs }
+func (m *mockWorld) TotalZones() int { return m.totalZones }
+func (m *mockWorld) TotalLocs() int  { return m.totalLocs }
+func (m *mockWorld) TotalObjs() int  { return m.totalObjs }
 
 func TestPushVarp(t *testing.T) {
 	sf := &ScriptFile{
@@ -398,7 +419,6 @@ func TestPushVarnReadsActiveNpc(t *testing.T) {
 	npc := &mockNpc{varns: map[int]int32{5: 42}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -421,9 +441,7 @@ func TestPushVarnSecondaryBitReadsOtherNpc(t *testing.T) {
 	secondary := &mockNpc{varns: map[int]int32{5: 42}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = primary
-	state.Pointers |= PtrActiveNpc
 	state.OtherActiveNpc = secondary
-	state.Pointers |= PtrActiveNpc2
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -472,7 +490,6 @@ func TestVarnRoundTripHighBitUidMatchesTS(t *testing.T) {
 	state.Self = player
 	state.Pointers |= PtrActivePlayer
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -500,7 +517,6 @@ func TestPopVarnWritesActiveNpc(t *testing.T) {
 	npc := &mockNpc{}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -550,7 +566,6 @@ func TestPushVarn_StringType_PushesString(t *testing.T) {
 	npc := &mockNpc{varnsString: map[int]string{3: "hello"}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	state.Configs = &mockConfigs{
 		varns: map[int]*objtype.VarNpcType{
 			3: {Type: objtype.ScriptVarTypeString},
@@ -579,7 +594,6 @@ func TestPopVarn_StringType_PopsString(t *testing.T) {
 	npc := &mockNpc{}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	state.Configs = &mockConfigs{
 		varns: map[int]*objtype.VarNpcType{
 			7: {Type: objtype.ScriptVarTypeString},
@@ -607,7 +621,6 @@ func TestPushVarn_PlayerUidDefault_PushesMinusOne(t *testing.T) {
 	npc := &mockNpc{varns: map[int]int32{0: -1}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	state.Configs = &mockConfigs{
 		varns: map[int]*objtype.VarNpcType{
 			0: {Type: objtype.ScriptVarTypePlayerUid},
@@ -633,7 +646,6 @@ func TestPushVarn_NilConfigsFallsBackToInt(t *testing.T) {
 	npc := &mockNpc{varns: map[int]int32{0: 99}}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = npc
-	state.Pointers |= PtrActiveNpc
 	state.Configs = nil // explicit
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -800,7 +812,6 @@ func TestPushVarn_RawNpcLiteralNoPanic(t *testing.T) {
 			npc := &mockNpc{} // nil varns + nil varnsString
 			state := Init(sf, nil, false, nil, nil)
 			state.ActiveNpc = npc
-			state.Pointers |= PtrActiveNpc
 			state.Configs = &mockConfigs{
 				varns: map[int]*objtype.VarNpcType{
 					0: {Type: tc.typ},

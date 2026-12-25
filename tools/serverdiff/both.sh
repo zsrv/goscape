@@ -6,3 +6,4 @@
 "$SD/run.sh" go "$1" || echo "go run failed"
 "$WORK/bin/driver" ${MAXLINES:+-max-lines $MAXLINES} -compare "$WORK/out/$1.ts.txt" "$WORK/out/$1.go.txt"
 echo "compare exit: $?"
+python3 "$SD/errlog.py" "$WORK/out/$1.ts.log" "$WORK/out/$1.go.log"

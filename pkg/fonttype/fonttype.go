@@ -169,9 +169,15 @@ func FromAdvances(advance [256]byte) *FontType {
 	return &FontType{drawWidth: advance}
 }
 
-// StringWidth ports FontType.ts:123-138. Treats "@xxx@" 5-character
-// run as a 4-byte forward skip (the trailing '@' is then consumed by
-// the for-loop's c++).
+// DrawWidth returns the advance width for a single char code.
+func (f *FontType) DrawWidth(c byte) byte { return f.drawWidth[c] }
+
+// Height returns the font height (the tallest glyph).
+func (f *FontType) Height() int { return f.height }
+
+// StringWidth ports FontType.ts:108-123. Treats "@xxx@" 5-character run
+// as a 4-byte forward skip (the trailing '@' is then consumed by the
+// for-loop's c++).
 func (f *FontType) StringWidth(s string) int {
 	size := 0
 	for c := 0; c < len(s); c++ {
@@ -184,24 +190,32 @@ func (f *FontType) StringWidth(s string) int {
 	return size
 }
 
-// Split ports FontType.ts:140-176. Returns a slice of lines whose
-// StringWidth is ≤ maxWidth, breaking on '|' (forced) or at the
-// last space boundary that fits. An empty input string returns
-// [""] (TS special case at :141-144). A single word wider than
-// maxWidth with no space inside it is emitted on its own line
-// (default splitIndex = len(str) per TS:156-170).
+// Split ports FontType.ts:125-196. Returns a slice of lines whose
+// StringWidth is ≤ maxWidth, breaking on '|' (forced) or at the last
+// space boundary that fits. An empty input string returns [""] (TS
+// special case at :126-129). A single word wider than maxWidth with no
+// space inside it is emitted on its own line (default splitIndex =
+// len(str) per TS:142-156).
+//
+// Colours persist (Engine-TS @6a3536c5): an "@xxx@" colour code opened on one
+// line is re-applied to the start of the next line; an "@str@" reset
+// clears the carry. This is FontType's OWN split loop (TS does not share
+// it with the IF_SETTEXT handler), ported verbatim.
 func (f *FontType) Split(s string, maxWidth int) []string {
 	if len(s) == 0 {
 		return []string{s}
 	}
 	var lines []string
+	var savedCol string // "" == null (no carried colour)
 	for len(s) > 0 {
+		// FontType.ts:135-139 — does the line even need breaking?
 		w := f.StringWidth(s)
 		if w <= maxWidth && !strings.ContainsRune(s, '|') {
 			lines = append(lines, s)
 			break
 		}
 
+		// FontType.ts:142-156 — find the next word boundary.
 		splitIndex := len(s)
 		for i := 0; i < len(s); i++ {
 			if s[i] == ' ' {
@@ -215,11 +229,49 @@ func (f *FontType) Split(s string, maxWidth int) []string {
 			}
 		}
 
-		lines = append(lines, s[:splitIndex])
+		line := s[:splitIndex]
+		lines = append(lines, line)
+
+		// FontType.ts:162-178 — scan the emitted line for the last colour
+		// code, updating savedCol. "@str@" resets; "@str@bla@" stays reset.
+		if strings.IndexByte(line, '@') != -1 {
+			for i := 0; i+4 < len(line); i++ {
+				if line[i] == '@' && i+4 < len(line) && line[i+4] == '@' {
+					col := line[i+1 : i+4]
+					if col == "str" {
+						savedCol = ""
+						if i+10 <= len(line) && line[i+5:i+10] == "@bla@" {
+							i += 9
+							continue
+						}
+					} else {
+						savedCol = line[i : i+5]
+					}
+					i += 4
+				}
+			}
+		}
+
+		// FontType.ts:180 — advance past the break char.
 		if splitIndex+1 <= len(s) {
 			s = s[splitIndex+1:]
 		} else {
 			s = ""
+		}
+
+		// FontType.ts:182-193 — re-apply the carried colour to the
+		// continuation (unless it starts with '|' or is empty). If the
+		// continuation already contains an "@str@", insert "@bla@" after
+		// it instead of prefixing, then clear the carry.
+		if savedCol != "" && len(s) > 0 && s[0] != '|' {
+			if strIndex := strings.Index(s, "@str@"); strIndex != -1 {
+				if !(strIndex+10 <= len(s) && s[strIndex+5:strIndex+10] == "@bla@") {
+					s = s[:strIndex+5] + "@bla@" + s[strIndex+5:]
+				}
+				savedCol = ""
+			} else {
+				s = savedCol + s
+			}
 		}
 	}
 	return lines

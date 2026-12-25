@@ -1,7 +1,6 @@
 package script
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -40,16 +39,19 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpBranchGreaterThanOrEquals: handleBranchGreaterThanOrEquals,
 
 	// S5a: arithmetic.
-	OpMultiply:   handleMultiply,
-	OpDivide:     handleDivide,
-	OpModulo:     handleModulo,
-	OpAbs:        handleAbs,
-	OpAddPercent: handleAddPercent,
-	OpScale:      handleScale,
-	OpMin:        handleMin,
-	OpMax:        handleMax,
-	OpPow:        handlePow,
-	OpInvPow:     handleInvPow,
+	OpMultiply: handleMultiply,
+	OpDivide:   handleDivide,
+	OpModulo:   handleModulo,
+	OpAbs:      handleAbs,
+	// TS 8139461a: wall-clock date ops.
+	OpDateMinutes: handleDateMinutes,
+	OpDateRuneday: handleDateRuneday,
+	OpAddPercent:  handleAddPercent,
+	OpScale:       handleScale,
+	OpMin:         handleMin,
+	OpMax:         handleMax,
+	OpPow:         handlePow,
+	OpInvPow:      handleInvPow,
 
 	// S5a: bitwise.
 	OpAnd:              handleAnd,
@@ -86,10 +88,15 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpPlayerCount: handlePlayerCount,
 	OpMoveCoord:   handleMoveCoord,
 	OpMapMembers:  handleMapMembers,
-	OpMapLive:     handleMapLive,
-	OpInZone:      handleInZone,
-	OpSeqLength:   handleSeqLength,
-	OpMapIndoors:  handleMapIndoors,
+	// MAP_LIVE restored at the 254 pin-advance (2e3bcf43) — handleMapLive below.
+	OpInZone:     handleInZone,
+	OpSeqLength:  handleSeqLength,
+	OpMapIndoors: handleMapIndoors,
+
+	// 2e3bcf43: MAP_LIVE (ServerOps.ts) pushes NODE_PRODUCTION.
+	OpMapLive: handleMapLive,
+	// 2e3bcf43: MIDI_LENGTH (ServerOps.ts) pushes Midi.getTickLength(track).
+	OpMidiLength: handleMidiLength,
 
 	// NAI-35-T2: rect-bounded player-count enumeration.
 	OpMapPlayerCount: handleMapPlayerCount,
@@ -113,8 +120,11 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpProjAnimPl:  handleProjAnimPl,
 
 	// NAI-114 Stage 2: zone-wide active-loc occupancy probe for the
-	// firemaking-chain area-allow check.
+	// firemaking-chain area-allow check. dee467c8 (274): south/west
+	// neighbor-zone scan + uniform footprint; MAP_LOC is the
+	// safe-iterating sibling.
 	OpMapLocAddUnsafe: handleMapLocAddUnsafe,
+	OpMapLoc:          handleMapLoc,
 
 	// NAI-115 Bundle 1+2: firemaking-cascade Obj/Inv/Server/Player ports.
 	OpObjCoord:       handleObjCoord,
@@ -133,7 +143,7 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpLineOfWalk:     handleLineOfWalk,
 	OpInvDropAll:     handleInvDropAll,
 	OpInvDropSlot:    handleInvDropSlot,
-	// NAI-115 stretch: LOWMEM surfaced by Tutorial Island smoke.
+	// NAI-115 stretch: LOWMEM (LOWMEMORY at 244/245.2; renamed at the 254 pin-advance 2e3bcf43).
 	OpLowMem: handleLowMem,
 	// NAI-149 T2: PLAYERMEMBER.
 	OpPlayerMember: handlePlayerMember,
@@ -209,7 +219,8 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpStringIndexOfString: handleStringIndexOfString,
 	OpTextSwitch:          handleTextSwitch,
 
-	// SPLIT_* dialog pagination. Mirrors TS StringOps.ts:75-127.
+	// SPLIT_* dialog pagination. Mirrors TS ServerOps.ts:206-252 (244
+	// moved the SPLIT_* family from StringOps to ServerOps).
 	OpSplitInit:      handleSplitInit,
 	OpSplitGet:       handleSplitGet,
 	OpSplitGetAnim:   handleSplitGetAnim,
@@ -237,9 +248,10 @@ var handlers = map[Opcode]func(*ScriptState) error{
 
 	// S5c: player stat/coord/facing/anim.
 	// Stat read + mutation ops.
+	// STAT_TOTAL deleted in 244, restored in 254 (TS ScriptOpcode.ts:179 @43e02957).
 	OpStat:        handleStat,
-	OpStatBase:    handleStatBase,
 	OpStatTotal:   handleStatTotal,
+	OpStatBase:    handleStatBase,
 	OpStatAdd:     handleStatAdd,
 	OpStatSub:     handleStatSub,
 	OpStatBoost:   handleStatBoost,
@@ -257,7 +269,7 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpPTeleJump:   handlePTeleJump,
 	// NAI-160 T4: P_EXACTMOVE.
 	OpPExactMove: handlePExactMove,
-	// Animation.
+	// Animation. *ANIM family names restored at 2e3bcf43 (were BAS_* at 43e02957).
 	OpAnim:           handleAnim,
 	OpBothHeroPoints: handleBothHeroPoints,
 	OpSpotAnimPl:     handleSpotAnimPl,
@@ -275,6 +287,8 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpPWalk: handlePWalk,
 	// NAI-117 T1: run-mode toggle (gated by ProtectedActivePlayer).
 	OpPRun: handlePRun,
+	// one-tick temp-run flag
+	OpPTempRun: handlePTempRun,
 	// NAI-117 T2: run-energy reader (gated by ActivePlayer).
 	OpRunEnergy: handleRunEnergy,
 	// NAI-149 T5: run-energy healer — add+clamp to [0, 10000].
@@ -338,10 +352,12 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpInvStockBase:  handleInvStockBase,
 	OpInvDebugName:  handleInvDebugName,
 	// NAI-160 T5: INV_ALLSTOCK.
-	OpInvAllStock:   handleInvAllStock,
-	OpSetSkinColour: handleSetSkinColour,
+	OpInvAllStock: handleInvAllStock,
+	// dee467c8 (274): SETSKINCOLOUR→SETIDKCOLOUR (pops slot + colour).
+	OpSetIdkColour: handleSetIdkColour,
+	// SET_SKILL_LEVEL new in 274; world-side appearance wiring is T7.
 	// SETGENDER body port + GenderValid validator slice (T4).
-	OpSetGender: handleSetGender, // opcode 2099
+	OpSetGender: handleSetGender, // opcode 2122 (244, renumbered at 254)
 	// Mutations (8).
 	OpInvAdd:             handleInvAdd,
 	OpInvDel:             handleInvDel,
@@ -362,7 +378,7 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpInvOtherTransmit: handleInvOtherTransmit,
 
 	// S5f: interface / modal.
-	// Modal management (8).
+	// Modal management (9).
 	OpIfClose:        handleIfClose,
 	OpIfOpenMain:     handleIfOpenMain,
 	OpIfOpenChat:     handleIfOpenChat,
@@ -371,7 +387,7 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpTutOpen:        handleTutOpen,
 	OpTutClose:       handleTutClose,
 	OpTutFlash:       handleTutFlash,
-	// Per-component setters (12).
+	// Per-component setters (11). IF_SETRECOL deleted in 244 (ScriptOpcode.ts).
 	OpIfSetText:       handleIfSetText,
 	OpIfSetModel:      handleIfSetModel,
 	OpIfSetNpcHead:    handleIfSetNpcHead,
@@ -384,8 +400,8 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpIfSetPosition:   handleIfSetPosition,
 	OpIfSetRecol:      handleIfSetRecol,
 	// Misc (2).
-	OpIfSetTabActive:     handleIfSetTabActive,
-	OpIfSetResumeButtons: handleIfSetResumeButtons,
+	OpIfSetTabActive:    handleIfSetTabActive,
+	OpIfAddResumeButton: handleIfAddResumeButton,
 
 	// S5g: dialog suspension.
 	OpPPauseButton: handlePPauseButton,
@@ -447,6 +463,8 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpNpcAttackRange: handleNpcAttackRange, // NAI-160 T6: NPC_ATTACKRANGE.
 	// NAI-160 T7: NPC_INRANGE.
 	OpNpcInRange: handleNpcInRange,
+	// rev-274: NPC_DESTINATION (TS NpcOps.ts:575-581 @dee467c8).
+	OpNpcDestination: handleNpcDestination,
 
 	// S6b: NPC mutating ops.
 	OpNpcSay: handleNpcSay,
@@ -496,7 +514,8 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpNpcFindHero:    handleNpcFindHero,
 	OpNpcFindNext:    handleNpcFindNext,
 
-	// NPC hunt (NAI-35-T3) — HuntAll iterator (distance + active huntvis).
+	// NPC hunt (NAI-35-T3 / rev-244 B4; 2e3bcf43: NPC_HUNTNEXT deleted —
+	// NPC_HUNTALL stores into the shared npcIterator consumed by NPC_FINDNEXT).
 	OpNpcHunt:    handleNpcHunt,
 	OpNpcHuntAll: handleNpcHuntAll,
 
@@ -534,7 +553,7 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	//   - HINT_STOP  (type=-1)    — NAI-39
 	OpHintNpc:   handleHintNpc,
 	OpHintCoord: handleHintCoord,
-	OpHintPl:    handleHintPl,
+	OpHintPl:    handleHintPl, // 2e3bcf43: HINT_PLAYER→HINT_PL, reads activePlayer2
 	OpHintStop:  handleHintStop,
 
 	// NAI-37 T7: world-script delay — WORLD_DELAY (handler-only; consumer wiring T8-T12).
@@ -561,19 +580,17 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	// NAI-161 T6: P_OPHELD (TS-faithful unimplemented stub).
 	OpPOpHeld: handlePOpHeld,
 
-	// PUSH_VARBIT, POP_VARBIT, LC_OP, OC_IOP and OC_OP have a name in the
-	// reference's ScriptOpcode.ts and no handler at this pin: they are not in
-	// this table either, and Execute reports them as the reference does —
-	// "Unhandled command PUSH_VARBIT" (TestHandlerTable_Reference).
-
+	// Stubs: TS-declared opcodes with no handlers/* implementation.
+	// LC_OP (4104), OC_IOP (4205), OC_OP (4208): TS-unimplemented per NAI-162.
 	// NAI-162 B1: trivial-handler sweep #4.
-	OpLastLoginInfo:      handleLastLoginInfo,      // opcode 2054
-	OpInvTotalParamStack: handleInvTotalParamStack, // opcode 4329
+	OpLastLoginInfo:      handleLastLoginInfo,      // opcode 2057 (244)
+	OpInvTotalParamStack: handleInvTotalParamStack, // opcode 4331 (244)
 
 	// NAI-162 B2: WealthEvent + player-interaction + NAI-115-D1 retirement.
-	OpWealthEvent: handleWealthEvent, // opcode 2131
-	OpPLocMerge:   handlePLocMerge,   // opcode 2074
-	OpPOpPlayerT:  handlePOpPlayerT,  // opcode 2082
+	OpWealthEvent: handleWealthEvent, // opcode 2129 (244, renumbered at 254)
+	OpPLocMerge:   handlePLocMerge,   // opcode 2076 (244)
+	OpPOpPlayerT:  handlePOpPlayerT,  // opcode 2085 (244)
+
 }
 
 // handlePushConstantInt pushes the instruction's int operand onto the int stack.
@@ -778,17 +795,19 @@ func handleGosubWithParams(s *ScriptState) error {
 // handleMes sends a pop'd string to the active player via MessageGame.
 // Requires PtrActivePlayer to be set and Self to be non-nil.
 func handleMes(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
+	// `const message = state.popString(); state.activePlayer.messageGame(message)`
+	msg := s.PopString()
+	if err := requireActivePlayer(s, "MES"); err != nil {
 		return err
 	}
-	s.activePlayer().MessageGame(s.PopString())
+	s.activePlayer().MessageGame(msg)
 	return nil
 }
 
 // handleName pushes the active player's username onto the string stack.
 // Requires PtrActivePlayer to be set and Self to be non-nil.
 func handleName(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "NAME"); err != nil {
 		return err
 	}
 	s.PushString(s.activePlayer().Username())
@@ -805,7 +824,7 @@ func handleConsole(s *ScriptState) error {
 	return nil
 }
 
-// handlePDelay implements P_DELAY (opcode 2071): pop int n
+// handlePDelay implements P_DELAY (opcode 2073): pop int n
 // (NumberNotNull-checked), delay the active player by n+1 ticks, and
 // suspend execution. TS PlayerOps.ts:375-379 sets
 // state.delayedUntil = currentTick + 1 + check(state.popInt(),
@@ -816,11 +835,13 @@ func handleConsole(s *ScriptState) error {
 // NAI-26 Bundle 2: NumberNotNull wrap added to fix divergence κ — TS
 // PlayerOps.ts:377 wraps the popped n with check(..., NumberNotNull).
 func handlePDelay(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s); err != nil {
+	// `state.activePlayer.delayed = true` comes first, so the player is read
+	// before the pop (PlayerOps.ts P_DELAY @1d25566c).
+	if err := requireProtectedActivePlayer(s, "P_DELAY"); err != nil {
 		return err
 	}
 	n := s.PopInt()
-	if err := checkNotNull(n); err != nil {
+	if err := checkNotNull(n, "P_DELAY"); err != nil {
 		return err
 	}
 	s.activePlayer().SetDelayed(n)
@@ -828,7 +849,7 @@ func handlePDelay(s *ScriptState) error {
 	return nil
 }
 
-// handlePArriveDelay implements P_ARRIVEDELAY (opcode 2068): if the
+// handlePArriveDelay implements P_ARRIVEDELAY (opcode 2071): if the
 // active player has moved within the past 2 ticks, mark them delayed for
 // 1 tick and suspend the script; otherwise no-op. TS PlayerOps.ts:357-366.
 //
@@ -839,7 +860,9 @@ func handlePDelay(s *ScriptState) error {
 //
 // Requires ProtectedActivePlayer pointer.
 func handlePArriveDelay(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s); err != nil {
+	// `if (state.activePlayer.lastMovement < World.currentTick)`: the player
+	// is read first thing.
+	if err := requireProtectedActivePlayer(s, "P_ARRIVEDELAY"); err != nil {
 		return err
 	}
 	if s.World == nil {
@@ -850,6 +873,24 @@ func handlePArriveDelay(s *ScriptState) error {
 	}
 	s.activePlayer().SetDelayed(0)
 	s.Execution = Suspended
+	return nil
+}
+
+// requireScript is the lookup the queue and timer commands make before they
+// read the player:
+//
+//	const script = ScriptProvider.get(scriptId);
+//	if (!script) {
+//	    throw new Error(`Unable to find queue script: ${scriptId}`);
+//	}
+//
+// (PlayerOps.ts @1d25566c; "timer script" for the timers). A state without a
+// provider — a unit fixture; TS always has one — leaves the lookup to the
+// player's EnqueueScriptArgs / SetTimer, as before.
+func requireScript(s *ScriptState, scriptID uint32, op, what string) error {
+	if s.Provider != nil && s.Provider.GetByID(scriptID) == nil {
+		return NoScriptError(what, scriptID)
+	}
 	return nil
 }
 
@@ -912,25 +953,7 @@ func popScriptArgs(s *ScriptState) (intArgs []int, stringArgs []string) {
 	return intArgs, stringArgs
 }
 
-// requireScript is the lookup the queue and timer commands make before they
-// read the player:
-//
-//	const script = ScriptProvider.get(scriptId);
-//	if (!script) {
-//	    throw new Error(`Unable to find queue script: ${scriptId}`);
-//	}
-//
-// (PlayerOps.ts @e1dea19f, e.g. :102-105; "timer script" for the timers). A state without a
-// provider — a unit fixture; TS always has one — leaves the lookup to the
-// player's EnqueueScriptArgs / SetTimer, as before.
-func requireScript(s *ScriptState, scriptID uint32, what string) error {
-	if s.Provider != nil && s.Provider.GetByID(scriptID) == nil {
-		return fmt.Errorf("Unable to find %s script: %d", what, int32(scriptID))
-	}
-	return nil
-}
-
-// handleQueue implements QUEUE (opcode 2092): pop scriptID, delay, arg
+// handleQueue implements QUEUE (opcode 2093): pop scriptID, delay, arg
 // (3 ints) and enqueue a NORMAL-typed queue request with [arg] as the
 // args array. Mirrors TS PlayerOps.ts:148-157 line-by-line.
 //
@@ -940,25 +963,19 @@ func requireScript(s *ScriptState, scriptID uint32, what string) error {
 // propagation (divergence ε — TS PlayerOps.ts:152-154) via the
 // EnqueueScriptArgs return (Task 6 Step 1 activates the error).
 func handleQueue(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:148 @e1dea19f): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "queue"); err != nil {
+	if err := requireScript(s, scriptID, "QUEUE", "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "QUEUE"); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueNormal)
 }
 
-// handleWeakQueue implements WEAKQUEUE (opcode 2129): pop scriptID,
+// handleWeakQueue implements WEAKQUEUE (opcode 2112): pop scriptID,
 // delay, arg (3 ints) and enqueue a WEAK-typed queue request with [arg]
 // as the args array. Mirrors TS PlayerOps.ts:123-132 line-by-line.
 //
@@ -967,54 +984,45 @@ func handleQueue(s *ScriptState) error {
 // (divergence δ — TS PlayerOps.ts:127-129) via the EnqueueScriptArgs
 // return (Task 6 Step 1 activates the error).
 func handleWeakQueue(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:123 @e1dea19f): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "queue"); err != nil {
+	if err := requireScript(s, scriptID, "WEAKQUEUE", "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "WEAKQUEUE"); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueWeak)
 }
 
-// handleStrongQueue implements STRONGQUEUE (opcode 2117): pop variadic
-// typed args via popScriptArgs (which itself first pops the type-tags
-// string and then pops each typed value in tag-reverse order), then
-// pop delay (NumberNotNull-checked), then pop scriptID, and enqueue a
-// STRONG-typed queue request. Mirrors TS PlayerOps.ts:97-108
-// line-by-line.
+// handleStrongQueue implements STRONGQUEUE (opcode 2110). Mirrors TS
+// PlayerOps.ts:100-110 @dee467c8: `const [scriptId, delay, arg] =
+// state.popInts(3);` then `enqueueScript(script, STRONG, delay, [arg])`.
 //
-// NAI-26 Bundle 2: un-shared from the pre-NAI-26 enqueueTyped helper
-// to fix divergences α (NumberNotNull on delay, missing) + β
-// (popScriptArgs, missing — the helper popped only a single arg int,
-// silently using the QUEUE shape for a variadic opcode).
+// rev-274: TS made the fixed-arg STRONGQUEUE a plain 3-int pop. The
+// non-vararg `strongqueue` compiler handler (RuneScriptTS
+// QueueCommandHandler) emits exactly three ints — script, delay, int-arg —
+// with NO type-tags string, so the old popScriptArgs/NumberNotNull path
+// (which expected a variadic typed-arg block + a tags string on the
+// stack) no longer matches the wire. popInts(3) destructures the int
+// stack top-down: arg (top), delay, scriptId (deepest); the queued args
+// array is the single [arg]. The variadic form lives in STRONGQUEUEVARARG
+// (`strongqueue*`). TS dropped the NumberNotNull delay check here.
 func handleStrongQueue(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
-	intArgs, stringArgs := popScriptArgs(s)
+	arg := s.PopInt()
 	delay := s.PopInt()
-	if err := checkNotNull(delay); err != nil {
-		return err
-	}
 	scriptID := uint32(s.PopInt())
-	// `if (!script) throw new Error(`Unable to find queue script: ...`)`
-	// (PlayerOps.ts:102-108 @e1dea19f), before the player is used.
-	if err := requireScript(s, scriptID, "queue"); err != nil {
+	if err := requireScript(s, scriptID, "STRONGQUEUE", "queue"); err != nil {
 		return err
 	}
-	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, intArgs, stringArgs, QueueStrong)
+	if err := requireActivePlayer(s, "STRONGQUEUE"); err != nil {
+		return err
+	}
+	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{arg}, nil, QueueStrong)
 }
 
-// handleLongQueue implements LONGQUEUE (opcode 2059): pop scriptID,
+// handleLongQueue implements LONGQUEUE (opcode 2065): pop scriptID,
 // delay, arg, logoutAction (4 ints) and enqueue a LONG-typed queue
 // request with [logoutAction, arg] as the args array (logoutAction-
 // first per TS PlayerOps.ts:179). Mirrors TS PlayerOps.ts:171-180
@@ -1025,20 +1033,14 @@ func handleStrongQueue(s *ScriptState) error {
 // η (2-element args array missing — helper passed [arg] not
 // [logoutAction, arg]).
 func handleLongQueue(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:171 @e1dea19f): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
 	logoutAction := s.PopInt()
 	arg := s.PopInt()
 	delay := s.PopInt()
 	scriptID := uint32(s.PopInt())
-	if err := requireScript(s, scriptID, "queue"); err != nil {
+	if err := requireScript(s, scriptID, "LONGQUEUE", "queue"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LONGQUEUE"); err != nil {
 		return err
 	}
 	return s.activePlayer().EnqueueScriptArgs(scriptID, delay, []int{logoutAction, arg}, nil, QueueLong)

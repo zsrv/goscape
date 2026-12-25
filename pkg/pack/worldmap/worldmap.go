@@ -19,22 +19,13 @@ import (
 )
 
 // Pack builds outDir/mapview/worldmap.jag from server-side map
-// outputs (outDir/server/maps/{m,l,o,n}*) plus fonts/sprites/CSVs
+// outputs (outDir/server/maps/{m,l,o,n}*) plus sprites/CSVs/labels
 // in srcDir. Returns nil if outDir/server/maps is missing (TS
 // parity with Worldmap.ts:31-33).
 //
-// Tag NAI-WORLDMAP-D-READDIR-SORTED: os.ReadDir returns lexically
-// sorted entries; TS fs.readdirSync is filesystem-order. The per-
-// (mx,mz) data blocks in the seven mapsquare-output entries
-// (underlay/overlay/loc/obj/npc/multi/free) are concatenated in
-// iteration order, so reordering changes bzip2 output bytes even
-// though the total uncompressed size and decoded data are unchanged.
-// Goscape uses sorted order for cross-machine determinism. Sample
-// canonical RS jags (openrs2 #33025, #33160, #33021) and Engine-TS's
-// own pack output are each in different ad-hoc orders (historical
-// build add-order or filesystem-baked), with no portable algorithmic
-// rule, so byte-pin against any external reference is intrinsically
-// fragile. Sorted iteration is the defensible permanent choice.
+// The squares come in the order of the names of their source files, then the
+// sixteen squares of open sea there is no source for (WATER, Worldmap.ts
+// @ba0a2ae0).
 func Pack(srcDir, outDir string) error {
 	mapsDir := filepath.Join(outDir, "server", "maps")
 	if _, err := os.Stat(mapsDir); errors.Is(err, fs.ErrNotExist) {
@@ -61,10 +52,18 @@ func Pack(srcDir, outDir string) error {
 	readCsv := func(name string) ([]string, error) {
 		path := filepath.Join(srcDir, "maps", name)
 		raw, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			// Missing CSV → empty set (no entries). TS fs.readFileSync
+			// would throw here, but treating an absent file the same as
+			// an empty one is a safe tolerance — no maps are
+			// multi-way/free/ignored.
+			return nil, nil
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
-		return strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n"), nil
+		// TS 244 Worldmap.ts: .replace(/\r/g, '').split('\n') — strip ALL \r.
+		return strings.Split(strings.ReplaceAll(string(raw), "\r", ""), "\n"), nil
 	}
 
 	multilines, err := readCsv("multiway.csv")
@@ -116,6 +115,12 @@ func Pack(srcDir, outDir string) error {
 		if _, skip := ignoremap[coordgrid.PackCoord(0, mx<<6, mz<<6)]; skip {
 			continue
 		}
+		// TS Worldmap.ts:109-113 @ 2e3bcf43: underground-pass exception
+		// (re-added at 254; it was absent at 9aadcec4).
+		level := 0
+		if mx == 33 && mz >= 71 && mz <= 73 {
+			level = 1
+		}
 		if err := func() error {
 			land, err := packet2.Load(filepath.Join(mapsDir, name), false)
 			if err != nil {
@@ -137,7 +142,7 @@ func Pack(srcDir, outDir string) error {
 				return fmt.Errorf("load n%d_%d: %w", mx, mz, err)
 			}
 			defer npc.Release()
-			if err := processMap(ctx, out, mx, mz, land, loc, obj, npc); err != nil {
+			if err := processMap(ctx, out, mx, mz, level, land, loc, obj, npc); err != nil {
 				return fmt.Errorf("processMap %d,%d: %w", mx, mz, err)
 			}
 			return nil
@@ -146,19 +151,18 @@ func Pack(srcDir, outDir string) error {
 		}
 	}
 
-	// Hardcoded water tiles (TS:513-528).
-	for _, mxmz := range [][2]int{
+	for _, sq := range [][2]int{
 		{39, 56}, {40, 56},
 		{42, 44}, {42, 45}, {42, 46}, {42, 47}, {42, 48},
 		{43, 44}, {44, 44}, {45, 44}, {46, 44}, {47, 44},
 		{47, 45}, {47, 46}, {48, 45}, {48, 46},
 	} {
-		packWater(flo, out.underlay, out.overlay, mxmz[0], mxmz[1])
+		packWater(flo, out.underlay, out.overlay, sq[0], sq[1])
 	}
 
 	// floorcol
 	if len(flo.Configs) > len(refColors) {
-		return fmt.Errorf("floorcol: flo.Configs has %d entries but refColors only covers %d; update refcolors.go to add the new rows in TS Worldmap.ts:534-612 order", len(flo.Configs), len(refColors))
+		return fmt.Errorf("floorcol: flo.Configs has %d entries but refColors only covers %d; update refcolors.go to add the new rows in TS Worldmap.ts:520-622 (@dee467c8) order", len(flo.Configs), len(refColors))
 	}
 	floorcol := packet2.Alloc(1)
 	defer floorcol.Release()
@@ -168,10 +172,10 @@ func Pack(srcDir, outDir string) error {
 		floorcol.P4(refColors[i][1])
 	}
 
-	// Sprites + fonts.
+	// Sprites + fonts (f11-f30 re-added at 254, TS Worldmap.ts:618-625).
 	spriteDir := filepath.Join(srcDir, "sprites")
 	fontDir := filepath.Join(srcDir, "fonts")
-	index := packet2.Alloc(1)
+	index := packet2.Alloc(2)
 	defer index.Release()
 
 	convert := func(dir, name string) (*packet2.Packet, error) {
@@ -203,27 +207,21 @@ func Pack(srcDir, outDir string) error {
 	}
 	defer mapdots.Release()
 
-	loadFM := func(name string) (*packet2.Packet, error) {
-		p, err := packet2.Load(filepath.Join(fontDir, name), false)
-		if err != nil {
-			return nil, fmt.Errorf("load font %s: %w", name, err)
-		}
-		return p, nil
-	}
-	fontNames := []string{"f11.fm", "f12.fm", "f14.fm", "f17.fm", "f19.fm", "f22.fm", "f26.fm", "f30.fm"}
+	// Fonts: raw .fm bytes (TS Packet.load(`fonts/fNN.fm`, true) — the
+	// seekToEnd flag only matters for TS's data[0..pos] write slice;
+	// goscape's jag.Write uses the full Data, Worldmap.ts:618-625).
+	fontNames := []string{"f11", "f12", "f14", "f17", "f19", "f22", "f26", "f30"}
 	fonts := make(map[string]*packet2.Packet, len(fontNames))
-	for _, n := range fontNames {
-		p, err := loadFM(n)
+	for _, fn := range fontNames {
+		raw, err := os.ReadFile(filepath.Join(fontDir, fn+".fm"))
 		if err != nil {
-			return err
+			return fmt.Errorf("read font %s.fm: %w", fn, err)
 		}
-		fonts[n] = p
-		// Deferred Release; accumulates until function return, which is
-		// safe since fonts are referenced by the jagfile until Save().
-		defer p.Release()
+		fonts[fn] = packet2.NewPacket(raw)
 	}
 
 	// labels
+	// TS 244 Worldmap.ts: .replace(/\r/g, '').split('\n') — strip ALL \r.
 	labelsRaw, err := os.ReadFile(filepath.Join(srcDir, "maps", "labels.txt"))
 	if err != nil {
 		return fmt.Errorf("read labels.txt: %w", err)
@@ -239,7 +237,13 @@ func Pack(srcDir, outDir string) error {
 		labelsPkt.P1(uint8(lab.Type))
 	}
 
-	// Assemble jagfile (22 entries, TS:657-678 order).
+	// Assemble jagfile: batched write order per TS Worldmap.ts:647-669
+	// @ 2e3bcf43 (replaces the 244 interleaved order; f11-f30 re-added).
+	//
+	// Order: underlay → overlay → loc → obj → npc → multi → free →
+	//        floorcol → mapscene → mapfunction → b12 → f11 → f12 →
+	//        f14 → f17 → f19 → f22 → f26 → f30 → mapdots → index →
+	//        labels
 	jag := jagfile.NewEmptyJagfile(false)
 	jag.Write("underlay.dat", out.underlay)
 	jag.Write("overlay.dat", out.overlay)
@@ -252,14 +256,9 @@ func Pack(srcDir, outDir string) error {
 	jag.Write("mapscene.dat", mapscene)
 	jag.Write("mapfunction.dat", mapfunction)
 	jag.Write("b12.dat", b12)
-	jag.Write("f11.dat", fonts["f11.fm"])
-	jag.Write("f12.dat", fonts["f12.fm"])
-	jag.Write("f14.dat", fonts["f14.fm"])
-	jag.Write("f17.dat", fonts["f17.fm"])
-	jag.Write("f19.dat", fonts["f19.fm"])
-	jag.Write("f22.dat", fonts["f22.fm"])
-	jag.Write("f26.dat", fonts["f26.fm"])
-	jag.Write("f30.dat", fonts["f30.fm"])
+	for _, fn := range fontNames {
+		jag.Write(fn+".dat", fonts[fn])
+	}
 	jag.Write("mapdots.dat", mapdots)
 	jag.Write("index.dat", index)
 	jag.Write("labels.dat", labelsPkt)
@@ -274,23 +273,18 @@ func Pack(srcDir, outDir string) error {
 	return nil
 }
 
-// packWater appends one "ocean" map square (mx, mz) to underlay
-// and overlay. Mirrors TS Worldmap.ts:15-28.
-//
-// underlay grows by 2 + 4096 = 4098 bytes.
-// overlay  grows by 2 + 4096*2 = 8194 bytes.
+// packWater appends the square (mx, mz) as nothing but sea: grass under it and
+// water over it, 4098 bytes to underlay and 8194 to overlay.
 func packWater(flo *objtype.FloTypeConfigs, underlay, overlay *packet2.Packet, mx, mz int) {
-	muddyId := uint8(1 + flo.GetId("muddygrass"))
-	waterId := uint8(1 + flo.GetId("water"))
-
-	underlay.P1(uint8(mx))
-	underlay.P1(uint8(mz))
-	overlay.P1(uint8(mx))
-	overlay.P1(uint8(mz))
-
-	for range 4096 {
-		underlay.P1(muddyId)
-		overlay.P1(waterId)
+	grass := uint8(1 + flo.GetId("muddygrass"))
+	water := uint8(1 + flo.GetId("water"))
+	for _, p := range []*packet2.Packet{underlay, overlay} {
+		p.P1(uint8(mx))
+		p.P1(uint8(mz))
+	}
+	for range 64 * 64 {
+		underlay.P1(grass)
+		overlay.P1(water)
 		overlay.P1(0)
 	}
 }
@@ -352,7 +346,12 @@ type mapCtx struct {
 
 // processMap appends one (mx, mz) mapsquare's worth of bytes to
 // the seven output packets. Mirrors the body of the TS for-loop at
-// Worldmap.ts:114-510.
+// Worldmap.ts:99-496 @ 2e3bcf43.
+//
+// level is the underground-pass exception offset (0, or 1 for
+// mx==33 && mz 71..73 — Worldmap.ts:109-113): overlay/underlay read
+// actualLevel = (bridged?1:0)+level, and the loc/obj/npc emit loops
+// read plane [level]. multi/free still emit plane [0] (TS:460,492).
 //
 // land/loc/obj/npc are the binary mapsquare files. obj and npc may
 // be empty (Length()==0); in that case no bytes are emitted for
@@ -369,12 +368,7 @@ type mapCtx struct {
 // Packet.Unused() returns cap(Data)-Pos which is unsafe for files
 // loaded via os.ReadFile (cap can exceed len by 1, producing a
 // one-byte off-by-one).
-func processMap(ctx mapCtx, out *mapPackets, mx, mz int, land, loc, obj, npc *packet2.Packet) error {
-	level := 0
-	if mx == 33 && mz >= 71 && mz <= 73 {
-		level = 1 // exception for underground pass
-	}
-
+func processMap(ctx mapCtx, out *mapPackets, mx, mz, level int, land, loc, obj, npc *packet2.Packet) error {
 	// --- land file decode ---
 	var (
 		flags        [4][64][64]int
@@ -426,9 +420,10 @@ func processMap(ctx mapCtx, out *mapPackets, mx, mz int, land, loc, obj, npc *pa
 	for x := range 64 {
 		for z := range 64 {
 			bridged := (flags[1][x][z] & 0x2) == 2
+			// TS Worldmap.ts:185 @ 2e3bcf43: (bridged ? 1 : 0) + level.
 			actualLevel := level
 			if bridged {
-				actualLevel = 1 + level
+				actualLevel++
 			}
 			if actualLevel < 0 || actualLevel > 3 {
 				out.overlay.P1(0)
@@ -548,6 +543,7 @@ func processMap(ctx mapCtx, out *mapPackets, mx, mz int, land, loc, obj, npc *pa
 	out.loc.P1(uint8(mz))
 	for x := range 64 {
 		for z := range 64 {
+			// TS Worldmap.ts:332-342 @ 2e3bcf43: plane [level].
 			if walls[level][x][z] != -1 {
 				out.loc.P1(uint8(walls[level][x][z]))
 			}
@@ -587,6 +583,7 @@ func processMap(ctx mapCtx, out *mapPackets, mx, mz int, land, loc, obj, npc *pa
 		out.obj.P1(uint8(mz))
 		for x := range 64 {
 			for z := range 64 {
+				// TS Worldmap.ts:384 @ 2e3bcf43: plane [level].
 				out.obj.PBool(objs[level][x][z] != -1)
 			}
 		}
@@ -619,6 +616,7 @@ func processMap(ctx mapCtx, out *mapPackets, mx, mz int, land, loc, obj, npc *pa
 		out.npc.P1(uint8(mz))
 		for x := range 64 {
 			for z := range 64 {
+				// TS Worldmap.ts:428 @ 2e3bcf43: plane [level].
 				out.npc.PBool(npcs[level][x][z] != -1)
 			}
 		}

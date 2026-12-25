@@ -146,12 +146,17 @@ func (s *Server) serveTCP() error {
 //
 // gap-login-wire-1: the RS2 packet read methods (G1/G2/G4/GData/GJStrLF) panic
 // on under-read rather than returning errors, so an unauthenticated, malformed
-// login packet — e.g. a short/truncated RSA block — drives RSADec into a
-// slice-out-of-range / io.EOF panic during login decode (see
-// req.TestUnmarshalBinary_TruncatedRSABlockPanics). Without per-connection
-// isolation that panic crosses the goroutine boundary and crashes the entire
-// world process, dropping every connected player. The recover() below contains
-// any such panic to the single offending connection: handleTCPConn's own defer
+// packet can drive packet decoding into a slice-out-of-range / io.EOF panic.
+// arch-29.7 closed the specific short/truncated-RSA-block case (RSADec now
+// bounds-checks and returns a clean error — see
+// req.TestUnmarshalBinary_TruncatedRSABlockReturnsError — which UnmarshalRSA's
+// existing error check turns into an OpClientOutOfDate reply + close, not a
+// panic), but other malformed-packet shapes still reach a panic (e.g. a G1/G2/
+// G4/GSmart EOF elsewhere in decoding, or GData's now-explicit short-dest
+// panic). Without per-connection isolation any such panic crosses the
+// goroutine boundary and crashes the entire world process, dropping every
+// connected player. The recover() below contains any such panic to the single
+// offending connection: handleTCPConn's own defer
 // has already run the connection teardown (player removal, flush, socket close)
 // during unwinding, so this is the Go equivalent of TS's per-connection
 // try/catch -> client.terminate() (TcpServer.ts:29-41). tcpWg.Done() is
@@ -178,59 +183,11 @@ func (s *Server) serveConn(conn net.Conn) {
 	s.handleTCPConn(conn)
 }
 
-// lingerAfterClose watches a connection the read loop has just closed with a
-// login refusal for the second TS leaves such a socket open
-// (TcpClientSocket.ts:19-23 @e1dea19f: `this.state = -1; setTimeout(() =>
-// this.socket.end(), 1000)`). The read loop has returned by then, so its two
-// rules are kept here: data from the peer destroys the socket at once
-// (TcpServer.ts:31-34, `client.state === -1` -> client.terminate()), and so
-// does the peer closing first (net.createServer() is not allowHalfOpen: the
-// peer's FIN ends the socket); if neither happens the writer closes the
-// socket when the second is over.
-//
-// RUN against Engine-TS e1dea19f: see TestServerClosedConnection_StaysOpenForTheDelay.
-func (s *Server) lingerAfterClose(c *client) {
-	if s.socketCloseDelay <= 0 {
-		return
-	}
-	// Read from the socket itself: bytes that came in with the refused login
-	// are not new data (TS gets them in the same 'data' event, before the
-	// close), and the 64 KiB read of the loop leaves none in c.bufr anyway.
-	if err := c.conn.SetReadDeadline(time.Now().Add(s.socketCloseDelay)); err == nil {
-		var one [1]byte
-		if _, err := c.conn.Read(one[:]); errors.Is(err, os.ErrDeadlineExceeded) {
-			return
-		}
-	}
-	c.abortConn()
-}
-
 func (s *Server) handleTCPConn(conn net.Conn) {
-	s.serveClient(s.newConnClient(conn))
-}
-
-// newConnClient builds the client of an accepted connection.
-func (s *Server) newConnClient(conn net.Conn) *client {
+	//c := newClient(conn, s, s.log)
 	c := newClient(conn, s.cfg.TCPServerWriteTimeout, s.logNet)
 	c.server = s
 	c.tap = s.tap
-	c.out.closeDelay = s.socketCloseDelay
-	return c
-}
-
-// serveClient greets the connection and runs its read loop until the
-// connection ends.
-func (s *Server) serveClient(c *client) {
-	conn := c.conn
-	// refused: the read loop ended by answering a login with a refusal — the
-	// one way it ends that is TS client.close(), which leaves the socket open
-	// for a second (see lingerAfterClose). Every other way it ends is the
-	// socket going away or TS client.terminate() (socket.destroy()): data on
-	// a connection already closed (TcpServer.ts:31-34 @e1dea19f), an opcode
-	// no login starts with (World.ts:2215-2217: `} else { client.terminate();
-	// }`), the input buffer full (`client.remaining <= 0`, TcpServer.ts:31).
-	// Those close at once.
-	refused := false
 
 	// Fix 1: disable Nagle's algorithm so small game packets are sent immediately.
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
@@ -258,7 +215,7 @@ func (s *Server) serveClient(c *client) {
 			//
 			// The player is NOT removed. TS's socket 'close' handler only
 			// does `client.player.client = new NullClientSocket()`
-			// (TcpServer.ts:44-51 @e1dea19f): the player stays in the world,
+			// (TcpServer.ts:43-51 @1d25566c): the player stays in the world,
 			// still attackable, until World.processLogouts lets them go — a
 			// logout request after 50 ticks without a connection, honouring
 			// preventLogoutUntil, canAccess() and the queues, then the
@@ -273,33 +230,26 @@ func (s *Server) serveClient(c *client) {
 			s.logNet.Warn("failed to flush on connection close", "error", err, "remote_addr", conn.RemoteAddr())
 		}
 		c.closeConn()
-		if refused {
-			s.lingerAfterClose(c)
-		} else {
-			c.abortConn()
-		}
 		c.dropConnRef()
 		s.logNet.Debug("connection closed", "remote_addr", conn.RemoteAddr())
 	}()
 
-	// The 8 seed bytes every connection is greeted with. TS
-	// TcpServer.ts:24-27 @e1dea19f (and web.ts:134-137 for a WebSocket):
+	// The 8 seed bytes every connection is greeted with, a TCP socket and a
+	// WebSocket alike. TS TcpServer.ts:24-27 and web.ts:128-131 @ba0a2ae0:
 	//
 	//	seed.p4(Math.floor(Math.random() * 0x00ffffff));
 	//	seed.p4(Math.floor(Math.random() * 0xffffffff));
 	//
 	// One draw each, scaled — so the words top out at 0x00fffffe and
 	// 0xfffffffe, and a comparison run's stream loses the same two numbers
-	// here as Engine-TS's does. (goscape used rand.Uint32() & 0x00ffffff and
-	// rand.Uint32().)
+	// here as Engine-TS's does. This revision's server does not remember them:
+	// what a login block carries in their place is not checked.
 	seed := packet.NewPacket(make([]byte, 0, 8))
 	seed.P4(uint32(random.Float64() * 0x00ffffff))
 	seed.P4(uint32(random.Float64() * 0xffffffff))
-
 	c.write(seed.Bytes())
-	// Fix 2: apply write deadline when flushing.
 	if err := c.flushWrite(); err != nil {
-		s.log.Error("failed to send seed", "error", err)
+		s.logNet.Error("failed to send seed", "error", err, "remote_addr", conn.RemoteAddr())
 		return
 	}
 
@@ -332,15 +282,6 @@ func (s *Server) serveClient(c *client) {
 			return
 		}
 
-		// TS TcpServer.ts:29-34 @e1dea19f: data on a socket the server has
-		// already closed (state -1, its end() still a second away —
-		// TcpClientSocket.ts:19-23) destroys it at once:
-		//
-		//	if (client.state === -1 || client.remaining <= 0) { client.terminate(); return; }
-		if c.disconnected.Load() {
-			return
-		}
-
 		msg := buf[:n]
 		// LOG-1: per-packet, demoted to trace (firehose).
 		applog.Trace(c.log, "received data", "num_bytes", len(msg))
@@ -358,7 +299,6 @@ func (s *Server) serveClient(c *client) {
 					continue
 				}
 				if errors.Is(err, errCloseConn) {
-					refused = true
 					return
 				}
 				c.log.Error("handleData error, closing connection", "error", err)

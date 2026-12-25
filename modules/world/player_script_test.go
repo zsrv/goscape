@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/gamemap"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
@@ -91,8 +89,9 @@ func TestAddXPAppliesNodeXPRate(t *testing.T) {
 
 // TestOpenModalPreservesTutAndClearsSuspendedDialog pins M8: opening a modal
 // clears only the relevant modal bits (not the entire bitmap) so the TUT bit
-// survives, and drops a script suspended on dialog input. Mirrors TS
-// openMainModal/openChatModal/openSideModal (Player.ts:1928-1995).
+// survives. Suspended-DIALOG clearing is back at rev-254 (TS 93ef2d7f, see
+// TestOpenModalClearsSuspendedDialogAndResumeButtons); a Running activeScript
+// is still preserved (the block only matches COUNTDIALOG/PAUSEBUTTON).
 func TestOpenModalPreservesTutAndClearsSuspendedDialog(t *testing.T) {
 	t.Run("OpenMain_preserves_TUT_clears_chat", func(t *testing.T) {
 		p, _ := newTestPlayer(t)
@@ -113,33 +112,95 @@ func TestOpenModalPreservesTutAndClearsSuspendedDialog(t *testing.T) {
 		}
 	})
 
-	t.Run("clears_CountDialog_suspended_script", func(t *testing.T) {
-		p, _ := newTestPlayer(t)
-		p.activeScript = &script.ScriptState{Execution: script.CountDialog}
-		p.OpenChat(77)
-		if p.activeScript != nil {
-			t.Error("CountDialog-suspended activeScript not cleared by OpenChat")
-		}
-	})
-
-	t.Run("clears_PauseButton_suspended_script", func(t *testing.T) {
-		p, _ := newTestPlayer(t)
-		p.activeScript = &script.ScriptState{Execution: script.PauseButton}
-		p.OpenSide(88)
-		if p.activeScript != nil {
-			t.Error("PauseButton-suspended activeScript not cleared by OpenSide")
-		}
-	})
-
 	t.Run("preserves_non_dialog_script", func(t *testing.T) {
 		p, _ := newTestPlayer(t)
 		st := &script.ScriptState{Execution: script.Running}
 		p.activeScript = st
-		p.OpenMainSide(11, 22)
+		p.OpenMainModalSide(11, 22)
 		if p.activeScript != st {
-			t.Error("Running activeScript wrongly cleared by OpenMainSide")
+			t.Error("Running activeScript wrongly cleared by OpenMainModalSide")
 		}
 	})
+}
+
+// TestOpenModalClearsSuspendedDialogAndResumeButtons pins the rev-254
+// contract (supersedes the 244 TestOpenModalSuspendedScriptSurvives pin):
+// TS 93ef2d7f "fix: Clear old suspended scripts on modal open" RE-ADDED
+// the block to all four modal-open methods, and 2dc4a811 extended it to
+// also clear resumeButtons. At pin @2e3bcf43 (openMainModal
+// Player.ts:2012-2016, openChatModal :2048-2052, openSideModal
+// :2072-2076, openMainSideModal :2098-2102):
+//
+//	// clear old suspended scripts
+//	if (this.activeScript?.execution === ScriptState.COUNTDIALOG ||
+//	    this.activeScript?.execution === ScriptState.PAUSEBUTTON) {
+//	    this.activeScript = null;
+//	    this.resumeButtons = [];
+//	}
+//
+// A suspended COUNTDIALOG or PAUSEBUTTON activeScript (and its pending
+// resume buttons) is dropped when a new modal opens.
+func TestOpenModalClearsSuspendedDialogAndResumeButtons(t *testing.T) {
+	cases := []struct {
+		name string
+		exec script.Execution
+		open func(p *Player)
+	}{
+		{
+			name: "OpenMain_CountDialog_cleared",
+			exec: script.CountDialog,
+			open: func(p *Player) { p.OpenMain(100) },
+		},
+		{
+			name: "OpenMain_PauseButton_cleared",
+			exec: script.PauseButton,
+			open: func(p *Player) { p.OpenMain(100) },
+		},
+		{
+			name: "OpenChat_CountDialog_cleared",
+			exec: script.CountDialog,
+			open: func(p *Player) { p.OpenChat(200) },
+		},
+		{
+			name: "OpenChat_PauseButton_cleared",
+			exec: script.PauseButton,
+			open: func(p *Player) { p.OpenChat(200) },
+		},
+		{
+			name: "OpenSide_CountDialog_cleared",
+			exec: script.CountDialog,
+			open: func(p *Player) { p.OpenSide(300) },
+		},
+		{
+			name: "OpenSide_PauseButton_cleared",
+			exec: script.PauseButton,
+			open: func(p *Player) { p.OpenSide(300) },
+		},
+		{
+			name: "OpenMainModalSide_CountDialog_cleared",
+			exec: script.CountDialog,
+			open: func(p *Player) { p.OpenMainModalSide(400, 401) },
+		},
+		{
+			name: "OpenMainModalSide_PauseButton_cleared",
+			exec: script.PauseButton,
+			open: func(p *Player) { p.OpenMainModalSide(400, 401) },
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTestPlayer(t)
+			p.activeScript = &script.ScriptState{Execution: tc.exec}
+			p.resumeButtons = []int{101, 102}
+			tc.open(p)
+			if p.activeScript != nil {
+				t.Errorf("%s: suspended dialog script must be cleared on modal open (TS 93ef2d7f @2e3bcf43)", tc.name)
+			}
+			if len(p.resumeButtons) != 0 {
+				t.Errorf("%s: resumeButtons must be cleared on modal open (TS 2dc4a811 @2e3bcf43); got %v", tc.name, p.resumeButtons)
+			}
+		})
+	}
 }
 
 func TestAddXPLevelUpUnbuffedAdvancesLevels(t *testing.T) {
@@ -976,165 +1037,14 @@ func TestPlayerLowMemoryGetter(t *testing.T) {
 	}
 }
 
-func TestNormalizeSongNameLowercaseAndSpacesToUnderscores(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"Harmony 1", "harmony_1"},
-		{"already_lower", "already_lower"},
-		{"ALLCAPS", "allcaps"},
-		{"Mixed CASE With Spaces", "mixed_case_with_spaces"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.in, func(t *testing.T) {
-			if got := normalizeSongName(tc.in); got != tc.want {
-				t.Errorf("normalizeSongName(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestNormalizeSongNameEmptyReturnsEmpty(t *testing.T) {
-	if got := normalizeSongName(""); got != "" {
-		t.Errorf("normalizeSongName(\"\") = %q, want \"\"", got)
-	}
-}
-
-// seedCachedMidi seeds both Data and CRC entries on the preload
-// snapshot under `name` and registers a t.Cleanup to clear the
-// snapshot after the test. Mirrors the production PreloadClient write
-// shape without touching the filesystem. Usable for both song and
-// jingle test paths (PlayJingle ignores the CRC entry; the wasted
-// write is harmless).
-//
-// Uses build-then-swap (read-copy-update) to add the entry to the
-// atomic.Pointer snapshot. Test-only; not safe for concurrent use.
-func seedCachedMidi(t *testing.T, name string, data []byte, crc uint32) {
-	t.Helper()
-	prior := cache.Preload()
-	next := &cache.PreloadSnapshot{
-		Data: map[string][]byte{},
-		CRC:  map[string]uint32{},
-	}
-	maps.Copy(next.Data, prior.Data)
-	maps.Copy(next.CRC, prior.CRC)
-	next.Data[name] = data
-	next.CRC[name] = crc
-	cache.SetPreloadForTest(next)
-	t.Cleanup(func() {
-		cache.ResetPreloadForTest()
-	})
-}
-
-// TestPlaySongWritesOut pins NAI-16's retirement of S7h-D1:
-// (*Player).PlaySong now issues a writeOut after the PRELOADED lookup.
-// Failure signal = "write-path broken or PRELOADED seeding broken."
-// Replaces the prior absence-pin (which was the S7h-D1 escalation
-// signal — now satisfied by NAI-16).
-func TestPlaySongWritesOut(t *testing.T) {
-	seedCachedMidi(t, "adventure.mid", []byte{0x01, 0x02, 0x03}, 0xDEADBEEF)
-	p, _ := newTestPlayer(t)
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = enc
-	p.PlaySong("adventure")
-	if n := p.client.bufw.Buffered(); n == 0 {
-		t.Errorf("PlaySong wrote 0 bytes to c.bufw; want >0 (NAI-16 positive pin)")
-	}
-}
-
-// TestPlaySongMissingFromPreloadedReturnsSilently pins TS's
-// `if (song && crc)` guard at Player.ts:1910. PlaySong with a name that
-// is not in PRELOADED must be a silent no-op.
-func TestPlaySongMissingFromPreloadedReturnsSilently(t *testing.T) {
-	// Do NOT seed the cache for "missing.mid".
-	p, _ := newTestPlayer(t)
-	p.PlaySong("missing")
-	if n := p.client.bufw.Buffered(); n != 0 {
-		t.Errorf("PlaySong with missing PRELOADED key wrote %d bytes; want 0 (silent no-op)", n)
-	}
-}
-
-// TestPlaySongSongSeededButCRCMissingReturnsSilently pins the `||`
-// conjunction in the (*Player).PlaySong guard: both Preloaded AND
-// PreloadedCRC must be populated for the write to fire. Defensive
-// guard against future test seeding that populates only one map.
-func TestPlaySongSongSeededButCRCMissingReturnsSilently(t *testing.T) {
-	// Seed Data["orphan.mid"] but NOT CRC["orphan.mid"] — defensive
-	// guard against future test seeding that populates only one map.
-	cache.SetPreloadForTest(&cache.PreloadSnapshot{
-		Data: map[string][]byte{"orphan.mid": {0xAA}},
-		CRC:  map[string]uint32{},
-	})
-	t.Cleanup(cache.ResetPreloadForTest)
-	p, _ := newTestPlayer(t)
-	p.PlaySong("orphan")
-	if n := p.client.bufw.Buffered(); n != 0 {
-		t.Errorf("PlaySong with PRELOADED-only seed wrote %d bytes; want 0", n)
-	}
-}
-
-func TestPlaySongEmptyNameReturnsSilently(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.PlaySong("")
-	if n := p.client.bufw.Buffered(); n != 0 {
-		t.Errorf("empty name: PlaySong wrote %d bytes; want 0", n)
-	}
-}
-
-func TestNormalizeJingleNameLowercaseAndUnderscoresToSpaces(t *testing.T) {
-	cases := []struct {
-		in, want string
-	}{
-		{"a_quick_jingle", "a quick jingle"},
-		{"Space Already", "space already"},
-		{"ALLCAPS", "allcaps"},
-		{"Mixed_CASE_With_Underscores", "mixed case with underscores"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.in, func(t *testing.T) {
-			if got := normalizeJingleName(tc.in); got != tc.want {
-				t.Errorf("normalizeJingleName(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestNormalizeJingleNameEmptyReturnsEmpty(t *testing.T) {
-	if got := normalizeJingleName(""); got != "" {
-		t.Errorf("normalizeJingleName(\"\") = %q, want \"\"", got)
-	}
-}
-
-// TestPlayJingleWritesOut pins NAI-16's retirement of S7h-D1 (jingle side):
-// (*Player).PlayJingle now issues a writeOut after the PRELOADED lookup.
-func TestPlayJingleWritesOut(t *testing.T) {
-	seedCachedMidi(t, "fanfare.mid", []byte{0xAB, 0xCD}, 0)
-	p, _ := newTestPlayer(t)
-	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
-	p.client.encryptor = enc
-	p.PlayJingle(3, "fanfare")
-	if n := p.client.bufw.Buffered(); n == 0 {
-		t.Errorf("PlayJingle wrote 0 bytes to c.bufw; want >0 (NAI-16 positive pin)")
-	}
-}
-
-// TestPlayJingleMissingFromPreloadedReturnsSilently pins TS's
-// `if (jingle)` guard at Player.ts:1923.
-func TestPlayJingleMissingFromPreloadedReturnsSilently(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.PlayJingle(3, "missing")
-	if n := p.client.bufw.Buffered(); n != 0 {
-		t.Errorf("PlayJingle with missing PRELOADED key wrote %d bytes; want 0 (silent no-op)", n)
-	}
-}
-
-func TestPlayJingleEmptyNameReturnsSilently(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.PlayJingle(3, "")
-	if n := p.client.bufw.Buffered(); n != 0 {
-		t.Errorf("empty name: PlayJingle wrote %d bytes; want 0", n)
-	}
-}
+// A10 @2e3bcf43: the B3 normalizeSongName/normalizeJingleName pins and
+// the name-based PlaySong/PlayJingle no-op pins are RETIRED with the
+// name-based runtime path — TS Player.playSong/playJingle are id-based
+// (Player.ts:1985-1991); name→id resolution happens at script compile
+// time (ScriptVarType MIDI, tools/pack/Compiler.ts:199). The id-based
+// wire pins live in midi_encoders_test.go
+// (TestPlaySongIDWritesUnconditionally / TestPlayJingleIDNilServerZeroLength
+// / TestPlayJingleUsesMidiCacheLength).
 
 // TestClearWeakQueueRemovesOnlyWeakEntries pins (*Player).clearWeakQueue:
 // drops every QueueWeak entry from p.queue, preserves relative order
@@ -1823,6 +1733,34 @@ func TestPlayerTeleport_LastStepAdjust(t *testing.T) {
 	}
 }
 
+// TestPlayerTeleJump_LastStepAdjust pins the rev-254 A7 contract: TeleJump
+// routes through the shared teleport tail, so lastStep = (x-1, z) — TS
+// PathingEntity.ts:313-314 @2e3bcf43 (teleport writes it after
+// refreshZonePresence; TS has ALWAYS done this — the old goscape "stale
+// lastStep on TeleJump" posture died when lastStep moved inside
+// refreshZonePresence at f0ccbe8a).
+func TestPlayerTeleJump_LastStepAdjust(t *testing.T) {
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	p := newPlayer(c)
+	p.client.server = s
+	p.x, p.z, p.level = 3200, 3200, 0
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	p.lastStepX = -999
+	p.lastStepZ = -999
+
+	p.TeleJump(3300, 3300, 0)
+
+	if p.lastStepX != 3299 {
+		t.Errorf("lastStepX after TeleJump: got %d, want 3299 (x - 1)", p.lastStepX)
+	}
+	if p.lastStepZ != 3300 {
+		t.Errorf("lastStepZ after TeleJump: got %d, want 3300 (z)", p.lastStepZ)
+	}
+}
+
 // TestPlayerTeleport_InPlaceFocusUsesSelfCenter pins the in-place edge case.
 // When prev == new, coordgrid.Face returns -1; coordgrid.MoveX/MoveZ no-op
 // (DeltaX/Z default-case = 0). focus uses self-center coords:
@@ -2279,8 +2217,11 @@ func TestCalcCombatLevel_UsesBaseLevelsNotLevels(t *testing.T) {
 
 // TestRecomputeCombatLevel_* pin the guarded-rebuild semantics.
 // Mirrors the inline `if (combatLevel != getCombatLevel()) { ...
-// buildAppearance(appearanceInv); }` blocks at TS Player.ts:1810-1813
-// and 1830-1833. NAI-184 T2.
+// buildAppearance(...); }` blocks at TS Player.ts:1820-1824 and
+// 1840-1844 (244 pin). The 244 delta — the rebuild arg changed from
+// appearanceInv to InvType.WORN — is pinned by
+// TestRecomputeCombatLevel_Change_RebuildTrue_UsesWornInv below.
+// NAI-184 T2.
 
 func TestRecomputeCombatLevel_NoChange_NoMaskFlip(t *testing.T) {
 	p := &Player{}
@@ -2446,8 +2387,53 @@ func TestAddXP_NoLevelUp_NoRecompute(t *testing.T) {
 	}
 }
 
+// TestRecomputeCombatLevel_Change_RebuildTrue_UsesWornInv RE-PINNED at
+// 2e3bcf43 (TS Player.ts:1889 + 1909): on combat-level change with
+// triggerRebuild=true, buildAppearance uses this.appearanceInv again —
+// the 244-era InvType.WORN override is gone. Observable: after the
+// rebuild, p.appearanceInv KEEPS its bound value (customInvId), and
+// MaskAppearance is flagged. Test name kept for history greppability.
+func TestRecomputeCombatLevel_Change_RebuildTrue_UsesWornInv(t *testing.T) {
+	const wornId = 0
+	const customInvId = 5 // arbitrary non-Worn inv bound before the stat change
+
+	p, _ := newTestPlayer(t)
+	s := newTestServer(t)
+	s.invTypes = &objtype.InvTypeConfigs{
+		Configs: make([]*objtype.InvType, customInvId+1),
+		Worn:    wornId,
+	}
+	p.client.server = s
+
+	for i := range objtype.PlayerStatCount {
+		p.baseLevels[i] = 1
+	}
+	p.baseLevels[objtype.PlayerStatHitpoints] = 10
+	p.baseLevels[objtype.PlayerStatAttack] = 99 // att=str=99 → CL 67
+	p.baseLevels[objtype.PlayerStatStrength] = 99
+	p.combatLevel = 3             // stale, differs from calcCombatLevel()
+	p.appearanceInv = customInvId // bound to non-Worn inv before the change
+	p.masks = 0
+
+	p.recomputeCombatLevel(true)
+
+	// Combat level must update.
+	if p.combatLevel != 67 {
+		t.Errorf("combatLevel: got %d, want 67", p.combatLevel)
+	}
+	// MaskAppearance must be set.
+	if p.masks&rsbuf.MaskAppearance == 0 {
+		t.Errorf("masks: MaskAppearance not set after CL change")
+	}
+	// 254 pin: appearanceInv keeps its bound value — buildAppearance(this.appearanceInv).
+	if p.appearanceInv != customInvId {
+		t.Errorf("appearanceInv: got %d, want %d (2e3bcf43 uses this.appearanceInv on rebuild — TS Player.ts:1889/1909)",
+			p.appearanceInv, customInvId)
+	}
+}
+
 // TestTeleJump_IsTeleportPlusInstantAndJump pins (*Player).TeleJump to TS
-// PathingEntity.teleJump (PathingEntity.ts:261-265 @e1dea19f):
+// PathingEntity.teleJump (PathingEntity.ts:281-285 @1d25566c):
 //
 //	this.teleport(x, z, level);
 //	this.moveSpeed = MoveSpeed.INSTANT;
@@ -2521,8 +2507,8 @@ func TestTeleJump_GoesThroughTeleportGuards(t *testing.T) {
 }
 
 // TestUnsetMapFlag_ClearsWaypoints pins the script-facing UnsetMapFlag
-// (P_EXACTMOVE, TS PlayerOps.ts:888) to TS Player.unsetMapFlag
-// (Player.ts:2169-2172): clearWaypoints() and the packet, not the packet alone.
+// (P_EXACTMOVE, TS PlayerOps.ts:945) to TS Player.unsetMapFlag
+// (Player.ts:2247-2250): clearWaypoints() and the packet, not the packet alone.
 func TestUnsetMapFlag_ClearsWaypoints(t *testing.T) {
 	p, cc, _ := teleTestPlayer(t)
 	go io.Copy(io.Discard, cc)
@@ -2535,8 +2521,8 @@ func TestUnsetMapFlag_ClearsWaypoints(t *testing.T) {
 	}
 }
 
-// TestAddXP_Int32WrapBeforeCap pins TS Player.addXp (Player.ts:1752-1757
-// @e1dea19f):
+// TestAddXP_Int32WrapBeforeCap pins TS Player.addXp (Player.ts:1831-1836
+// @1d25566c):
 //
 //	this.stats[stat] += xp * multi;                       // Int32Array store
 //	if (this.stats[stat] > 2_000_000_000) { this.stats[stat] = 2_000_000_000; }

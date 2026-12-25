@@ -7,7 +7,7 @@ import (
 )
 
 // Client packet payloads, laid out as the reference's decoders read them
-// (src/network/game/client/codec/*Decoder.ts @e1dea19f).
+// (src/network/game/client/codec/*Decoder.ts @ba0a2ae0).
 
 func p2(v int) []byte { return []byte{byte(v >> 8), byte(v)} }
 

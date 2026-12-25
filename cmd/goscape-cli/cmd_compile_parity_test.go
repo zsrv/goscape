@@ -15,24 +15,11 @@ import (
 // seedCompileParityTree is the minimal pack fixture plus two scripts the
 // script index does not list yet, one of them in a sub-directory and calling
 // the other two: the pack gives them ids before it compiles.
-//
-// labelarg.rs2 is a script only the pack's feature set compiles: a label
-// that needs active_player is handed, as an argument, to a proc called from
-// a trigger that has no player. The @lostcityrs/runescript 0.9.4 this pin
-// bundles does not follow a label argument when it checks pointers — RUN
-// through tools/pack/Compiler.ts on this very source: exit 0, three scripts
-// — and the pack's compile step matches it.
-// `goscape-cli compile` ran the stricter checker of later runescript
-// versions and failed with "Attempt to access uninitialized pointer
-// active_player".
 func seedCompileParityTree(t *testing.T, dir string) {
 	t.Helper()
 	seedMinimalPackFixture(t, dir)
 	writeFile(t, filepath.Join(dir, "scripts", "second.rs2"), "[proc,second](int $n)(int)\nreturn(calc($n + 1));\n")
 	writeFile(t, filepath.Join(dir, "scripts", "sub", "third.rs2"), "[proc,third]()(int)\n~helper;\nreturn(~second(41));\n")
-	writeFile(t, filepath.Join(dir, "scripts", "engine.rs2"), "[command,jump](label $label)\n\n[command,mes](string $text)\n")
-	writeFile(t, filepath.Join(dir, "scripts", "labelarg.rs2"),
-		"[ai_timer,_]\n~consumer(lab);\n\n[label,lab]\nmes(\"x\");\n\n[proc,consumer](label $l)\njump($l);\n")
 }
 
 // packedScripts packs a fresh copy of the tree and returns the script.dat and
@@ -42,8 +29,11 @@ func packedScripts(t *testing.T) (dat, idx []byte) {
 	dir := t.TempDir()
 	seedCompileParityTree(t, dir)
 	out := filepath.Join(dir, "out")
+	rawDir := filepath.Join(dir, "raw")
+	seedWordencRaw(t, rawDir)
+	seedWorldmapJagStub(t, out)
 	pack.ClearFsCache()
-	if err := packall.PackAll(dir, out, out, pack.NoVerify()); err != nil {
+	if err := packall.PackAll(dir, out, out, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
 	return readScripts(t, out)
@@ -85,8 +75,11 @@ func TestRunCompile_SameOutputAsThePack(t *testing.T) {
 			dir := t.TempDir()
 			seedCompileParityTree(t, dir)
 			data := filepath.Join(dir, "data")
+			rawDir := filepath.Join(dir, "raw")
+			seedWordencRaw(t, rawDir)
+			seedWorldmapJagStub(t, data)
 			pack.ClearFsCache()
-			if err := packall.PackAll(dir, data, data, pack.NoVerify()); err != nil {
+			if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
 				t.Fatalf("PackAll: %v", err)
 			}
 			writeFile(t, filepath.Join(dir, "pack", "script.pack"), "0=[proc,helper]\n")
@@ -105,9 +98,8 @@ func TestRunCompile_SameOutputAsThePack(t *testing.T) {
 			if !bytes.Equal(gotIdx, wantIdx) {
 				t.Errorf("script.idx differs from the pack's: got % x, want % x", gotIdx, wantIdx)
 			}
-			// The index was brought up to date the way the pack does it (and
-			// as TS packAll's regenScriptPack leaves it, RUN on this tree).
-			if got, err := os.ReadFile(filepath.Join(dir, "pack", "script.pack")); err != nil || string(got) != "0=[proc,helper]\n1=[ai_timer,_]\n2=[label,lab]\n3=[proc,consumer]\n4=[proc,second]\n5=[proc,third]\n" {
+			// The index was brought up to date the way the pack does it.
+			if got, err := os.ReadFile(filepath.Join(dir, "pack", "script.pack")); err != nil || string(got) != "0=[proc,helper]\n1=[proc,second]\n2=[proc,third]\n" {
 				t.Errorf("pack/script.pack = %q (%v)", got, err)
 			}
 		})
@@ -120,8 +112,11 @@ func TestRunCompile_CheckWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	seedCompileParityTree(t, dir)
 	data := filepath.Join(dir, "data")
+	rawDir := filepath.Join(dir, "raw")
+	seedWordencRaw(t, rawDir)
+	seedWorldmapJagStub(t, data)
 	pack.ClearFsCache()
-	if err := packall.PackAll(dir, data, data, pack.NoVerify()); err != nil {
+	if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
 	writeFile(t, filepath.Join(dir, "pack", "script.pack"), "0=[proc,helper]\n")
@@ -148,8 +143,11 @@ func TestRunCompile_OnePathKeepsThePacksSourceName(t *testing.T) {
 	seedCompileParityTree(t, dir)
 	writeFile(t, filepath.Join(dir, "scripts", "sub", "alone.rs2"), "[proc,alone]()(int)\nreturn(7);\n")
 	data := filepath.Join(dir, "data")
+	rawDir := filepath.Join(dir, "raw")
+	seedWordencRaw(t, rawDir)
+	seedWorldmapJagStub(t, data)
 	pack.ClearFsCache()
-	if err := packall.PackAll(dir, data, data, pack.NoVerify()); err != nil {
+	if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
 	packedDat, packedIdx := readScripts(t, data)
@@ -189,31 +187,4 @@ func scriptBlob(t *testing.T, dat, idx []byte, header string) []byte {
 		pos += size
 	}
 	return nil
-}
-
-// TestRunCompile_Ref225ContentCompiles: `compile --check` over the content
-// tree Engine-TS pins at this revision reports nothing, as the pinned TS
-// compiler does (RUN: tools/pack/Compiler.ts under bun, exit 0, 8032
-// scripts). Without the pack's feature set it stopped on two pointer errors
-// (legends_guard.rs2, auto_cast.rs2) that only the checker of later
-// runescript versions raises.
-//
-// Reference-gated: GOSCAPE_REF225_DIR names the engine directory, with the
-// content checkout beside it and its packed cache under data/pack. Nothing is
-// written to either.
-func TestRunCompile_Ref225ContentCompiles(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF225_DIR")
-	if ref == "" {
-		t.Skip("GOSCAPE_REF225_DIR not set")
-	}
-	content := filepath.Join(filepath.Dir(filepath.Clean(ref)), "content")
-	if _, err := os.Stat(filepath.Join(content, "scripts")); err != nil {
-		t.Skipf("reference content unavailable: %v", err)
-	}
-	pack.ClearFsCache()
-	var stderr bytes.Buffer
-	args := []string{"--check", "--log.level", "error", "--src-dir", content, "--datapack-dir", filepath.Join(ref, "data", "pack")}
-	if code := runCompile(args, io.Discard, &stderr); code != 0 {
-		t.Fatalf("runCompile returned %d; stderr=%s", code, stderr.String())
-	}
 }

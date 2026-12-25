@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"slices"
-	"strconv"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -25,10 +24,6 @@ import (
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 	applog "github.com/zsrv/goscape/pkg/util/log"
 )
-
-// expectedRevision is the RS2 client build revision this world accepts.
-// TS World.ts revision check equivalent.
-const expectedRevision = revision.Expected
 
 func (c *client) handleData() error {
 	switch c.state {
@@ -50,6 +45,7 @@ func (c *client) handleLogin() error {
 	switch opcode[0] {
 	default:
 		return fmt.Errorf("unexpected opcode in login state: %d", opcode[0])
+
 	case loginreq.OpReqInitGameConnection.Opcode, loginreq.OpReqGameReconnect.Opcode:
 		var req loginreq.GameLogin
 
@@ -59,20 +55,23 @@ func (c *client) handleLogin() error {
 			return protocol.ErrPayloadTooSmall
 		}
 
-		// Address-based login rate limit. TS World.ts:2106-2117 fires
-		// before RSA decrypt so brute-force attempts can't even burn RSA
-		// CPU. We mirror by gating here, just before req.UnmarshalBinary
-		// (which performs the RSA decrypt). Only enforced when
-		// NodeProduction=true and NodeRateLimitAddressLogin>0.
-		if c.server != nil && c.server.addressLoginRateLimitExceeded(c.conn.RemoteAddr().String()) {
-			return c.sendLoginError(loginresp.OpTooManyAttempts.Opcode)
+		// Per-address login rate limit (World.ts:2177-2188 @ba0a2ae0): gated
+		// on node_production and a threshold above 0. Every attempt counts,
+		// before the comparison, so rejected attempts keep the window armed;
+		// at the threshold the reply is 16 ("login attempts exceeded") and the
+		// connection closes, before any RSA work. Keyed by the bare remote IP
+		// (TS client.remoteAddress carries no port).
+		if s := c.server; s != nil && s.cfg.NodeProduction && s.cfg.NodeRatelimitAddressLogin > 0 {
+			host, _ := splitHostPort(c.conn.RemoteAddr().String())
+			if s.loginAddressAttempts.bump(host, loginAddressAttemptTTL) >= s.cfg.NodeRatelimitAddressLogin {
+				return c.sendLoginError(loginresp.OpTooManyAttempts.Opcode)
+			}
 		}
 
-		// TS World.ts:2118-2160 gates the revision (2119) and CRC (2131)
-		// checks on the cleartext header BEFORE calling rsadec (2139), so a
-		// stale-revision or bad-CRC client never burns RSA CPU — the same
-		// rationale as the address rate-limit gate above. Decode the header
-		// first, validate rev+CRC, then decrypt the RSA tail. L37.
+		// TS gates the revision and the CRCs (World.ts:2190-2208 @ba0a2ae0)
+		// on the cleartext header BEFORE calling rsadec, so a stale-revision
+		// or bad-CRC client never burns RSA CPU. Decode the header first,
+		// validate rev+CRC, then decrypt the RSA tail. L37.
 		r := packet.NewPacket(c.in.Next(pLen))
 		if err := req.UnmarshalHeader(r); err != nil {
 			// Malformed cleartext header — tell client it's out of date.
@@ -80,11 +79,19 @@ func (c *client) handleLogin() error {
 		}
 		c.lowMemory = req.LowMemory
 
+		// rev-274: the revision arrives as g1 with a 0xff→g2 escape
+		// (World.ts:2136-2138 @dee467c8) — decoded in UnmarshalHeader.
+		// Mismatch → reply 6 "RuneScape has been updated!" + close
+		// (World.ts:2140-2143).
 		if req.Revision != expectedRevision {
 			return c.sendLoginError(loginresp.OpClientOutOfDate.Opcode)
 		}
 
 		crcSnap := cache.CRC()
+		// PORTING-EXCEPTION (rev244-b3-crc-compare): per-slot compare vs TS's
+		// CrcBuffer32 hash-of-36-bytes (World.ts:2170) — strictly stronger,
+		// wire-identical. Empty cache → empty Table → all logins rejected
+		// until B6 produces a real cache. See pkg/cache/crctable.go.
 		if !slices.Equal(crcSnap.Table, req.ArchiveChecksums[:]) {
 			// LOG-1: full CRC tables are bulky and only useful at debug time.
 			c.log.Info("invalid checksum", "remote_addr", c.conn.RemoteAddr())
@@ -113,11 +120,12 @@ func (c *client) handleLogin() error {
 		}
 		c.encryptor = io2.New(req.ISAACSeed)
 
-		// Device-based login rate limit. TS World.ts:2163-2174 fires
-		// after RSA decrypt + uid/username unpack so we can key on
-		// `${uid}@${ip}`. Only enforced when NodeProduction=true and
-		// NodeRateLimitDeviceLogin>0.
-		if c.server != nil && c.server.deviceLoginRateLimitExceeded(req.UID, c.conn.RemoteAddr().String()) {
+		// rev-254 A4 — per-device login rate limit (World.ts:2172-2184
+		// @2e3bcf43): sits AFTER the RSA block is decoded (uid/username/
+		// password read, ISAAC ciphers armed) and BEFORE the username
+		// length validation — i.e. before any credential verification.
+		// Exceeded → reply byte 16 + close. See deviceLoginLimited.
+		if c.deviceLoginLimited(req.UID) {
 			return c.sendLoginError(loginresp.OpTooManyAttempts.Opcode)
 		}
 
@@ -139,10 +147,10 @@ func (c *client) handleLogin() error {
 		}
 
 		// The pre-shutdown reject (reply 14) is decided in processLogins,
-		// where TS has it (World.ts:881-889 @e1dea19f) — after the reconnect
+		// where TS has it (World.ts:877-884 @1d25566c) — after the reconnect
 		// handover, which is still allowed while the world is shutting down.
 
-		// TS World.ts:2194-2199 — `if (this.logoutRequests.has(username))`:
+		// TS World.ts:2238-2243 — `if (this.logoutRequests.has(username))`:
 		// reject while the previous session's save is still on its way to
 		// the login server.
 		if c.server != nil && c.server.isUsernameLoggingOut(safeName) {
@@ -151,7 +159,7 @@ func (c *client) handleLogin() error {
 
 		reconnecting := opcode[0] == loginreq.OpReqGameReconnect.Opcode
 		c.reconnecting = reconnecting
-		// TS World.ts:2213 @e1dea19f: `hasSave: client.opcode === 18 ? typeof
+		// TS World.ts:2255 @1d25566c: `hasSave: client.opcode === 18 ? typeof
 		// this.getPlayerByUsername(username) !== 'undefined' : false`. When
 		// the player being reconnected to is still in this world, the world
 		// holds the live character and the login server must NOT go looking
@@ -192,12 +200,10 @@ func (c *client) handleLogin() error {
 
 		// Non-accepting replies: send the byte and close the connection.
 		switch reply {
-		case loginresp.OpOK.Opcode, loginresp.OpReconnectOK.Opcode, loginresp.OpLoginOKWithRights.Opcode:
+		case loginresp.OpOK.Opcode, loginresp.OpReconnectOK.Opcode:
 			// accepted — fall through to post-login handling below.
-			// (OpLoginOKWithRights here is unreachable: loginResultToRS2 never
-			// returns 18 — the staff byte is chosen by processLogins when it
-			// writes the reply, not by the RPC mapping. Kept for defensive
-			// symmetry.)
+			// (The staff replies 18 and 19 are chosen by processLogins, not by
+			// loginResultToRS2.)
 		default:
 			return c.sendLoginError(reply)
 		}
@@ -275,9 +281,9 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 		result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER ||
 		result == loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK {
 		c.staffModLevel = resp.GetStaffModLevel()
-		// TS LoginThread.ts:49-51 @e1dea19f:
+		// TS LoginThread.ts:49-51 @1d25566c:
 		//
-		//	if (!Environment.NODE_PRODUCTION) {
+		//	if (!Environment.node.production) {
 		//	    response.staffmodlevel = 4; // dev (destructive commands)
 		//	}
 		//
@@ -290,7 +296,7 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 			c.staffModLevel = 4
 		}
 		c.members = resp.GetMembers()
-		// TS World.ts:1897 — the mute deadline travels with the login
+		// TS World.ts:1919 — the mute deadline travels with the login
 		// response and is put on the Player. goscape used to drop it, so
 		// p.mutedUntil was only ever set by a mute issued while the player
 		// was online: a muted account could chat again after relogging.
@@ -330,11 +336,13 @@ func loginResultToRS2(result loginpb.LoginResult) byte {
 	case loginpb.LoginResult_LOGIN_RESULT_IP_BANNED:
 		return loginresp.OpLoginServerRejected.Opcode
 	case loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED:
-		// goscape extension (login.auth_mode: account), no TS counterpart
-		// at this revision: the account service is holding back guesses at
-		// the account's password. Byte 16, "Login attempts exceeded.", as
-		// on the later revisions.
+		// TS response 8 → byte 16 "too many attempts" (World.ts:1851-1855 @2e3bcf43).
 		return loginresp.OpTooManyAttempts.Opcode
+	case loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER:
+		// No login server of this revision answers with it any more: Engine-TS
+		// dropped its hop timer. A login server of a later one may, and byte 9
+		// ("login limit exceeded") is what this client has for it.
+		return loginresp.OpIPLimit.Opcode
 	case loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED:
 		// goscape extension (login.auth_mode: account), no TS counterpart:
 		// the password was right, but the portal account's owner has not
@@ -371,56 +379,4 @@ func disconnectSessionLogEvent(err error) (string, []string) {
 		return "TCP socket timeout", nil
 	}
 	return "TCP socket error", []string{err.Error()}
-}
-
-// bareHost strips the trailing ":port" from a `host:port` form returned
-// by net.Conn.RemoteAddr().String(), so the login rate-limit caches key
-// on the bare IP (mirrors TS Node `socket.remoteAddress` semantics at
-// Engine-TS/src/engine/World.ts:2107). If the input has no port (e.g.
-// unix socket addr from tests), returns it unchanged.
-func bareHost(addr string) string {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return addr
-	}
-	return host
-}
-
-// addressLoginRateLimitExceeded records a login attempt from the given
-// remote address (host:port) and reports whether the per-IP window quota
-// has been crossed. Returns false when the gate is disabled (production
-// off or limit <= 0). Mirrors TS World.ts:2106-2117.
-func (s *Server) addressLoginRateLimitExceeded(remoteAddr string) bool {
-	if !s.cfg.NodeProduction || s.cfg.NodeRateLimitAddressLogin <= 0 {
-		return false
-	}
-	ip := bareHost(remoteAddr)
-	last, _ := s.addressLoginCache.Get(ip)
-	attempts := last + 1
-	s.addressLoginCache.Set(ip, attempts)
-	if attempts >= s.cfg.NodeRateLimitAddressLogin {
-		s.log.Info("login attempts exceeded (address)", "ip", ip, "attempts", attempts)
-		return true
-	}
-	return false
-}
-
-// deviceLoginRateLimitExceeded records a login attempt for the given
-// (uid, remote address) pair and reports whether the per-device window
-// quota has been crossed. Returns false when the gate is disabled.
-// Mirrors TS World.ts:2163-2174.
-func (s *Server) deviceLoginRateLimitExceeded(uid uint32, remoteAddr string) bool {
-	if !s.cfg.NodeProduction || s.cfg.NodeRateLimitDeviceLogin <= 0 {
-		return false
-	}
-	ip := bareHost(remoteAddr)
-	key := strconv.FormatUint(uint64(uid), 10) + "@" + ip
-	last, _ := s.deviceLoginCache.Get(key)
-	attempts := last + 1
-	s.deviceLoginCache.Set(key, attempts)
-	if attempts >= s.cfg.NodeRateLimitDeviceLogin {
-		s.log.Info("login attempts exceeded (device)", "key", key, "attempts", attempts)
-		return true
-	}
-	return false
 }

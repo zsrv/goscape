@@ -1,6 +1,6 @@
 // Reference-vector generator for goscape's pkg/script handler tests.
 //
-// Calls the real command handlers of Engine-TS (rev-225 pin, e1dea19f) on a
+// Calls the real command handlers of Engine-TS (rev-225 pin, ba0a2ae0) on a
 // real ScriptState, one call per line, and records what each call did: the
 // operand stacks afterwards, what was thrown, what the handler asked of the
 // entities / the world, and how the script state changed.
@@ -8,7 +8,7 @@
 // To run: copy this directory into an Engine-TS checkout at the pin as
 // `gen/` (the `#/` imports resolve against that tree's package.json), then
 //
-//     bun run gen/all.mts <output directory>
+//     node --import tsx gen/all.mts <output directory>
 //
 // The checkout needs its packed content (`data/pack`), which World.reload()
 // reads. The output files are pkg/script/testdata/ts225_*_vectors.txt.
@@ -22,12 +22,14 @@ import ScriptPointer from '#/engine/script/ScriptPointer.js';
 import ScriptProvider from '#/engine/script/ScriptProvider.js';
 import Player from '#/engine/entity/Player.js';
 import Npc from '#/engine/entity/Npc.js';
+import HeroPoints from '#/engine/entity/HeroPoints.js';
 import Loc from '#/engine/entity/Loc.js';
 import Obj from '#/engine/entity/Obj.js';
 import { EntityLifeCycle } from '#/engine/entity/EntityLifeCycle.js';
 import { CoordGrid } from '#/engine/CoordGrid.js';
 import Environment from '#/util/Environment.js';
 import FontType from '#/cache/config/FontType.js';
+import Midi from '#/cache/midi/Midi.js';
 
 export const W: any = World;
 export { World, ScriptOpcode, ScriptState, ScriptFile, ScriptPointer, ScriptProvider, Player, Npc, Loc, Obj, EntityLifeCycle, CoordGrid, Environment };
@@ -41,7 +43,7 @@ const labels = new WeakMap<object, string>();
 
 /** method names whose call is a read, not an effect (per receiver class) */
 export const IGNORE: Record<string, Set<string>> = {
-    P: new Set(['getVar', 'getVarBit', 'isValid']), // players
+    P: new Set(['getVar', 'isValid']), // players
     N: new Set(['getVar', 'isValid']), // npcs
     L: new Set(['isValid']),
     O: new Set(),
@@ -154,6 +156,13 @@ export function wrapEntity<T extends object>(target: T, name: string): T {
             return v;
         },
         set(t, prop, value) {
+            // An npc's hero points are dropped where a player's are cleared
+            // (NpcOps.ts:271 @6a3536c5); the vectors say "cleared" for both.
+            if (prop === 'heroPoints' && value === null) {
+                if (depth === 0) log.push(`${name} heroPoints.clear()`);
+                t.heroPoints.clear();
+                return true;
+            }
             if (depth === 0) log.push(`${name} ${String(prop)}=${render(value)}`);
             return Reflect.set(t, prop, value, t);
         }
@@ -186,110 +195,12 @@ function wrapWorld() {
 }
 
 // ---------------------------------------------------------------------------
-// where an error was thrown
-
-/** every throw recorded so far: "File.ts:line" -> how many calls threw there */
-export const SITES = new Map<string, number>();
-/** the validators that have rejected an input: their name in the message ("Loc type", "Coord", ...) */
-export const VALIDATORS = new Map<string, number>();
-
-/**
- * The place in the reference's own source an error came from: the first frame
- * of its stack under src/, as "File.ts:line". For an explicit `throw` that is
- * the throw statement; for an error the JavaScript engine raises (a TypeError
- * reading a property of undefined) it is the expression that raised it.
- */
-export function siteOf(e: any): string {
-    const stack: string = String(e?.stack ?? '');
-    for (const line of stack.split('\n')) {
-        const m = /\/src\/(?:[\w.-]+\/)*([\w.-]+\.ts):(\d+):\d+\)?$/.exec(line);
-        if (m) return `${m[1]}:${m[2]}`;
-    }
-    return '?';
-}
-
-export function noteThrow(e: any): string {
-    const at = siteOf(e);
-    SITES.set(at, (SITES.get(at) ?? 0) + 1);
-    const msg = String(e?.message ?? e);
-    const m = /^An input for an? (\w+(?: type)?) was /.exec(msg);
-    if (m) VALIDATORS.set(m[1], (VALIDATORS.get(m[1]) ?? 0) + 1);
-    return at;
-}
-
-/**
- * Writes the coverage of the reference's throw sites by the vectors: every
- * `throw` statement of the script runtime and of the entity code the handlers
- * call into, with the number of recorded calls that threw there (0 = no vector
- * reaches it), then the places where the JavaScript engine raised an error of
- * its own, then every validator of ScriptValidators.ts.
- */
-export function writeSites(dir: string, file: string) {
-    const sources = [
-        ...fs.readdirSync('src/engine/script').filter(f => f.endsWith('.ts')).map(f => 'src/engine/script/' + f),
-        ...fs.readdirSync('src/engine/script/handlers').filter(f => f.endsWith('.ts')).map(f => 'src/engine/script/handlers/' + f),
-        'src/engine/entity/Player.ts',
-        'src/engine/Inventory.ts',
-        'src/engine/entity/EntityList.ts'
-    ].sort();
-    const out: string[] = [
-        '# Which throw sites of Engine-TS e1dea19f the handler vectors reach, written by',
-        '# testdata/ts225gen (harness.mts writeSites) from the same run that wrote the',
-        '# vector files. Tab-separated:',
-        '#   throw      File.ts:line  calls  the throw statement',
-        '#   engine     File.ts:line  calls  an error the JavaScript engine raised there',
-        '#   validator  name          calls  a validator of ScriptValidators.ts, by the name in its message',
-        '# "calls" is the number of recorded calls that threw there; 0 means no vector',
-        '# reaches the site (pkg/script/throw_sites_test.go lists why, site by site).'
-    ];
-    const seen = new Set<string>();
-    for (const src of sources) {
-        const base = src.substring(src.lastIndexOf('/') + 1);
-        const lines = fs.readFileSync(src, 'utf8').split('\n');
-        lines.forEach((text, i) => {
-            if (!/\bthrow\b/.test(text)) return;
-            const at = `${base}:${i + 1}`;
-            seen.add(at);
-            out.push(['throw', at, String(SITES.get(at) ?? 0), text.trim()].join('\t'));
-        });
-    }
-    for (const at of [...SITES.keys()].sort()) {
-        if (!seen.has(at)) out.push(['engine', at, String(SITES.get(at)), ''].join('\t'));
-    }
-    const validators = fs.readFileSync('src/engine/script/ScriptValidators.ts', 'utf8');
-    for (const m of validators.matchAll(/new ScriptInput(ConfigType|Range|Coord)Validator\((?:.*), '(\w+)'\)/g)) {
-        const name = m[1] === 'ConfigType' ? m[2] + ' type' : m[2];
-        out.push(['validator', name, String(VALIDATORS.get(name) ?? 0), ''].join('\t'));
-    }
-    fs.writeFileSync(`${dir}/${file}`, out.join('\n') + '\n');
-    console.log(`${file}: ${out.filter(l => l.startsWith('throw\t')).length} throw statements, ${out.filter(l => /^throw\t\S+\t0\t/.test(l)).length} not reached`);
-}
-
-// ---------------------------------------------------------------------------
 // error classification
 
 export function kind(e: any): string {
     const msg: string = e?.message ?? String(e);
     if (e instanceof TypeError) return 'typeerror';
     if (e instanceof RangeError) return 'rangeerror';
-    // REVISION-SPECIFIC (e1dea19f): most player, npc, loc and inv commands are
-    // wrapped in checkedHandler(pointer, ...) (ScriptPointer.ts:47-56), whose
-    // pointerCheck throws "Required pointer: <name>, current: <names>" before
-    // the handler runs. It is filed under the class of the pointer that is
-    // missing; a missing Protected* pointer is "protect" when the plain
-    // player pointer is there and "player" when even that is not.
-    const req = /^Required pointer: (\w+), current: (.*)$/.exec(msg);
-    if (req) {
-        const [, need, have] = req;
-        if (need.startsWith('ProtectedActivePlayer')) {
-            const plain = need.replace('Protected', '');
-            return have.split(', ').includes(plain) ? 'protect' : 'player';
-        }
-        if (need.startsWith('ActivePlayer')) return 'player';
-        if (need.startsWith('ActiveNpc')) return 'npc';
-        if (need.startsWith('ActiveLoc')) return 'loc';
-        if (need.startsWith('ActiveObj')) return 'obj';
-    }
     if (/null active_player|player is null|No (primary|secondary) active_player/.test(msg)) return 'player';
     if (/null active_npc|No (primary|secondary) active_npc/.test(msg)) return 'npc';
     if (/null active_loc/.test(msg)) return 'loc';
@@ -500,8 +411,9 @@ export function mkFixture(c: Case): Fixture {
     }
     if (s.includes('Q')) state.pointerAdd(ScriptPointer.ProtectedActivePlayer2);
     const mkNpc = (nid: number) => {
-        const n: any = new Npc(FIX.level, FIX.x + nid, FIX.z + 1, 1, 1, EntityLifeCycle.RESPAWN, nid, FIX.npcType, 0 as any, 0 as any);
+        const n: any = new Npc(FIX.level, FIX.x + nid, FIX.z + 1, 1, 1, EntityLifeCycle.RESPAWN, nid, FIX.npcType, 0 as any);
         n.isActive = true;
+        n.heroPoints = new HeroPoints(16); // made on first use since 6a3536c5
         return n;
     };
     if (s.includes('n')) {
@@ -564,7 +476,6 @@ export function runCase(handlers: any, c: Case): string {
     depth = 0;
     let outcome = 'ok';
     let raw = '';
-    let at = '';
     const realLog = console.log;
     // only the CONSOLE command prints on its own account; anything else is the engine's logger
     console.log = (...a: any[]) => {
@@ -575,7 +486,6 @@ export function runCase(handlers: any, c: Case): string {
     } catch (e: any) {
         outcome = 'throw:' + kind(e);
         raw = String(e?.message ?? e);
-        at = noteThrow(e);
     } finally {
         console.log = realLog;
         depth = 0;
@@ -595,8 +505,7 @@ export function runCase(handlers: any, c: Case): string {
         ints.join(' '),
         JSON.stringify(strs),
         effects.join('; '),
-        raw,
-        at
+        raw
     ];
     for (const x of f) if (x.includes('\t') || x.includes('\n')) throw new Error('separator in field: ' + x);
     return f.join('\t');
@@ -639,11 +548,6 @@ export class Suite {
 
     /** base argument list crossed with per-position alternatives, operands, set-ups */
     add(op: string, base: string, spec: Spec) {
-        // Commands the 274 generator has cases for that do not exist at this pin.
-        if (NOT_AT_THIS_PIN.has(op)) {
-            if (this.handlers[(ScriptOpcode as any)[op]] !== undefined) throw new Error(op + ' has a handler at this pin: remove it from NOT_AT_THIS_PIN');
-            return;
-        }
         const toks = base === '' ? [] : base.split(',');
         const argLists: string[] = [];
         const seen = new Set<string>();
@@ -711,8 +615,7 @@ function usedTokens(lines: string[]): Set<string> {
     const used = new Set<string>();
     for (const l of lines) {
         const f = l.split('\t');
-        // the operand, the ints, and the argument of a prep (npctype=NPCNONAME)
-        for (const t of [f[1], ...f[4].split(','), ...f[3].split(' ').map(p => p.split('=')[1] ?? '')]) if (t in TOK) used.add(t);
+        for (const t of [f[1], ...f[4].split(',')]) if (t in TOK) used.add(t);
     }
     return used;
 }
@@ -722,23 +625,12 @@ export function resetHeader() {
     dumped.clear();
 }
 
-/**
- * Commands the rev-274 / rev-254 generators have cases for that have no handler at
- * rev-225 (e1dea19f). PUSH_VARBIT and POP_VARBIT are still in the ScriptOpcode enum
- * here, but CoreOps has no handler for them.
- */
-export const NOT_AT_THIS_PIN = new Set([
-    'DATE_MINUTES', 'DATE_RUNEDAY', 'NPC_DESTINATION', 'MINIMAP_TOGGLE', 'P_TEMPRUN', 'P_TRANSMOGRIFY', 'SETIDKCOLOUR', 'SET_SKILL_LEVEL', 'MAP_LOC',
-    'PUSH_VARBIT', 'POP_VARBIT', 'MIDI_LENGTH', 'IF_OPENOVERLAY', 'IF_SETSCROLLPOS', 'IF_ADDRESUMEBUTTON', 'SET_PLAYER_OP'
-]);
-
 export const DOC = [
-    'One line per call of a real command handler of Engine-TS e1dea19f (the',
-    'rev-225 pin), RUN under bun on a real ScriptState. Tab-separated:',
+    'One line per call of a real command handler of Engine-TS ba0a2ae0 (the',
+    'rev-254 pin), RUN under node on a real ScriptState. Tab-separated:',
     '',
     '  COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)',
     '  outcome  ints left  strings left (JSON)  effects  thrown message',
-    '  thrown at',
     '',
     'operand   the instruction\'s int operand (1 = the `.`-prefixed command)',
     'set-up    what is bound to the script state, one letter each:',
@@ -752,13 +644,8 @@ export const DOC = [
     '          sop=<text> is the instruction\'s string operand, URI-encoded',
     'ints      in push order; a token stands for the number given by its',
     '          "#tok" line (N is -1, X an id no config has)',
-    'outcome   ok, or throw:<class of the thrown error>. The message itself',
-    '          (err.message, before ScriptRunner.execute puts the opcode in',
-    '          front of it) is the field "thrown message"; the Go handler must',
-    '          return an error with exactly that text. "thrown at" is the',
-    '          line of the reference that threw it — the throw statement, or',
-    '          for an error the JavaScript engine raised (throw:typeerror) the',
-    '          expression that did; its text is bun\'s (JavaScriptCore\'s).',
+    'outcome   ok, or throw:<class of the thrown error>; the message itself',
+    '          is the last field',
     'effects   what the handler did, in order, "; "-separated: calls it made',
     '          on a bound entity (P1 P2 N1 N2 L1 L2 O1 O2) or on World (W),',
     '          fields it assigned, then how the script state changed (exec,',
@@ -779,9 +666,10 @@ export function init() {
         W.gameMap.zonemap.zones.clear();
         W.gameMap.zonemap.grids.clear();
         World.currentTick = 100;
-        (Environment as any).NODE_MEMBERS = true;
-        (Environment as any).NODE_PRODUCTION = false;
+        (Environment.node as any).members = true;
+        (Environment.node as any).production = false;
     });
     FontType.load('data/pack');
+    Midi.load();
     wrapWorld();
 }

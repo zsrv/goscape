@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -111,13 +110,14 @@ func vecEntityPreps(t *testing.T) map[string]func(*vecFixture, string) {
 	preps := vecCommonPreps(t)
 	preps["world"] = vecEntityWorldPrep
 	preps["lastmove"] = func(fx *vecFixture, arg string) { vecNpcs(fx, func(n *recNpc) { n.lastMovement = atoi(arg) }) }
-	preps["npctype"] = func(fx *vecFixture, arg string) { vecNpcs(fx, func(n *recNpc) { n.typeID = fx.file.toks[arg] }) }
 	preps["mode"] = func(fx *vecFixture, arg string) { vecNpcs(fx, func(n *recNpc) { n.targetOpField = atoi(arg) }) }
 	preps["hero"] = func(fx *vecFixture, _ string) { vecNpcs(fx, func(n *recNpc) { n.topContributor = 1 }) }
 	preps["heronobody"] = func(fx *vecFixture, _ string) { vecNpcs(fx, func(n *recNpc) { n.topContributor = 77 }) }
-	// The "waypoint" prep only matters to NPC_DESTINATION, which this pin does
-	// not have; the rows of other commands that carry it need nothing set.
-	preps["waypoint"] = func(*vecFixture, string) {}
+	preps["waypoint"] = func(fx *vecFixture, _ string) {
+		vecNpcs(fx, func(n *recNpc) {
+			n.hasWaypointsValue, n.waypointDestinationValue = true, (vecX+7)<<14|(vecZ+7)
+		})
+	}
 	preps["stats"] = func(fx *vecFixture, arg string) {
 		base, cur, _ := strings.Cut(arg, ":")
 		vecNpcs(fx, func(n *recNpc) {
@@ -145,12 +145,7 @@ var vecEntityTranslate = map[string]func(*vecFixture, vecCall) []string{
 		return []string{fmt.Sprintf("%s setInteraction(0,%s,%d)", c.recv, fx.rec.render(c.args[0]), c.args[1])}
 	},
 	// World.addNpc(new Npc(level, x, z, ..., type, ...), duration)
-	// — unless the world has no id left for the npc: then World.getNextNid()
-	// throws while the Npc is being constructed and addNpc is never called.
-	"W.AddNpcAt": func(fx *vecFixture, c vecCall) []string {
-		if slices.Contains(fx.row.prep, "npcsfull") {
-			return nil
-		}
+	"W.AddNpcAt": func(_ *vecFixture, c vecCall) []string {
 		return []string{fmt.Sprintf("W addNpc(Npc(%d,%d,%d,%d),%d)", c.args[3], c.args[1], c.args[2], c.args[0], c.args[4])}
 	},
 	// World.addLoc(new Loc(level, x, z, ..., type, shape, angle), duration)
@@ -181,19 +176,13 @@ func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps := vecEntityPreps(t)
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindNext, 0) }
-	preps["foundall"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllAny, 0, vecX<<14|vecZ, 5, 0) }
-	preps["huntedall"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcHuntAll, 0, vecX<<14|vecZ, 5, 0) }
-	// every npc id is taken: the world has no id for NPC_ADD's npc
-	preps["npcsfull"] = func(fx *vecFixture, _ string) {
-		fx.world.addNpcAtFn = func(int, int, int, int, int) (ActiveNpc, error) { return nil, ErrNoNpcSpace }
-	}
 	replayVectors(t, npcOpsVectors, &vecOptions{
-		rows:      5401,
+		rows:      5398,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,
 		deviation: func(fx *vecFixture, got, want string) string {
-			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw ") && strings.HasPrefix(want, "throw ") {
+			if fx.row.op == "NPC_DELAY" && strings.HasPrefix(got, "throw:null") && strings.HasPrefix(want, "throw:null") {
 				return "partial-before-throw"
 			}
 			return ""

@@ -13,7 +13,7 @@ import (
 
 // TestProcessPlayerTimers_MapInsertionOrder pins the iteration order of TS
 // Player.processTimers — `for (const timer of this.timers.values())` over a
-// Map (Player.ts:925-941 @e1dea19f) — including what a Map does when the
+// Map (Player.ts:945-961 @1d25566c) — including what a Map does when the
 // timer scripts add and remove timers mid-loop. Each expected sequence was
 // produced by running the same mutation against a JS Map under bun.
 func TestProcessPlayerTimers_MapInsertionOrder(t *testing.T) {
@@ -84,8 +84,8 @@ func TestProcessPlayerTimers_MapInsertionOrder(t *testing.T) {
 }
 
 // TestProcessInteraction_NoMovementOnPreStepSuccess pins the placement of
-// updateMovement inside TS Player.processInteraction (Player.ts:1226-1243
-// @e1dea19f): it sits inside `if (!interacted)`. On a tick whose PRE-step
+// updateMovement inside TS Player.processInteraction (Player.ts:1272-1288
+// @1d25566c): it sits inside `if (!interacted)`. On a tick whose PRE-step
 // interaction succeeds the player's movement is not processed at all.
 //
 // Observed through resolveMovement's speed bridge, which rewrites a
@@ -101,7 +101,7 @@ func TestProcessInteraction_NoMovementOnPreStepSuccess(t *testing.T) {
 		}
 		// No op/ap script exists. With apRange already -1 the approach arm is
 		// skipped and tryInteract's last arm runs the default op, which
-		// counts as an interaction (Player.ts:1178-1181).
+		// counts as an interaction (Player.ts:1225-1228).
 		p.apRange = -1
 		p.moveSpeed = MoveSpeedStationary // sentinel
 
@@ -128,8 +128,8 @@ func TestProcessInteraction_NoMovementOnPreStepSuccess(t *testing.T) {
 }
 
 // TestProcessWalktrigger_SuspendedScriptIsDropped pins TS
-// Player.processWalktrigger's `this.runScript(script, true)` (Player.ts:1067
-// @e1dea19f): runScript, not executeScript, so a walktrigger that suspends
+// Player.processWalktrigger's `this.runScript(script, true)` (Player.ts:1114
+// @1d25566c): runScript, not executeScript, so a walktrigger that suspends
 // is not parked anywhere. Its effects up to the suspend stand — the player
 // is delayed — and the continuation never runs.
 func TestProcessWalktrigger_SuspendedScriptIsDropped(t *testing.T) {
@@ -158,7 +158,7 @@ func TestProcessWalktrigger_SuspendedScriptIsDropped(t *testing.T) {
 }
 
 // TestInApproachDistance_RangeZero pins TS `CoordGrid.distanceTo(this,
-// target) <= range` (PathingEntity.ts:403-405 @e1dea19f): there is no early
+// target) <= range` (PathingEntity.ts:433-435 @1d25566c): there is no early
 // out for a non-positive range. Range 0 is met at distance 0; goscape
 // returned false for every range <= 0.
 func TestInApproachDistance_RangeZero(t *testing.T) {
@@ -180,7 +180,7 @@ func TestInApproachDistance_RangeZero(t *testing.T) {
 
 // TestNpcLoop_AscendingNidAndLive pins how TS iterates the world's npcs —
 // EntityList's iterator runs over `ids`, which is indexed by nid
-// (EntityList.ts:36-46 @e1dea19f) — for the cases that differ from an
+// (EntityList.ts:36-46 @1d25566c) — for the cases that differ from an
 // append-order slice with a fixed length. Expected sequences come from
 // running EntityList's set/remove/iterator code under bun.
 func TestNpcLoop_AscendingNidAndLive(t *testing.T) {
@@ -324,8 +324,8 @@ func TestNpcLoop_AscendingNidAndLive(t *testing.T) {
 }
 
 // TestWanderOffset_RoundedUniformDistribution pins the SHAPE of TS
-// Npc.randomWalk's offset, `Math.round(Math.random() * (range * 2) - range)`
-// (Npc.ts:683-684 @e1dea19f): a rounded uniform real, so the two end
+// Npc.wander's offset, `Math.round(Math.random() * (range * 2) - range)`
+// (Npc.ts:705-707 @1d25566c): a rounded uniform real, so the two end
 // offsets each have half the probability of an interior one. For range 2
 // that is 1/8, 1/4, 1/4, 1/4, 1/8 — not 1/5 each.
 func TestWanderOffset_RoundedUniformDistribution(t *testing.T) {
@@ -357,7 +357,7 @@ func TestWanderOffset_RoundedUniformDistribution(t *testing.T) {
 
 // TestApproachEntitySize_LocUsesItsOwnDims pins the source size of the
 // npc-side line-of-sight cast for a Loc target: TS passes `target.width,
-// target.length` (PathingEntity.ts:403 @e1dea19f).
+// target.length` (PathingEntity.ts:433 @1d25566c).
 func TestApproachEntitySize_LocUsesItsOwnDims(t *testing.T) {
 	big := entitypkg.NewLoc(0, 100, 100, 3, 2, entitypkg.LifecycleForever, 1, 10, 0)
 	if w, l := approachEntitySize(big); w != 3 || l != 2 {
@@ -370,7 +370,7 @@ func TestApproachEntitySize_LocUsesItsOwnDims(t *testing.T) {
 }
 
 // TestWriteOut_RecordsOutPos pins client.outPos as TS `client.out.pos` after
-// a write (NetworkPlayer.writeInner, NetworkPlayer.ts:191-232 @e1dea19f): the
+// a write (NetworkPlayer.writeInner, NetworkPlayer.ts:201-225 @1d25566c): the
 // framed size of the packet just written — opcode, the 1- or 2-byte length
 // prefix of a variable-size packet, payload. It is what updatePlayers and
 // updateNpcs hand to rsbuf as the start of the info packet's byte budget.

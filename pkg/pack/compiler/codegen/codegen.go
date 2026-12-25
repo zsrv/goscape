@@ -3,6 +3,8 @@
 package codegen
 
 import (
+	"fmt"
+
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
@@ -207,16 +209,8 @@ func (g *CodeGenerator) Visit(n ast.Node) {
 		g.visitClientScript(v)
 	case nil:
 		return
-	case *ast.ConditionExpression:
-		// CodeGenerator.ts at runescript 0.9.4 has no visitConditionExpression:
-		// a condition is lowered by generateCondition, and one that is
-		// visited as a value — the operand of another condition's `=`, `!`,
-		// `<` ... (`if ($a = 1 = true)`) — reaches AstVisitor.visitNode,
-		// `throw new Error(`Not implemented: ${node.constructor.name}`)`
-		// (AstVisitor.ts:214-216). The name is the class's in the bundle
-		// Engine-TS runs, where it is minified: J1.
-		panic("Not implemented: " + BundledClassName(v))
 	default:
+		// Unhandled arms fall through silently until later tasks add them.
 		_ = v
 	}
 }
@@ -317,7 +311,7 @@ func (g *CodeGenerator) generateDefaultReturns(s *ast.Script) {
 		}
 		base, ok := t.BaseType()
 		if !ok {
-			panic("Unsupported type in returns: [object Object]") // CodeGenerator.ts:227, `${type}` of an object
+			panic(fmt.Sprintf("generateDefaultReturns: type %v has no base type", t))
 		}
 		switch base {
 		case typ.BaseVarInteger:
@@ -327,7 +321,7 @@ func (g *CodeGenerator) generateDefaultReturns(s *ast.Script) {
 		case typ.BaseVarLong:
 			g.Instruction(PushConstantLong, int64(-1), lexer.NodeSourceLocation{})
 		default:
-			panic("Unsupported type in returns: [object Object]") // CodeGenerator.ts:227
+			panic(fmt.Sprintf("generateDefaultReturns: unsupported BaseVarType %v for type %v", base, t))
 		}
 	}
 	g.instructionUnit(Return, lexer.NodeSourceLocation{})

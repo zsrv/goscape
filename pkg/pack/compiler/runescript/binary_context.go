@@ -216,10 +216,10 @@ func paramCodes(script *codegen.RuneScript) []int {
 		if !ok {
 			code = -1
 		}
-		// `buf.writeInt8(code, offset++)` (BinaryScriptWriterContext.ts:140
-		// at 0.9.4) is range-checked: a parameter of a type whose code is
+		// `buf.writeInt8(code, offset++)` (BinaryScriptWriterContext.finish in
+		// the bundled runescript 0.9.7) is range-checked: a parameter of a type whose code is
 		// outside ASCII — long, dbrow, dbtable, mesanim, … — throws out of
-		// the compile. RUN under bun: `[debugproc,d](dbrow $v)` ends in
+		// the compile. RUN under node: `[debugproc,d](dbrow $v)` ends in
 		// exactly this message.
 		if code > 127 {
 			panic(fmt.Sprintf(`The value of "value" is out of range. It must be >= -128 and <= 127. Received %d`, code))
@@ -231,7 +231,7 @@ func paramCodes(script *codegen.RuneScript) []int {
 
 // appendNULString appends the low 8 bits of each UTF-16 code unit of s plus
 // a trailing 0x00, as the reference's writeString does
-// (BinaryScriptWriterContext.ts:207-213 at runescript 0.9.4:
+// (BinaryScriptWriterContext.writeString in the bundled runescript 0.9.7:
 // `buf.writeUInt8(text.charCodeAt(i) & 0xff, offset++)` for i below
 // text.length). A character above U+00FF loses its high byte ('€' U+20AC is
 // 0xAC), and one outside the BMP is two units, so two bytes: "😀" (U+1F600,

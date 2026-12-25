@@ -12,7 +12,7 @@ import (
 
 // TestInitialFriendlist_Order_TS pins the order of the friend list a player
 // is sent on login to Engine-TS's getFriends
-// (server/friend/FriendServerRepository.ts:131-160 @e1dea19f).
+// (server/friend/FriendServerRepository.ts:130-159 @1d25566c).
 //
 // The expected lists were produced by running that class under bun, with
 // its database query stubbed to return the friend list below, through the
@@ -20,9 +20,10 @@ import (
 // hidden.
 func TestInitialFriendlist_Order_TS(t *testing.T) {
 	db := createTestDB(t)
-	r := NewRepository(db, "main")
+	repos := newRepositories(db)
+	r := repos.get("main")
 	log := noopLogger()
-	h := &handler{repo: r, subs: newSubscriptions(log), cfg: Config{WorldPlayerLimit: 5}, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: Config{WorldPlayerLimit: 5, Profile: "main"}, log: log}
 
 	b := jstring.ToBase37
 	// The viewer's friend list, oldest first.
@@ -57,7 +58,7 @@ func TestInitialFriendlist_Order_TS(t *testing.T) {
 	list := func() string {
 		t.Helper()
 		stream := newTestStream(t)
-		if err := h.sendInitialFriendlist(t.Context(), stream, b("viewer")); err != nil {
+		if err := h.sendInitialFriendlist(t.Context(), "main", stream, b("viewer")); err != nil {
 			t.Fatalf("sendInitialFriendlist: %v", err)
 		}
 		u := stream.recvWithin(t, 2*time.Second)

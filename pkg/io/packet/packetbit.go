@@ -1,6 +1,8 @@
 package packet
 
-var bitmask = []uint32{
+// Bitmask[n] has the low n bits set (n in [0,32]). Mirrors TS
+// Packet.bitmask (Packet.ts @ba0a2ae0).
+var Bitmask = []uint32{
 	0,
 	0x1, 0x3, 0x7, 0xF,
 	0x1F, 0x3F, 0x7F, 0xFF,
@@ -16,6 +18,13 @@ var bitmask = []uint32{
 //
 // Byte access functions must not be used again until [Packet.AccessBytes]
 // is called.
+//
+// BitPos (and the byte offsets PBit/GBit derive from it) is an absolute bit
+// index into p.Data, not relative to Pos — unlike Pos itself, which byte
+// access advances relative to nothing in particular but reads/writes
+// starting at Data[Pos]. Grow checks against BitPos-derived byte offsets
+// must therefore compare against len(p.Data), never [Packet.Len] (which is
+// Pos-relative).
 func (p *Packet) AccessBits() {
 	p.BitPos = p.Pos << 3
 }
@@ -40,15 +49,15 @@ func (p *Packet) GBit(n int) int {
 	p.BitPos += n
 
 	for ; n > bitsRemaining; bitsRemaining = 8 {
-		value += int(p.Data[bytePos]&uint8(bitmask[bitsRemaining])) << (n - bitsRemaining)
+		value += int(p.Data[bytePos]&uint8(Bitmask[bitsRemaining])) << (n - bitsRemaining)
 		bytePos++
 		n -= bitsRemaining
 	}
 
 	if n == bitsRemaining {
-		value += int(p.Data[bytePos] & uint8(bitmask[bitsRemaining]))
+		value += int(p.Data[bytePos] & uint8(Bitmask[bitsRemaining]))
 	} else {
-		value += int((p.Data[bytePos] >> (bitsRemaining - n)) & uint8(bitmask[n]))
+		value += int((p.Data[bytePos] >> (bitsRemaining - n)) & uint8(Bitmask[n]))
 	}
 
 	return value
@@ -60,31 +69,40 @@ func (p *Packet) PBit(n int, value int) {
 	p.BitPos += n
 
 	// grow if necessary
-	if bytePos+1 > p.Len() {
-		_, err := p.Write(make([]byte, (bytePos+1)-p.Len()))
+	//
+	// bytePos is an absolute byte index derived from BitPos (see
+	// AccessBits doc), so it must be compared against len(p.Data), the
+	// absolute buffer length — not p.Len(), which is Pos-relative
+	// (len(p.Data)-Pos). The two coincide only when Pos==0, which is why
+	// this bug was latent for every existing PBit caller: rsbuf's
+	// playerinfo/npcinfo builders are fresh write-only packets that never
+	// advance Pos off zero, so len(p.Data) not p.Len() is a no-op for them.
+	if bytePos+1 > len(p.Data) {
+		_, err := p.Write(make([]byte, (bytePos+1)-len(p.Data)))
 		if err != nil {
 			panic(err)
 		}
 	}
 
 	for ; n > remaining; remaining = 8 {
-		p.Data[bytePos] &= byte(^bitmask[remaining])
-		p.Data[bytePos] |= byte(uint32(value>>(n-remaining)) & bitmask[remaining])
+		p.Data[bytePos] &= byte(^Bitmask[remaining])
+		p.Data[bytePos] |= byte(uint32(value>>(n-remaining)) & Bitmask[remaining])
 		bytePos += 1
 		n -= remaining
 
-		// grow if necessary
-		if bytePos+1 > p.Len() {
-			//b.Grow((bytePos + 1) - b.Len())
-			p.Write(make([]byte, (bytePos+1)-p.Len()))
+		// grow if necessary (see the comment on the first grow check above)
+		if bytePos+1 > len(p.Data) {
+			if _, err := p.Write(make([]byte, (bytePos+1)-len(p.Data))); err != nil {
+				panic(err)
+			}
 		}
 	}
 
 	if n == remaining {
-		p.Data[bytePos] &= byte(^bitmask[remaining])
-		p.Data[bytePos] |= byte(value) & byte(bitmask[remaining])
+		p.Data[bytePos] &= byte(^Bitmask[remaining])
+		p.Data[bytePos] |= byte(value) & byte(Bitmask[remaining])
 	} else {
-		p.Data[bytePos] &= byte(int(^bitmask[n]) << (remaining - n))
-		p.Data[bytePos] |= byte((uint32(value) & bitmask[n]) << (remaining - n))
+		p.Data[bytePos] &= byte(int(^Bitmask[n]) << (remaining - n))
+		p.Data[bytePos] |= byte((uint32(value) & Bitmask[n]) << (remaining - n))
 	}
 }

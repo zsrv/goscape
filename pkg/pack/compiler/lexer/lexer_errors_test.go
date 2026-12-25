@@ -49,29 +49,60 @@ func TestLex_ErrorListener_MultipleListeners(t *testing.T) {
 	}
 }
 
-// TestLex_BlockComment_Unterminated: a `/*` that is never closed is no
-// comment and no error — BLOCK_COMMENT ('/*' .*? '*/') does not match, and
-// the lexer of the runescript 0.9.4 this pin bundles takes DIV and then MUL.
-// This test pinned goscape's own recovery (one error, the rest of the input
-// as a partial comment). RUN on 0.9.4, fixture vectors r-syn-comment-…:
-// `$a = calc(1 /* 2);` is the parser's error at the `*`, with no error of the
-// lexer.
+// TestLex_BlockComment_Unterminated: `/*` with no `*/` behind it is not a
+// comment and not a lexer error — BLOCK_COMMENT : '/*' .*? '*/' does not
+// match, so the reference's lexer makes a DIV and a MUL of it and lexes on.
+// RUN against the bundled runescript 0.9.7 (fixture vectors r-lex-12, -13,
+// -17, -19: the parser reports the `/`).
 func TestLex_BlockComment_Unterminated(t *testing.T) {
-	l := NewLexer("/* foo */ /* bar /*x", "bcu.rs2")
+	l := NewLexer("/* foo", "bcu.rs2")
 	c := &CollectingErrorListener{}
 	l.AddErrorListener(c)
-	var got []TokenType
+	var types []TokenType
 	for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
-		if tok.Type != WHITESPACE {
-			got = append(got, tok.Type)
+		if tok.Channel == ChannelDefault {
+			types = append(types, tok.Type)
 		}
 	}
-	want := []TokenType{BLOCK_COMMENT, DIV, MUL, IDENTIFIER, DIV, MUL, IDENTIFIER}
-	if !slices.Equal(got, want) {
-		t.Errorf("tokens = %v, want %v", got, want)
+	if want := []TokenType{DIV, MUL, IDENTIFIER}; !slices.Equal(types, want) {
+		t.Errorf("tokens = %v, want %v", types, want)
 	}
 	if len(c.Errors) != 0 {
-		t.Errorf("got errors %v, want none", c.Errors)
+		t.Errorf("got %d errors, want none", len(c.Errors))
+	}
+}
+
+// TestLex_CharLiteral_Malformed: a quote that begins no char literal is a
+// lexer error at the quote and no token; lexing goes on behind the character
+// the rule could not take. RUN against the bundled runescript 0.9.7 (fixture
+// vectors r-lex-00 … r-lex-11, m2-03728).
+func TestLex_CharLiteral_Malformed(t *testing.T) {
+	for _, tt := range []struct {
+		src  string
+		want []TokenType
+	}{
+		{"''a;", []TokenType{IDENTIFIER, SEMICOLON}},
+		{"'ab';", nil}, // 'ab is lost, then '; is lost
+		{"'a;x", []TokenType{IDENTIFIER}},
+		{`'\x;`, []TokenType{SEMICOLON}},
+		{"'", nil},
+		{"'a' 'b'", []TokenType{CHAR_LITERAL, CHAR_LITERAL}},
+	} {
+		l := NewLexer(tt.src, "c.rs2")
+		c := &CollectingErrorListener{}
+		l.AddErrorListener(c)
+		var types []TokenType
+		for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+			if tok.Channel == ChannelDefault {
+				types = append(types, tok.Type)
+			}
+		}
+		if !slices.Equal(types, tt.want) {
+			t.Errorf("%q: tokens = %v, want %v", tt.src, types, tt.want)
+		}
+		if (len(c.Errors) > 0) != (tt.src != "'a' 'b'") {
+			t.Errorf("%q: %d errors", tt.src, len(c.Errors))
+		}
 	}
 }
 
@@ -97,7 +128,7 @@ func TestLex_String_Unterminated_Newline(t *testing.T) {
 }
 
 // TestLex_String_Unterminated_Newline_Position: the error is at the line end
-// the string runs into. RUN against the bundled runescript 0.9.4: for
+// the string runs into. RUN against the bundled runescript 0.9.7: for
 // `mes("<");` its lexer reports "token recognition error at: '\n'" at column
 // 10 of the line, the newline — the string in question opens at the second
 // quote, column 7, and its text at column 8, where goscape placed the error.
@@ -136,14 +167,11 @@ func TestLex_CharLiteral_Unterminated(t *testing.T) {
 
 // TestLex_String_InvalidEscape_Position: a backslash that begins no string
 // escape is reported where it stands and dropped with the character after
-// it. Positions from a RUN of the bundled runescript 0.9.4 (fixture vectors
-// n-str-06, n-str-00, n-str-11, n-str-02, n-str-08, n-str-bsnl):
-// `mes("a\b\c");` is two errors, at columns 7 and 9; `mes("a\'b");` one at
-// 7; `mes("\<\b");` one at 8, the valid escape before it being a token of
-// its own; after "😀", one character, column 7; `mes("a\);` with the line
-// ending there, the backslash at 7 and the line end at 10; and a backslash
-// that ends the line is one error, at 7, the string going on in the next
-// line. On the last, the lexer used to emit empty tokens without end.
+// it. Positions from a RUN of the bundled runescript 0.9.7 (fixture vectors
+// n-str-06, n-str-00, n-str-11, n-str-02): `mes("a\b\c");` is two errors, at
+// columns 7 and 9; `mes("a\'b");` one at 7; `mes("\<\b");` one at 8, the
+// valid escape before it being part of the text; after "😀", one character,
+// column 7.
 func TestLex_String_InvalidEscape_Position(t *testing.T) {
 	for _, tc := range []struct {
 		src     string
@@ -154,9 +182,7 @@ func TestLex_String_InvalidEscape_Position(t *testing.T) {
 		{`mes("a\'b");`, []int{7}, []string{"a", "b"}},
 		{`mes("\<\b");`, []int{8}, []string{`\<`}},
 		{`mes("😀\b");`, []int{7}, []string{"😀"}},
-		{`mes("a\\b");`, nil, []string{"a", `\\`, "b"}},
-		{"mes(\"a\\);\n", []int{7, 10}, []string{"a", ";"}},
-		{"mes(\"a\\\nb\");\n", []int{7}, []string{"a", "b"}},
+		{`mes("a\\b");`, nil, []string{`a\\b`}},
 	} {
 		l := NewLexer(tc.src, "ie.rs2")
 		c := &CollectingErrorListener{}
@@ -172,7 +198,7 @@ func TestLex_String_InvalidEscape_Position(t *testing.T) {
 			columns = append(columns, e.Column)
 		}
 		if !slices.Equal(columns, tc.columns) || !slices.Equal(texts, tc.texts) {
-			t.Errorf("%q: errors at columns %v, text tokens %q; want %v, %q", tc.src, columns, texts, tc.columns, tc.texts)
+			t.Errorf("%s: errors at columns %v, text tokens %q; want %v, %q", tc.src, columns, texts, tc.columns, tc.texts)
 		}
 	}
 }

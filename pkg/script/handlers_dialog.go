@@ -40,7 +40,7 @@ var (
 // resumeButtons array. The tick / client handler sets Execution=Running
 // and re-enters Execute.
 func handlePPauseButton(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s); err != nil {
+	if err := requireProtectedActivePlayer(s, "P_PAUSEBUTTON"); err != nil {
 		return err
 	}
 	s.Execution = PauseButton
@@ -50,7 +50,7 @@ func handlePPauseButton(s *ScriptState) error {
 // handlePCountDialog writes the P_COUNTDIALOG wire packet and suspends
 // the script until the client sends a RESUME_P_COUNTDIALOG packet.
 func handlePCountDialog(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s); err != nil {
+	if err := requireProtectedActivePlayer(s, "P_COUNTDIALOG"); err != nil {
 		return err
 	}
 	s.activePlayer().SendCountDialog()
@@ -61,7 +61,7 @@ func handlePCountDialog(s *ScriptState) error {
 // handleLastCom pushes the active player's lastCom field — the
 // component id most recently clicked.
 func handleLastCom(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_COM"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastCom())
@@ -87,9 +87,9 @@ func handleLastInt(s *ScriptState) error {
 // handleLastItem mirrors TS PlayerOps.ts:259-279.
 func handleLastItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastItem, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_ITEM"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastItem())
@@ -99,9 +99,9 @@ func handleLastItem(s *ScriptState) error {
 // handleLastSlot mirrors TS PlayerOps.ts:281-302.
 func handleLastSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastSlot, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_SLOT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastSlot())
@@ -111,9 +111,9 @@ func handleLastSlot(s *ScriptState) error {
 // handleLastUseItem mirrors TS PlayerOps.ts:304-321.
 func handleLastUseItem(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseItem, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_USEITEM"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastUseItem())
@@ -123,9 +123,9 @@ func handleLastUseItem(s *ScriptState) error {
 // handleLastUseSlot mirrors TS PlayerOps.ts:323-340.
 func handleLastUseSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastUseSlot, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_USESLOT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastUseSlot())
@@ -135,9 +135,9 @@ func handleLastUseSlot(s *ScriptState) error {
 // handleLastTargetSlot mirrors TS PlayerOps.ts:1026-1033.
 func handleLastTargetSlot(s *ScriptState) error {
 	if !slices.Contains(allowedLastTargetSlot, s.Trigger) {
-		return ErrTriggerUnsafe
+		return errTriggerUnsafe()
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "LAST_TARGETSLOT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().LastTargetSlot())
@@ -148,7 +148,7 @@ func handleLastTargetSlot(s *ScriptState) error {
 // Takes no args. Used by the LOGIN script and teleport-spell scripts
 // to restore the default camera after cutscene-style manipulations.
 func handleCamReset(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "CAM_RESET"); err != nil {
 		return err
 	}
 	s.activePlayer().CamReset()
@@ -161,13 +161,13 @@ func handleCamReset(s *ScriptState) error {
 // int $amplitude, int $rate)`); goscape's PopInt returns them in reverse.
 // Mirrors TS PlayerOps.ts:220-224.
 func handleCamShake(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
 	rate := s.PopInt()
 	amplitude := s.PopInt()
 	random := s.PopInt()
 	axis := s.PopInt()
+	if err := requireActivePlayer(s, "CAM_SHAKE"); err != nil {
+		return err
+	}
 	s.activePlayer().CamShake(axis, random, amplitude, rate)
 	return nil
 }
@@ -179,15 +179,15 @@ func handleCamShake(s *ScriptState) error {
 // reverses, so we pop rate2, rate, height, coord. Mirrors TS
 // PlayerOps.ts:213-218.
 func handleCamMoveTo(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
 	rate2 := s.PopInt()
 	rate := s.PopInt()
 	height := s.PopInt()
 	coord := s.PopInt()
-	_, x, z, err := checkCoord(coord)
+	_, x, z, err := checkCoord(coord, "CAM_MOVETO")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "CAM_MOVETO"); err != nil {
 		return err
 	}
 	s.activePlayer().CamMoveTo(x, z, height, rate, rate2)
@@ -197,15 +197,15 @@ func handleCamMoveTo(s *ScriptState) error {
 // handleCamLookAt is identical to handleCamMoveTo except it dispatches
 // to CamLookAt (kind=1). Mirrors TS PlayerOps.ts:206-211.
 func handleCamLookAt(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
-		return err
-	}
 	rate2 := s.PopInt()
 	rate := s.PopInt()
 	height := s.PopInt()
 	coord := s.PopInt()
-	_, x, z, err := checkCoord(coord)
+	_, x, z, err := checkCoord(coord, "CAM_LOOKAT")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "CAM_LOOKAT"); err != nil {
 		return err
 	}
 	s.activePlayer().CamLookAt(x, z, height, rate, rate2)
@@ -216,7 +216,7 @@ func handleCamLookAt(s *ScriptState) error {
 // level (0 for regular players, >0 for mods/admins). Used by update_all
 // and other login procs that branch on mod status.
 func handleStaffModLevel(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "STAFFMODLEVEL"); err != nil {
 		return err
 	}
 	s.PushInt(int(s.activePlayer().StaffModLevel()))
@@ -229,7 +229,7 @@ func handleStaffModLevel(s *ScriptState) error {
 // instance (e.g. after a dialogue suspend). Matches TS:
 // state.pushInt(state.activePlayer.uid).
 func handleUID(s *ScriptState) error {
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "UID"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().UID())

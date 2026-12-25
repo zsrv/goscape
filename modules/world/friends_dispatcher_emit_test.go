@@ -12,8 +12,8 @@ import (
 
 // TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry
 // pins that the dispatcher closes over a single closure that emits one
-// UPDATE_FRIENDLIST packet per FriendEntry — matching TS World.ts:1964-1966
-// (for-loop over data.friends).
+// UPDATE_FRIENDLIST packet per FriendEntry and nothing after them, as the loop
+// over data.friends in World.onFriendMessage does (World.ts @ba0a2ae0).
 func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
@@ -23,7 +23,8 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *t
 	const viewer uint64 = 0x1111222233334444
 	p.username37 = viewer
 	p.active = true
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	d := newEmitFriendsDispatcher(s, s.log)
 	received := drainConn(t, cc)
@@ -36,8 +37,8 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *t
 	p.client.flushWrite()
 
 	got := <-received
-	// Expect two UPDATE_FRIENDLIST packets back-to-back: each is
-	// 1 opcode byte + 8 username37 + 1 worldId = 10 bytes.
+	// Expect two UPDATE_FRIENDLIST packets back-to-back (each 1 opcode byte
+	// + 8 username37 + 1 worldId = 10 bytes).
 	want := []byte{
 		byte((int(gameserver.OpUpdateFriendList.Opcode) + int(enc.GetNext())) & 0xff),
 		0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x01,
@@ -50,7 +51,7 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_EnqueuesOnePacketPerEntry(t *t
 }
 
 // TestEmitFriendsDispatcher_OnFriendlistUpdate_MissingPlayerNoEmit pins
-// that the dispatcher silently drops events for a viewer not in s.playerLoop.
+// that the dispatcher silently drops events for a viewer not in s.players.
 func TestEmitFriendsDispatcher_OnFriendlistUpdate_MissingPlayerNoEmit(t *testing.T) {
 	s := newTestServer(t)
 	d := newEmitFriendsDispatcher(s, s.log)
@@ -78,7 +79,8 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_LogoutBetweenEnqueueAndDrain(t
 	const viewer uint64 = 0xCAFE
 	p.username37 = viewer
 	p.active = true
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	d := newEmitFriendsDispatcher(s, s.log)
 	d.OnFriendlistUpdate(viewer, []*friendspb.FriendEntry{{Username37: 1, WorldId: 1}})
@@ -102,7 +104,8 @@ func TestEmitFriendsDispatcher_OnIgnorelistUpdate_EmitsSnapshot(t *testing.T) {
 	const viewer uint64 = 0x1111
 	p.username37 = viewer
 	p.active = true
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 
 	d := newEmitFriendsDispatcher(s, s.log)
 	received := drainConn(t, cc)
@@ -135,8 +138,9 @@ func TestEmitFriendsDispatcher_OnPrivateMessage_EmitsPacket(t *testing.T) {
 	const target uint64 = 0x4444
 	p.username37 = target
 	p.active = true
+	p.slot = 1
 	p.client.server = s // required: sendMessagePrivate calls server.wordenc.Filter
-	s.addToLoop(p)
+	s.players.set(1, p)
 
 	// Compute the wordpacked bytes for "hi".
 	wpBuf := packet.NewPacket(nil)
@@ -165,7 +169,7 @@ func TestEmitFriendsDispatcher_OnPrivateMessage_EmitsPacket(t *testing.T) {
 }
 
 // TestEmitFriendsDispatcher_OnPrivateMessage_MissingTargetNoEmit pins
-// that the dispatcher silently drops PMs for a target not in s.playerLoop
+// that the dispatcher silently drops PMs for a target not in s.players
 // (e.g., player logged out between sender's send and recipient's tick).
 func TestEmitFriendsDispatcher_OnPrivateMessage_MissingTargetNoEmit(t *testing.T) {
 	s := newTestServer(t)

@@ -19,7 +19,7 @@ func TestLocConfigOps_ReferenceVectors(t *testing.T) {
 }
 
 func TestNpcConfigOps_ReferenceVectors(t *testing.T) {
-	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 207})
+	replayVectors(t, npcConfigOpsVectors, &vecOptions{rows: 161})
 }
 
 func TestObjConfigOps_ReferenceVectors(t *testing.T) {

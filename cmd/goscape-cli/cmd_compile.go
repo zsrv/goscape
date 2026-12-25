@@ -31,9 +31,10 @@ import (
 //     script that has none — so does TS's, RUN with a stale index: exit 0,
 //     the script missing from script.dat, a call to it compiled as
 //     GOSUB_WITH_PARAMS -1;
-//   - the symbols (compiler.LoadCompilerSymbols), pointer checking (on) and
-//     the writer (script.dat + script.idx under <out-dir>/server) are the
-//     pack's, which are those of TS tools/pack/Compiler.ts;
+//   - the symbols (compiler.LoadCompilerSymbols), the feature flags (none
+//     set), pointer checking (on) and the writer (script.dat + script.idx
+//     under <out-dir>/server) are the pack's, which are those of TS
+//     tools/pack/Compiler.ts;
 //   - --datapack-dir defaults to --out-dir, as for `pack`.
 //
 // With --check nothing is written, the script index included.

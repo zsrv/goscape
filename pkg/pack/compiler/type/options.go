@@ -8,10 +8,6 @@ package typ
 // (TypeOptions) and a mutable subclass (MutableOptionsType). Goscape
 // collapses to one mutable struct + a builder-fn convention since the
 // readonly-vs-mutable distinction has no Go-idiomatic counterpart.
-//
-// AllowParameter is carried but read by nothing: the compiler this pin
-// bundles (runescript 0.9.4) has no such option and lets any type name type
-// a parameter (see ScriptRegistration.visitParameter).
 type TypeOptions struct {
 	AllowSwitch      bool
 	AllowArray       bool

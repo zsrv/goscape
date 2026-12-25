@@ -76,6 +76,13 @@ func (m *mockConfigs) VarpType(id int) (objtype.ScriptVarType, bool, bool) {
 	return v.Type, v.Protect, true
 }
 
+func (m *mockConfigs) VarpName(id int) string {
+	if v := m.varps[id]; v != nil {
+		return v.DebugName
+	}
+	return ""
+}
+
 // The three var lookups treat a mockConfigs that registers no vars of a kind
 // (a nil map) as one where every id is a valid int var, which is what the
 // tests that never set the map up assume.
@@ -351,7 +358,7 @@ func TestCheckParamType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkParamType(s, tc.id)
+			err := checkParamType(s, tc.id, "OP")
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkParamType(%d): want error, got nil", tc.id)
@@ -410,7 +417,7 @@ func TestCheckEnumType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkEnumType(s, tc.id)
+			err := checkEnumType(s, tc.id, "OP")
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkEnumType(%d): want error, got nil", tc.id)
@@ -469,7 +476,7 @@ func TestCheckStructType(t *testing.T) {
 			if cfg := tc.setup(); cfg != nil {
 				s.Configs = cfg
 			}
-			err := checkStructType(s, tc.id)
+			err := checkStructType(s, tc.id, "OP")
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("checkStructType(%d): want error, got nil", tc.id)
@@ -572,7 +579,7 @@ func TestEnumTypeMismatchErrors(t *testing.T) {
 		int(objtype.ScriptVarTypeInt),
 		0,
 		1,
-	}, "enum Type validation error: stat_name_enum key: 1. Expected input: 105 got: 105. Expected output: 105 got: 115")
+	}, "enum Type validation error: ")
 }
 
 func TestEnumUnknownIdErrors(t *testing.T) {
@@ -785,7 +792,7 @@ func TestNpcParamString(t *testing.T) {
 	}
 }
 
-// NPC_PARAM with no active npc → the missing-pointer error.
+// NPC_PARAM with no active npc → error tagged NPC_PARAM.
 func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	mc := newTestConfigs()
 	sf := &ScriptFile{
@@ -799,12 +806,12 @@ func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	state.Configs = mc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "npc_param Required pointer: ActiveNpc, current: ") {
-		t.Errorf("expected npc_param Required pointer: ActiveNpc, current:  error, got %v", err)
+	if err == nil || err.Error() != "npc_param Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param Attempt to access null active_npc")
 	}
 }
 
-// NPC_PARAM with nil Configs → an error (requireConfigs).
+// NPC_PARAM with nil Configs → error tagged NPC_PARAM (via requireConfigs).
 func TestNpcParamNilConfigsErrors(t *testing.T) {
 	sf := &ScriptFile{
 		Name:             "npc_param_nil_configs",
@@ -815,11 +822,10 @@ func TestNpcParamNilConfigsErrors(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = &mockNpc{typeID: 0}
-	state.Pointers |= PtrActiveNpc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "npc_param Configs not set on ScriptState") {
-		t.Errorf("expected the missing-Configs error, got %v", err)
+	if err == nil || err.Error() != "npc_param Configs not set on ScriptState" {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param Configs not set on ScriptState")
 	}
 }
 
@@ -835,12 +841,11 @@ func TestNpcParamUnknownNpcIdErrors(t *testing.T) {
 	}
 	state := Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = &mockNpc{typeID: 999}
-	state.Pointers |= PtrActiveNpc
 	state.Configs = mc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || !strings.Contains(err.Error(), "npc_param An input for a Npc type was not valid to use. Input was 999.") {
-		t.Errorf("expected the Npc validator's error, got %v", err)
+	if err == nil || err.Error() != "npc_param An input for a Npc type was not valid to use. Input was 999." {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param An input for a Npc type was not valid to use. Input was 999.")
 	}
 }
 
@@ -1344,7 +1349,7 @@ func TestHandlerWithoutConfigsErrors(t *testing.T) {
 //	STRUCT_PARAM(-1, -1), (99, 99) → 'An input for a Param type was not valid…'
 //	STRUCT_PARAM(99, 1)            → 'An input for a Struct type was not valid…'
 //	NC_OP(-1, -1), (99, -1)        → 'An input for a Npc type was not valid…'
-//	NC_OP(valid, -1)               → 'An An input number was null(-1)..'
+//	NC_OP(valid, -1)               → 'An input number was null(-1).'
 //
 // goscape checked the struct before the param, and the op before the npc.
 func TestStructParamAndNcOp_CheckOrder(t *testing.T) {

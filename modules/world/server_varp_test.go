@@ -8,6 +8,10 @@ import (
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
+// 2e3bcf43 (254 pin-advance): the NPCCOUNT/ZONECOUNT/LOCCOUNT/OBJCOUNT
+// script ops were deleted upstream — the worldVarsView Total* wrappers and
+// their tests left with them (Server.npcs and pkg/zone counts remain).
+
 // TestWorldVarsView_MapProjAnim_Delegates pins that the WorldVars
 // MapProjAnim method routes through Server.MapProjAnim →
 // Zone.MapProjAnim, producing an enclosed ZoneOpMapProjAnim event in

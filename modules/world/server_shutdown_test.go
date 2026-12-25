@@ -13,16 +13,17 @@ import (
 // comment on TestHandleConn_ShutdownRace explaining why a full Shutdown
 // needs a live listener the minimal Server there lacks).
 //
-// A full production Server (NewServer + Run(), with tick loop, login/
-// friends clients, and a real cache) is disproportionate for this test: it
-// exists only to prove Shutdown doesn't wedge on a chatty connection.
-// tickWg/saveWg are left at their zero value (Wait() returns immediately,
-// matching a Server that never started those goroutines), and
-// worldEventsCancel/bridgesCancel are left nil (both guarded with a nil
-// check in Shutdown). That leaves Shutdown's tcpListener.Close +
-// closeLiveConns + tcpWg.Wait sequence — the part arch-28.4c actually
-// changes — exercised through the genuine serveTCP/serveConn/handleTCPConn
-// code path instead of a hand-rolled stand-in.
+// A full production Server (NewServer + Run(), with tick loop, OnDemand
+// pump, login/friends clients, and a real cache) is disproportionate for
+// this test: it exists only to prove Shutdown doesn't wedge on a chatty
+// connection. tickWg/saveWg are left at their zero value (Wait()
+// returns immediately, matching a Server that never started those
+// goroutines), and worldEventsCancel/bridgesCancel are left nil (both
+// guarded with a nil check in Shutdown). That leaves Shutdown's
+// tcpListener.Close + closeLiveConns + tcpWg.Wait sequence — the part
+// arch-28.4c actually changes — exercised through the genuine
+// serveTCP/serveConn/handleTCPConn code path instead of a hand-rolled
+// stand-in.
 func newChattyShutdownTestServer(t *testing.T) *Server {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -66,10 +67,9 @@ func TestShutdownClosesChattyConn(t *testing.T) {
 	}
 	defer conn.Close()
 
-	// rev-225 predates the rev-244 B3 removal of the connect-time seed
-	// (TcpServer.ts:24-27): handleTCPConn writes an unsolicited 8-byte
-	// seed before it ever reads from the client. So the read below
-	// observes that seed rather than a reply to our write — its purpose
+	// handleTCPConn writes an 8-byte seed before it ever reads from the
+	// client (TcpServer.ts:24-27). So the read below observes that seed
+	// rather than a reply to our write — its purpose
 	// is only to block until the accept pipeline (Accept -> admission
 	// gate -> trackConn -> serveConn -> handleTCPConn's seed flush) has
 	// actually run for this connection, so the chatty goroutine below

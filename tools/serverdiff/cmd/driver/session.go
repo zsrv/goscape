@@ -83,7 +83,6 @@ type harness struct {
 	sessions []*session
 	tick     int
 	draws    uint64
-	steps    uint64
 }
 
 // session is one client connection.
@@ -142,8 +141,7 @@ func (h *harness) connect(name string) *session {
 }
 
 // handshake reads the 8 seed bytes the server greets every connection with.
-// REVISION-SPECIFIC: at this pin they are sent on accept (TcpServer.ts:24-27
-// @e1dea19f), before the client has said anything; there is no login op 14.
+// REVISION-SPECIFIC: at this pin they are sent on accept (TcpServer.ts @ba0a2ae0), before the client has said anything; there is no login op 14.
 // They are two draws of the shared random stream, so they are part of the
 // comparison.
 func (s *session) handshake() {
@@ -333,20 +331,13 @@ func (h *harness) step() {
 		panic(err)
 	}
 	var tick int
-	var draws, steps uint64
-	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d %d", &tick, &draws, &steps); err != nil {
+	var draws uint64
+	if _, err := fmt.Sscanf(strings.TrimSpace(line), "ok %d %d", &tick, &draws); err != nil {
 		panic("bad tick reply: " + line)
 	}
 	h.tick = tick
-	// draws: numbers taken from the shared random stream this tick. steps:
-	// steps off a target's own tile chosen this tick — the one random choice
-	// that is not a draw of that stream (see scenarioOnTile).
-	if steps != h.steps {
-		h.logf("== tick %d draws +%d steps +%d", tick, draws-h.draws, steps-h.steps)
-	} else {
-		h.logf("== tick %d draws +%d", tick, draws-h.draws)
-	}
-	h.draws, h.steps = draws, steps
+	h.logf("== tick %d draws +%d", tick, draws-h.draws)
+	h.draws = draws
 	h.collect()
 }
 
@@ -386,8 +377,8 @@ func (s *session) drain() {
 				break
 			}
 			// REVISION-SPECIFIC: the reply to a login is ONE byte at this
-			// pin — 2, or 18 for a staff account (World.ts:911-915
-			// @e1dea19f) — and 15 for a reconnect.
+			// pin — 2, or 18 for a staff account (World.ts:909-913
+			// @ba0a2ae0) — and 15 for a reconnect.
 			switch s.buf[0] {
 			case 2, 18:
 				s.h.logf("%s< LOGIN_REPLY %s", s.name, hex.EncodeToString(s.buf[:1]))
@@ -438,24 +429,6 @@ func (s *session) drain() {
 		s.h.logf("%s< %s %s%s", s.name, p.Name, hex.EncodeToString(payload), s.describe(p.Name, payload))
 		s.buf = s.buf[hdr+size:]
 		s.havePendingOp = false
-		if p.Name == "LOGOUT" {
-			// The client's answer to LOGOUT is logout(): it closes its
-			// stream there and then and reads nothing more (client.java).
-			// What a server writes after it never reaches anybody. At this
-			// pin Engine-TS does write more after an automated ban:
-			// notifyPlayerBan writes LOGOUT and calls client.close()
-			// (World.ts:2268-2272 @e1dea19f), which ends the socket a second
-			// later (TcpClientSocket.ts:19-23); the player still counts as
-			// connected meanwhile, and removePlayer writes LOGOUT again.
-			// goscape writes nothing to a connection it has closed. The
-			// driver hangs up as the client does, so the comparison does not
-			// see past a LOGOUT (found by `social`: tick 62, connection B).
-			s.h.logf("%s> HANGUP", s.name)
-			s.buf = nil
-			s.dead = true
-			_ = s.conn.Close()
-			return
-		}
 	}
 	if s.closed {
 		s.h.logf("%s< CLOSED", s.name)
@@ -489,6 +462,21 @@ func (h *harness) dbg(expr string) {
 		panic(err)
 	}
 	h.logf("# dbg %s => %s", expr, strings.TrimSpace(line))
+}
+
+// refusals records how many scripts goscape's run-time pointer guard stopped
+// during the scenario (pkg/script GuardRefusals; DEVIATION SYNC289-D5). The
+// guard has no counterpart in Engine-TS, which answers the command with an
+// error: every such script is one Engine-TS ran to its end. Must be 0.
+func (h *harness) refusals() {
+	fmt.Fprintln(h.ctrl, "refusals")
+	line, err := h.ctrlR.ReadString('\n')
+	if err != nil {
+		return
+	}
+	if n, ok := strings.CutPrefix(strings.TrimSpace(line), "ok "); ok {
+		h.logf("# pointer guard refusals: %s", n)
+	}
 }
 
 func (h *harness) quit() {

@@ -166,24 +166,11 @@ func TestPlayAnim_PriorityLowerRejected(t *testing.T) {
 	}
 }
 
-func TestPlayAnim_PriorityEqualRejected(t *testing.T) {
-	// Both Priority=5 (default). TS uses strict `>` so equal is rejected.
-	p, _ := newTestPlayer(t)
-	p.seqTypes = buildSeqTypes(20)
-	p.animID = 5
-	p.masks = 0
-	p.PlayAnim(10, 3)
-	if p.animID != 5 {
-		t.Errorf("animID: got %d, want 5 (equal priority rejected)", p.animID)
-	}
-	if p.masks&rsbuf.MaskAnim != 0 {
-		t.Error("MaskAnim should not be set")
-	}
-}
-
 func TestPlayAnim_CurrentAnimZeroPriorityOverwrites(t *testing.T) {
-	// TS L1846 third disjunct: when current anim's priority is 0, any new
-	// anim overwrites regardless of its own priority.
+	// 244 unified >= gate: a current anim with Priority=0 is overwritten by
+	// any new anim (newPrio >= 0 always holds). Subcase of the single
+	// Player.ts:1857 condition at 9aadcec4 — the 225-era separate
+	// zero-priority disjunct no longer exists in TS.
 	p, _ := newTestPlayer(t)
 	cfg := buildSeqTypes(20)
 	cfg.Configs[5].Priority = 0
@@ -205,6 +192,21 @@ func TestPlayAnim_FreshAnimIDMinusOneAlwaysOverwrites(t *testing.T) {
 	p.PlayAnim(10, 3)
 	if p.animID != 10 {
 		t.Errorf("animID: got %d, want 10 (fresh animID=-1 short-circuit)", p.animID)
+	}
+}
+
+func TestPlayAnim_PriorityEqualRejected(t *testing.T) {
+	// Both Priority=5 (default). TS uses strict `>` so equal is rejected.
+	p, _ := newTestPlayer(t)
+	p.seqTypes = buildSeqTypes(20)
+	p.animID = 5
+	p.masks = 0
+	p.PlayAnim(10, 3)
+	if p.animID != 5 {
+		t.Errorf("animID: got %d, want 5 (equal priority rejected)", p.animID)
+	}
+	if p.masks&rsbuf.MaskAnim != 0 {
+		t.Error("MaskAnim should not be set")
 	}
 }
 

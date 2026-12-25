@@ -27,8 +27,8 @@ func TestLoadOrderMissing(t *testing.T) {
 }
 
 // TestLoadPack_NameEndsAtSecondEquals: TS loadPack destructures
-// `const [id, name] = x.split('=')` (NameMap.ts:28 @e1dea19f), so "1=b=c" is "b".
-// By reading: nothing calls loadPack at this pin, in TS or here.
+// `const [id, name] = x.split('=')` (NameMap.ts:26), so "1=b=c" is "b".
+// By reading: nothing calls loadPack at the 274 pin, in TS or here.
 func TestLoadPack_NameEndsAtSecondEquals(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "x.pack")
 	if err := os.WriteFile(p, []byte("0=a\n1=b=c\n2=d="), 0o644); err != nil {
@@ -91,10 +91,11 @@ func TestNameMapLoadDirFiltersEmpties(t *testing.T) {
 	}
 }
 
-// TestLoadPack_LoneCR pins loadPack at this pin (NameMap.ts:18-32 @
-// e1dea19f): 'ascii' decoding and split(/\r?\n/), so a lone \r stays in
+// TestLoadPack_LoneCR pins loadPack at the rev-274 pin (NameMap.ts:17-30 @
+// 1d25566c): 'ascii' decoding and split(/\r?\n/), so a lone \r stays in
 // the line. "1\r2=beta" then has the id text "1\r2", which is not an array
-// index (TS sets a named property), so only id 0 is loaded.
+// index (TS sets a named property), so only id 0 is loaded. (The rev-244
+// pin stripped every \r, and this test used to expect id 12 = "beta".)
 func TestLoadPack_LoneCR(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "cr.pack")
@@ -107,9 +108,10 @@ func TestLoadPack_LoneCR(t *testing.T) {
 	}
 }
 
-// TestLoadOrder_LenientLines pins loadOrder (NameMap.ts:4-14 @e1dea19f):
+// TestLoadOrder_LenientLines pins loadOrder (NameMap.ts:4-13 @ 1d25566c):
 // split(/\r?\n/), empty lines dropped, parseInt per line — so "1\r2" is 1
-// and "12 " is 12.
+// and "12 " is 12. (This test used to pin the rev-244 strip-every-\r
+// behaviour: "1\r2\n3" → [12, 3].)
 func TestLoadOrder_LenientLines(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "cr.order")

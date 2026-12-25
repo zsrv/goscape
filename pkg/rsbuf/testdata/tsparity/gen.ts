@@ -1,7 +1,7 @@
 // Generates the expected values for pkg/rsbuf's parity test by running the
 // rsbuf build Engine-TS uses at this branch's pin over scripted scenarios.
 //
-// At the 225 pin (Engine-TS e1dea19f) rsbuf is not in the TS tree: it is the
+// At the 225 pin (Engine-TS ba0a2ae0) rsbuf is not in the TS tree: it is the
 // @2004scape/rsbuf crate, compiled to wasm and pulled in as a dependency
 // (package.json: "@2004scape/rsbuf": "^225.1.7"). The generator therefore
 // drives that package's exported functions:

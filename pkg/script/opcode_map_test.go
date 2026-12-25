@@ -6,19 +6,14 @@ import (
 	"testing"
 )
 
-// TestScriptOpcodeMap_LengthParity pins spec §7.4: 393 entries verified
-// at plan-write against TS ScriptOpcode.ts via
-//
-//	awk '/^export const ScriptOpcodeMap/,/^]\)/' ScriptOpcode.ts |
-//	grep -c "^\s*\['"
-//
-// If TS upstream adds opcodes, this count rises and the test fails —
-// implementer updates the count after re-running the awk against
-// LostCityRS/Engine-TS HEAD.
+// TestScriptOpcodeMap_LengthParity pins the number of commands at ba0a2ae0,
+// five fewer than 254 (no varbits, no P_TRANSMOGRIFY, SET_PLAYER_OP and
+// IF_SETSCROLLPOS); see
+// opcode_map_244_pin_test.go for the full table.
 func TestScriptOpcodeMap_LengthParity(t *testing.T) {
-	const wantLen = 393
+	const wantLen = 397
 	if got := len(ScriptOpcodeMap); got != wantLen {
-		t.Fatalf("len(ScriptOpcodeMap) = %d, want %d (re-verify against TS ScriptOpcode.ts:445)", got, wantLen)
+		t.Fatalf("len(ScriptOpcodeMap) = %d, want %d (re-verify against TS ScriptOpcode.ts at pin ba0a2ae0)", got, wantLen)
 	}
 }
 
@@ -106,6 +101,7 @@ func TestScriptOpcodeMap_ReverseCoverage(t *testing.T) {
 	}
 
 	missing := []Opcode{}
+	// OpTimeSpent (10003) is the highest opcode at the 254 pin 2e3bcf43.
 	for i := 0; i <= int(OpTimeSpent); i++ {
 		op := Opcode(i)
 		name := op.String()

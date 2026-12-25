@@ -161,10 +161,10 @@ func (lt *LocType) Decode(code uint8, dat *packet2.Packet) error {
 	return nil
 }
 
-// PostDecode mirrors TS LocType.postDecode (LocType.ts:202-214).
-// Coerces the Active default (-1) to 0/1 based on Shapes/Op presence.
-// Called after both server and client decode passes complete in
-// parseLocTypes.
+// PostDecode mirrors TS LocType.postDecode @ba0a2ae0. It resolves the Active
+// default (-1) to 1 for a loc whose one shape is the straight centrepiece, or
+// that has an op, and to 0 for any other. Called after both the server and the
+// client pass in parseLocTypes.
 func (lt *LocType) PostDecode() {
 	if lt.Active == -1 {
 		lt.Active = 0

@@ -5,7 +5,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/gamemap"
-	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/telemetry"
@@ -14,11 +13,6 @@ import (
 // originProfile is deliberately NOT the "main" default, so a site that
 // hard-codes the default instead of reading world.node_profile fails here.
 const originProfile = "beta"
-
-// opcMoveGameClick is this revision's MOVE_GAMECLICK client opcode. This
-// branch exports no per-opcode constants — gameclient.Ops is the table — so
-// the value is pinned here and cross-checked against that table before use.
-const opcMoveGameClick = 181
 
 // assertOrigin checks the two origin fields every envelope emitted from this
 // module must carry: the binary's wire revision and the world's configured
@@ -79,9 +73,6 @@ func TestPublicChatEnvelopeCarriesOrigin(t *testing.T) {
 
 // TestPacketReceivedEnvelopeCarriesOrigin covers player.go.
 func TestPacketReceivedEnvelopeCarriesOrigin(t *testing.T) {
-	if got := gameclient.Ops[opcMoveGameClick].Name; got != "MOVE_GAMECLICK" {
-		t.Fatalf("gameclient.Ops[%d] = %q, want MOVE_GAMECLICK", opcMoveGameClick, got)
-	}
 	s, cap := newOriginServer(t)
 	enc, dec := isaacPair([4]uint32{11, 22, 33, 44})
 	p, _ := newTestPlayer(t)
@@ -89,10 +80,9 @@ func TestPacketReceivedEnvelopeCarriesOrigin(t *testing.T) {
 	p.client.encryptor = enc
 	p.client.server = s
 
-	// MOVE_GAMECLICK: opcode 181 on this revision (gameclient.Ops[181]),
-	// 1-byte length prefix. Payload: ctrlHeld(1) + startX G2 + startZ G2.
+	// MOVE_GAMECLICK: opcode 207 (274), 1-byte length prefix.
 	payload := []byte{0, 0x0C, 0xA4, 0x0C, 0x8B}
-	buf := []byte{encryptOpcode(enc, opcMoveGameClick), byte(len(payload))}
+	buf := []byte{encryptOpcode(enc, gameclient.OpcMoveGameClick), byte(len(payload))}
 	buf = append(buf, payload...)
 	p.client.in.Write(buf)
 
@@ -137,27 +127,16 @@ func TestTilePositionEnvelopeCarriesOrigin(t *testing.T) {
 }
 
 // TestMouseMoveEnvelopeCarriesOrigin covers handler_event_tracking.go, the
-// windowed EVENT_TRACKING handler that emits the MouseMoveEvent on this
-// revision. The gates are the handler's own happy path (see
-// TestHandleEventTrackingHappyPathRecords): a non-empty payload under
-// inputTrackingMaxBlobBytes, an open tracking window, submitInput set, and
-// recordedBlobsSizeTotal under the per-session cap.
+// module's only PlayerInputEnvelope site.
 func TestMouseMoveEnvelopeCarriesOrigin(t *testing.T) {
 	s, cap := newOriginServer(t)
 	p, _ := newTestPlayer(t)
 	p.client.server = s
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	p.input = &InputTracking{player: p}
-	p.input.startTrackingAt = 0
-	p.input.endTrackingAt = 1000
+	p.input = &InputTracking{player: p, endTrackingAt: 1000}
 	p.submitInput = true
-	s.cfg.NodeLimitBytesPerTrackingSession = 50000
 
-	if _, err := handleEventTracking(p, []byte{0xAA, 0xBB, 0xCC}); err != nil {
+	if _, err := handleEventTracking(p, []byte{0x01, 0x02}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
-	}
-	if len(p.input.recordedBlobs) != 1 {
-		t.Fatalf("recordedBlobs: got %d, want 1 (handler gates did not open)", len(p.input.recordedBlobs))
 	}
 	envs := cap.snapshotPlayerInput()
 	if len(envs) != 1 {

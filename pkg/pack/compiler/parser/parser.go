@@ -25,18 +25,32 @@ type Parser struct {
 	sourceName string
 	listeners  []lexer.ErrorListener
 	numErrors  int
-
-	errors []syntaxError // the lexer's and the parser's, until flushErrors
-	spec   *speculation  // non-nil inside try
-
-	starCalls map[int]starCall // starCallAhead's answers, by the name's token index
-	treeThrow string           // the reference's tree builder would throw this (see finish)
-
-	stop    *syntaxStop // caches firstStop for the file's tokens
-	settled bool        // errors are in the order they are reported in (settleFirstError)
+	// starCalls holds the Index of every MUL token that is the `*` of a star
+	// command's call; nil until starCallAt first asks.
+	starCalls map[int]bool
+	// builderThrow is the message of the first Error the reference's tree
+	// builder would throw for this file, "" for none; see BuilderThrow.
+	builderThrow string
+	// stop caches firstStop for the file's tokens.
+	stop *syntaxStop
+	// tokenLimit bounds the input's tokens (0: no bound); tokenOverflow says
+	// the input has more. See SetTokenLimit.
+	tokenLimit    int
+	tokenOverflow bool
 }
 
-// syntaxStop is where the reference's parser stops in the file's tokens.
+// BuilderThrow returns the message of the Error the reference's tree builder
+// (AstBuilder) throws for this file, or "" — the first one in source order,
+// after the file has been parsed. It is thrown only when the tree is built,
+// which is when the parser reported no syntax error (HasParserSyntaxError);
+// the lexer's errors do not count.
+func (p *Parser) BuilderThrow() string { return p.builderThrow }
+
+// HasParserSyntaxError reports whether the reference's parser — not its
+// lexer — has a syntax error in this file: whether there is a token its
+// grammar cannot take.
+func (p *Parser) HasParserSyntaxError() bool { return p.syntaxStop().at >= 0 }
+
 func (p *Parser) syntaxStop() syntaxStop {
 	if p.stop == nil {
 		_, types := p.seenTokens()
@@ -95,10 +109,25 @@ func (p *Parser) ensureStream() {
 	if p.ts != nil {
 		return
 	}
-	// the lexer reports to the parser, which orders its errors among its
-	// own (flushErrors)
-	p.lx.AddErrorListener(p)
-	p.ts = lexer.NewTokenStream(p.lx)
+	for _, l := range p.listeners {
+		p.lx.AddErrorListener(l)
+	}
+	var ok bool
+	p.ts, ok = lexer.NewTokenStreamLimit(p.lx, p.tokenLimit)
+	p.tokenOverflow = !ok
+}
+
+// SetTokenLimit bounds the tokens of the input, all channels counted (0: no
+// bound). It has to be called before anything is parsed; TokenLimitExceeded
+// then tells whether the input is longer, in which case it was not read to
+// its end and what the parser makes of it means nothing.
+func (p *Parser) SetTokenLimit(limit int) { p.tokenLimit = limit }
+
+// TokenLimitExceeded reports whether the input has more tokens than
+// SetTokenLimit allows.
+func (p *Parser) TokenLimitExceeded() bool {
+	p.ensureStream()
+	return p.tokenOverflow
 }
 
 // ParseScriptFile parses the input as a full scriptFile production.
@@ -107,8 +136,6 @@ func (p *Parser) ensureStream() {
 func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 	p.ensureStream()
 	sf := p.parseScriptFileBody()
-	p.settleFirstError()
-	p.finish()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -119,7 +146,6 @@ func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 func (p *Parser) ParseScript() *ast.Script {
 	p.ensureStream()
 	s := p.parseScript()
-	p.finish()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -130,7 +156,6 @@ func (p *Parser) ParseScript() *ast.Script {
 func (p *Parser) ParseClientScript() *ast.ClientScriptExpression {
 	p.ensureStream()
 	c := p.parseClientScriptBody()
-	p.finish()
 	if p.numErrors > 0 {
 		return nil
 	}
@@ -155,7 +180,7 @@ func (p *Parser) parseClientScriptBody() *ast.ClientScriptExpression {
 
 	var args []ast.Expression
 	if _, ok := p.consumeIf(lexer.LPAREN); ok {
-		args = p.parseArgumentList()
+		args = p.parseExpressionList()
 		if args == nil {
 			return nil
 		}
@@ -234,7 +259,6 @@ func NewSingleExpressionParserAt(input, sourceName string, lineBase, colBase int
 // syntax error and the function returns nil.
 func (p *Parser) ParseSingleExpression() ast.Expression {
 	p.ensureStream()
-	defer p.finish()
 	expr := p.parseExpression()
 	if expr == nil {
 		return nil

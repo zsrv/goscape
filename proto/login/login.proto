@@ -27,13 +27,12 @@ enum LoginResult {
   LOGIN_RESULT_NOT_A_MEMBER = 7;
   LOGIN_RESULT_LOGIN_IN_PROGRESS = 8;
   LOGIN_RESULT_IP_BANNED = 9;
-  // goscape extension (auth_mode: account): the account service is holding
-  // back guesses at this account's password. This revision's TS has no such
-  // response and local-mode login never returns it. It carries the number
-  // it has on the later revisions (where it is also TS's own 3-in-5s limit),
-  // so that one login server can serve worlds of every revision; 11 is the
-  // later revisions' LOGIN_RESULT_HOP_TIMER and is not defined here.
+  // rev-244: login-server 3-in-5s same-account+IP rate limit
+  // (TS LoginServer.ts:234-253, response 8 -> client byte 16).
   LOGIN_RESULT_RATE_LIMITED = 10;
+  // rev-244: 45s world-hop timer (TS LoginServer.ts:366-379,
+  // response 6 -> client byte 9).
+  LOGIN_RESULT_HOP_TIMER = 11;
   // goscape extension (auth_mode: account): the password was right, but the
   // account's owner has not approved game logins from this network. The
   // client is sent byte 11, "Login server rejected session. Please try

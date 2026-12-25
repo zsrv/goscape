@@ -13,9 +13,9 @@ import (
 )
 
 // What the world does with a script pack that does not load, held to
-// ScriptProvider.parse and World.reload (ScriptProvider.ts:41-88,
-// World.ts:272-285 @e1dea19f) as RUN in pkg/script's
-// TestParseMatchesScriptProviderParse. The packs are the reference's own
+// ScriptProvider.parse and World.reload (ScriptProvider.ts:41-91,
+// World.ts:272-285 @1d25566c) as RUN in pkg/script's
+// TestProviderParse_ReferenceBehaviour. The packs are the reference's own
 // (GOSCAPE_REF225_DIR), damaged here.
 
 // brokenScriptPack returns a copy of the reference cache whose script.dat is
@@ -46,15 +46,18 @@ func otherCompilerVersion(dat []byte) []byte {
 	return dat
 }
 
-func bootConfig(cachePath string) Config {
-	return Config{CachePath: cachePath, TCPListenNetwork: "tcp", TCPListenAddress: "127.0.0.1", TCPListenPort: 0}
+func bootConfig(t *testing.T, cachePath string) Config {
+	t.Helper()
+	// the word filter lives next to the reference's pack: <engine>/data/raw/wordenc
+	wordenc := filepath.Join(filepath.Dir(ref225CacheDir(t)), "raw", "wordenc")
+	return Config{CachePath: cachePath, WordEncPath: wordenc, TCPListenNetwork: "tcp", TCPListenAddress: "127.0.0.1", TCPListenPort: 0}
 }
 
 // One script that does not decode: the reference loads none of the pack and
 // runs ("There was an issue while reloading scripts."). So does goscape — the
-// 8,031 good scripts are not loaded either.
+// 10,939 good scripts are not loaded either.
 func TestNewServer_OneBrokenScript_StartsWithNoScripts(t *testing.T) {
-	s, err := NewServer(bootConfig(brokenScriptPack(t, oneBadScript)), nil, nil, discardLogger(), nil)
+	s, err := NewServer(bootConfig(t, brokenScriptPack(t, oneBadScript)), nil, nil, discardLogger(), nil)
 	if err != nil {
 		t.Fatalf("NewServer: %v; the reference starts", err)
 	}
@@ -65,7 +68,7 @@ func TestNewServer_OneBrokenScript_StartsWithNoScripts(t *testing.T) {
 
 // Scripts from another compiler version: the reference exits at startup.
 func TestNewServer_OtherCompilerVersion_DoesNotStart(t *testing.T) {
-	_, err := NewServer(bootConfig(brokenScriptPack(t, otherCompilerVersion)), nil, nil, discardLogger(), nil)
+	_, err := NewServer(bootConfig(t, brokenScriptPack(t, otherCompilerVersion)), nil, nil, discardLogger(), nil)
 	if !errors.Is(err, script.ErrCompilerVersion) {
 		t.Fatalf("NewServer = %v, want script.ErrCompilerVersion", err)
 	}
@@ -74,7 +77,7 @@ func TestNewServer_OtherCompilerVersion_DoesNotStart(t *testing.T) {
 // An empty script.dat: the reference exits at startup ("No server cache
 // found").
 func TestNewServer_EmptyScriptPack_DoesNotStart(t *testing.T) {
-	_, err := NewServer(bootConfig(brokenScriptPack(t, func([]byte) []byte { return nil })), nil, nil, discardLogger(), nil)
+	_, err := NewServer(bootConfig(t, brokenScriptPack(t, func([]byte) []byte { return nil })), nil, nil, discardLogger(), nil)
 	if !errors.Is(err, script.ErrNoServerCache) {
 		t.Fatalf("NewServer = %v, want script.ErrNoServerCache", err)
 	}
@@ -160,31 +163,26 @@ func withoutScripts(t *testing.T, names ...string) string {
 // debugproc typed as a cheat) and by trigger (an interface button) — and is
 // back after a reload of the whole pack.
 //
-// RUN on both servers at e1dea19f, the pack swapped under them between two
+// RUN on both servers at 1d25566c, the pack swapped under them between two
 // `::reload`s for one without [debugproc,bank] and
-// [if_button,controls:com_15]: both announce "Loaded 8030 scripts.",
-// `::~bank` then does nothing and the button is answered "No trigger for
-// [if_button,controls:com_15]"; after the reload of the whole pack ("Loaded
-// 8032 scripts.") both work again. 589 packets, identical.
+// [if_button,controls:com_15]: `::~bank` then does nothing and the button is
+// answered "No trigger for [if_button,controls:com_15]"; after the reload of
+// the whole pack both work again. 655 packets, identical.
 func TestReload_DeletedScriptsAreGone(t *testing.T) {
 	const proc, button = "[debugproc,bank]", "[if_button,controls:com_15]"
 	good := ref225CacheDir(t)
 	s := newTestServerWithCachePath(t, good)
-	var said []string
-	s.broadcastMesFunc = func(msg string) { said = append(said, msg) }
-	reload := func(dir, want string) {
+	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
+	reload := func(dir string) int {
 		t.Helper()
 		s.cfg.CachePath = dir
-		said = nil
 		if err := s.Reload(true); err != nil {
 			t.Fatalf("Reload: %v", err)
 		}
-		if len(said) == 0 || said[len(said)-1] != want {
-			t.Errorf("broadcasts %q, want %q last", said, want)
-		}
+		return s.scriptProvider.Count()
 	}
 
-	reload(good, "Loaded 8032 scripts.")
+	all := reload(good)
 	b := s.scriptProvider.GetByName(button)
 	if s.scriptProvider.GetByName(proc) == nil || b == nil {
 		t.Fatal("the whole pack does not have the two scripts")
@@ -194,7 +192,9 @@ func TestReload_DeletedScriptsAreGone(t *testing.T) {
 		t.Fatalf("%s is not found by its trigger key", button)
 	}
 
-	reload(withoutScripts(t, proc, button), "Loaded 8030 scripts.")
+	if n := reload(withoutScripts(t, proc, button)); n != all-2 {
+		t.Errorf("%d scripts without the two, want %d", n, all-2)
+	}
 	if f := s.scriptProvider.GetByName(proc); f != nil {
 		t.Errorf("%s is still found by name after the reload that deleted it", proc)
 	}
@@ -205,7 +205,9 @@ func TestReload_DeletedScriptsAreGone(t *testing.T) {
 		t.Errorf("%s is still found by its trigger key after the reload that deleted it", button)
 	}
 
-	reload(good, "Loaded 8032 scripts.")
+	if n := reload(good); n != all {
+		t.Errorf("%d scripts after the reload of the whole pack, want %d", n, all)
+	}
 	if s.scriptProvider.GetByName(proc) == nil || s.scriptProvider.GetByLookupKey(key) == nil {
 		t.Error("the two scripts are not back after the reload of the whole pack")
 	}

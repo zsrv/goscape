@@ -60,8 +60,6 @@ export function coreOps(dir: string) {
     s.add('PUSH_VARP', '', { operands: varpOps, setups: PL, prep: [[], ['varp=77']] });
     s.add('POP_VARP', '7', { operands: varpOps, setups: PL, noalts: true, extra: ['0', 'N', '127', '128', '-128', '-129', '2147483647'] });
 
-    // REVISION-SPECIFIC (e1dea19f): no varbits at this pin — CoreOps has no PUSH_VARBIT / POP_VARBIT handler.
-
     const varns = C.all<any>(C.VarNpcType);
     C.varn('VARN', varns[0]);
     tok('VARN2', varns[0].id | SEC);
@@ -137,7 +135,7 @@ export function coreOps(dir: string) {
         '',
         'CoreOps.ts. The var opcodes carry the var id in the low 16 bits of the',
         'operand and "secondary" in bit 16 (tokens ending in 2). prep varp=N /',
-        'varn=N seed the vars the tokens name on every bound entity',
+        'varbase=N / varn=N seed the vars the tokens name on every bound entity',
         '(the second npc gets N+1); vars seeds the two shared vars with 4242 and',
         '"shared"; locals gives the state int locals [10,20,30] and string locals',
         '["a","b"]; frames=N pushes N call frames of script CALLER at pc 7 with',

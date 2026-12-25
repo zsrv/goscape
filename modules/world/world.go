@@ -11,7 +11,6 @@ import (
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/modules"
 	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/dskit/signals"
 	"github.com/zsrv/goscape/pkg/grpcauth"
 	"github.com/zsrv/goscape/pkg/tapper"
 )
@@ -50,11 +49,6 @@ func New(cfg Config, logger *slog.Logger, tap tapper.Tapper) (*World, error) {
 	//}
 	//w.subservicesWatcher = services.NewFailureWatcher()
 	//w.subservicesWatcher.WatchManager(w.subservices)
-
-	handler := cfg.SignalHandler
-	if handler == nil {
-		handler = signals.NewHandler(logger)
-	}
 
 	var loginClient LoginClient
 	if cfg.LoginServerEnabled {
@@ -132,10 +126,10 @@ type svcFns struct {
 // reports whether the stop was an intentional ::reboot/::slowreboot vs. an
 // unexpected exit; lcClose/fcClose are the login/friends client Close
 // funcs (nil when that client is disabled); startingBody is the slow
-// startup work (cache preload, CRC compute, WorldStartup/WorldConnect
-// RPCs, content-watch wiring) that must complete before Run can usefully
-// proceed; servicesToWaitFor lists the dependency services stoppingFn
-// must await before shutting the server down.
+// startup work (CRC compute, WorldStartup/WorldConnect RPCs, content-watch
+// wiring) that must complete before Run can usefully proceed;
+// servicesToWaitFor lists the dependency services stoppingFn must await
+// before shutting the server down.
 func worldServiceFns(
 	run func() error,
 	shutdown func(),
@@ -157,7 +151,7 @@ func worldServiceFns(
 			// of that contract is pinned by
 			// TestWorldServiceFnsStartingBodyErrorSkipsRun). The bridge
 			// client closes live only in stopping, so a startingBody
-			// failure (PreloadClient, Listen, ...) would leak both gRPC
+			// failure (MakeCRCs, Listen, ...) would leak both gRPC
 			// connections without this. No double-close is possible: the
 			// state machine makes the two paths exclusive — starting
 			// failure means stopping never runs (closes happen HERE);
@@ -177,11 +171,10 @@ func worldServiceFns(
 		}
 		// Spawn Run here, not in runFn: BasicService legally runs stoppingFn
 		// WITHOUT runFn (service context canceled between Starting and
-		// Running — reachable because this startingFn does slow work: cache
-		// preload, CRC compute, WorldStartup/WorldConnect RPCs).
-		// stoppingFn blocks on <-serverDone, so the goroutine that feeds
-		// serverDone must be alive by the time startingFn returns nil
-		// (arch-28.4c).
+		// Running — reachable because this startingFn does slow work: CRC
+		// compute + WorldStartup/WorldConnect RPCs). stoppingFn blocks on
+		// <-serverDone, so the goroutine that feeds serverDone must be alive
+		// by the time startingFn returns nil (arch-28.4c).
 		go func() {
 			defer close(serverDone)
 			serverDone <- run()
@@ -200,14 +193,14 @@ func worldServiceFns(
 			if gracefulExit() {
 				// NAI-182 — ::reboot / ::slowreboot graceful exit. TS
 				// World.ts processShutdown calls process.exit(0) once the
-				// last player has drained (World.ts:1219 @e1dea19f), killing
+				// last player has drained (World.ts:1216 @ dee467c8), killing
 				// the whole process so an external supervisor restarts it.
 				// Returning ErrStopProcess (not nil) makes this world service
 				// Fail with that sentinel, which the app's manager failure
 				// listener turns into sm.StopAsync() — tearing down every
 				// sibling module (ondemand/login/friends) instead of leaving
 				// them running half-alive under `target: all`. app.go's
-				// failedServicesError treats ErrStopProcess as a requested
+				// isRequestedStop treats ErrStopProcess as a requested
 				// shutdown, so the process still exits 0.
 				return modules.ErrStopProcess
 			}
@@ -251,15 +244,15 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 	startingBody := func(ctx context.Context) error {
 		cachePath := serv.cfg.CachePath
 		if err := cache.PreloadClient(filepath.Join(cachePath, "client")); err != nil {
-			return fmt.Errorf("world: preload client assets: %w", err)
+			return fmt.Errorf("preload client: %w", err)
 		}
 		cache.MakeCRCs(cachePath)
 		// arch-29.8: bind the TCP listener here, not in NewServer — this
 		// startingFn only runs once the module manager has committed to
 		// starting world, so a failed init of a LATER module (e.g. a port
 		// conflict discovered while starting ondemand) never leaves this
-		// socket bound. Must happen before Run, which assumes
-		// serv.tcpListener is live.
+		// socket bound. Must happen before startWorldEventsSubscriber /
+		// Run, both of which assume serv.tcpListener is live.
 		if err := serv.Listen(); err != nil {
 			return fmt.Errorf("listen: %w", err)
 		}
@@ -270,6 +263,21 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 		// (called during world's own module initFn, before any service is
 		// Running) could race a friends listener that doesn't exist yet.
 		serv.startWorldEventsSubscriber()
+		// arch-29.13: start the single friends-mutation dispatcher worker
+		// here too, alongside the other bridge/subscriber spawns — same
+		// acquisition-in-starting rationale as startWorldEventsSubscriber
+		// above. Folded into bridgeWg (Go 1.25's WaitGroup.Go, same
+		// pattern as retryBridgeRegistration) so Shutdown's existing
+		// bridgeWg.Wait() call (after bridgesCancel) joins this worker
+		// too — no separate Wait needed.
+		serv.bridgeWg.Go(func() {
+			serv.friendsMutationDispatcher.run(serv.bridgesCtx)
+		})
+		// Register the tick loop here rather than in
+		// Run: Shutdown waits on tickWg, and it can be reached before
+		// the run goroutine below has executed a single statement. See
+		// Server.startBackgroundLoops.
+		serv.startBackgroundLoops()
 		// arch-29.3: WorldStartup/WorldConnect are idempotent registration
 		// calls (the former also clears stale account_login.logged_in rows
 		// from an ungraceful shutdown). Retry them in the background on
@@ -288,19 +296,6 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 				return fc.WorldConnect(ctx, int32(serv.cfg.NodeID), serv.cfg.NodeProfile)
 			})
 		}
-		// arch-29.13: start the single friends-mutation dispatcher worker
-		// here too, alongside the other bridge/registration spawns above
-		// (same acquisition-in-starting rationale). Folded into bridgeWg
-		// (Go 1.25's WaitGroup.Go, same pattern as retryBridgeRegistration)
-		// so Shutdown's existing bridgeWg.Wait() call (after bridgesCancel)
-		// joins this worker too — no separate Wait needed.
-		serv.bridgeWg.Go(func() {
-			serv.friendsMutationDispatcher.run(serv.bridgesCtx)
-		})
-		// Register the tick loop here rather than in Run: Shutdown waits on
-		// tickWg, and it can be reached before the run goroutine below has
-		// executed a single statement. See Server.startBackgroundLoops.
-		serv.startBackgroundLoops()
 		// NAI-REBUILD-ASYNC: spawn long-lived pack worker + optional
 		// fsnotify watcher when ContentPath is configured. Both exit
 		// when serv.quit closes (via stoppingFn → Shutdown).

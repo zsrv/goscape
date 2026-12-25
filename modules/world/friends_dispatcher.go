@@ -23,7 +23,7 @@ var friendsDispatchWarnThresholds = []int{256, 1024}
 // World.friendThread.postMessage channel — strictly FIFO, globally,
 // across every player. Before this dispatcher, goscape fired one
 // independent goroutine per RPC (grpcFriendsBridge's Add/RemoveFriend,
-// Add/RemoveIgnore, SetChatMode, Private/PublicMessage; the inline
+// Add/RemoveIgnore, SetChatMode, PrivateMessage; the inline
 // PlayerLogin call in tick.go's processLogins; the inline PlayerLogout
 // call in server.go's removePlayerOnTick), so gRPC gave no cross-RPC
 // ordering guarantee: a login/logout pair for the same player could
@@ -80,19 +80,18 @@ var friendsDispatchWarnThresholds = []int{256, 1024}
 // out each call's full timeout).
 //
 // Lifecycle: run must be started exactly once, from NewWorldService's
-// startingBody (alongside Server.Listen, startWorldEventsSubscriber and
-// the retryBridgeRegistration calls — arch-29.8's
-// acquisition-in-starting convention), folded into Server.bridgeWg so
-// Shutdown's existing bridgeWg.Wait() (called after bridgesCancel)
-// joins it. run exits as soon as its ctx (bridgesCtx) is Done, WHETHER
-// OR NOT the queue is empty — it does not attempt to drain remaining
-// entries first. By the time bridgesCancel fires, the tick goroutine
-// (the sole producer for every converted call site) has already
-// exited (Server.Shutdown joins tickWg before cancelling bridgesCtx),
-// so any items still queued at that point are best-effort presence
-// traffic that will never be produced again this process lifetime —
-// dropping them here matches TS, which also loses its unprocessed
-// postMessage queue on process exit.
+// startingBody (post-Listen, alongside the other bridge/subscriber
+// spawns — the arch-29.8 acquisition-in-starting convention), folded
+// into Server.bridgeWg so Shutdown's existing bridgeWg.Wait() (called
+// after bridgesCancel) joins it. run exits as soon as its ctx
+// (bridgesCtx) is Done, WHETHER OR NOT the queue is empty — it does not
+// attempt to drain remaining entries first. By the time bridgesCancel
+// fires, the tick goroutine (the sole producer for every converted call
+// site) has already exited (Server.Shutdown joins tickWg before
+// cancelling bridgesCtx), so any items still queued at that point are
+// best-effort presence traffic that will never be produced again this
+// process lifetime — dropping them here matches TS, which also loses
+// its unprocessed postMessage queue on process exit.
 type friendsMutationDispatcher struct {
 	mu    sync.Mutex
 	queue []func(context.Context)
@@ -175,6 +174,17 @@ func (d *friendsMutationDispatcher) enqueue(action func(context.Context)) {
 	case d.notify <- struct{}{}:
 	default:
 	}
+}
+
+// depth returns the current queue length. Test-only visibility into
+// enqueue's effect on the queue without a dequeuing worker running
+// (friends_dispatcher_test.go / friends_dispatcher_routing_test.go pin
+// call sites route through enqueue, one at a time, by checking depth
+// grows by exactly one per call before any worker drains it).
+func (d *friendsMutationDispatcher) depth() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.queue)
 }
 
 // run is the single dedicated worker: dequeues in strict FIFO order and

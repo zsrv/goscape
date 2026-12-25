@@ -12,7 +12,7 @@ func (p *Player) updateNpcs() {
 	if s == nil || s.rsbuf == nil {
 		return
 	}
-	// TS NetworkPlayer.updateNpcs (NetworkPlayer.ts:294-296 @e1dea19f).
+	// TS NetworkPlayer.updateNpcs (NetworkPlayer.ts:290-292 @1d25566c).
 	dx, dz, rebuild := p.infoDelta()
 	payload := s.rsbuf.NpcInfo.Encode(s.rsbuf, p.client.outPos, int32(p.slot), dx, dz, rebuild)
 	p.writeOut(gameserver.OpNpcInfo, payload)

@@ -31,10 +31,10 @@ func execInvOp(op Opcode, intInputs []int, lookup InvLookup, configs Configs, wo
 }
 
 // invSlotVectors are the slots probed against the 28-slot "main" inventory.
-// The valid column is what TS Inventory.validSlot (Inventory.ts:359-361)
+// The valid column is what TS Inventory.validSlot (Inventory.ts:229-231)
 // answers; every expectation below was produced by running the pinned
 // Player.invGetSlot / invSet / invDelSlot / invMoveToSlot / invMoveFromSlot
-// (Player.ts:1474-1655, sliced verbatim) under bun against the same fixture.
+// (Player.ts:1526-1705, sliced verbatim) under bun against the same fixture.
 var invSlotVectors = []struct {
 	slot  int
 	valid bool
@@ -56,7 +56,7 @@ func slotFixture() (*mockInvLookup, *mockConfigs, *inventory.Inventory) {
 	main := lookup.invs[testInvMain]
 	main.Set(3, &inventory.Item{Id: testObjCoin, Count: 7})
 	main.Set(5, &inventory.Item{Id: testObjSword, Count: 1})
-	main.Update = false
+	main.ResetTracking()
 	return lookup, newTestInvConfigs(), main
 }
 
@@ -175,7 +175,7 @@ func TestInvSlotOps_OutOfRangeSlotAborts(t *testing.T) {
 }
 
 // TestBothDropSlot_OutOfRangeSlotAborts: BOTH_DROPSLOT reads the slot through
-// fromPlayer.invGetSlot (InvOps.ts:696), so an out-of-range slot is 'Invalid
+// fromPlayer.invGetSlot (InvOps.ts:693), so an out-of-range slot is 'Invalid
 // slot', not '$slot is empty'.
 func TestBothDropSlot_OutOfRangeSlotAborts(t *testing.T) {
 	for _, v := range invSlotVectors {
@@ -206,7 +206,7 @@ func TestBothDropSlot_OutOfRangeSlotAborts(t *testing.T) {
 
 // TestInvMoveToSlot_BothSlotsOutOfRange_FromErrorWins: Player.invMoveToSlot
 // range-checks the from slot before it resolves the to inventory
-// (Player.ts:1603-1614). bun: invMoveToSlot(1, 1, -1, 99) throws
+// (Player.ts:1653-1664). bun: invMoveToSlot(1, 1, -1, 99) throws
 // 'invMoveToSlot: Invalid from slot: -1'.
 func TestInvMoveToSlot_BothSlotsOutOfRange_FromErrorWins(t *testing.T) {
 	lookup, mc, _ := slotFixture()
@@ -215,27 +215,26 @@ func TestInvMoveToSlot_BothSlotsOutOfRange_FromErrorWins(t *testing.T) {
 }
 
 // TestInvDelSlot_EmptySlotWritesNothing: TS INV_DELSLOT returns when the slot
-// is already empty (InvOps.ts:153-156 @e1dea19f) without calling invDelSlot,
-// so the inventory's update flag is not raised and no inventory update goes
-// out for it. (This pin's Inventory has only the update flag; per-slot dirty
-// tracking is a 274 addition.)
+// is already empty (InvOps.ts:154-156) without calling invDelSlot, so the slot
+// is not marked dirty and no inventory update goes out for it. bun, on the
+// same sequence: update=false, getDirtySlots()=[].
 func TestInvDelSlot_EmptySlotWritesNothing(t *testing.T) {
 	lookup, mc, main := slotFixture()
 	if _, err := execInvOp(OpInvDelSlot, []int{testInvMain, 4}, lookup, mc, nil); err != nil {
 		t.Fatalf("INV_DELSLOT empty slot: unexpected error: %v", err)
 	}
-	if main.Update {
-		t.Errorf("INV_DELSLOT empty slot: update=true, want false")
+	if main.Update || len(main.GetDirtySlots()) != 0 {
+		t.Errorf("INV_DELSLOT empty slot: update=%v dirty=%v, want false and none", main.Update, main.GetDirtySlots())
 	}
 
-	// An occupied slot is cleared and the inventory flagged for update.
+	// An occupied slot is cleared and marked dirty.
 	if _, err := execInvOp(OpInvDelSlot, []int{testInvMain, 3}, lookup, mc, nil); err != nil {
 		t.Fatalf("INV_DELSLOT occupied slot: unexpected error: %v", err)
 	}
 	if main.Get(3) != nil {
 		t.Errorf("INV_DELSLOT occupied slot: slot 3 = %+v, want empty", main.Get(3))
 	}
-	if !main.Update {
-		t.Errorf("INV_DELSLOT occupied slot: update=false, want true")
+	if got := main.GetDirtySlots(); len(got) != 1 || got[0] != 3 {
+		t.Errorf("INV_DELSLOT occupied slot: dirty=%v, want [3]", got)
 	}
 }

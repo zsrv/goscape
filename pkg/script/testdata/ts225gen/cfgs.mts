@@ -109,7 +109,7 @@ export function mesanim(token: string, s: any) {
 export function font(token: string, id: number) {
     const f: any = FontType.get(id);
     tok(token, id);
-    // REVISION-SPECIFIC (e1dea19f): the advance by character code is drawWidth
+    // REVISION-SPECIFIC (ba0a2ae0): the advance by character code is drawWidth
     // (FontType.ts:45, :119); charAdvance is indexed by glyph slot at this pin.
     cfg('font', { id, advance: Array.from(f.drawWidth) });
     return f;
@@ -134,25 +134,4 @@ export function all<T>(type: any): T[] {
     const out: T[] = [];
     for (let i = 0; i < type.count; i++) out.push(type.get(i));
     return out;
-}
-
-/**
- * REVISION-SPECIFIC (e1dea19f): every npc of the 225 content has a name, and none is
- * named with the empty string — the two cases that tell `name ?? debugname`
- * (NpcConfigOps.ts:12) and `name ?? 'null'` (NpcOps.ts:271) from `||`. One npc of
- * each kind is appended to the table; they are dumped as "#cfg npc" lines like the
- * real ones, and the Go test builds them from those.
- */
-export function synthNpcs() {
-    const NT: any = NpcType;
-    const add = (debugname: string, name: string | null) => {
-        if (NT.configs.some((c: any) => c.name === name)) return;
-        const n = new NT(NT.configs.length);
-        n.debugname = debugname;
-        n.name = name;
-        NT.configs.push(n);
-        NT.configNames.set(debugname, n.id);
-    };
-    add('gen_npc_emptyname', '');
-    add('gen_npc_noname', null);
 }

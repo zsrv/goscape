@@ -388,7 +388,7 @@ func fireApTriggerNpc(p *Player, srv *Server, npc *Npc) {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
 		// Index only: TS keeps a reference to the same waypoints array
-		// (`const wayPoints = this.waypoints`, Player.ts:1144) and
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
 		// clearWaypoints only resets the index, so whatever the script wrote
 		// into the array stays written.
 		p.waypointIndex = savedIdx
@@ -490,7 +490,7 @@ func fireApTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
 		// Index only: TS keeps a reference to the same waypoints array
-		// (`const wayPoints = this.waypoints`, Player.ts:1144) and
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
 		// clearWaypoints only resets the index, so whatever the script wrote
 		// into the array stays written.
 		p.waypointIndex = savedIdx
@@ -810,7 +810,7 @@ func fireApTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 		// TS L1163-1167: script called p_aprange (step closer) → restore
 		// the pre-exec path so the player walks toward the new range.
 		// Index only: TS keeps a reference to the same waypoints array
-		// (`const wayPoints = this.waypoints`, Player.ts:1144) and
+		// (`const wayPoints = this.waypoints`, Player.ts:1191) and
 		// clearWaypoints only resets the index, so whatever the script wrote
 		// into the array stays written.
 		p.waypointIndex = savedIdx

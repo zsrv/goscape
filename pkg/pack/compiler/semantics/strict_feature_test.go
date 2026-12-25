@@ -17,9 +17,8 @@ func TestStrictFeatureLevel_ZeroValue_AllEnabled(t *testing.T) {
 
 // TestStrictFeatureLevel_HasNAI206Fields pins all TS-StrictFeatureLevel
 // fields onto the Go struct. NAI-205 shipped 5; NAI-206 added 7. Two
-// There are no goscape-only fields: what the runescript 0.9.4 this pin
-// bundles lacks (literal hint conversions, label-argument pointer checking,
-// the button triggers' overlay rule) is not in this compiler at all.
+// goscape-only fields gate RuneScriptTS HEAD-vs-v0.9.4 pointer-checker
+// features (memory pointer_checker_runescriptts_version_divergence).
 // Field naming follows NAI-205-D-STRICT-INVERTED-POLARITY: DisableX bool
 // (zero == TS missing-key == "enabled"). TopLevelDefOnly is the lone
 // non-inverted field because TS default is false (matching Go's bool zero).
@@ -37,6 +36,9 @@ func TestStrictFeatureLevel_HasNAI206Fields(t *testing.T) {
 		"DisableQueueTyped",       // TS queueTyped (NAI-206-add)
 		"TopLevelDefOnly",         // TS topLevelDefOnly (default false; NOT inverted)
 		"DisablePointerInversion", // TS pointerInversion (NAI-206-add)
+		// goscape-only gates: HEAD-features post-v0.9.4 (Engine-TS bundled).
+		"DisableOverlayInterfaceProtection", // RuneScriptTS fe0ae0a
+		"DisableStaticLabelArgPropagation",  // RuneScriptTS 50c9bb1
 	}
 	sf := reflect.TypeFor[StrictFeatureLevel]()
 	for _, name := range want {

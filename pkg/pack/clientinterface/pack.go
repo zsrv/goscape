@@ -14,8 +14,8 @@ import (
 	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
-// interfaceCRCMagic is the TS PackClient.ts:16 build-verify constant.
-const interfaceCRCMagic int32 = -2146838800
+// The interfaces' build-verify checksum is pack.InterfaceCRCMagic: it is of the
+// saved file, not of the packet before it is saved.
 
 // component mirrors the TS Component type (PackShared.ts:156-160).
 //
@@ -31,10 +31,10 @@ type component struct {
 // Pack ports tools/pack/interface/PackClient.ts:packClientInterface.
 //
 // Calls packInterface (the workhorse from PackShared.ts:162-597) to
-// produce both client and server Packets, checks the client output
-// against its pinned checksum (reg.Verify; a mismatch fails the pack),
-// then saves both. compressWhole=true matches TS Jagfile.new(true) at
-// PackClient.ts:8.
+// produce both client and server Packets and saves both, then checks the
+// saved client archive against pack.InterfaceCRCMagic: under `build.verify`
+// (reg.Verify) a mismatch fails the pack. compressWhole=true matches TS
+// Jagfile.new(true) at PackClient.ts:8.
 //
 // NAI-192-D-NO-SRC-NO-OP mirror: missing src/scripts → no-op (return nil).
 //
@@ -50,10 +50,31 @@ func Pack(reg *pack.Registry, srcDir, outDir string) error {
 	if _, err := os.Stat(scriptsSrc); os.IsNotExist(err) {
 		return nil
 	}
-	if !pack.ShouldBuild(scriptsSrc, ".if", clientOut) {
+	// TS PackClient.ts:26: rebuild = shouldRebuildInterfacePack(). goscape
+	// watches only the scripts/.if surface (NAI-213-D-NO-SOURCE-OF-TRUTH-
+	// FRESHNESS, above).
+	rebuild := pack.ShouldBuild(scriptsSrc, ".if", clientOut)
+
+	if !rebuild {
 		return nil
 	}
+	if err := buildInterfaceIntermediates(reg, srcDir, clientOut, serverOut); err != nil {
+		return err
+	}
 
+	// build.verify is of the saved file, not of the packet before it
+	// (tools/pack/interface/Interfaces.ts packInterfaces @ba0a2ae0).
+	data, err := os.ReadFile(clientOut)
+	if err != nil {
+		return fmt.Errorf("Pack: read client/interface: %w", err)
+	}
+	return pack.VerifyChecksum(reg.Verify, "interface", data, pack.InterfaceCRCMagic)
+}
+
+// buildInterfaceIntermediates regenerates the client jagfile
+// (outDir/client/interface) and server config blob (outDir/server/interface.dat)
+// from source. Mirrors the rebuild branch of TS PackClient.ts:32-46.
+func buildInterfaceIntermediates(reg *pack.Registry, srcDir, clientOut, serverOut string) error {
 	client, server, err := packInterface(reg, srcDir)
 	if err != nil {
 		return err
@@ -61,30 +82,17 @@ func Pack(reg *pack.Registry, srcDir, outDir string) error {
 	defer client.Release()
 	defer server.Release()
 
-	// TS PackClient.ts:16-18 @e1dea19f: the client buffer is checked before
-	// anything is saved, and a mismatch throws:
-	//
-	//	if (<build verify on> && !Packet.checkcrc(client.data, 0, client.pos, <interfaceCRCMagic>)) {
-	//	    throw new Error('.if checksum mismatch!\n...');
-	//	}
-	//
-	// goscape used to print the mismatch to stderr and write the archive
-	// anyway (NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE). The checksum is
-	// that of the content tree Engine-TS pins; any other content packs with
-	// build verification off (reg.Verify), as it has to in TS.
-	if err := pack.VerifyChecksum(reg.Verify, ".if", client.Data, interfaceCRCMagic); err != nil {
-		return err
-	}
-
+	// TS PackClient.ts:40-42: jag.write('data', client); jag.save('data/pack/client/interface').
 	if err := os.MkdirAll(filepath.Dir(clientOut), 0o755); err != nil {
 		return err
 	}
-	jag := jagfile.NewEmptyJagfile(true) // TS PackClient.ts:8 Jagfile.new(true)
+	jag := jagfile.NewEmptyJagfile(true) // TS PackClient.ts:33 Jagfile.new(true)
 	jag.Write("data", client)
 	if err := jag.Save(clientOut); err != nil {
 		return err
 	}
 
+	// TS PackClient.ts:44: server.save('data/pack/server/interface.dat').
 	if err := os.MkdirAll(filepath.Dir(serverOut), 0o755); err != nil {
 		return err
 	}
@@ -159,7 +167,10 @@ func packInterface(reg *pack.Registry, srcDir string) (client, server *packet.Pa
 
 			if key == "layer" {
 				layerId := interfacePack.GetByName(ifName + ":" + value)
-				if layerId == -1 {
+				// TS PackShared.ts:209 (9aadcec4): `if (!layerId)` — falsy for both
+				// 0 and -1 (not-found). Go: layerId <= 0 mirrors the same gate.
+				// A layer resolving to id 0 is now also an error (new in rev-244).
+				if layerId <= 0 {
 					loadErr = fmt.Errorf("clientinterface: layer %s:%s does not exist", ifName, value)
 					return
 				}
@@ -268,7 +279,8 @@ func packInterface(reg *pack.Registry, srcDir string) (client, server *packet.Pa
 				opCount++
 				parts := strings.Split(op, ",")
 				switch parts[0] {
-				case "stat_level", "stat_base_level", "stat_xp", "pushvar", "stat_xp_remaining":
+				case "stat_level", "stat_base_level", "stat_xp", "pushvar",
+					"stat_xp_remaining":
 					opCount += 1
 				case "inv_count", "inv_contains", "testbit":
 					opCount += 2

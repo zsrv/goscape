@@ -56,8 +56,9 @@ func TestNpcSetDelayed(t *testing.T) {
 func newServerForScriptTest(t *testing.T) *Server {
 	t.Helper()
 	s := &Server{
-		log:   discardLogger(),
-		rsbuf: rsbuf.New(),
+		log:     discardLogger(),
+		rsbuf:   rsbuf.New(),
+		players: newPlayerList(2048),
 	}
 	s.initChildLoggers(s.log)
 	return s
@@ -756,7 +757,7 @@ func TestNpcBaseStatOutOfRange(t *testing.T) {
 
 // TestNpcRegenIteratesAllSixStats verifies that the regen loop
 // converges levels[i] toward baseLevels[i] for ALL 6 stats, not
-// just HP. Mirrors TS Npc.ts:515-523.
+// just HP. Mirrors TS Npc.ts:522-529 @ 9aadcec4 (body unchanged from 225).
 func TestNpcRegenIteratesAllSixStats(t *testing.T) {
 	t.Run("drain-converges-up", func(t *testing.T) {
 		s := newServerForScriptTest(t)
@@ -767,12 +768,11 @@ func TestNpcRegenIteratesAllSixStats(t *testing.T) {
 		}
 		n := NewNpc(1, 0, 3094, 3106, 0, typ)
 		n.server = s
-		n.regenInterval = 1
-		n.regenClock = 1 // will tick to 2 >= 1 → fires
+		n.regenClock = 1 // countdown: 1-1=0 <=0 → fires on next call
 		// Direct writes to non-HP slots: no production opcode currently
 		// mutates levels[0..2,4,5]. This simulates what a future stat-boost
 		// or stat-drain opcode would do, so we can assert the regen loop
-		// iterates beyond HP per TS Npc.ts:515-523.
+		// iterates beyond HP per TS Npc.ts:522-529.
 		// Seed drains on non-HP slots.
 		n.levels[objtype.NpcStatStrength] = 5
 		n.levels[objtype.NpcStatMagic] = 8
@@ -796,8 +796,7 @@ func TestNpcRegenIteratesAllSixStats(t *testing.T) {
 		}
 		n := NewNpc(1, 0, 3094, 3106, 0, typ)
 		n.server = s
-		n.regenInterval = 1
-		n.regenClock = 1
+		n.regenClock = 1 // countdown: 1-1=0 <=0 → fires on next call
 		// Seed boosts on non-HP slots.
 		n.levels[objtype.NpcStatRanged] = 12
 		n.levels[objtype.NpcStatDefence] = 15
@@ -1087,8 +1086,8 @@ func TestResumeOrFinishNpc_WorldSuspended_EnqueuesAndClearsActiveScript(t *testi
 	if got, want := len(s.worldScriptQueue), 1; got != want {
 		t.Fatalf("worldScriptQueue length: got %d, want %d", got, want)
 	}
-	if got := s.worldScriptQueue[0].delay; got != 8 {
-		t.Errorf("enqueued delay: got %d, want 8 (popped 7 from script stack, stored as 7+1=8 per TS World.enqueueScript)", got)
+	if got, want := s.worldScriptQueue[0].executionTick, s.currentTick+8; got != want {
+		t.Errorf("enqueued for tick %d, want %d (popped 7 from the script stack: 7+1 ticks on)", got, want)
 	}
 	if got := s.worldScriptQueue[0].script; got != state {
 		t.Errorf("enqueued script identity: got %p, want %p", got, state)

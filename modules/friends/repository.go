@@ -18,38 +18,54 @@ import (
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
-// errAccountMissing is ResolvePrivateMessageEndpoints's sentinel for "an
-// endpoint account does not exist". Mirrors TS FriendServer.ts:270-271 @e1dea19f,
-// where executeTakeFirstOrThrow throws and the outer per-connection catch
-// drops the message. The handler maps it to a silent drop (no delivery,
-// success RPC).
+// errAccountMissing is ResolvePrivateMessageEndpoints' sentinel for "an
+// endpoint account does not exist". Mirrors TS FriendServer.ts:270-271,
+// where executeTakeFirstOrThrow throws and the outer catch drops the
+// PM. The handler maps it to a silent drop (no delivery, success RPC).
 var errAccountMissing = errors.New("account missing")
 
-// friendListLimit / ignoreListLimit cap the friend list and ignore list
-// per owner. Unlike rev-254/274's own TS pin (which computes
-// `account.members ? 200 : 100`, FriendServerRepository.ts:231), e1dea19f
-// has NOT landed the members-aware split: addFriend's owner-resolution
-// query does select `id` AND `members` (FriendServerRepository.ts:222),
-// but `members` is never read again in the function — dead code (audit
-// docs/superpowers/sdd/audit-port225.md sanity gate (d), contract table
-// row "addFriend"). Both addFriend (FriendServerRepository.ts:231) and
-// addIgnore (:268) compare against the flat literal 100. goscape mirrors
-// rev-244/245.2's approach here: the owner-resolution SELECT fetches
-// `id` only (the dead `members` column isn't worth carrying into Go),
-// and both caps are a flat 100 constant.
+// friendListLimit / ignoreListLimit cap the two lists per owner, for members
+// too: `const limit = 100` (FriendServerRepository.ts:228 @ba0a2ae0), where
+// later revisions give members 200 friends.
 const (
 	friendListLimit = 100
 	ignoreListLimit = 100
 )
 
+// repositories is the lazily-populated per-profile Repository registry.
+// Mirrors TS 244 FriendServer.repositories[profile]
+// (FriendServer.ts:64-67 declaration, :439-447 lazy creation in
+// initializeWorld). All Repositories share one *gamedb.DB; profile
+// scoping happens inside each Repository's SQL (r.profile) and in-memory
+// maps.
+type repositories struct {
+	mu sync.Mutex
+	db *gamedb.DB
+	by map[string]*Repository
+}
+
+func newRepositories(db *gamedb.DB) *repositories {
+	return &repositories{db: db, by: make(map[string]*Repository)}
+}
+
+// get returns the profile's Repository, creating it on first use
+// (TS FriendServer.ts:443-445 `if (!this.repositories[profile])`).
+func (rs *repositories) get(profile string) *Repository {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	r, ok := rs.by[profile]
+	if !ok {
+		r = NewRepository(rs.db, profile)
+		rs.by[profile] = r
+	}
+	return r
+}
+
 // Repository is the friends/ignores/presence store. Presence (worlds,
 // players, privateChat, staffLvl) lives in-memory and is guarded by mu.
 // Friends and ignores persist to the central database via db. profile
 // scopes every SQL operation, mirroring the TS FriendServerRepository(profile)
-// ctor. Unlike rev-244/245.2's per-profile `repositories[profile]`
-// registry, rev-225's own TS pin (e1dea19f) already uses a single fixed
-// `this.profile`/`this.repository` architecture (audit headline finding),
-// so goscape keeps one Repository per process — no registry wrapper.
+// ctor.
 type Repository struct {
 	mu      sync.RWMutex
 	db      *gamedb.DB
@@ -63,11 +79,11 @@ type worldState struct {
 	limit       int
 
 	// slots is the world's player table, TS playersByWorld[world]
-	// (FriendServerRepository.ts:14-17 @e1dea19f): limit entries, each a
+	// (FriendServerRepository.ts:13-16 @1d25566c): limit entries, each a
 	// logged-in player or free. A login takes the first free slot and a
 	// logout frees its slot, so the table's order is not login order. It
 	// is the order a world's online friends are listed in (getFriends,
-	// FriendServerRepository.ts:139-142).
+	// FriendServerRepository.ts:138-141).
 	slots []rosterSlot
 }
 
@@ -152,8 +168,8 @@ func (r *Repository) initializeWorldIfAbsent(worldId int32, limit int) {
 // of its player table. Returns false iff the table is full, or the world
 // has not been initialized. Callers must Unregister the player first to
 // dedupe across worlds (TS does this in PLAYER_LOGIN, FriendServer.ts:125-127).
-// TS FriendServerRepository.register (FriendServerRepository.ts:72-92
-// @e1dea19f).
+// TS FriendServerRepository.register (FriendServerRepository.ts:71-91
+// @1d25566c).
 func (r *Repository) Register(worldId int32, username37 uint64, privateChat, staffLvl int32) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -189,7 +205,7 @@ func (r *Repository) Unregister(username37 uint64) {
 		if ws.playerCount > 0 {
 			ws.playerCount--
 		}
-		// FriendServerRepository.ts:101-105: the first slot holding the
+		// FriendServerRepository.ts:100-104: the first slot holding the
 		// player is freed.
 		slot := slices.IndexFunc(ws.slots, func(s rosterSlot) bool { return s.taken && s.username37 == username37 })
 		if slot != -1 {
@@ -202,7 +218,7 @@ func (r *Repository) Unregister(username37 uint64) {
 // PlacedAmong returns the logged-in players among candidates with the
 // world each is on, ordered by world id and then by slot in that world's
 // player table. This is the order TS getFriends walks to list a player's
-// online friends (FriendServerRepository.ts:135-142 @e1dea19f):
+// online friends (FriendServerRepository.ts:134-141 @1d25566c):
 //
 //	for (const [worldId, worldPlayers] of this.playersByWorld.entries()) {
 //	    const friendsOnWorld = worldPlayers.filter(p => p !== null)
@@ -246,8 +262,8 @@ func (r *Repository) GetChatMode(username37 uint64) int32 {
 }
 
 // accountID resolves username37 to its account row id via the central
-// database — the friend server verifying a username IS this query (TS
-// FriendServerRepository.ts:222-223/258 @e1dea19f; FriendServer.ts:270-271).
+// database — the friend server verifying a username IS this query
+// (TS FriendServerRepository.ts:216-217/256; FriendServer.ts:270-271).
 // ok=false with nil error when the account does not exist.
 func (r *Repository) accountID(ctx context.Context, username37 uint64) (int64, bool, error) {
 	var id int64
@@ -266,13 +282,12 @@ func (r *Repository) accountID(ctx context.Context, username37 uint64) (int64, b
 
 // AddFriend adds target to owner's friend list, resolving both accounts
 // against the central database like TS FriendServerRepository.addFriend
-// @e1dea19f (FriendServerRepository.ts:210-247): either account missing
-// (:225-228) → silent no-op; duplicate → no-op; cap flat 100 (:231 — NOT
-// members-aware at this pin, see the friendListLimit doc comment above).
-// TS counts the cap across ALL profiles (no profile filter on the count
-// query, :230) — quirk mirrored. The whole read-modify-write runs in one
-// tx so a concurrent DeleteFriend cannot interleave (retained from the
-// DB-2-era fix).
+// (FriendServerRepository.ts:204-245): either account missing → silent
+// no-op; duplicate → no-op; cap 100. TS counts the cap
+// across ALL profiles (no profile filter on the count query,
+// FriendServerRepository.ts:224-228) — quirk mirrored. The whole
+// read-modify-write runs in one tx so a concurrent DeleteFriend cannot
+// interleave (retained from the DB-2-era fix).
 func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -291,7 +306,7 @@ func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error 
 		jstring.FromBase37(owner),
 	).Scan(&ownerID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil // TS :225-228 — missing owner, drop silently
+		return nil // TS :219-222 — missing owner, drop silently
 	}
 	if err != nil {
 		return fmt.Errorf("AddFriend: resolve owner: %w", err)
@@ -303,7 +318,7 @@ func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error 
 		jstring.FromBase37(target),
 	).Scan(&targetID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil // TS :225-228 — missing target, drop silently
+		return nil // TS :219-222 — missing target, drop silently
 	}
 	if err != nil {
 		return fmt.Errorf("AddFriend: resolve target: %w", err)
@@ -340,8 +355,8 @@ func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error 
 			if gamedb.IsForeignKeyViolation(err) {
 				// Account deleted between resolve and insert (possible
 				// under Postgres read-committed) — same outcome as the
-				// TS missing-account path: drop silently. Deferred
-				// rollback cleans up.
+				// TS missing-account path: drop silently (spec §Error
+				// handling). Deferred rollback cleans up.
 				return nil
 			}
 			return fmt.Errorf("AddFriend: %w", err)
@@ -355,9 +370,9 @@ func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error 
 }
 
 // DeleteFriend removes target from owner's friend list via account
-// subqueries (TS FriendServerRepository.deleteFriend @e1dea19f,
-// FriendServerRepository.ts:183-208, where-clause :197-207). No-op when
-// either username has no account or the row does not exist.
+// subqueries (TS FriendServerRepository.deleteFriend,
+// FriendServerRepository.ts:196-201). No-op when either username has
+// no account or the row does not exist.
 func (r *Repository) DeleteFriend(ctx context.Context, owner, target uint64) error {
 	_, err := r.db.ExecContext(ctx,
 		r.db.Rebind(`DELETE FROM friendlist
@@ -374,7 +389,7 @@ func (r *Repository) DeleteFriend(ctx context.Context, owner, target uint64) err
 
 // GetFriends returns owner's friend list as username37s, oldest entry
 // first. Mirrors TS loadFriends' double INNER JOIN + orderBy f.created
-// asc @e1dea19f (FriendServerRepository.ts:357-371).
+// asc (FriendServerRepository.ts:356-370).
 func (r *Repository) GetFriends(ctx context.Context, owner uint64) ([]uint64, error) {
 	rows, err := r.db.QueryContext(ctx,
 		r.db.Rebind(`SELECT a.username FROM account AS a
@@ -403,13 +418,12 @@ func (r *Repository) GetFriends(ctx context.Context, owner uint64) ([]uint64, er
 	return out, nil
 }
 
-// AddIgnore mirrors TS addIgnore @e1dea19f (FriendServerRepository.ts:249-294):
-// resolves the OWNER only (:258, missing → no-op :260-262); the target is
-// stored as a raw username string with NO existence check — ignoring a
-// player who doesn't exist is allowed. Cap flat 100 (:266/:268), counted
-// across ALL profiles (TS quirk, same posture as addFriend). ON CONFLICT
-// DO NOTHING matches TS's sqlite branch (:280-293) and is valid on both
-// goscape backends.
+// AddIgnore mirrors TS addIgnore (FriendServerRepository.ts:247-296):
+// resolves the OWNER only (missing → no-op); the target is stored as a
+// raw username string with NO existence check — ignoring a player who
+// doesn't exist is allowed. Cap 100, counted across ALL profiles (TS
+// quirk, :264-268). ON CONFLICT DO NOTHING matches TS's sqlite branch
+// (:284-285) and is valid on both goscape backends.
 func (r *Repository) AddIgnore(ctx context.Context, owner, target uint64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -428,7 +442,7 @@ func (r *Repository) AddIgnore(ctx context.Context, owner, target uint64) error 
 		jstring.FromBase37(owner),
 	).Scan(&ownerID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil // TS :260-262
+		return nil // TS :258-260
 	}
 	if err != nil {
 		return fmt.Errorf("AddIgnore: resolve owner: %w", err)
@@ -466,9 +480,9 @@ func (r *Repository) AddIgnore(ctx context.Context, owner, target uint64) error 
 	return nil
 }
 
-// DeleteIgnore removes value from owner's ignore list (TS
-// FriendServerRepository.deleteIgnore @e1dea19f, FriendServerRepository.ts:296-317,
-// where-clause :308-315: profile, value, account-subquery).
+// DeleteIgnore removes value from owner's ignore list
+// (TS FriendServerRepository.deleteIgnore, :310-315: where profile,
+// value, account-subquery).
 func (r *Repository) DeleteIgnore(ctx context.Context, owner, target uint64) error {
 	_, err := r.db.ExecContext(ctx,
 		r.db.Rebind(`DELETE FROM ignorelist
@@ -483,9 +497,8 @@ func (r *Repository) DeleteIgnore(ctx context.Context, owner, target uint64) err
 }
 
 // GetIgnores returns owner's ignore list as username37s, oldest first
-// (TS loadIgnores @e1dea19f, FriendServerRepository.ts:373-386: join owner
-// account, select i.value, orderBy i.created asc; values round-trip
-// through toBase37).
+// (TS loadIgnores, :372-386: join owner account, select i.value,
+// orderBy i.created asc; values round-trip through toBase37).
 func (r *Repository) GetIgnores(ctx context.Context, owner uint64) ([]uint64, error) {
 	rows, err := r.db.QueryContext(ctx,
 		r.db.Rebind(`SELECT i.value FROM account AS local
@@ -513,10 +526,10 @@ func (r *Repository) GetIgnores(ctx context.Context, owner uint64) ([]uint64, er
 	return out, nil
 }
 
-// GetFollowers returns the username37s of all players who have target in
-// their friend list. TS computes this from its in-memory cache
-// (FriendServerRepository.ts:177-181 @e1dea19f); goscape keeps its
-// established SQL mechanism, now id-keyed, backed by idx_friendlist_friend.
+// GetFollowers returns the username37s of all players who have target
+// in their friend list. TS computes this from its in-memory cache
+// (FriendServerRepository.ts:176-180); goscape keeps its established
+// SQL mechanism, now id-keyed, backed by idx_friendlist_friend.
 func (r *Repository) GetFollowers(ctx context.Context, target uint64) ([]uint64, error) {
 	rows, err := r.db.QueryContext(ctx,
 		r.db.Rebind(`SELECT local.username FROM friendlist AS f
@@ -604,16 +617,15 @@ func (r *Repository) IsVisibleTo(ctx context.Context, viewer, other uint64) (boo
 }
 
 // isStaffLocked reports whether username37 is registered with staffLvl > 1.
-// Mirrors TS playerStaff membership (FriendServerRepository.ts:82-84 @e1dea19f
-// — same threshold as rev-254/274's own pin). Caller must hold r.mu (read or
-// write).
+// Mirrors TS playerStaff membership (FriendServerRepository.ts:82-83 @dee467c8).
+// Caller must hold r.mu (read or write).
 func (r *Repository) isStaffLocked(username37 uint64) bool {
 	ps, ok := r.players[username37]
 	return ok && ps.staffLvl > 1
 }
 
-// isIgnoredBy reports whether owner has target on its ignore list (TS
-// playerIgnores[other].includes(viewer), FriendServerRepository.ts:340 @e1dea19f).
+// isIgnoredBy reports whether owner has target on its ignore list
+// (TS playerIgnores[other].includes(viewer), FriendServerRepository.ts:339).
 func (r *Repository) isIgnoredBy(ctx context.Context, owner, target uint64) (bool, error) {
 	var count int
 	err := r.db.QueryRowContext(ctx,
@@ -702,9 +714,9 @@ func (r *Repository) IsVisibleToMany(ctx context.Context, viewers []uint64, othe
 	return out, nil
 }
 
-// friendTargetsAmong returns the subset of candidates present in owner's
-// friend list, via one IN query over usernames (id-keyed analogue of the
-// old username37 IN probe; avoids N+1).
+// friendTargetsAmong returns the subset of candidates present in
+// owner's friend list, via one IN query over usernames (id-keyed
+// analogue of the old username37 IN probe; avoids N+1).
 func (r *Repository) friendTargetsAmong(ctx context.Context, owner uint64, candidates []uint64) (map[uint64]bool, error) {
 	found := make(map[uint64]bool, len(candidates))
 	if len(candidates) == 0 {
@@ -740,8 +752,8 @@ func (r *Repository) friendTargetsAmong(ctx context.Context, owner uint64, candi
 	return found, nil
 }
 
-// ignoreValuesAmong is friendTargetsAmong against ignorelist.value (raw
-// username strings, no target join).
+// ignoreValuesAmong is friendTargetsAmong against ignorelist.value
+// (raw username strings, no target join).
 func (r *Repository) ignoreValuesAmong(ctx context.Context, owner uint64, candidates []uint64) (map[uint64]bool, error) {
 	found := make(map[uint64]bool, len(candidates))
 	if len(candidates) == 0 {
@@ -777,11 +789,11 @@ func (r *Repository) ignoreValuesAmong(ctx context.Context, owner uint64, candid
 }
 
 // ResolvePrivateMessageEndpoints resolves both PM endpoints to account
-// ids — the resolve step of TS FriendServer.ts:266-284 @e1dea19f
+// ids — the resolve step of TS FriendServer.ts:266-284
 // (executeTakeFirstOrThrow on from and to). Either endpoint missing →
-// errAccountMissing: the handler drops the PM silently, matching the TS
-// throw-and-catch. The TS insert into private_chat is retired — chat is
-// Kafka-only (documented divergence, spec
+// errAccountMissing: the handler drops the PM silently, matching the
+// TS throw-and-catch. The TS insert into private_chat is retired —
+// chat is Kafka-only (documented divergence, spec
 // docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md); the
 // caller emits a PrivateChatEvent with the resolved ids instead.
 func (r *Repository) ResolvePrivateMessageEndpoints(ctx context.Context, from, to uint64) (int64, int64, error) {

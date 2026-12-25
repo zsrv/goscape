@@ -4,7 +4,7 @@
 // animation, damage, ...) that go with them.
 //
 // It is a port of the rsbuf build Engine-TS uses at this branch's pin
-// (e1dea19f, revision 225): the Rust crate @2004scape/rsbuf 225.1.7, compiled
+// (ba0a2ae0, revision 225): the Rust crate @2004scape/rsbuf 225.1.7, compiled
 // to wasm and pulled in as a dependency. Revision 274 folded that crate into
 // the TS tree as src/network/rsbuf, and the encoders and renderers here were
 // ported from that TypeScript (1d25566c) before being checked against the

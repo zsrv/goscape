@@ -2,66 +2,86 @@ package world
 
 import "github.com/zsrv/goscape/pkg/objtype"
 
-// This file ports TS PathingEntity.refreshZonePresence (Engine-TS@e1dea19f
-// PathingEntity.ts:160-185), split per goscape's Player/Npc forks. Each
+// This file ports TS PathingEntity.refreshZonePresence (Engine-TS@2e3bcf43
+// PathingEntity.ts:163-185), split per goscape's Player/Npc forks. Each
 // *Presence function does the TS body in TS order:
 //
-//  1. Collision-follow (TS :162-179): when the position changed, move the
-//     entity's collision footprint — switch (this.blockWalk):
+//  1. Collision-follow (TS :164-177): move the entity's collision footprint
+//     — switch (this.blockWalk):
 //     case NPC: changeNpcCollision(width, prev..., false) + (new..., true)
 //     case ALL: same PLUS the changePlayerCollision pair.
 //     Runs whether or not the zone changed.
-//  2. Zone-membership swap (TS :181-184): only when the zone (x>>3, z>>3,
+//  2. lastStepX/Z = prev (TS :178-179, player fork only — Npc has no
+//     lastStep fields, see refreshNpcZonePresence).
+//  3. Zone-membership swap (TS :181-184): only when the zone (x>>3, z>>3,
 //     level) changed.
 //
-// TS :177-178 also sets lastStepX/Z = prev inside the moved-guard; goscape
-// keeps that bookkeeping at the existing sites instead (see the lastStep
-// note on refreshPlayerZonePresence) — do NOT double-set it here.
+// f0ccbe8a removed the pre-rev-254 "only when the entity moved" guard around
+// steps 1-2: the collision toggle + lastStep update now run UNCONDITIONALLY
+// on every call — a blocked step attempt (prev == cur) re-asserts the
+// entity's collision flag on its current tile (remove+add of the same tile,
+// net flag unchanged once set) and re-anchors lastStepX/Z to the current
+// tile. The lastStep re-anchor is load-bearing for player-follow: a blocked
+// follower's followX/Z become its own tile rather than the stale pre-block
+// step.
 
 // refreshPlayerZonePresence is the Player fork of TS refreshZonePresence.
-// Called from (*Player).applyStep (movement.go), (*Player).Teleport, and
-// (*Player).TeleJump (player_script.go) after the position is mutated.
+// Called from (*Player).validateAndAdvanceStep (movement.go — every step
+// attempt with a waypoint, moved or not, per f0ccbe8a), (*Player).Teleport,
+// and (*Player).TeleJump (player_script.go) after the position is mutated.
 //
 // Collision width is 1: TS Player constructs with width=length=1
-// (Player.ts:410-412), matching the existing SetVisibility / logout
-// hardcode. p.blockWalk is BlockWalkNpc from newPlayer (TS Player.ts:411
+// (Player.ts:412-417), matching the existing SetVisibility / logout
+// hardcode. p.blockWalk is BlockWalkNpc from newPlayer (TS Player.ts:416
 // BlockWalk.NPC) and toggles NPC↔NONE via SetVisibility (TS Player.ts:
-// 1875-1886).
+// 1899-1904).
 //
-// lastStep mapping (TS :177-178): (*Player).applyStep already records
-// lastStepX/Z = pre-step position before mutating, and Teleport overwrites
-// with x-1/z per TS :291-292 — equivalent net state, so this function does
-// not touch lastStepX/Z.
+// lastStep (TS :178-179): set UNCONDITIONALLY to the previous position —
+// f0ccbe8a moved this out of the moved-guard. Teleport/TeleJump overwrite
+// with x-1/z after this call per TS teleport (PathingEntity.ts:313-314).
 //
 // nil-guards: test fixtures may lack client/server/gamemap; skip collision
 // silently (the zone swap has its own guards).
 func refreshPlayerZonePresence(p *Player, prevX, prevZ, prevLevel int) {
-	if p.client != nil && p.client.server != nil && p.client.server.gamemap != nil &&
-		(p.x != prevX || p.z != prevZ || p.level != prevLevel) {
+	if p.client != nil && p.client.server != nil && p.client.server.gamemap != nil {
 		gm := p.client.server.gamemap
 		switch p.blockWalk {
 		case BlockWalkNpc:
-			// TS PathingEntity.ts:166-169.
+			// TS PathingEntity.ts:167-170.
 			gm.ChangeNPCCollision(1, prevX, prevZ, prevLevel, false)
 			gm.ChangeNPCCollision(1, p.x, p.z, p.level, true)
 		case BlockWalkAll:
-			// TS PathingEntity.ts:170-175.
+			// TS PathingEntity.ts:169-174 @1d25566c.
 			gm.ChangeNPCCollision(1, prevX, prevZ, prevLevel, false)
 			gm.ChangeNPCCollision(1, p.x, p.z, p.level, true)
-			gm.ChangePlayerCollision(1, prevX, prevZ, prevLevel, false)
-			gm.ChangePlayerCollision(1, p.x, p.z, p.level, true)
+			gm.ChangeBlockCollision(1, prevX, prevZ, prevLevel, false)
+			gm.ChangeBlockCollision(1, p.x, p.z, p.level, true)
+		case BlockWalkPlayer:
+			// TS PathingEntity.ts:175-180 @1d25566c. Deliberately
+			// asymmetric: the player owns PLAYER_OCC, so BOTH markers are
+			// cleared on the old tile but only PLAYER_OCC is set on the new
+			// one. The npc-collision clear is what retires the shared flag a
+			// player used to leave behind under the old BlockWalk.NPC
+			// posture.
+			gm.ChangeNPCCollision(1, prevX, prevZ, prevLevel, false)
+			gm.ChangePlayerOccCollision(1, prevX, prevZ, prevLevel, false)
+			gm.ChangePlayerOccCollision(1, p.x, p.z, p.level, true)
 		}
 	}
+	// TS PathingEntity.ts:178-179.
+	p.lastStepX = prevX
+	p.lastStepZ = prevZ
 	refreshPlayerZone(p, prevX, prevZ, prevLevel)
 }
 
 // refreshNpcZonePresence is the NPC fork of TS refreshZonePresence. Called
-// from (*Npc).applyStep (npc_interaction.go) and (*Npc).Teleport
+// from (*Npc).validateAndAdvanceStep (npc_interaction.go — every step attempt
+// with a waypoint, moved or not, per f0ccbe8a) and (*Npc).Teleport
 // (npc_script.go — wanderMode home-tele, patrolMode waypoint-tele, NPC_TELE)
 // after the position is mutated.
 //
 // n.blockWalk / n.size are the NewNpc-time snapshots of typ.BlockWalk /
-// typ.Size (npc.go:128-131, :172-173) — the same source the addNpc/removeNpc seeds
+// typ.Size (npc.go:124-130) — the same source the addNpc/removeNpc seeds
 // read, so the moved footprint always matches the seeded footprint across
 // a morph cycle. n.blockWalk uses the objtype constant family (mirror of
 // TS BlockWalk.ts). Width is passed like TS (multi-tile NPCs move a
@@ -69,26 +89,25 @@ func refreshPlayerZonePresence(p *Player, prevX, prevZ, prevLevel int) {
 //
 // The respawn lifecycle path in (*Npc).turn (npc_ai.go) deliberately calls
 // the zone-only refreshNpcZone instead: TS routes respawn through
-// World.addNpc (World.ts:1258-1294, seed switch :1271-1279), whose collision seed goscape fires via
+// World.addNpc (World.ts:1295-1316), whose collision seed goscape fires via
 // revertType → addNpc; the death-tile flags were already cleared by
 // removeNpc at death, so there is nothing to move.
 //
 // lastStep: Npc has no lastStepX/Z fields (D4-NPC documented dead-API skip,
 // see npc_script.go DEVIATION block) — nothing to set.
 func refreshNpcZonePresence(s *Server, n *Npc, prevX, prevZ, prevLevel int) {
-	if s != nil && s.gamemap != nil &&
-		(n.x != prevX || n.z != prevZ || n.level != prevLevel) {
+	if s != nil && s.gamemap != nil {
 		switch n.blockWalk {
 		case objtype.BlockWalkNPC:
-			// TS PathingEntity.ts:166-169.
+			// TS PathingEntity.ts:167-170.
 			s.gamemap.ChangeNPCCollision(n.size, prevX, prevZ, prevLevel, false)
 			s.gamemap.ChangeNPCCollision(n.size, n.x, n.z, n.level, true)
 		case objtype.BlockWalkAll:
-			// TS PathingEntity.ts:170-175.
+			// TS PathingEntity.ts:169-174 @1d25566c.
 			s.gamemap.ChangeNPCCollision(n.size, prevX, prevZ, prevLevel, false)
 			s.gamemap.ChangeNPCCollision(n.size, n.x, n.z, n.level, true)
-			s.gamemap.ChangePlayerCollision(n.size, prevX, prevZ, prevLevel, false)
-			s.gamemap.ChangePlayerCollision(n.size, n.x, n.z, n.level, true)
+			s.gamemap.ChangeBlockCollision(n.size, prevX, prevZ, prevLevel, false)
+			s.gamemap.ChangeBlockCollision(n.size, n.x, n.z, n.level, true)
 		}
 	}
 	refreshNpcZone(s, n, prevX, prevZ, prevLevel)
@@ -96,7 +115,7 @@ func refreshNpcZonePresence(s *Server, n *Npc, prevX, prevZ, prevLevel int) {
 
 // refreshPlayerZone moves the player's pkg/zone subscription if (prevX>>3,
 // prevZ>>3, prevLevel) differs from (p.x>>3, p.z>>3, p.level). Zone swap
-// half of TS PathingEntity.refreshZonePresence (PathingEntity.ts:181-184);
+// half of TS PathingEntity.refreshZonePresence (PathingEntity.ts:184-187);
 // production movement callers go through refreshPlayerZonePresence above.
 //
 // nil-guards: if p.client/server/zoneMap are unset (e.g., test fixtures that

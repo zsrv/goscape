@@ -1,6 +1,9 @@
 package world
 
 import (
+	"math"
+	"time"
+
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 )
@@ -15,15 +18,17 @@ func sendUpdateRebootTimer(p *Player, ticks int) {
 }
 
 // rebootTimer schedules a world reboot in `duration` ticks and
-// broadcasts the new countdown to every connected player in
-// s.playerLoop. Mirrors TS World.rebootTimer (World.ts:1787-1793).
+// broadcasts the new countdown to every connected player.
+// Mirrors TS World.rebootTimer (World.ts:1787-1793).
 // NAI-182.
 func (s *Server) rebootTimer(duration int) {
 	s.shutdownTick = s.currentTick + duration
-	for p := range s.playerLoop.all() {
-		if p == nil {
-			continue
-		}
+	if duration > 0 {
+		s.log.Info("server shutting down", "seconds", math.Ceil((time.Duration(duration) * defaultTickRate).Seconds()))
+	} else {
+		s.log.Info("server shutting down now")
+	}
+	for p := range s.players.all() {
 		sendUpdateRebootTimer(p, s.shutdownTick-s.currentTick)
 	}
 }
@@ -68,7 +73,7 @@ func (s *Server) shutdownTicksRemaining() int {
 // && s.currentTick >= s.shutdownTick. Mirrors TS World.processShutdown
 // (World.ts:1198-1226). NAI-182.
 func (s *Server) processShutdown() {
-	// (a) TS World.processShutdown (World.ts:1199-1204 @e1dea19f):
+	// (a) TS World.processShutdown (World.ts:1208-1214 @1d25566c):
 	//
 	//	for (const player of this.playerLoop.all()) {
 	//	    if (isClientConnected(player)) { player.logout(); player.client.close(); }
@@ -77,10 +82,10 @@ func (s *Server) processShutdown() {
 	// Every client is logged out and disconnected. Removing the players is
 	// processLogouts' job: its `if (this.shutdown || ...)` arm sets
 	// loggingOut and FORCES the logout past preventLogoutUntil
-	// (World.ts:752-755). goscape used to set loggingOut here instead,
+	// (World.ts:743-746). goscape used to set loggingOut here instead,
 	// without the force — so during a shutdown a player in combat stayed
 	// connected and playing until their combat timer ran out.
-	for p := range s.playerLoop.all() {
+	for p := range s.players.all() {
 		if isClientConnected(p) {
 			p.setCloseReason(closeReasonCodeShutdown)
 			logoutAndClose(p)
@@ -92,7 +97,7 @@ func (s *Server) processShutdown() {
 	// (b) After 1024 ticks (~10 minutes at 600ms/tick), force-remove EVERY
 	// remaining player by calling removePlayer directly and unconditionally.
 	// Mirrors TS World.processShutdown (World.ts:1207-1213), which loops over
-	// playerLoop.all() and calls this.removePlayer(player) inline — no
+	// players list and calls this.removePlayer(player) inline — no
 	// canAccess / queue / engineQueue gate.
 	//
 	// We deliberately bypass the normal processLogouts drain (block (a)'s
@@ -106,18 +111,17 @@ func (s *Server) processShutdown() {
 	//
 	// removePlayerOnTick → removePlayerInternal is idempotent (slot-identity
 	// guard at server.go) and is the same removal helper processLogouts
-	// itself invokes inside a range over s.playerLoop, so iterating here is
-	// safe. Snapshot the loop first: removePlayerInternal unlinks the
-	// removed player from its bucket, so ranging the live table while
-	// removing would skip entries.
+	// itself invokes. Snapshot first: removePlayerInternal calls
+	// s.players.remove which zeroes slots in the live list; iterating
+	// the live list while removing would observe empty slots mid-scan.
 	if duration >= 1024 {
 		s.playersMu.RLock()
-		stuck := s.playerLoop.appendAll(nil)
+		var stuck []*Player
+		for p := range s.players.all() {
+			stuck = append(stuck, p)
+		}
 		s.playersMu.RUnlock()
 		for _, p := range stuck {
-			if p == nil {
-				continue
-			}
 			s.log.Error("player force removed", "player", p.username)
 			p.setCloseReason(closeReasonCodeShutdown)
 			s.removePlayerOnTick(p)

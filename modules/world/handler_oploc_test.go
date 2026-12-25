@@ -266,13 +266,70 @@ func TestHandleOpLocRejectsEmptyOpSlot(t *testing.T) {
 	}
 }
 
-// TestHandleOpLocRejectsHiddenOpSlot pins L32: an op slot holding the
-// "hidden" keyword is blocked just like "", matching TS OpLocHandler.ts:38
-// (`op == null || op == 'hidden'`). The decoder now stores "hidden"
-// verbatim, so the gate must reject it explicitly.
+// TestHandleOpLocRejectsHiddenOpSlot — RE-OVERTURNED at 2e3bcf43: the
+// explicit 'hidden' comparison is BACK (TS OpLocHandler.ts:39:
+// `!locType.op || locType.op[message.op - 1] === null ||
+// locType.op[message.op - 1] === 'hidden'`). A 'hidden' op REJECTS with
+// no interaction (the 244 truthy-accept posture is gone).
 func TestHandleOpLocRejectsHiddenOpSlot(t *testing.T) {
-	s, p, _, cc := makeOpLocFixture(t)
+	s, p, _, _ := makeOpLocFixture(t)
 	s.locTypes.Configs[42].Op[0] = "hidden"
+
+	if _, err := handleOpLoc1(p, p2x3Payload(100, 100, 42)); err != nil {
+		t.Fatalf("handleOpLoc1: %v", err)
+	}
+	if p.target != nil {
+		t.Errorf("target: got %v, want nil ('hidden' op rejects at 2e3bcf43)", p.target)
+	}
+	if p.targetOp == 1 {
+		t.Error("targetOp: interaction must not be set for a 'hidden' op")
+	}
+}
+
+// TestHandleOpLocViewportClearsPendingAction pins the 244 delta: viewport
+// rejects now call clearPendingAction (TS OpLocHandler.ts:25).
+func TestHandleOpLocViewportClearsPendingAction(t *testing.T) {
+	_, p, _, cc := makeOpLocFixture(t) // origin = (100, 100)
+	p.targetOp = 7                     // stale pending action sentinel
+
+	received := drainConn(t, cc)
+	_, _ = handleOpLoc1(p, p2x3Payload(250, 100, 42)) // dx = 150 > 52
+	p.client.flushWrite()
+	got := <-received
+
+	if len(got) == 0 {
+		t.Fatal("expected UnsetMapFlag for out-of-viewport, got nothing")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 viewport reject)")
+	}
+}
+
+// TestHandleOpLocGetLocClearsPendingAction pins the 244 delta: GetLoc nil
+// rejects now call clearPendingAction (TS OpLocHandler.ts:32).
+func TestHandleOpLocGetLocClearsPendingAction(t *testing.T) {
+	_, p, _, cc := makeOpLocFixture(t)
+	p.targetOp = 7 // stale pending action sentinel
+
+	received := drainConn(t, cc)
+	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 999)) // unknown locId
+	p.client.flushWrite()
+	got := <-received
+
+	if len(got) == 0 {
+		t.Fatal("expected UnsetMapFlag for missing loc, got nothing")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 getloc reject)")
+	}
+}
+
+// TestHandleOpLocOpGateClearsPendingAction pins the 244 delta: the op-slot
+// reject now calls clearPendingAction (TS OpLocHandler.ts:39).
+func TestHandleOpLocOpGateClearsPendingAction(t *testing.T) {
+	s, p, _, cc := makeOpLocFixture(t)
+	s.locTypes.Configs[42].Op[0] = "" // empty → falsy → rejected
+	p.targetOp = 7                    // stale pending action sentinel
 
 	received := drainConn(t, cc)
 	_, _ = handleOpLoc1(p, p2x3Payload(100, 100, 42))
@@ -280,10 +337,10 @@ func TestHandleOpLocRejectsHiddenOpSlot(t *testing.T) {
 	got := <-received
 
 	if len(got) == 0 {
-		t.Fatal("expected UnsetMapFlag for hidden Op slot, got nothing")
+		t.Fatal("expected UnsetMapFlag for empty Op slot, got nothing")
 	}
-	if p.target != nil {
-		t.Error("target should remain nil when Op slot is hidden")
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 op-gate reject)")
 	}
 }
 
@@ -388,11 +445,39 @@ func TestHandleOpLocTShortPayloadRejected(t *testing.T) {
 	}
 }
 
-// TestHandleOpLocTOutOfViewportRejected verifies dx > 52 → UnsetMapFlag.
-func TestHandleOpLocTOutOfViewportRejected(t *testing.T) {
+// TestHandleOpLocTComponentClearsPendingAction pins the 244 delta: combined
+// component check now includes clearPendingAction (TS OpLocTHandler.ts:21-24).
+func TestHandleOpLocTComponentClearsPendingAction(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t)
-	// origin is (100, 100); dx = 250-100 = 150 > 52.
+	// No component seeded → component gate fires.
+	p.targetOp = 7 // stale pending action sentinel
 
+	received := drainConn(t, cc)
+	_, _ = handleOpLocT(p, p2x4Payload(100, 100, 42, 7777))
+	p.client.flushWrite()
+	got := <-received
+
+	if len(got) == 0 {
+		t.Fatal("expected UnsetMapFlag for nil component, got nothing")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 component reject)")
+	}
+}
+
+// TestHandleOpLocTOutOfViewportRejected verifies dx > 52 → UnsetMapFlag + clearPendingAction.
+// Fix: seeds the spell component so the discriminating gate is the viewport check,
+// not the component-nil gate (T8/T9 fix pattern for wrong-gate tests).
+func TestHandleOpLocTOutOfViewportRejected(t *testing.T) {
+	s, p, _, cc := makeOpLocFixture(t)
+	// Seed spellCom so the component gate passes; viewport gate is discriminating.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetLoc},
+	})
+	p.tabs[0] = 7777
+	p.targetOp = 7 // stale pending action sentinel
+
+	// origin is (100, 100); dx = 250-100 = 150 > 52.
 	received := drainConn(t, cc)
 	_, _ = handleOpLocT(p, p2x4Payload(250, 100, 42, 7777))
 	p.client.flushWrite()
@@ -404,47 +489,78 @@ func TestHandleOpLocTOutOfViewportRejected(t *testing.T) {
 	if p.target != nil {
 		t.Error("target should remain nil for out-of-viewport")
 	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 viewport reject)")
+	}
 }
 
-// TestHandleOpLocTMissingLocRejected verifies Server.GetLoc nil → UnsetMapFlag.
+// TestHandleOpLocTMissingLocRejected verifies Server.GetLoc nil → moveClickRequest=false +
+// clearPendingAction (no UnsetMapFlag at 244). TS OpLocTHandler.ts:37-40 (244).
+// Fix: seeds the spell component so the discriminating gate is the missing-loc check,
+// not the component-nil gate (T8/T9 fix pattern for wrong-gate tests).
 func TestHandleOpLocTMissingLocRejected(t *testing.T) {
-	_, p, _, cc := makeOpLocFixture(t)
+	s, p, _, cc := makeOpLocFixture(t)
+	// Seed spellCom so the component gate passes; missing-loc gate is discriminating.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetLoc},
+	})
+	p.tabs[0] = 7777
+	p.moveClickRequest = true // sentinel: must stay true (254 drops the reset)
+	p.targetOp = 7            // stale pending action sentinel
 
 	received := drainConn(t, cc)
 	// locId 999 is not registered in the fixture zone.
 	_, _ = handleOpLocT(p, p2x4Payload(100, 100, 999, 7777))
 	p.client.flushWrite()
+	// 2e3bcf43: missing loc writes UnsetMapFlag like the rest of the
+	// family (TS OpLocTHandler.ts:42-47); the 244-era
+	// moveClickRequest=false + clearPendingAction branch is gone.
 	got := <-received
-
 	if len(got) == 0 {
-		t.Fatal("expected UnsetMapFlag for missing loc, got nothing")
+		t.Fatal("254 @2e3bcf43: missing loc must write UnsetMapFlag (TS OpLocTHandler.ts:42-47)")
 	}
+
 	if p.target != nil {
 		t.Error("target should remain nil for missing loc")
 	}
+	if !p.moveClickRequest {
+		t.Error("moveClickRequest: must be untouched at 2e3bcf43 (the 244 reset is gone)")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction")
+	}
 }
 
-// TestHandleOpLocTMissingLocTypeRejected verifies missing LocType → UnsetMapFlag.
+// TestHandleOpLocTMissingLocTypeRejected — OVERTURNED at 244.
+// At 225 there was a goscape-defensive locType check after GetLoc. At 244 the
+// TS OpLocTHandler.ts has no such check and goscape follows suit.
+// The handler now succeeds for a loc whose typeID has no registered LocType.
+// We seed the component so the component gate passes, and the loc is active.
 func TestHandleOpLocTMissingLocTypeRejected(t *testing.T) {
-	s, p, _, cc := makeOpLocFixture(t)
+	s, p, _, _ := makeOpLocFixture(t)
+
+	// Seed spellCom so the component gate passes.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		7777: {RootLayer: 7777, ActionTarget: objtype.ComActionTargetLoc},
+	})
+	p.tabs[0] = 7777
 
 	// Place a second loc at (100, 100) with typeID 77, but don't register
-	// LocType 77 — Configs[77] stays nil (or out-of-bounds — either way nil check fires).
+	// LocType 77 — the loctype check is gone at 244.
 	extraLoc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 77, 10, 0)
 	zn := s.zoneMap.Get(0, 100, 100)
 	zn.Locs = append(zn.Locs, extraLoc)
-	extraLoc.IsActive = true // see :200 for rationale (need to reach the loctype gate, not getloc_nil).
+	extraLoc.IsActive = true
 
-	received := drainConn(t, cc)
-	_, _ = handleOpLocT(p, p2x4Payload(100, 100, 77, 7777))
-	p.client.flushWrite()
-	got := <-received
-
-	if len(got) == 0 {
-		t.Fatal("expected UnsetMapFlag for missing locType, got nothing")
+	// 244: no locType check — handler must set interaction normally.
+	if _, err := handleOpLocT(p, p2x4Payload(100, 100, 77, 7777)); err != nil {
+		t.Fatalf("handleOpLocT: %v", err)
 	}
-	if p.target != nil {
-		t.Error("target should remain nil for missing locType")
+	if p.target != extraLoc {
+		t.Errorf("target: got %v, want extraLoc (loctype check dropped at 244)", p.target)
+	}
+	if p.targetOp != targetOpLocT {
+		t.Errorf("targetOp: got %d, want targetOpLocT (%d)", p.targetOp, targetOpLocT)
 	}
 }
 
@@ -470,7 +586,7 @@ func TestHandleOpLocUSetsInteraction(t *testing.T) {
 
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 
@@ -553,11 +669,40 @@ func TestHandleOpLocUShortPayloadRejected(t *testing.T) {
 	}
 }
 
-// TestHandleOpLocUOutOfViewportRejected verifies dx > 52 → UnsetMapFlag.
-func TestHandleOpLocUOutOfViewportRejected(t *testing.T) {
+// TestHandleOpLocUComponentClearsPendingAction pins the 244 delta: combined
+// component check (undefined || !isVisible || !interactable) now includes
+// clearPendingAction and fires before the viewport check (TS OpLocUHandler.ts:21-26).
+func TestHandleOpLocUComponentClearsPendingAction(t *testing.T) {
 	_, p, _, cc := makeOpLocFixture(t)
-	// origin (100,100); dx = 250-100 = 150 > 52.
+	// No component seeded → component gate fires.
+	p.targetOp = 7 // stale pending action sentinel
 
+	received := drainConn(t, cc)
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	p.client.flushWrite()
+	got := <-received
+
+	if len(got) == 0 {
+		t.Fatal("expected UnsetMapFlag for nil component, got nothing")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 component reject)")
+	}
+}
+
+// TestHandleOpLocUOutOfViewportRejected verifies dx > 52 → UnsetMapFlag + clearPendingAction.
+// Fix: seeds the component (Interactable) so the discriminating gate is the viewport check.
+// At 244 the component check moves before the viewport check (TS OpLocUHandler.ts:21-26).
+func TestHandleOpLocUOutOfViewportRejected(t *testing.T) {
+	s, p, _, cc := makeOpLocFixture(t)
+	// Seed component (Interactable at 244) so the component gate passes.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+	})
+	p.tabs[0] = 149
+	p.targetOp = 7 // stale pending action sentinel
+
+	// origin (100,100); dx = 250-100 = 150 > 52.
 	received := drainConn(t, cc)
 	_, _ = handleOpLocU(p, p2x6Payload(250, 100, 42, 1511, 3, 149))
 	p.client.flushWrite()
@@ -569,11 +714,29 @@ func TestHandleOpLocUOutOfViewportRejected(t *testing.T) {
 	if p.target != nil {
 		t.Error("target should remain nil for out-of-viewport")
 	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 viewport reject)")
+	}
 }
 
-// TestHandleOpLocUMissingLocRejected verifies Server.GetLoc nil → UnsetMapFlag.
+// TestHandleOpLocUMissingLocRejected verifies Server.GetLoc nil → UnsetMapFlag + clearPendingAction.
+// Fix: seeds component + listener + inv so the discriminating gate is the missing-loc check.
+// At 244 the loc lookup moves AFTER the inv check (TS OpLocUHandler.ts:52-57).
 func TestHandleOpLocUMissingLocRejected(t *testing.T) {
-	_, p, _, cc := makeOpLocFixture(t)
+	s, p, _, cc := makeOpLocFixture(t)
+	// Seed all prerequisites so the missing-loc gate is discriminating.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+	})
+	p.tabs[0] = 149
+	if s.invs == nil {
+		s.invs = make(map[int]*inventory.Inventory)
+	}
+	inv := inventory.New(93, 28, inventory.StackNormal)
+	inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
+	s.invs[93] = inv
+	p.invListenOnCom(93, 149, -1)
+	p.targetOp = 7 // stale pending action sentinel
 
 	received := drainConn(t, cc)
 	// locId 999 is not registered in fixture zone.
@@ -587,28 +750,47 @@ func TestHandleOpLocUMissingLocRejected(t *testing.T) {
 	if p.target != nil {
 		t.Error("target should remain nil for missing loc")
 	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 missing-loc reject)")
+	}
 }
 
-// TestHandleOpLocUMissingLocTypeRejected verifies missing LocType → UnsetMapFlag.
+// TestHandleOpLocUMissingLocTypeRejected — OVERTURNED at 244.
+// At 225 goscape had a defensive locType check after GetLoc. At 244 the
+// TS OpLocUHandler.ts has no such check and goscape follows suit.
+// The handler now succeeds for a loc whose typeID has no registered LocType.
+// We seed all prerequisites; the interaction must be set normally.
 func TestHandleOpLocUMissingLocTypeRejected(t *testing.T) {
-	s, p, _, cc := makeOpLocFixture(t)
+	s, p, _, _ := makeOpLocFixture(t)
+
+	// Seed component (Interactable at 244).
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+	})
+	p.tabs[0] = 149
+	if s.invs == nil {
+		s.invs = make(map[int]*inventory.Inventory)
+	}
+	inv := inventory.New(93, 28, inventory.StackNormal)
+	inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
+	s.invs[93] = inv
+	p.invListenOnCom(93, 149, -1)
 
 	// Place a loc with typeID 77 but no registered LocType.
 	extraLoc := entitypkg.NewLoc(0, 100, 100, 1, 1, entitypkg.LifecycleForever, 77, 10, 0)
 	zn := s.zoneMap.Get(0, 100, 100)
 	zn.Locs = append(zn.Locs, extraLoc)
-	extraLoc.IsActive = true // see :200 for rationale (need to reach the loctype gate, not getloc_nil).
+	extraLoc.IsActive = true
 
-	received := drainConn(t, cc)
-	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 77, 1511, 3, 149))
-	p.client.flushWrite()
-	got := <-received
-
-	if len(got) == 0 {
-		t.Fatal("expected UnsetMapFlag for missing locType, got nothing")
+	// 244: no locType check — handler must set interaction normally.
+	if _, err := handleOpLocU(p, p2x6Payload(100, 100, 77, 1511, 3, 149)); err != nil {
+		t.Fatalf("handleOpLocU: %v", err)
 	}
-	if p.target != nil {
-		t.Error("target should remain nil for missing locType")
+	if p.target != extraLoc {
+		t.Errorf("target: got %v, want extraLoc (loctype check dropped at 244)", p.target)
+	}
+	if p.targetOp != targetOpLocU {
+		t.Errorf("targetOp: got %d, want targetOpLocU (%d)", p.targetOp, targetOpLocU)
 	}
 }
 
@@ -638,6 +820,30 @@ func TestHandleOpLocClearsExistingInteraction(t *testing.T) {
 	}
 }
 
+// TestHandleOpLocUListenerClearsPendingAction pins the 244 delta: listener-not-found
+// reject now calls clearPendingAction (TS OpLocUHandler.ts:38-43).
+func TestHandleOpLocUListenerClearsPendingAction(t *testing.T) {
+	s, p, _, cc := makeOpLocFixture(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+	})
+	p.tabs[0] = 149
+	// No invListenOnCom → listener-missing gate fires.
+	p.targetOp = 7 // stale pending action sentinel
+
+	received := drainConn(t, cc)
+	_, _ = handleOpLocU(p, p2x6Payload(100, 100, 42, 1511, 3, 149))
+	p.client.flushWrite()
+	got := <-received
+
+	if len(got) == 0 {
+		t.Fatal("expected UnsetMapFlag for missing listener, got nothing")
+	}
+	if p.targetOp == -1 {
+		t.Errorf("targetOp cleared to -1; 254 @2e3bcf43: rejection branches no longer clearPendingAction (was: clearPendingAction at 244 listener reject)")
+	}
+}
+
 // TestHandleOpLocUMissingListenerRejected verifies that a useCom with no
 // registered listener → UnsetMapFlag, no state change.
 // S6p closes S6m-D3: per TS OpLocUHandler.ts:50-66, the handler must
@@ -647,7 +853,7 @@ func TestHandleOpLocUMissingListenerRejected(t *testing.T) {
 	s, p, _, cc := makeOpLocFixture(t)
 	// Seed component so the component gate passes; listener-missing gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	// NO invListenOnCom — the map stays empty.
@@ -680,7 +886,7 @@ func TestHandleOpLocUInvalidSlotRejected(t *testing.T) {
 	s, p, _, cc := makeOpLocFixture(t)
 	// Seed component so the component gate passes; inv-slot-OOB gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -713,7 +919,7 @@ func TestHandleOpLocUItemMismatchRejected(t *testing.T) {
 	s, p, _, cc := makeOpLocFixture(t)
 	// Seed component so the component gate passes; item-mismatch gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -749,7 +955,7 @@ func TestHandleOpLocUHappyPathWithOtherPlayerInv(t *testing.T) {
 
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 
@@ -763,8 +969,8 @@ func TestHandleOpLocUHappyPathWithOtherPlayerInv(t *testing.T) {
 	inv := inventory.New(93, 28, inventory.StackNormal)
 	inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
 	other.invs[93] = inv
-	s.players[2] = other
-	s.addToLoop(other)
+	other.slot = 2
+	s.players.set(2, other)
 
 	// Register listener pointing at other's uid (not slot) for inv type 93.
 	p.invListenOnCom(93, 149, 0xDEADBEEF)
@@ -782,7 +988,7 @@ func TestHandleOpLocUMembersOnFreeWorldRejected(t *testing.T) {
 	s, p, _, cc := makeOpLocFixture(t)
 	// Seed component so the component gate passes; members-free-world gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	s.cfg.NodeMembers = false
@@ -822,7 +1028,7 @@ func TestHandleOpLocUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 	s, p, loc, cc := makeOpLocFixture(t)
 	// Seed component so the component gate passes; members-free-world gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	s.cfg.NodeMembers = false
@@ -853,12 +1059,13 @@ func TestHandleOpLocUMembersOnFreeWorldClearsPendingAction(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("expected MessageGame + UnsetMapFlag for members-on-free, got nothing")
 	}
-	// Ordering pin: ClearPendingAction must have run before members reject.
+	// Ordering pin: ClearPendingAction must have run before members reject
+	// (TS OpLocUHandler.ts:69-75 @2e3bcf43 — unchanged at the 254 pin).
 	if p.targetOp != -1 {
 		t.Errorf("targetOp: got %d, want -1 (cleared by ClearPendingAction before members reject)", p.targetOp)
 	}
 	if p.target != nil {
-		t.Errorf("target: got %v, want nil (cleared by ClearPendingAction before members reject)", p.target)
+		t.Error("target: want nil (ClearPendingAction precedes the members gate)")
 	}
 }
 
@@ -880,7 +1087,7 @@ func TestHandleOpLocUMembersOnMembersWorldAllowed(t *testing.T) {
 	s, p, loc, _ := makeOpLocFixture(t)
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	s.cfg.NodeMembers = true

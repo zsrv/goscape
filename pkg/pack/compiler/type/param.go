@@ -2,15 +2,11 @@
 package typ
 
 // paramType wraps an inner Type to represent the RuneScript param type.
-// Mirrors ParamType of the bundled @lostcityrs/runescript 0.9.4
-// (ParamType.ts:15 at RuneScriptTS 497c0a3):
+// Mirrors TS ParamType.ts (runescript/type/ParamType.ts).
 //
-//	this.representation = `param<${inner.representation}>`;
-//
-// always with the inner type — "param<any>" for the any-param a param
-// command expects, never the bare "param" the compiler's later versions
-// print (there `param` is a type name of its own; here it is none).
-// BaseType() is always BaseVarInteger and DefaultValue() always -1.
+// The representation is "param" when inner == MetaAny, otherwise
+// "param<inner.Representation()>". BaseType() is always BaseVarInteger,
+// DefaultValue() is always -1, and AllowParameter is true.
 //
 // Distinct from objtype.ParamType (the config-loader struct). This type
 // lives in the compiler type system and is used by ParamCommandHandler
@@ -21,15 +17,18 @@ type paramType struct {
 	options TypeOptions
 }
 
-// NewParamType constructs a paramType wrapping inner; its representation is
-// "param<inner>".
+// NewParamType constructs a paramType wrapping inner. When inner ==
+// MetaAny the representation is "param"; otherwise "param<inner>".
 //
 // inner must not be nil.
 func NewParamType(inner Type) Type {
 	if inner == nil {
 		panic("NewParamType: inner must not be nil")
 	}
-	rep := "param<" + inner.Representation() + ">"
+	rep := "param"
+	if inner != MetaAny {
+		rep = "param<" + inner.Representation() + ">"
+	}
 	return &paramType{
 		inner: inner,
 		rep:   rep,

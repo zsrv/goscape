@@ -1,9 +1,9 @@
 // ServerOps: the world queries (clock, counts, collision, zones) and the
 // map effects.
 import ServerOps from '#/engine/script/handlers/ServerOps.js';
-import * as rsmod from '@2004scape/rsmod-pathfinder';
-import { CollisionFlag } from '@2004scape/rsmod-pathfinder';
+import rsmod, { CollisionFlag } from '#/engine/routefinder/index.js';
 import ZoneMap from '#/engine/zone/ZoneMap.js';
+import Midi from '#/cache/midi/Midi.js';
 import { Suite, DOC, PREPS, IGNORE, resetHeader, tok, cfg, World, W, Loc, EntityLifeCycle, CoordGrid, Environment, onWorldReset, FIX, uidOf } from './harness.mts';
 import * as C from './cfgs.mts';
 
@@ -23,7 +23,7 @@ export function terrain(on: boolean) {
     for (let level = 0; level < 2; level++) {
         for (let zx = X - 8; zx <= X + 8; zx += 8) {
             for (let zz = Z - 8; zz <= Z + 8; zz += 8) {
-                rsmod.deallocateIfPresent(zx, zz, level);
+                rsmod.collisionFlags.deallocateIfPresent(zx, zz, level);
                 if (on) rsmod.allocateIfAbsent(zx, zz, level);
             }
         }
@@ -33,8 +33,7 @@ export function terrain(on: boolean) {
     gm.multimap.clear();
     if (!on) return;
     for (let dz = -2; dz <= 2; dz++) rsmod.changeFloor(X + 3, Z + dz, 0, true);
-    // REVISION-SPECIFIC (e1dea19f): changeLoc(x, z, y, width, length, blockrange, breakroutefinding, add).
-    rsmod.changeLoc(X - 2, Z + 3, 0, 1, 1, true, false, true);
+    rsmod.changeLoc(X - 2, Z + 3, 0, 1, 1, true, true);
     rsmod.changeRoof(X + 1, Z + 1, 0, true);
     rsmod.changeRoof(X + 2, Z + 1, 0, true);
     for (let zx = X - 8; zx <= X; zx += 8) for (let zz = Z - 8; zz <= Z + 8; zz += 8) gm.freemap.add(ZoneMap.zoneIndex(zx, zz, 0));
@@ -47,10 +46,10 @@ export function serverOps(dir: string) {
     onWorldReset(() => terrain(false));
     PREPS.terrain = () => terrain(true);
     PREPS.members = (_fx, arg) => {
-        (Environment as any).NODE_MEMBERS = arg !== '0';
+        (Environment.node as any).members = arg !== '0';
     };
     PREPS.production = (_fx, arg) => {
-        (Environment as any).NODE_PRODUCTION = arg !== '0';
+        (Environment.node as any).production = arg !== '0';
     };
     PREPS.tick = (_fx, arg) => {
         World.currentTick = Number(arg);
@@ -168,6 +167,10 @@ export function serverOps(dir: string) {
     for (const c of ['C', 'CE', 'C1']) for (const r of ['0,0', '0,1', '1,1', '1,2', '2,4', '0,6', '3,3', '2,1']) for (const t of ['0', '1', '2']) sq.push(`${c},${r},${t}`);
     sq.push('C,N,1,2', 'C,0,N,2', 'C,0,1,3', 'C,0,1,N', 'N,0,1,2', 'N,N,N,N', 'N,0,1,3', 'C,N,N,9', 'C,0,-2,9', 'CMAX,0,1,2');
     s.add('MAP_FINDSQUARE', 'C,0,1,2', { setups: ['-'], noalts: true, extra: sq, prep: T });
+
+    const tracks = [0, 1, 2].filter(i => Number.isFinite(Midi.getTickLength(i)));
+    for (const t of tracks) cfg('midi', { id: t, ticks: Midi.getTickLength(t) });
+    s.add('MIDI_LENGTH', String(tracks[0]), { setups: ['-'], noalts: true, extra: tracks.map(String) });
 
     s.write(dir, 'ts225_serverops_vectors.txt', [
         ...DOC,

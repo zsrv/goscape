@@ -3,7 +3,6 @@ package world
 import (
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -286,7 +285,7 @@ func TestSizeMorphRevertRestoresBaseFootprint(t *testing.T) {
 	}
 
 	// Verify size=1 footprint at (3200, 3200): SW corner flagged, neighbors NOT.
-	flagMask := collision.FlagBlockNPCs | collision.FlagBlockPlayers
+	flagMask := collision.FlagNpcOcc | collision.FlagBlockNpcAndPlayers
 	if !s.gamemap.Pathfinder.Flags.IsFlagged(3200, 3200, 0, flagMask) {
 		t.Errorf("(3200, 3200) should have NPC+Player flags after revert, got none")
 	}
@@ -313,7 +312,7 @@ func TestResetEntityForRespawnFirstSpawnDoesNotRaiseChangeTypeMask(t *testing.T)
 }
 
 // TestResetEntityForRespawnRevertDoesNotRaiseChangeTypeMask pins TS
-// Npc.resetEntity(true) (Npc.ts:280-313): it restores type/uid and plays
+// Npc.resetEntity(true) (Npc.ts:289-325): it restores type/uid and plays
 // animation -1, and never touches CHANGE_TYPE — in the morph-revert case
 // (n.typeId != n.baseType) as much as on first spawn. The NPC is re-added to
 // observers through the tele path, whose add leaf carries the type; a
@@ -439,10 +438,11 @@ func TestResetEntityForRespawnInvokesUnfocus(t *testing.T) {
 }
 
 // TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity pins the 2026-05-28
-// audit row npc-core-1. TS Npc.resetEntity(true) at Npc.ts:307 @e1dea19f
-// calls resetDefaults(); TS resetDefaults (Npc.ts:411-425) clears target/
-// targetOp/apRange/apRangeCalled/targetSubject/faceEntity, re-seeds the hunt
-// fields and timerInterval from the type and sets masks |= entitymask.
+// audit row npc-core-1, re-cited at A8/ee28c1aa @2e3bcf43. TS
+// Npc.resetEntity(true) at Npc.ts:309 calls resetDefaults(); TS
+// resetDefaults (Npc.ts:412-422 @2e3bcf43) clears target/targetOp/apRange/
+// apRangeCalled/targetSubject/timerInterval — the faceEntity/mask tail was
+// REMOVED by ee28c1aa (facing is derived per-turn by setFaceEntity()).
 // (n *Npc).resetDefaults() is the full port of that function, so the
 // respawn surface reaches TS fidelity through the one call.
 func TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity(t *testing.T) {
@@ -472,8 +472,10 @@ func TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity(t *testing.T) {
 	if n.targetOp != objtype.NPCModePatrol {
 		t.Errorf("targetOp: got %d, want %d (NPCModePatrol from typ.DefaultMode per TS Npc.ts:414)", n.targetOp, objtype.NPCModePatrol)
 	}
-	if n.faceEntity != -1 {
-		t.Errorf("faceEntity: got %d, want -1 (TS Npc.ts:415)", n.faceEntity)
+	// A8/ee28c1aa: resetDefaults no longer clears faceEntity — the stale 7
+	// stays until the next setFaceEntity() derivation snaps it to -1.
+	if n.faceEntity != 7 {
+		t.Errorf("faceEntity: got %d, want 7 (resetDefaults must not touch facing — ee28c1aa)", n.faceEntity)
 	}
 	if n.apRange != 10 {
 		t.Errorf("apRange: got %d, want 10 (TS PathingEntity.clearInteraction defaultApRange)", n.apRange)
@@ -487,8 +489,9 @@ func TestResetEntityForRespawn_AppliesResetDefaultsTSFidelity(t *testing.T) {
 	if n.timerInterval != 42 {
 		t.Errorf("timerInterval: got %d, want 42 (typ.Timer per TS Npc.ts:424)", n.timerInterval)
 	}
-	if n.masks&rsbuf.NpcMaskFaceEntity == 0 {
-		t.Errorf("masks & NpcMaskFaceEntity: bit not set after reset (TS Npc.ts:416 `masks |= entitymask`); got masks=%d", n.masks)
+	// A8/ee28c1aa: no mask emission from resetDefaults either.
+	if n.masks&rsbuf.NpcMaskFaceEntity != 0 {
+		t.Errorf("masks & NpcMaskFaceEntity: bit must NOT be set by the reset (ee28c1aa removed `masks |= entitymask`); got masks=%d", n.masks)
 	}
 }
 
@@ -906,9 +909,9 @@ func TestAddNpcAt_WritesLifecycleTick(t *testing.T) {
 func TestAddNpcAt_RegistryFull_ReturnsErrNpcsFull(t *testing.T) {
 	typ := &objtype.NpcType{ID: 1, Size: 1}
 	s := newServerForAddNpcAt(t, typ)
-	// Fill every nid, 0..maxNpcListSize-1 (TS NpcList has indexPadding 0, so
+	// Fill every nid, 0..npcListSize-1 (TS NpcList has indexPadding 0, so
 	// nid 0 is a real id).
-	for i := range maxNpcListSize {
+	for i := range npcListSize {
 		s.npcs[i] = &Npc{nid: i, typeId: 1}
 	}
 	w := worldVarsView{s: s}
@@ -938,8 +941,124 @@ func TestAddNpcAt_PopulatesSizeBlockWalkMoveRestrict(t *testing.T) {
 	if real.blockWalk != typ.BlockWalk {
 		t.Fatalf("blockWalk = %v, want %v", real.blockWalk, typ.BlockWalk)
 	}
-	if real.moveRestrict != MoveRestrict(typ.MoveRestrict) {
-		t.Fatalf("moveRestrict = %v, want %v", real.moveRestrict, typ.MoveRestrict)
+	// 2787f1fb: no moveRestrict field — the live type carries it.
+	if real.liveMoveRestrict() != MoveRestrict(typ.MoveRestrict) {
+		t.Fatalf("liveMoveRestrict = %v, want %v", real.liveMoveRestrict(), typ.MoveRestrict)
+	}
+}
+
+// TestSpawnLoopNidGap pins the 254-pin gamemap-2 contract: on a
+// non-members world a gated-out members-only NPC must NOT consume a nid.
+// TS GameMap.loadNpcs at 2e3bcf43 (GameMap.ts:132-136) moves the Npc
+// ctor (which consumes World.getNextNid()) INSIDE the members gate,
+// reverting the 244 hoist that burned a nid per skipped NPC.
+//
+// Fixture: three spawns in order — F2P, members-only, F2P — on a
+// non-members world. The first F2P NPC gets nid N; the members NPC is
+// skipped with NO nid consumed; the second F2P NPC gets nid N+1.
+//
+// FAIL expected under the 244 hoist (skipped members NPC consumed N+1 →
+// third NPC at N+2). PASS at the 254 pin (gate-before-alloc → N+1).
+func TestSpawnLoopNidGap(t *testing.T) {
+	s := newTestServer(t)
+
+	f2pTyp := &objtype.NpcType{
+		ID:      1,
+		Size:    1,
+		Members: false,
+	}
+	membersTyp := &objtype.NpcType{
+		ID:      2,
+		Size:    1,
+		Members: true,
+	}
+
+	worldMembers := false
+	spawns := []*objtype.NpcType{f2pTyp, membersTyp, f2pTyp}
+
+	// Call spawnBootNpc — the boot-pass helper. At the 254 pin it gates
+	// on members BEFORE allocating a nid (TS GameMap.ts:132 @2e3bcf43).
+	var registered []*Npc
+	for _, typ := range spawns {
+		n, err := s.spawnBootNpc(typ, int(typ.ConfigType.ID), 100, 100, 0, worldMembers)
+		if err != nil {
+			t.Fatalf("registry full during test setup: %v", err)
+		}
+		if n != nil {
+			registered = append(registered, n)
+		}
+	}
+
+	if len(registered) != 2 {
+		t.Fatalf("registered NPC count: got %d, want 2 (members NPC must be skipped)", len(registered))
+	}
+
+	firstNid := registered[0].nid
+	thirdNid := registered[1].nid
+
+	// No gap: the skipped members NPC consumes no nid, so the second F2P
+	// NPC sits at firstNid+1 (TS GameMap.ts:132-136 @2e3bcf43).
+	wantThirdNid := firstNid + 1
+	if thirdNid != wantThirdNid {
+		t.Errorf("third NPC nid: got %d, want %d — members-skipped NPC must NOT consume a nid (254 gate-before-alloc [gamemap-2])",
+			thirdNid, wantThirdNid)
+	}
+}
+
+// TestNpcSetLifeCycle_ClampsToOne pins TS Entity.setLifeCycle (Entity.ts:36-43
+// @1d25566c): -1 is stored as the "nothing pending" sentinel, every other
+// value is clamped to at least 1.
+func TestNpcSetLifeCycle_ClampsToOne(t *testing.T) {
+	n := &Npc{}
+	for _, tc := range []struct{ in, want int }{
+		{-1, -1}, {0, 1}, {1, 1}, {2, 2}, {50, 50}, {-5, 1},
+	} {
+		n.setLifeCycle(tc.in)
+		if n.lifecycleTick != tc.want {
+			t.Errorf("setLifeCycle(%d): lifecycleTick got %d, want %d", tc.in, n.lifecycleTick, tc.want)
+		}
+	}
+}
+
+// TestRemoveNpc_ZeroDurationRespawnsNextTurn pins the reason the clamp
+// exists. TS World.removeNpc(npc, 0) — what the crash-recovery paths call
+// (World.ts:681-690 → goscape recoverNpc / handleNpcScriptError) — stores
+// lifecycleTick = max(1, 0) = 1, so the NPC respawns on its next turn. Without
+// the clamp the stored 0 was decremented to -1 by turn() and `=== 0` never
+// matched: the NPC stayed dead forever.
+func TestRemoveNpc_ZeroDurationRespawnsNextTurn(t *testing.T) {
+	s := newTestServer(t)
+	typ := &objtype.NpcType{Size: 1, Stats: []uint16{0, 0, 0, 10, 0, 0}}
+	n := newRegisteredNpc(t, s, typ, true)
+
+	s.removeNpc(n, 0)
+	if !n.dead {
+		t.Fatal("setup: removeNpc did not mark the npc dead")
+	}
+	if n.lifecycleTick != 1 {
+		t.Fatalf("lifecycleTick after removeNpc(n, 0): got %d, want 1 (Math.max(1, tick))", n.lifecycleTick)
+	}
+
+	n.turn(s)
+
+	if n.dead {
+		t.Error("npc removed with duration 0 did not respawn on its next turn")
+	}
+}
+
+// TestRemoveNpc_ScaledToZeroStillRespawns covers the content-reachable
+// variant: a respawn rate of 1 is scaled by the player count
+// (scaleByPlayerCount) down to 0 as soon as a player is online.
+func TestRemoveNpc_ScaledToZeroStillRespawns(t *testing.T) {
+	s := newTestServer(t)
+	typ := &objtype.NpcType{Size: 1}
+	n := newRegisteredNpc(t, s, typ, true)
+
+	scaled := s.scaleByPlayerCount(1)
+	s.removeNpc(n, 1)
+
+	if want := max(1, scaled); n.lifecycleTick != want {
+		t.Errorf("lifecycleTick: got %d, want %d (scaled duration %d clamped to >= 1)", n.lifecycleTick, want, scaled)
 	}
 }
 
@@ -976,7 +1095,7 @@ func TestAllocNpcSlot_MatchesTSEntityList(t *testing.T) {
 
 	t.Run("8191 is never allocated; the search wraps to 0", func(t *testing.T) {
 		s := newTestServer(t)
-		reg(s, maxNpcListSize-1) // 8190, the highest id
+		reg(s, npcListSize-1) // 16382, the highest id
 		got := s.allocNpcSlot()
 		if got != 0 {
 			t.Fatalf("after the highest id: got %d, want 0 (wrap to indexPadding)", got)
@@ -985,66 +1104,23 @@ func TestAllocNpcSlot_MatchesTSEntityList(t *testing.T) {
 		if got := s.allocNpcSlot(); got != 1 {
 			t.Errorf("after 0: got %d, want 1", got)
 		}
-		if maxNpcListSize-1 >= rsbuf.NpcTerminator {
-			t.Errorf("highest nid %d must be below the NPC_INFO terminator %d", maxNpcListSize-1, rsbuf.NpcTerminator)
+		if npcListSize-1 >= rsbuf.NpcTerminator {
+			t.Errorf("highest nid %d must be below the NPC_INFO terminator %d", npcListSize-1, rsbuf.NpcTerminator)
 		}
 	})
 
 	t.Run("full list reports -1", func(t *testing.T) {
 		s := newTestServer(t)
 		filler := NewNpc(0, 7, 100, 100, 0, typ)
-		for i := range maxNpcListSize {
+		for i := range npcListSize {
 			s.npcs[i] = filler
 		}
 		if got := s.allocNpcSlot(); got != -1 {
 			t.Errorf("full: got %d, want -1", got)
 		}
 		// The array has one spare element (index 8191); it must stay unused.
-		if s.npcs[maxNpcListSize] != nil {
+		if s.npcs[npcListSize] != nil {
 			t.Error("index 8191 was written")
 		}
 	})
-}
-
-// TestAllocNpcSlot_HonoursNodeMaxNPCs: world.node_max_npcs is the size of the
-// npc list, as NODE_MAX_NPCS is of TS World.npcs (`new NpcList(World.NPCS)`,
-// World.ts:118, :150 @e1dea19f). The id sequences are from RUNNING the
-// reference NpcList of each size under bun: 3 gives 1, 2, 0 and then throws
-// "[EntityList] no space for new entities"; 1 gives 0 and then throws.
-// goscape handed out ids up to 8190 whatever the option said.
-func TestAllocNpcSlot_HonoursNodeMaxNPCs(t *testing.T) {
-	typ := &objtype.NpcType{ID: 7}
-	for size, want := range map[int][]int{3: {1, 2, 0, -1}, 1: {0, -1}} {
-		s := newTestServer(t)
-		s.cfg.NodeMaxNPCs = size
-		var got []int
-		for range want {
-			nid := s.allocNpcSlot()
-			got = append(got, nid)
-			if nid >= 0 {
-				s.registerNpcSlot(nid, NewNpc(nid, 7, 100, 100, 0, typ))
-			}
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("node_max_npcs %d: ids %v, want %v (-1 = full)", size, got, want)
-		}
-	}
-}
-
-// TestConfigValidate_NodeMaxNPCsRange: a list the protocol cannot carry (nid
-// 8191 is the NPC_INFO terminator) is refused at boot, and 0 means "not set"
-// (the default). Engine-TS accepts any number — a list of 0 throws on the
-// first npc (run) and one above 8191 hands out the terminator as an id; this
-// is the deliberate difference.
-func TestConfigValidate_NodeMaxNPCsRange(t *testing.T) {
-	for n, ok := range map[int]bool{0: true, 1: true, 8191: true, 8192: false, -1: false} {
-		cfg := Config{Enable: true, TCPListenPort: 43594, CachePath: "x", NodeMaxNPCs: n}
-		err := cfg.Validate()
-		if ok && err != nil {
-			t.Errorf("node_max_npcs %d: %v, want accepted", n, err)
-		}
-		if !ok && (err == nil || !strings.Contains(err.Error(), "node-max-npcs")) {
-			t.Errorf("node_max_npcs %d: err = %v, want the node-max-npcs range error", n, err)
-		}
-	}
 }

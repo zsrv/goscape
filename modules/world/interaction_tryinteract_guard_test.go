@@ -3,6 +3,7 @@ package world
 import (
 	"testing"
 
+	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
@@ -135,5 +136,54 @@ func TestTryInteract_HasInteractionTrue_ProceedsToBranch1(t *testing.T) {
 	got := p.tryInteract(false)
 	if !got {
 		t.Errorf("tryInteract: got false, want true (regression fence — guard must not break happy path)")
+	}
+}
+
+// An item used on something has to be in the slot it was clicked in when the
+// player gets there (Player.ts:1167-1173 @fba2f4a3). If it has gone — dropped,
+// eaten, moved — the interaction ends without a script and without "Nothing
+// interesting happens.".
+func TestTryInteract_UsedItemHasToBeInItsSlot(t *testing.T) {
+	const item, slot = 1511, 3
+	for _, tc := range []struct {
+		name string
+		op   int
+		inv  func(*inventory.Inventory)
+		want bool
+	}{
+		{"still there", targetOpNpcU, func(inv *inventory.Inventory) { inv.Items[slot] = &inventory.Item{Id: item, Count: 1} }, true},
+		{"gone", targetOpNpcU, func(*inventory.Inventory) {}, false},
+		{"another item there", targetOpNpcU, func(inv *inventory.Inventory) { inv.Items[slot] = &inventory.Item{Id: 7, Count: 1} }, false},
+		{"moved to another slot", targetOpNpcU, func(inv *inventory.Inventory) { inv.Items[slot+1] = &inventory.Item{Id: item, Count: 1} }, false},
+		{"no item used", 1, func(*inventory.Inventory) {}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t)
+			s.scriptProvider = script.NewProvider()
+			for _, trigger := range []script.ServerTriggerType{script.TriggerOpNpcU, script.TriggerOpNpc1} {
+				s.scriptProvider.Register(&script.ScriptFile{Name: "[op,_]", LookupKey: script.LookupKeyForType(trigger, 7)})
+			}
+			s.invTypes = &objtype.InvTypeConfigs{Inv: 93}
+			p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
+			defer wait()
+			npc := makeInteractionNpc(t, s, 1, 101, 100, 0)
+			npc.typ = &objtype.NpcType{ID: 7}
+			npc.typeId = 7
+			inv := inventory.New(93, 28, inventory.StackNormal)
+			tc.inv(inv)
+			p.invs = map[int]*inventory.Inventory{93: inv}
+			p.lastUseItem, p.lastUseSlot = item, slot
+			p.SetInteraction(InteractionEngine, npc, tc.op, -1)
+
+			if got := p.tryInteract(false); got != tc.want {
+				t.Errorf("tryInteract = %v, want %v", got, tc.want)
+			}
+			if !tc.want && p.target != nil {
+				t.Error("the interaction is still set")
+			}
+			if p.interacted != tc.want {
+				t.Errorf("interacted = %v, want %v", p.interacted, tc.want)
+			}
+		})
 	}
 }

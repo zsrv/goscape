@@ -34,13 +34,43 @@ func handleMapMembers(s *ScriptState) error {
 	return nil
 }
 
-// handleMapLive pushes 1 if the server is in production, else 0.
-// TS: state.pushInt(Environment.NODE_PRODUCTION ? 1 : 0).
+// handleMapLive (MAP_LIVE, opcode 1011) pushes 1 if the server runs in
+// production mode, else 0. Mirrors TS ServerOps.ts @2e3bcf43:
+//
+//	[ScriptOpcode.MAP_LIVE]: state => {
+//	    state.pushInt(Environment.NODE_PRODUCTION ? 1 : 0);
+//	}
+//
+// 2e3bcf43 restores the 225-era MAP_LIVE op; the 244-era MAP_PRODUCTION
+// debug op (10001) carried the same body and was deleted upstream. The
+// WorldVars surface keeps its Go-side MapProduction() name.
 func handleMapLive(s *ScriptState) error {
 	if s.World == nil {
 		return ErrNoWorld
 	}
-	s.PushInt(s.World.MapLive())
+	s.PushInt(s.World.MapProduction())
+	return nil
+}
+
+// handleMidiLength (MIDI_LENGTH, opcode 1022) pushes the track's length
+// in 600ms game ticks. TS ServerOps.ts:383-387 @2e3bcf43:
+//
+//	[ScriptOpcode.MIDI_LENGTH]: state => {
+//	    const track = state.popInt();
+//	    state.pushInt(Midi.getTickLength(track));
+//	}
+//
+// Midi.getTickLength = Math.ceil(getLength(id) / 600) + 1, where
+// getLength is the parsed track length in MILLISECONDS (TS
+// src/cache/midi/Midi.ts:293-299 @2e3bcf43; goscape port pkg/midi,
+// surfaced via WorldVars.MidiTickLength). Unknown track → 0ms → 1 tick.
+// A10 replaced the A1 unimplemented-stub.
+func handleMidiLength(s *ScriptState) error {
+	track := s.PopInt()
+	if s.World == nil {
+		return ErrNoWorld
+	}
+	s.PushInt(s.World.MidiTickLength(track))
 	return nil
 }
 
@@ -53,15 +83,15 @@ func handleInZone(s *ScriptState) error {
 	cFrom := s.PopInt()
 	// L18: validate each coord (TS CoordValid) in TS order from→to→pos; a
 	// negative/out-of-range packed coord aborts rather than silently masking.
-	fromLevel, fromX, fromZ, err := checkCoord(cFrom)
+	fromLevel, fromX, fromZ, err := checkCoord(cFrom, "INZONE")
 	if err != nil {
 		return err
 	}
-	toLevel, toX, toZ, err := checkCoord(cTo)
+	toLevel, toX, toZ, err := checkCoord(cTo, "INZONE")
 	if err != nil {
 		return err
 	}
-	posLevel, posX, posZ, err := checkCoord(cPos)
+	posLevel, posX, posZ, err := checkCoord(cPos, "INZONE")
 	if err != nil {
 		return err
 	}
@@ -86,7 +116,7 @@ func handleMoveCoord(s *ScriptState) error {
 	coord := s.PopInt()
 
 	// L18: only the base coord is CoordValid-checked (TS); x/y/z are deltas.
-	level, cx, cz, err := checkCoord(coord)
+	level, cx, cz, err := checkCoord(coord, "MOVECOORD")
 	if err != nil {
 		return err
 	}
@@ -113,7 +143,7 @@ func handleMoveCoord(s *ScriptState) error {
 //	state.pushInt(check(state.popInt(), SeqTypeValid).duration);
 func handleSeqLength(s *ScriptState) error {
 	id := s.PopInt()
-	if err := checkSeqType(s, id); err != nil {
+	if err := checkSeqType(s, id, "SEQ_LENGTH"); err != nil {
 		return err
 	}
 	s.PushInt(s.Configs.SeqType(id).Duration)
@@ -133,7 +163,7 @@ func handleMapIndoors(s *ScriptState) error {
 		return ErrNoWorld
 	}
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "MAP_INDOORS")
 	if err != nil {
 		return err
 	}
@@ -145,7 +175,7 @@ func handleMapIndoors(s *ScriptState) error {
 	return nil
 }
 
-// handleWorldDelay (WORLD_DELAY, opcode 1021) suspends the active
+// handleWorldDelay (WORLD_DELAY, opcode 1029) suspends the active
 // script to the world-script queue. The wakeup-tick value is NOT
 // popped here — it remains on the script's int stack and is popped by
 // the suspending caller (resumeOrFinish for player path, resumeOrFinishNpc

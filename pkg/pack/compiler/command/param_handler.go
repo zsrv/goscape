@@ -19,7 +19,7 @@ import (
 // param-reference argument. Mirrors TS ParamCommandHandler.PARAM_ANY.
 var paramAny = typ.NewParamType(typ.MetaAny)
 
-// paramDiagNoReturnType is the reference's literal (ParamCommandHandler.ts:42).
+// paramDiagNoReturnType is the reference's literal (ParamCommandHandler.typeCheck).
 const paramDiagNoReturnType = "Param return type was not able to be found."
 
 // ParamCommandHandler implements DynamicCommandHandler for param-lookup commands.
@@ -72,9 +72,10 @@ func (h *ParamCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 		return
 	}
 
-	// ParamCommandHandler.ts:41-45 at 0.9.4: the argument types matched (an
-	// unresolved name is typed error, which matches anything) but no param
-	// was found to take the return type from. The diagnostic is at the call.
+	// ParamCommandHandler.typeCheck in the bundled runescript: the argument
+	// types matched (an unresolved name is typed error, which matches
+	// anything) but no param was found to take the return type from. The
+	// diagnostic is at the call.
 	if paramReturnType == nil {
 		diagnostics.ReportErrorAt(ctx.Diagnostics, ctx.Expression(), paramDiagNoReturnType)
 		ctx.SetType(typ.MetaError)

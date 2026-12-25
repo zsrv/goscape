@@ -4,7 +4,6 @@ package codegen
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
@@ -62,9 +61,11 @@ func branchMappings(base typ.BaseVarType) map[string]Opcode {
 }
 
 // generateCondition lowers a condition expression into branch/branch-target
-// instructions in `block`. branchTrue/branchFalse are the target labels for
-// the two outcomes. Recursively handles logical-and / logical-or chains.
-// Mirrors TS generateCondition (CodeGenerator.ts L288).
+// instructions in `block`. A condition that holds branches to branchTrue; one
+// that does not falls through to whatever the caller emits next, except in an
+// and-chain, whose failing sides branch to branchFalse when it is known.
+// Recursively handles logical-and / logical-or chains.
+// Mirrors TS generateCondition (CodeGenerator.ts @ runescript 0.9.8).
 //
 // NAI-207-D-COND-NO-ARITH: TS generateCondition has an ArithmeticExpression
 // arm as a fallback for grammars that place '='/'!' under arithmetic. Goscape's
@@ -77,13 +78,13 @@ func (g *CodeGenerator) generateCondition(condition ast.Expression, block *Block
 	case *ast.ParenthesizedExpression:
 		g.generateCondition(c.Expression, block, branchTrue, branchFalse)
 	default:
-		diagnostics.ReportErrorAt(g.diagnostics, condition, diagnostics.MessageInvalidCondition, BundledClassName(condition))
+		diagnostics.ReportErrorAt(g.diagnostics, condition, diagnostics.MessageInvalidCondition, opShorthand(condition))
 	}
 }
 
 // generateConditionBinary handles the binary/condition cases. Splits out
 // of generateCondition for clarity; the type-switch above dispatches to
-// this helper. Mirrors TS generateCondition L289-L323.
+// this helper.
 func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.Expression, block *Block, branchTrue, branchFalse *Label) {
 	if opText == logicalAnd || opText == logicalOr {
 		// Chained logical: generate a follow-up block for the rhs.
@@ -93,16 +94,26 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 		} else {
 			nextLbl = g.labelGenerator.Generate("condition_and")
 		}
-		trueLbl, falseLbl := branchTrue, branchFalse
-		if opText == logicalOr {
-			falseLbl = nextLbl
-		} else {
+		trueLbl := branchTrue
+		var falseLbl *Label
+		if opText == logicalAnd {
 			trueLbl = nextLbl
+			falseLbl = branchFalse
+			if falseLbl == nil {
+				falseLbl = g.labelGenerator.Generate("condition_and_fail")
+			}
 		}
-		// First recurse on lhs.
+
 		g.generateCondition(left, block, trueLbl, falseLbl)
+		if falseLbl != nil {
+			g.Instruction(Branch, falseLbl, lexer.NodeSourceLocation{})
+		}
+
 		nextBlock := g.bind(g.generateBlockLabel(nextLbl))
 		g.generateCondition(right, nextBlock, branchTrue, branchFalse)
+		if falseLbl != nil && falseLbl != branchFalse {
+			g.bind(g.generateBlockLabel(falseLbl))
+		}
 		return
 	}
 
@@ -119,11 +130,11 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 	}
 	mappings := branchMappings(base)
 	if mappings == nil {
-		panic("No mappings for BaseType: " + typ.JSBaseType(base, true)) // CodeGenerator.ts:301
+		panic(fmt.Sprintf("generateCondition: no branch mapping for BaseVarType %d", base))
 	}
 	branchOp, ok := mappings[opText]
 	if !ok {
-		panic("No mappings for operator: " + opText) // CodeGenerator.ts:303
+		panic("generateCondition: no branch opcode for operator " + opText)
 	}
 
 	g.VisitNodeOrNull(left)
@@ -133,7 +144,6 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 	// source that, while subsumed by prior pushes on the same line in most
 	// cases, is a TS-parity divergence.
 	g.Instruction(branchOp, branchTrue, lexer.NodeSourceLocation{})
-	g.Instruction(Branch, branchFalse, lexer.NodeSourceLocation{})
 	_ = block // present for parity with TS; the active-block contract handles it.
 }
 
@@ -202,34 +212,10 @@ func expressionBaseOf(expr ast.Expression) (*ast.ExpressionBase, bool) {
 	return nil, false
 }
 
-// bundledClassNames are the names of the AST node classes in the
-// @lostcityrs/runescript 0.9.4 bundle Engine-TS runs (dist/runescript.js),
-// where the build minified them. The compiler puts `node.constructor.name`
-// into two texts: "Not implemented: …" (AstVisitor.ts:215) and the
-// INVALID_CONDITION diagnostic (CodeGenerator.ts:327). READ from the bundle:
-// each `class X extends … {kind="ConditionExpression"`.
-var bundledClassNames = map[string]string{
-	"Script": "p0", "BlockStatement": "_3", "NullLiteral": "A3", "ReturnStatement": "R3", "IfStatement": "U3",
-	"WhileStatement": "Y3", "SwitchStatement": "o1", "SwitchCase": "X3", "DeclarationStatement": "G3",
-	"ArrayDeclarationStatement": "N3", "AssignmentStatement": "Q3", "ExpressionStatement": "Z3",
-	"ParenthesizedExpression": "x0", "ArithmeticExpression": "H3", "LocalVariableExpression": "o0", "CalcExpression": "F3",
-	"CommandCallExpression": "M0", "ProcCallExpression": "i1", "JumpCallExpression": "t1", "ClientScriptExpression": "r1",
-	"GameVariableExpression": "e1", "ConstantVariableExpression": "Z1", "IntegerLiteral": "q2", "CoordLiteral": "$3",
-	"BooleanLiteral": "q3", "ConditionExpression": "J1", "CharacterLiteral": "W3", "StringLiteral": "i0",
-	"JoinedStringExpression": "I3", "BasicStringPart": "m0", "PTagStringPart": "L3", "ExpressionStringPart": "g0",
-	"Identifier": "U0",
-}
-
-// BundledClassName is what `node.constructor.name` is for n in the bundle
-// Engine-TS runs.
-func BundledClassName(n ast.Node) string {
+// opShorthand returns a short human-readable representation of n's type.
+func opShorthand(n ast.Node) string {
 	if n == nil {
 		return "<nil>"
 	}
-	name := fmt.Sprintf("%T", n)
-	name = name[strings.LastIndex(name, ".")+1:]
-	if bundled, ok := bundledClassNames[name]; ok {
-		return bundled
-	}
-	return name
+	return fmt.Sprintf("%T", n)
 }

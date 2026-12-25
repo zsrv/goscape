@@ -171,29 +171,31 @@ func TestGraphGenerator_PointerInversionRespectsDisable(t *testing.T) {
 	}
 }
 
-// TestGraphGenerator_NextBlockEmpty: the instruction after the last of a
-// block is the first of the next block, and where that block is empty it is
-// nothing — the reference links to a node for `undefined`
-// (GraphGenerator.ts:73-83 at runescript 0.9.4) and the flow ends there.
-// goscape indexed the empty block and panicked (found by
-// tools/compilerdiff's generator; RUN, fixture vector r-graph-switch-while).
-func TestGraphGenerator_NextBlockEmpty(t *testing.T) {
+// TestGraphGenerator_EmptyNextBlock: an instruction that falls through into
+// empty blocks — a switch's last case without statements leaves one — goes on
+// to the first instruction after them (GraphGenerator.generate of runescript
+// 0.9.8; 0.9.7 had it end there).
+func TestGraphGenerator_EmptyNextBlock(t *testing.T) {
 	first := codegen.NewBlock(&codegen.Label{Name: "entry"})
-	first.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 1})
-	empty := codegen.NewBlock(&codegen.Label{Name: "while_end"})
-	last := codegen.NewBlock(&codegen.Label{Name: "after"})
-	last.Add(codegen.Instruction{Opcode: codegen.Return})
+	first.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 0})
+	first.Add(codegen.Instruction{Opcode: codegen.Discard})
+	empty := codegen.NewBlock(&codegen.Label{Name: "empty"})
+	second := codegen.NewBlock(&codegen.Label{Name: "second"})
+	second.Add(codegen.Instruction{Opcode: codegen.PushConstantInt, Operand: 1})
+	second.Add(codegen.Instruction{Opcode: codegen.Discard})
+	last := codegen.NewBlock(&codegen.Label{Name: "last"})
+	third := codegen.NewBlock(&codegen.Label{Name: "third"})
+	third.Add(codegen.Instruction{Opcode: codegen.Return})
 
-	g := NewGraphGenerator(map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
-	graph := g.Generate([]*codegen.Block{first, empty, last})
-	if len(graph) != 3 {
-		t.Fatalf("graph has %d nodes, want 3 (start, push, return)", len(graph))
+	gg := NewGraphGenerator(map[string]*pointer.PointerHolder{}, semantics.StrictFeatureLevel{})
+	graph := gg.Generate([]*codegen.Block{first, empty, second, last, third})
+
+	if got := len(graph); got != 6 { // start and the five instructions
+		t.Fatalf("len(graph) = %d, want 6", got)
 	}
-	push, ret := graph[1], graph[2]
-	if len(push.Next) != 1 || push.Next[0].Instruction != nil || push.Next[0] == graph[0] {
-		t.Errorf("the push leads to %v, want one node of no instruction that is not the start", push.Next)
-	}
-	if len(ret.Previous) != 0 {
-		t.Errorf("the return is reached from %v, want from nowhere", ret.Previous)
+	for _, from := range []int{2, 4} { // the two discards
+		if next := graph[from].Next; len(next) != 1 || next[0] != graph[from+1] {
+			t.Errorf("instruction %d leads to %+v, want the first after the empty block", from, next)
+		}
 	}
 }

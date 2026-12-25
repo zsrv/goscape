@@ -8,18 +8,19 @@ import (
 
 // Animate schedules sequence id with the given client-side delay on the
 // NPC's primary animation slot. id=-1 clears. Mirrors TS Npc.playAnimation
-// (Npc.ts:451-462): bounds-reject on id >= SeqType.count and
-// priority-comparison overwrite gate. NPCs have no animProtect equivalent
-// (TS-faithful — Player-only field). The n.server == nil guard is a
-// goscape-only nil-safe concession for test fixtures that construct a
-// bare *Npc without registering through addNpc; TS has no analogue
-// (its registry is a static class). Closes deviation NAI-56-D1.
+// (Npc.ts:469-479 @ba0a2ae0): bounds-reject on id >= SeqType.count, and an
+// animation in progress is replaced only by one of a higher priority, or by any
+// if its own priority is 0 (from 244 on: of the same or a higher priority). NPCs have no
+// animProtect equivalent (TS-faithful — Player-only field). The
+// n.server == nil guard is a goscape-only nil-safe concession for test
+// fixtures that construct a bare *Npc without registering through addNpc;
+// TS has no analogue (its registry is a static class).
 func (n *Npc) Animate(id, delay int) {
 	if n.server == nil {
 		return // goscape-only nil-guard for test fixtures
 	}
 	if id >= n.server.seqTypes.Count() {
-		return // TS Npc.ts:452
+		return // TS Npc.ts:457
 	}
 	if id == -1 || n.animID == -1 ||
 		n.server.seqTypes.Configs[id].Priority > n.server.seqTypes.Configs[n.animID].Priority ||
@@ -31,7 +32,7 @@ func (n *Npc) Animate(id, delay int) {
 }
 
 func (n *Npc) Say(msg []byte) {
-	// TS Npc.say (Npc.ts:487-490): `if (!text) return;` — an empty string
+	// TS Npc.say (Npc.ts:510-513): `if (!text) return;` — an empty string
 	// sets neither the text nor the SAY mask.
 	if len(msg) == 0 {
 		return
@@ -97,9 +98,9 @@ func (n *Npc) changeTypeImpl(newType, duration int, reset bool) {
 	}
 
 	if newType == n.baseType && n.lifecycle == NpcLifecycleRespawn {
-		n.lifecycleTick = -1
+		n.setLifeCycle(-1)
 	} else {
-		n.lifecycleTick = duration
+		n.setLifeCycle(duration)
 	}
 }
 
@@ -142,8 +143,8 @@ func (n *Npc) SpotAnim(id, height, delay int) {
 }
 
 // FaceCoord turns the NPC to face the tile (x, z). TS Npc.faceSquare
-// (Npc.ts:496-498): `this.focus(CoordGrid.fine(x, 1), CoordGrid.fine(z, 1),
-// true)`, and focus (PathingEntity.ts:321-333) writes the persistent
+// (Npc.ts:519-521): `this.focus(CoordGrid.fine(x, 1), CoordGrid.fine(z, 1),
+// true)`, and focus (PathingEntity.ts:341-353) writes the persistent
 // faceAngle as well as this tick's faceSquare + mask.
 //
 // Setting only faceSquare — which is cleared every tick — meant an observer
@@ -154,16 +155,11 @@ func (n *Npc) FaceCoord(x, z int) {
 	n.focus(x*2+1, z*2+1, true)
 }
 
-func (n *Npc) SetFaceEntity(entityIndex int) {
-	n.faceEntity = entityIndex
-	n.masks |= rsbuf.NpcMaskFaceEntity
-}
-
 // Damage applies `amount` damage of `dmgType` to the NPC this tick. Literal
-// port of TS Npc.applyDamage (Npc.ts:472-485 @e1dea19f):
+// port of TS Npc.applyDamage (Npc.ts:489-498 @1d25566c):
 //
 //	const current = this.levels[NpcStat.HITPOINTS];
-//	if (current - damage <= 0) { this.levels[HITPOINTS] = 0; this.hitmarkDamage = current; }
+//	if (current - damage <= 0) { this.levels[HITPOINTS] = 0; damage = current; }
 //	else { this.levels[HITPOINTS] = current - damage; }
 //
 // On overkill the emitted amount is the pre-hit HP. There is no lower clamp:
@@ -171,26 +167,15 @@ func (n *Npc) SetFaceEntity(entityIndex int) {
 // is TS's behaviour and no content relies on it either way; goscape used to
 // coerce negatives to 0.
 //
-// baseLevels[HP] is seeded at NPC construction (NewNpc) and refilled by
-// ResetHP; Damage no longer touches it. levels[HP] is persistent state
-// (S6d; extended to the full array in NAI-17); scripts calling NPC_STAT(0)
-// on later ticks see real decremented HP.
-//
-// This method is a pure output op — no death / auto-retaliate / aggro logic,
-// matching TS Npc.applyDamage (which is itself called only from the
-// NPC_DAMAGE script handler at NpcOps.ts:267). Death is content-script
-// driven in TS too — there is no engine-side death trigger. Content
-// scripts check NPC_STAT(0)<=0 and call npc_del; the engine path from
-// there (handleNpcDel → Server.removeNpc → NpcLifecycleRespawn at
-// npc_ai.go:26-65 → revertType + AI_SPAWN) is already wired.
+// This revision's client shows one hitsplat per update: a second hit in the
+// same tick replaces the first (Npc.ts:488-501 @ba0a2ae0). This is a pure output op.
 func (n *Npc) Damage(amount, dmgType int) {
 	cur := n.levels[objtype.NpcStatHitpoints]
 	preHit := cur
-	n.damageAmt = amount
-	n.damageType = dmgType
+	clamped := amount
 	if cur-amount <= 0 {
 		cur = 0
-		n.damageAmt = preHit
+		clamped = preHit
 	} else {
 		cur -= amount
 	}
@@ -205,6 +190,8 @@ func (n *Npc) Damage(amount, dmgType int) {
 			"new", cur,
 		)
 	}
+	n.damageAmt = clamped
+	n.damageType = dmgType
 	n.masks |= rsbuf.NpcMaskDamage
 }
 
@@ -221,20 +208,16 @@ func (n *Npc) Damage(amount, dmgType int) {
 // effectiveFaceCoord() falls back to faceAngle (unfocus-on-spawn south + M2's
 // per-step focus).
 // damageAmt / damageType remain per-tick hitsplat payload. faceEntity is
-// retained unless the trailing-clear condition below fires.
+// re-derived from the current target by the trailing setFaceEntity().
 //
-// The trailing clear mirrors TS PathingEntity.ts:611-614 byte-for-byte:
-// when the NPC has no target but still has a lingering faceEntity, the
-// entitymask bit is re-emitted and faceEntity is snapped to -1 so the
-// client receives the "stopped facing" update. Both engines run the
-// reset at TICK END (Go's ResetMasks via tick.go processCleanup; TS's
-// resetPathingEntity via World.ts:1138 World.processCleanup which runs
-// after processClientsOut at World.ts:1122) — the armed mask is
-// consumed by the next tick's info-pass in both engines, identical
-// timing. The "official" target-clear paths (resetDefaults,
-// clearInteraction at Npc.ts:404-409,411-417) still emit the mask
-// same-tick — this trailing-clear is a defensive net for stray
-// n.target = nil assignments, sibling-shape to the TS body at L611-614.
+// The trailing setFaceEntity() call mirrors TS PathingEntity.ts:626
+// @2e3bcf43 (ee28c1aa replaced the old `if (!this.target && faceEntity
+// !== -1)` clear at L611-614 — and removed the same-tick mask emission
+// from resetDefaults/clearInteraction entirely; see npc_interaction.go).
+// Both engines run the reset at TICK END (Go's ResetMasks via tick.go
+// processCleanup; TS's resetPathingEntity via World.processCleanup
+// which runs after processClientsOut) — the armed mask is consumed by
+// the next tick's info-pass in both engines, identical timing.
 //
 // (Investigated 2026-06-01: the prior comment claimed a "1-tick lag vs
 // TS which fires at tick start" but TS resetPathingEntity is called
@@ -262,30 +245,37 @@ func (n *Npc) ResetMasks() {
 	// NAI-157/NAI-167: walkDir/runDir are now reset in resetPathingEntity
 	// (called from processCleanup before ResetMasks). See resetPathingEntity
 	// doc-comment for the full NAI-157 rationale and TS source reference.
-	if n.target == nil && n.faceEntity != -1 {
-		n.masks |= n.entitymask
-		n.faceEntity = -1
-	}
+	// ee28c1aa @2e3bcf43: the old `if (!this.target && this.faceEntity !==
+	// -1)` block at the resetPathingEntity tail was replaced by
+	// `this.setFaceEntity();` (TS PathingEntity.ts:626) — facing is now
+	// re-derived from the CURRENT target every tick end: live Player/Npc
+	// target refreshes, nil/Loc/Obj target clears. See face_entity.go.
+	n.setFaceEntity()
 }
 
 // resetPathingEntity resets the per-tick PathingEntity fields at end-of-tick,
 // mirroring TS PathingEntity.resetPathingEntity (PathingEntity.ts:577-587).
 // Called from processCleanup (tick.go) before ResetMasks.
 //
-// Fields reset here (matching TS PathingEntity.ts:577-586 @e1dea19f):
-//   - moveSpeed = defaultMoveSpeed() (TS L581). This is what ends the INSTANT
+// Fields reset here (matching TS L594-604 @1d25566c):
+//   - moveSpeed = defaultMoveSpeed() (TS L594). This is what ends the INSTANT
 //     speed a level-changing teleport — or the constructor — set, so the npc
 //     can walk again next tick. goscape used to skip it ("no observable
 //     delta") because its updateMovement ignored the speed.
 //   - walkDir = -1, runDir = -1 (TS L579-580; migrated from ResetMasks, NAI-157)
+//   - jump = false (TS L581; rev-274 — now a real wire field, see below)
 //   - tele = false (TS L582)
 //   - lastTickX = n.x, lastTickZ = n.z, lastLevel = n.level (TS L583-585)
 //   - stepsTaken = 0 (TS L586)
 //   - apRangeCalled = false (TS L588, L8) — see note below.
 //
+// rev-274: n.jump is reset here per TS PathingEntity.ts:581. It was formerly a
+// player-only field (the NpcInfo protocol had no jump bit); the rev-274 add-leaf
+// jump bit (crate 66911610) made it a live wire field, so the per-tick reset is
+// now load-bearing (set by Teleport D5 / validateDistanceWalked, consumed by
+// rsbuf.ComputeNpc, cleared here at end-of-tick).
+//
 // TS fields with no matching reset here:
-//   - jump = false — a player-only field at this pin (the 244 NPC_INFO add
-//     entry has no jump bit).
 //   - interacted (TS L587) — no equivalent field on *Npc (goscape's NPC
 //     interaction model has no `interacted` flag; never read on NPC).
 //
@@ -298,6 +288,7 @@ func (n *Npc) resetPathingEntity() {
 	n.moveSpeed = n.defaultMoveSpeed()
 	n.walkDir = -1
 	n.runDir = -1
+	n.jump = false // rev-274: PathingEntity.ts:581 — see doc-block above
 	n.tele = false
 	n.lastTickX = n.x
 	n.lastTickZ = n.z

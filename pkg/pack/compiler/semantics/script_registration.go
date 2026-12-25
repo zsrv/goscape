@@ -2,6 +2,7 @@
 package semantics
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -22,12 +23,10 @@ import (
 //  2. TypeChecking (NAI-206) — walk expressions/statements, resolve
 //     references, type-check operands, populate the remaining AST fields.
 //
-// NAI-205-D-NO-VISIT-BLOCK: the pass of the bundled @lostcityrs/runescript
-// 0.9.4 is PreTypeChecking (RuneScriptTS 497c0a3), which also walks each
-// script's statements. It gives blocks and switch cases their scopes —
-// that part goscape leaves out, its type checker making the scopes itself
-// with nothing to observe — and it resolves and reports the type of every
-// switch, which visitStatement does here.
+// NAI-205-D-NO-VISIT-BLOCK: TS ScriptRegistration calls accept(this) on
+// Script.Statements (block walk; no-ops via AstVisitor base class).
+// Goscape skips the walk entirely since the no-op visit has no observable
+// effect on the seven AST fields ScriptRegistration writes.
 type ScriptRegistration struct {
 	typeManager    *typ.TypeManager
 	triggerManager *trigger.TriggerManager
@@ -238,68 +237,8 @@ func (sr *ScriptRegistration) visitScript(script *ast.Script) {
 		}
 	}
 
-	// The statements: `script.statements.forEach(stmt => stmt.accept(this))`
-	// (PreTypeChecking.ts:167 of the bundled runescript 0.9.4).
-	for _, st := range script.Statements {
-		sr.visitStatement(st)
-	}
-
 	// L172: file-level block table assignment.
 	script.Block = sr.activeTable()
-}
-
-// visitStatement walks a statement and the statements inside it for the one
-// kind this pass acts on, the switch. PreTypeChecking of the bundled
-// @lostcityrs/runescript 0.9.4 visits every node of a script (visitNode →
-// children) and, at a switch (PreTypeChecking.ts:418-437 at RuneScriptTS
-// 497c0a3):
-//
-//	const typeName = switchStatement.typeToken.text.replace(/^switch_/, '');
-//	const type = this.typeManager.findOrNull(typeName);
-//	if (!type) {
-//	    switchStatement.typeToken.reportError(this.diagnostics, DiagnosticMessage.GENERIC_INVALID_TYPE, typeName);
-//	} else if (!type?.options?.allowSwitch) {
-//	    switchStatement.typeToken.reportError(this.diagnostics, DiagnosticMessage.SWITCH_INVALID_TYPE, type.representation);
-//	}
-//	switchStatement.condition.accept(this);
-//	this.visit(switchStatement.cases);
-//	switchStatement.type = type ?? MetaType.Error;
-//
-// So the two diagnostics of a switch's type belong to this pass — they come
-// before every diagnostic of the type checker, which runs after this pass
-// has seen all files — and a switch over a name that is no type has the
-// type `error`, under which the type checker hints its condition and keys.
-// (The compiler's later versions do both in the type checker, which is
-// where goscape had them.)
-func (sr *ScriptRegistration) visitStatement(st ast.Statement) {
-	switch v := st.(type) {
-	case *ast.BlockStatement:
-		for _, inner := range v.Statements {
-			sr.visitStatement(inner)
-		}
-	case *ast.IfStatement:
-		sr.visitStatement(v.ThenStatement)
-		sr.visitStatement(v.ElseStatement)
-	case *ast.WhileStatement:
-		sr.visitStatement(v.ThenStatement)
-	case *ast.SwitchStatement:
-		typeName := strings.TrimPrefix(v.TypeToken.Text, "switch_")
-		t := sr.typeManager.FindOrNil(typeName, false)
-		if t == nil {
-			diagnostics.ReportErrorAt(sr.diagnostics, v.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
-		} else if !t.Options().AllowSwitch {
-			diagnostics.ReportErrorAt(sr.diagnostics, v.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
-		}
-		for _, c := range v.Cases {
-			for _, inner := range c.Statements {
-				sr.visitStatement(inner)
-			}
-		}
-		if t == nil {
-			t = typ.MetaError
-		}
-		v.Type = t
-	}
 }
 
 // typeRefAsType unwraps an ast.TypeRef that this package wrote (always a
@@ -415,19 +354,46 @@ func (sr *ScriptRegistration) checkTypeScriptSubject(t *trigger.TriggerType, scr
 	// Unexpected mode: unreachable given sealed SubjectMode interface.
 }
 
-// NAI-205-D-MAPZONE-ATOI-STRICT: TS uses parseInt which returns NaN on
-// non-numeric input; NaN passes all numeric comparisons (NaN < 0 → false,
-// NaN > 255 → false, NaN !== 0 → true), so an input like "abc_x_y" would
-// reach the level check and emit MessageMapzoneOnlyLevelZero. Goscape uses
-// strconv.Atoi which returns an error on non-numeric input, so we emit
-// MessageMapzoneSubjectForm + return -1 at that point instead. Same
-// behaviour applies to tryParseZone. The affected input (non-numeric coord
-// component) is invalid RuneScript regardless of which diagnostic emits;
-// the stricter Go behaviour is functionally equivalent for valid programs.
+// jsParseInt is JavaScript's parseInt(s, 10), which the subject parsers use:
+// leading white space is skipped, an optional sign and the leading digits are
+// read, and whatever follows them is ignored ("46:" is 46); with no digit the
+// result is NaN.
+func jsParseInt(s string) float64 {
+	s = strings.TrimLeft(s, " \t\n\v\f\r\u00a0\ufeff\u2028\u2029")
+	sign := 1.0
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		if s[0] == '-' {
+			sign = -1
+		}
+		s = s[1:]
+	}
+	n := 0
+	for n < len(s) && s[n] >= '0' && s[n] <= '9' {
+		n++
+	}
+	if n == 0 {
+		return math.NaN()
+	}
+	v, _ := strconv.ParseFloat(s[:n], 64)
+	return sign * v
+}
 
-// tryParseMapZone parses `level_mx_mz`. Returns the packed int32 (which may
-// be -1 on parse failure). Reports diagnostics via script.Name. Mirrors TS
-// L292-318.
+// jsInt32 is JavaScript's ToInt32, what `<<`, `>>`, `&` and `|` make of
+// their operands: NaN and the infinities are 0, anything else wraps.
+func jsInt32(f float64) int32 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return int32(uint32(int64(math.Mod(math.Trunc(f), 4294967296))))
+}
+
+// tryParseMapZone parses `level_mx_mz`. Returns the packed int32 (-1 when the
+// subject is refused). Reports diagnostics via script.Name. Mirrors TS
+// ScriptRegistration.tryParseMapZone, parseInt and all: a part is read as far
+// as its digits go and NaN where it has none, and NaN fails no range test
+// (`[mapzoneexit,0_46:_55]` compiles in the reference, RUN: fixture vector
+// h10-02421; goscape used strconv.Atoi and refused it — the deviation
+// NAI-205-D-MAPZONE-ATOI-STRICT, withdrawn).
 func (sr *ScriptRegistration) tryParseMapZone(script *ast.Script, coord string) int32 {
 	parts := strings.Split(coord, "_")
 	if len(parts) != 3 {
@@ -435,30 +401,24 @@ func (sr *ScriptRegistration) tryParseMapZone(script *ast.Script, coord string) 
 			diagnostics.MessageMapzoneSubjectForm)
 		return -1
 	}
-	level, errA := strconv.Atoi(parts[0])
-	mx, errB := strconv.Atoi(parts[1])
-	mz, errC := strconv.Atoi(parts[2])
-	if errA != nil || errB != nil || errC != nil {
-		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
-			diagnostics.MessageMapzoneSubjectForm)
-		return -1
-	}
+	level, mx, mz := jsParseInt(parts[0]), jsParseInt(parts[1]), jsParseInt(parts[2])
 	if mx < 0 || mx > 255 || mz < 0 || mz > 255 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageMapzoneInvalidCoord)
 	}
-	if level != 0 {
+	if level != 0 { // NaN !== 0 too
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageMapzoneOnlyLevelZero)
 		return -1
 	}
-	x := int32(mx) << 6
-	z := int32(mz) << 6
+	x := jsInt32(mx) << 6
+	z := jsInt32(mz) << 6
 	return (z & 0x3fff) | ((x & 0x3fff) << 14)
 }
 
-// tryParseZone parses `level_mx_mz_lx_lz`. Returns packed int32 (may be -1
-// on parse failure). Mirrors TS L320-348.
+// tryParseZone parses `level_mx_mz_lx_lz`. Returns packed int32 (-1 when the
+// subject is refused). Mirrors TS ScriptRegistration.tryParseZone; see
+// tryParseMapZone for the numbers.
 func (sr *ScriptRegistration) tryParseZone(script *ast.Script, coord string) int32 {
 	parts := strings.Split(coord, "_")
 	if len(parts) != 5 {
@@ -466,29 +426,21 @@ func (sr *ScriptRegistration) tryParseZone(script *ast.Script, coord string) int
 			diagnostics.MessageZoneSubjectForm)
 		return -1
 	}
-	level, errA := strconv.Atoi(parts[0])
-	mx, errB := strconv.Atoi(parts[1])
-	mz, errC := strconv.Atoi(parts[2])
-	lx, errD := strconv.Atoi(parts[3])
-	lz, errE := strconv.Atoi(parts[4])
-	if errA != nil || errB != nil || errC != nil || errD != nil || errE != nil {
-		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
-			diagnostics.MessageZoneSubjectForm)
-		return -1
-	}
+	level, mx, mz := jsParseInt(parts[0]), jsParseInt(parts[1]), jsParseInt(parts[2])
+	lx, lz := jsParseInt(parts[3]), jsParseInt(parts[4])
 	if level < 0 || level > 3 || mx < 0 || mx > 255 || mz < 0 || mz > 255 ||
 		lx < 0 || lx > 63 || lz < 0 || lz > 63 {
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageZoneInvalidCoord)
 	}
-	if lx%8 != 0 || lz%8 != 0 {
+	if math.Mod(lx, 8) != 0 || math.Mod(lz, 8) != 0 { // NaN % 8 !== 0
 		diagnostics.ReportErrorAt(sr.diagnostics, script.Name,
 			diagnostics.MessageZoneLocalCoordMultipleOf8)
 		return -1
 	}
-	x := (((int32(mx) << 6) | int32(lx)) >> 3) << 3
-	z := (((int32(mz) << 6) | int32(lz)) >> 3) << 3
-	return (z & 0x3fff) | ((x & 0x3fff) << 14) | ((int32(level) & 0x3) << 28)
+	x := (((jsInt32(mx) << 6) | jsInt32(lx)) >> 3) << 3
+	z := (((jsInt32(mz) << 6) | jsInt32(lz)) >> 3) << 3
+	return (z & 0x3fff) | ((x & 0x3fff) << 14) | ((jsInt32(level) & 0x3) << 28)
 }
 
 // resolveSubjectSymbol finds the symbol-table entry for the subject + type.
@@ -556,14 +508,14 @@ func (sr *ScriptRegistration) visitParameter(p *ast.Parameter) {
 			diagnostics.MessageFeatureDisabledType, typeText)
 		ty = typ.MetaError
 	} else {
-		// Any type name there is may type a parameter: the bundled
-		// @lostcityrs/runescript 0.9.4 only looks the name up
-		// (PreTypeChecking.visitParameter, PreTypeChecking.ts:387-395 at
-		// RuneScriptTS 497c0a3). "'%s' is not allowed to be used as a
-		// parameter." and the allowParameter option behind it came with
-		// RuneScriptTS 36e539d, after this version: `[proc,t](varp $v)`
-		// compiles here.
 		ty = sr.typeManager.FindOrNil(typeText, true)
+		if ty != nil && ty != typ.MetaError {
+			// TS L426: non-command + non-AllowParameter type → error.
+			if !enclosingIsCommand() && !sr.typeManager.Options(ty).AllowParameter {
+				diagnostics.ReportErrorAt(sr.diagnostics, p.TypeToken,
+					diagnostics.MessageLocalParameterInvalidType, ty.Representation())
+			}
+		}
 	}
 
 	if ty == nil {

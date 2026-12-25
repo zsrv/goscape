@@ -118,19 +118,15 @@ func TestParseScriptFile_TwoScripts(t *testing.T) {
 	}
 }
 
-// TestParseScriptFile_ScriptNameIsOneIdentifier: a script's name is one
-// identifier, as in the grammar of the runescript 0.9.4 this pin bundles
-// (`name=identifier`). This test pinned the later compilers' names of
-// several words (`[label,my hud]` -> "my hud"). RUN on 0.9.4, fixture vector
-// r-syn-header-two: `[proc,a b]` is a syntax error at the second word,
-// "extraneous input 'b' expecting {']', '*'}".
-func TestParseScriptFile_ScriptNameIsOneIdentifier(t *testing.T) {
+func TestParseScriptFile_ScriptNameMultiIdentifier(t *testing.T) {
 	p, cl := newTestParserCollecting(t, `[label,my hud]`)
-	if sf := p.ParseScriptFile(); sf != nil {
-		t.Fatalf("ParseScriptFile() = %+v, want nil", sf)
+	sf := p.ParseScriptFile()
+	if sf == nil {
+		t.Fatalf("ParseScriptFile() = nil; errors: %+v", cl.Errors)
 	}
-	if len(cl.Errors) == 0 || cl.Errors[0].Line != 1 || cl.Errors[0].Column != 11 {
-		t.Errorf("errors = %+v, want the first at 1:11 (the second word)", cl.Errors)
+	s := sf.Scripts[0]
+	if s.Name.Text != "my hud" {
+		t.Errorf("Name.Text = %q, want %q", s.Name.Text, "my hud")
 	}
 }
 
@@ -145,40 +141,11 @@ func TestParseScriptFile_HeaderMissingRBrackReportsError(t *testing.T) {
 	}
 }
 
-// TestParse_NamesOfTheBundledGrammar: what may stand after `$`, `%` and `^`
-// is advancedIdentifier as the bundled runescript 0.9.4 has it — identifier,
-// if, else, while, return, calc — without the INTEGER_LITERAL of the later
-// grammar. Verdicts from a RUN of that compiler on `[proc,t](int $i)` with
-// the statement as its body: the first list compiles, the second is a syntax
-// error (e.g. "no viable alternative at input 'def_int $5'"). goscape took
-// `$5` for a local named 5 and refused every `0b…` name.
-func TestParse_NamesOfTheBundledGrammar(t *testing.T) {
-	accept := []string{
-		"def_int $0b1 = 5;\n$0b1 = 6;", "def_int $0x5g = 1;", "def_int $1_2_3 = 1;", "def_int $0_0_0_0_0 = 1;",
-		"def_int $else = 1;", "def_int $while = 1;", "def_int $return = 1;", "def_int $default = 1;",
-		"def_int $intarray = 1;", "def_int $switch_int = 1;", "def_int $if = 5;", "def_int $true = 5;", "def_int $calc = 5;",
-	}
-	reject := []string{
-		"def_int $5 = 5;", "def_int $007 = 1;", "def_int $-5 = 1;", "$5 = 1;", "%5 = 1;", "def_int $v = ^5;",
-		"def_int $v = $5;", "def_int $case = 1;", "def_intarray $v;", "def_array $v;",
-	}
-	for _, body := range accept {
-		if nilResult, errs := parseNoPanic(t, "[proc,t](int $i)\n"+body+"\n\n[proc,0b1]\n"); nilResult || errs != 0 {
-			t.Errorf("%q: %d syntax errors (nil result %v), want it parsed", body, errs, nilResult)
-		}
-	}
-	for _, body := range reject {
-		if _, errs := parseNoPanic(t, "[proc,t](int $i)\n"+body+"\n"); errs == 0 {
-			t.Errorf("%q: parsed, want a syntax error", body)
-		}
-	}
-}
-
 // TestParseScript_ParenthesisAfterHeader: a `(` after a script's header opens
 // a parameter list, a type list, or the first statement, as ANTLR reads the
-// grammar of the bundled runescript 0.9.4 (parseScript). Every row is from a
+// grammar of the bundled runescript 0.9.7 (parseScript). Every row is from a
 // RUN of that compiler over the header followed by `mes("a");` on line 2
-// (fixture vectors n-hdr-*): what it accepts must parse here with
+// (fixture vectors n-hdr-*, l-id-ret): what it accepts must parse here with
 // the same numbers of parameters, return types and statements, and where it
 // reports a syntax error the first one must be at the same line and column.
 func TestParseScript_ParenthesisAfterHeader(t *testing.T) {
@@ -186,7 +153,7 @@ func TestParseScript_ParenthesisAfterHeader(t *testing.T) {
 		header                      string
 		params, returns, statements int
 	}{
-		{"()()", 0, 0, 1},
+		{"()", 0, 0, 1},
 		{"()(int)", 0, 1, 1},
 		{"()(int);", 0, 1, 2}, // a type list, then an empty statement
 		{"(int $i)(int)(5);", 1, 1, 2},
@@ -217,8 +184,7 @@ func TestParseScript_ParenthesisAfterHeader(t *testing.T) {
 		header       string
 		line, column int
 	}{
-		{"()(0x5)", 2, 1}, // "missing ';' at 'mes'": `(0x5)` is a statement
-		{"()(def_int)", 2, 1},
+		{"()(0b1)", 2, 1}, // "missing ';' at 'mes'": `(0b1)` is a statement
 		{"(foo)", 2, 1},
 		{"(int)", 2, 1},
 		{"()(5)", 2, 1},

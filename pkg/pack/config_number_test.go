@@ -108,7 +108,7 @@ func TestLenientSites_Parse(t *testing.T) {
 		}
 	}
 
-	// ObjConfig.ts:152-155 count, :104-107 manwear, :72-78 recol, :111-131 weight.
+	// ObjConfig.ts:154-157 count, :104-107 manwear, :72-78 recol, :111-131 weight.
 	check("obj", objParse, "count1", objName+",5x", objCountPair{Obj: 0, Count: 5})
 	check("obj", objParse, "count1", objName+", 7,9", objCountPair{Obj: 0, Count: 7})
 	reject("obj", objParse, "count1", objName+",x")
@@ -146,7 +146,7 @@ func TestLenientSites_Parse(t *testing.T) {
 // one digit (recol10s landed on slot 0 instead of 9) and indexed its slice
 // with -1 for a zero suffix, which panicked.
 func TestLenientSites_PackIndices(t *testing.T) {
-	// SeqConfig.ts:138-145: frame0 / delay0 only set a JS property.
+	// SeqConfig.ts:168-175: frame0 / delay0 only set a JS property.
 	seqPack := newTestPF("seq", map[int]string{0: "s"})
 	withZero := map[string][]ConfigLine{"s": {
 		{Key: "frame0", Value: 9}, {Key: "iframe0", Value: 9}, {Key: "delay0", Value: 9},
@@ -159,7 +159,7 @@ func TestLenientSites_PackIndices(t *testing.T) {
 		t.Errorf("seq: zero-suffix keys changed the output:\n got % x\nwant % x", a.Dat.Data, b.Dat.Data)
 	}
 
-	// ObjConfig.ts:256: recol10s is slot 9 — a ten-entry opcode 40 block.
+	// ObjConfig.ts:263: recol10s is slot 9 — a ten-entry opcode 40 block.
 	objPack := newTestPF("obj", map[int]string{0: "o"})
 	_, client, err := packObjConfigs(map[string][]ConfigLine{"o": {
 		{Key: "recol0s", Value: 5}, // slot -1: dropped
@@ -174,7 +174,7 @@ func TestLenientSites_PackIndices(t *testing.T) {
 		t.Errorf("obj recol10: got % x, want prefix % x", client.Dat.Data, want)
 	}
 
-	// SpotAnimConfig.ts:129-137: the index is used in arithmetic, so a
+	// SpotAnimConfig.ts:123-131: the index is used in arithmetic, so a
 	// suffix with no number makes the opcode NaN → byte 0; a key that does
 	// not end in 's' is the 'd' form.
 	spotPack := newTestPF("spotanim", map[int]string{0: "p"})

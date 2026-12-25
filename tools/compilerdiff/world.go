@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,257 +10,242 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zsrv/goscape/pkg/pack/compiler"
-	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 	"github.com/zsrv/goscape/pkg/pack/compiler/trigger"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
 
-// world is what the pin gives a source to name: the commands of the
-// reference content's engine.rs2 with their signatures and pointers, every
-// type name the compiler registers, every trigger, and the symbols of the
-// reference tree by the type they have.
-type world struct {
-	commands []*command
-	byReturn map[string][]*command // commands returning exactly that one type
-	tuples   []*command            // commands returning two values or more
-	dynamic  map[string]bool       // commands a dynamic handler types (queue, enum, *_param, db_*, ...)
-
-	typeNames  []string            // every type name
-	valueTypes []string            // the types a local can be declared with and something produces
-	symbols    map[string][]string // type name -> the names that have it
-	categories []string
-
-	vars      []gameVar
-	params    []typedName // param symbols and their type
-	columns   []column
-	constants []typedName // constant name and the type its value reads as ("" unknown)
-
-	triggers []*trigger.TriggerType
-
-	scripts []contentScript           // the reference content, script by script
-	byName  map[string]*contentScript // `[trigger,name]` -> script
-}
+// The generator's picture of the pin: everything a source can name, taken
+// from where the compiler takes it — the commands from the reference
+// content's engine.rs2, the symbols from its name tables and packed configs
+// (through goscape's loader), the type and trigger names from the compiler's
+// own tables.
 
 type command struct {
-	name            string
-	params, returns []string
-	require         []string // pointers
+	name    string // with its leading `.` for the secondary form
+	star    bool   // declared `name*`: called as name*(…)(…)
+	params  []string
+	returns []string
+	require []string // the pointers it needs
 }
 
 type gameVar struct {
-	name, typ string
-	kind      string // varp, varn, vars
+	sigil, name, typ string
+	protect          bool
 }
 
-type typedName struct{ name, typ string }
-
-type column struct {
-	name  string // table:column
-	types []string
+type triggerInfo struct {
+	name                      string
+	subject                   string // "none", "name", or a type name
+	category, global          bool
+	allowParams, allowReturns bool
+	pointers                  map[string]bool
 }
 
 type contentScript struct {
-	head string // `[trigger,name]`
-	text string // the script, header line included
-	file int    // which file, for picking neighbours
+	header string // `[trigger,name]`
+	text   string // the script, header line to the line before the next header
+	names  []string
 }
 
-// symbolTypes maps a symbol table of the compiler's to the type its names
-// have (ServerScriptCompiler.ts:86-176 at runescript 0.9.4).
-var symbolTypes = map[string]string{
-	"loc": "loc", "npc": "npc", "obj": "namedobj", "component": "component", "interface": "interface",
-	"overlayinterface": "overlayinterface", "fontmetrics": "fontmetrics", "category": "category", "hunt": "hunt",
-	"inv": "inv", "idk": "idkit", "mesanim": "mesanim", "seq": "seq", "spotanim": "spotanim", "stat": "stat",
-	"locshape": "locshape", "npc_mode": "npc_mode", "npc_stat": "npc_stat", "synth": "synth", "enum": "enum",
-	"struct": "struct", "dbrow": "dbrow", "dbtable": "dbtable",
+type world struct {
+	commands  []command
+	byReturn  map[string][]int // type -> commands returning exactly it
+	names     map[string][]string
+	vars      map[string][]gameVar // type -> variables of it
+	allVars   []gameVar
+	params    map[string][]string // value type -> param names
+	columns   map[string][]string // value type -> single-typed dbcolumn names
+	constants map[string][]string // rough value kind -> constant names
+	types     []string
+	triggers  []triggerInfo
+	content   []contentScript
+	byHeader  map[string]int
+	byName    map[string][]int // script name -> content scripts of a referable trigger
 }
 
-var (
-	commandHeader = regexp.MustCompile(`^\[command,([^\]]+)\](?:\(([^)]*)\))?(?:\(([^)]*)\))?`)
-	scriptHeader  = regexp.MustCompile(`^\[[^\]\n]*\]`)
-)
+var commandDecl = regexp.MustCompile(`^\[command,(\.?[a-z0-9_]+)(\*?)\](?:\(([^)]*)\))?(?:\(([^)]*)\))?`)
 
-// loadWorld reads the reference tree.
+// symbolKeys maps a type name to the symbol table its names come from.
+var symbolKeys = map[string]string{
+	"obj": "obj", "namedobj": "obj", "npc": "npc", "loc": "loc", "inv": "inv", "seq": "seq", "idkit": "idk",
+	"spotanim": "spotanim", "component": "component", "interface": "interface", "overlayinterface": "overlayinterface",
+	"struct": "struct", "enum": "enum", "hunt": "hunt", "mesanim": "mesanim", "synth": "synth", "category": "category",
+	"dbtable": "dbtable", "dbrow": "dbrow", "midi": "midi", "stat": "stat", "npc_stat": "npc_stat", "npc_mode": "npc_mode",
+	"fontmetrics": "fontmetrics", "locshape": "locshape",
+}
+
+var plainName = regexp.MustCompile(`^[a-z_][a-z0-9_]*(:[a-z0-9_]+)?$`)
+
 func (e *env) loadWorld() (*world, error) {
-	tree := filepath.Join(e.work, "gen")
-	if err := os.RemoveAll(tree); err != nil {
+	w := &world{byReturn: map[string][]int{}, names: map[string][]string{}, vars: map[string][]gameVar{},
+		params: map[string][]string{}, columns: map[string][]string{}, constants: map[string][]string{}, byHeader: map[string]int{}, byName: map[string][]int{}}
+	tree := filepath.Join(e.work, "gen-tree")
+	if err := e.contentTree(tree); err != nil {
 		return nil, err
 	}
-	if err := e.contentTree(tree, flavourContent); err != nil {
-		return nil, err
-	}
-	symbols, err := compiler.LoadCompilerSymbols(tree, filepath.Join(e.ref, "data", "pack"))
+	symbols, err := e.symbolsFor(tree, false)
 	if err != nil {
 		return nil, err
 	}
-	w := &world{byReturn: map[string][]*command{}, dynamic: map[string]bool{}, symbols: map[string][]string{}, byName: map[string]*contentScript{}}
 
 	// commands
-	engine, err := os.ReadFile(filepath.Join(e.content, "scripts", "engine.rs2"))
-	if err != nil {
-		return nil, err
-	}
-	// what a command requires; its dot form (`.name`, the secondary
-	// pointers) requires the second list
 	requires := map[string][]string{}
-	if info := symbols["command"]; info != nil {
-		for id, name := range info.Map {
-			if req := info.Require[id]; req != "" {
-				requires[name] = strings.Split(req, ",")
+	if cmd := symbols["command"]; cmd != nil {
+		for id, name := range cmd.Map {
+			if r := cmd.Require[id]; r != "" && r != "none" {
+				requires[name] = strings.Split(r, ",")
 			}
-			if req := info.Require2[id]; req != "" {
-				requires["."+name] = strings.Split(req, ",")
-			} else if req := info.Require[id]; req != "" {
-				requires["."+name] = []string{"?"}
+			if r := cmd.Require2[id]; r != "" && r != "none" {
+				requires["."+name] = strings.Split(r, ",")
 			}
 		}
 	}
-	types := func(list string, param bool) []string {
+	engine, err := os.ReadFile(filepath.Join(tree, "scripts", "engine.rs2"))
+	if err != nil {
+		return nil, err
+	}
+	list := func(s string) []string {
 		var out []string
-		for part := range strings.SplitSeq(list, ",") {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
+		for part := range strings.SplitSeq(s, ",") {
+			if f := strings.Fields(part); len(f) > 0 {
+				out = append(out, f[0])
 			}
-			if param {
-				part, _, _ = strings.Cut(part, " ")
-			}
-			out = append(out, part)
 		}
 		return out
 	}
 	for line := range strings.Lines(string(engine)) {
-		m := commandHeader.FindStringSubmatch(line)
+		m := commandDecl.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		name := m[1]
-		rest := line[len(m[0]):]
-		base := strings.TrimSuffix(strings.TrimPrefix(name, "."), "*")
-		switch {
-		case strings.HasPrefix(strings.TrimSpace(rest), "/*"), strings.HasPrefix(strings.TrimSpace(rest), "// ("),
-			strings.HasSuffix(base, "queue"), strings.HasSuffix(base, "timer") && base != "npc_settimer",
-			strings.HasPrefix(base, "db_find") && !strings.Contains(base, "next") && base != "db_findbyindex", base == "db_getfield",
-			base == "dump", base == "script", base == "gosub", base == "jump", strings.HasSuffix(name, "*"):
-			w.dynamic[name] = true
-			continue
+		c := command{name: m[1], star: m[2] != "", params: list(m[3]), returns: list(m[4]), require: requires[m[1]]}
+		if len(c.returns) == 1 {
+			w.byReturn[c.returns[0]] = append(w.byReturn[c.returns[0]], len(w.commands))
 		}
-		c := &command{name: name, params: types(m[2], true), returns: types(m[3], false), require: requires[name]}
 		w.commands = append(w.commands, c)
-		switch len(c.returns) {
-		case 0:
-		case 1:
-			w.byReturn[c.returns[0]] = append(w.byReturn[c.returns[0]], c)
-		default:
-			w.tuples = append(w.tuples, c)
+	}
+
+	// names, in id order
+	ordered := func(key string) (ids []string) {
+		info := symbols[key]
+		if info == nil {
+			return nil
 		}
-	}
-
-	// type names (ScriptCompiler.ts:102, ServerScriptCompiler.ts:49-151 at 0.9.4)
-	for _, p := range typ.PrimitiveAll {
-		w.typeNames = append(w.typeNames, p.Representation())
-	}
-	for _, t := range typ.ScriptVarTypeAll {
-		w.typeNames = append(w.typeNames, t.Representation())
-	}
-	w.typeNames = append(w.typeNames, "proc", "label", "walktrigger", "ai_walktrigger", "queue", "timer", "softtimer", "varp", "varbit", "dbcolumn")
-
-	// symbols
-	sorted := func(info *runescript.CompilerTypeInfo) []string {
-		keys := slices.Collect(maps.Keys(info.Map))
-		slices.SortFunc(keys, func(a, b string) int {
+		ids = slices.Collect(maps.Keys(info.Map))
+		slices.SortFunc(ids, func(a, b string) int {
 			x, _ := strconv.Atoi(a)
 			y, _ := strconv.Atoi(b)
 			return x - y
 		})
-		return keys
+		return ids
 	}
-	for table, t := range symbolTypes {
-		if info := symbols[table]; info != nil {
-			for _, id := range sorted(info) {
-				w.symbols[t] = append(w.symbols[t], info.Map[id])
+	for _, key := range slices.Sorted(maps.Values(symbolKeys)) {
+		if _, done := w.names[key]; done {
+			continue
+		}
+		for _, id := range ordered(key) {
+			if name := symbols[key].Map[id]; plainName.MatchString(name) {
+				w.names[key] = append(w.names[key], name)
 			}
 		}
 	}
-	w.categories = w.symbols["category"]
-	for _, kind := range []string{"varp", "varn", "vars"} {
-		if info := symbols[kind]; info != nil {
-			for _, id := range sorted(info) {
-				if t := info.Vartype[id]; t != "" {
-					w.vars = append(w.vars, gameVar{name: info.Map[id], typ: t, kind: kind})
-				}
+	for _, v := range []struct{ key, sigil string }{{"varp", "%"}, {"varn", "%"}, {"vars", "%"}} {
+		for _, id := range ordered(v.key) {
+			info := symbols[v.key]
+			name, t := info.Map[id], info.Vartype[id]
+			if !plainName.MatchString(name) || t == "" {
+				continue
 			}
+			gv := gameVar{v.sigil, name, t, info.Protect[id]}
+			w.vars[t] = append(w.vars[t], gv)
+			w.allVars = append(w.allVars, gv)
 		}
 	}
-	if info := symbols["param"]; info != nil {
-		for _, id := range sorted(info) {
-			w.params = append(w.params, typedName{info.Map[id], info.Vartype[id]})
+	for _, id := range ordered("param") {
+		info := symbols["param"]
+		if name := info.Map[id]; plainName.MatchString(name) {
+			w.params[info.Vartype[id]] = append(w.params[info.Vartype[id]], name)
 		}
 	}
-	if info := symbols["dbcolumn"]; info != nil {
-		for _, id := range sorted(info) {
-			w.columns = append(w.columns, column{name: info.Map[id], types: strings.Split(info.Vartype[id], ",")})
+	for _, id := range ordered("dbcolumn") {
+		info := symbols["dbcolumn"]
+		if t := info.Vartype[id]; !strings.Contains(t, ",") && strings.Count(info.Map[id], ":") == 1 {
+			w.columns[t] = append(w.columns[t], info.Map[id])
 		}
+		w.names["dbcolumn"] = append(w.names["dbcolumn"], info.Map[id])
 	}
 	if info := symbols["constant"]; info != nil {
-		names := slices.Sorted(maps.Keys(info.Map))
-		for _, name := range names {
-			w.constants = append(w.constants, typedName{name, w.literalType(info.Map[name])})
-		}
-	}
-
-	// the types a local is worth declaring with
-	produced := map[string]bool{"int": true, "string": true, "boolean": true, "coord": true, "char": true}
-	for t := range w.symbols {
-		produced[t] = true
-	}
-	produced["obj"] = true
-	for t := range w.byReturn {
-		produced[t] = true
-	}
-	for _, c := range w.commands {
-		for _, p := range c.params {
-			if slices.Contains(w.typeNames, p) {
-				produced[p] = true
+		for _, name := range slices.Sorted(maps.Keys(info.Map)) {
+			kind := "name"
+			switch v := info.Map[name]; {
+			case regexp.MustCompile(`^-?\d+$`).MatchString(v):
+				kind = "int"
+			case v == "true" || v == "false":
+				kind = "boolean"
+			case regexp.MustCompile(`^\d+_\d+_\d+_\d+_\d+$`).MatchString(v):
+				kind = "coord"
+			case !regexp.MustCompile(`^[a-z0-9_:]+$`).MatchString(v):
+				kind = "string"
+			}
+			if regexp.MustCompile(`^[a-z0-9_]+$`).MatchString(name) {
+				w.constants[kind] = append(w.constants[kind], name)
 			}
 		}
 	}
-	for _, t := range []string{"long", "proc", "label", "queue", "timer", "softtimer", "walktrigger", "ai_walktrigger", "varp", "varbit", "dbcolumn", "category", "mapzone"} {
-		delete(produced, t)
+
+	// type names: the compiler's own, and the names its setup registers
+	for _, p := range typ.PrimitiveAll {
+		w.types = append(w.types, p.Representation())
 	}
-	w.valueTypes = slices.Sorted(maps.Keys(produced))
+	for _, s := range typ.ScriptVarTypeAll {
+		w.types = append(w.types, s.Representation())
+	}
+	w.types = append(w.types, "any", "type", "proc", "label", "walktrigger", "queue", "timer", "softtimer", "param", "intparam",
+		"varp", "varbit", "dbcolumn", "nothing", "unit", "error", "hook", "varn", "vars")
 
-	w.triggers = trigger.ServerTriggerTypeAll
-
-	// the reference content, script by script
-	var files []string
-	err = filepath.WalkDir(filepath.Join(e.content, "scripts"), func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".rs2") && filepath.Base(p) != "engine.rs2" {
-			files = append(files, p)
+	for _, t := range trigger.ServerTriggerTypeAll {
+		info := triggerInfo{name: t.Identifier, subject: "none", allowParams: t.AllowParameters, allowReturns: t.AllowReturns, pointers: map[string]bool{}}
+		if trigger.IsNameMode(t.SubjectMode) {
+			info.subject = "name"
+		} else if tm, ok := trigger.IsTypeMode(t.SubjectMode); ok {
+			info.subject, info.category, info.global = tm.Type.Representation(), tm.Category, tm.Global
 		}
-		return err
-	})
-	if err != nil {
-		return nil, err
+		if t.Pointers != nil {
+			for _, p := range t.Pointers.All() {
+				info.pointers[p.Representation] = true
+			}
+		}
+		w.triggers = append(w.triggers, info)
 	}
+
+	// the reference content's scripts
+	content := filepath.Join(e.ref, "..", "content", "scripts")
+	var files []string
+	_ = filepath.WalkDir(content, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".rs2") && filepath.Base(path) != "engine.rs2" {
+			files = append(files, path)
+		}
+		return nil
+	})
 	slices.Sort(files)
-	for i, f := range files {
+	header := regexp.MustCompile(`^\[([a-z0-9_]+),([^\]]*)\]`)
+	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}
-		text := strings.ReplaceAll(string(b), "\r", "")
 		var cur *contentScript
 		flush := func() {
 			if cur != nil {
-				w.scripts = append(w.scripts, *cur)
+				cur.names = identifiers(cur.text)
+				w.byHeader[cur.header] = len(w.content)
+				w.content = append(w.content, *cur)
 			}
 		}
-		for line := range strings.Lines(text) {
-			if head := scriptHeader.FindString(line); head != "" {
+		for line := range strings.Lines(strings.ReplaceAll(string(b), "\r\n", "\n")) {
+			if m := header.FindStringSubmatch(line); m != nil {
 				flush()
-				cur = &contentScript{head: head, file: i}
+				cur = &contentScript{header: m[0]}
 			}
 			if cur != nil {
 				cur.text += line
@@ -268,43 +253,56 @@ func (e *env) loadWorld() (*world, error) {
 		}
 		flush()
 	}
-	for i := range w.scripts {
-		s := &w.scripts[i]
-		if !strings.HasSuffix(s.text, "\n") {
-			s.text += "\n"
+	for i, s := range w.content {
+		m := header.FindStringSubmatch(s.header)
+		switch m[1] {
+		case "proc", "label", "queue", "timer", "softtimer", "walktrigger":
+			w.byName[m[2]] = append(w.byName[m[2]], i)
 		}
-		if _, dup := w.byName[s.head]; !dup {
-			w.byName[s.head] = s
-		}
-	}
-	if len(w.commands) == 0 || len(w.scripts) == 0 {
-		return nil, fmt.Errorf("the reference content at %s has no commands or no scripts", e.content)
 	}
 	return w, nil
 }
 
-var (
-	intValue   = regexp.MustCompile(`^-?\d+$|^0[xX][0-9a-fA-F]+$`)
-	coordValue = regexp.MustCompile(`^\d+_\d+_\d+_\d+_\d+$`)
-)
+var identifier = regexp.MustCompile(`[a-zA-Z0-9_+.:]+`)
 
-// literalType is the type a constant's value reads as where the value alone
-// tells: an integer, a boolean, a coord, the name of one symbol; "string"
-// for anything else (a constant is parsed under the type wanted of it, and
-// under a string hint its text is the string).
-func (w *world) literalType(value string) string {
-	switch {
-	case intValue.MatchString(value):
-		return "int"
-	case value == "true" || value == "false":
-		return "boolean"
-	case coordValue.MatchString(value):
-		return "coord"
-	}
-	for t, names := range w.symbols {
-		if slices.Contains(names, value) {
-			return t
+// identifiers lists the distinct identifier-shaped words of text.
+func identifiers(text string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, id := range identifier.FindAllString(text, -1) {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
 		}
 	}
-	return "string"
+	return out
+}
+
+// closure returns the content script at index i together with every content
+// script it can reach by name (procs, labels, queues, timers, walktriggers),
+// in content order, or "" when that is more than maxLines lines.
+func (w *world) closure(i, maxLines int) string {
+	in := map[int]bool{i: true}
+	todo := []int{i}
+	lines := 0
+	for len(todo) > 0 {
+		s := w.content[todo[0]]
+		todo = todo[1:]
+		if lines += strings.Count(s.text, "\n"); lines > maxLines {
+			return ""
+		}
+		for _, name := range s.names {
+			for _, j := range w.byName[name] {
+				if !in[j] {
+					in[j] = true
+					todo = append(todo, j)
+				}
+			}
+		}
+	}
+	var b strings.Builder
+	for _, j := range slices.Sorted(maps.Keys(in)) {
+		b.WriteString(strings.TrimRight(w.content[j].text, "\n") + "\n\n")
+	}
+	return b.String()
 }

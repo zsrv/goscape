@@ -5,7 +5,7 @@ import "strings"
 // BroadcastMes sends a MESSAGE_GAME packet to every logged-in player, mirroring
 // TS World.broadcastMes (World.ts:1803-1811):
 //
-//	for (const player of this.playerLoop.all()) {
+//	for (const player of this.players) {
 //	    if (message.includes('\n')) {
 //	        message.split('\n').forEach(wrap => player.wrappedMessageGame(wrap));
 //	    } else {
@@ -23,7 +23,7 @@ import "strings"
 func (s *Server) BroadcastMes(msg string) {
 	s.playersMu.RLock()
 	defer s.playersMu.RUnlock()
-	for p := range s.playerLoop.all() {
+	for p := range s.players.all() {
 		for segment := range strings.SplitSeq(msg, "\n") {
 			p.wrappedMessageGame(segment)
 		}

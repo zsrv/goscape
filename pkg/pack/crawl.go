@@ -18,11 +18,11 @@ import (
 // this file holds compiler type signatures for built-in commands and
 // must NOT be treated as a packable config.
 //
-// Under BUILD_VERIFY_FOLDER (verify.Folder(), TS default true) a file that
+// Under `build.verifyFolder` (verify.Folder(), TS default true) a file that
 // declares a name must sit in the right kind of directory — see
 // checkSourceFolder. The first offending file fails the crawl.
 //
-// TS source: tools/pack/PackFile.ts:249-288 (crawlConfigNames) @e1dea19f.
+// TS source: tools/pack/PackFile.ts:366-403 (crawlConfigNames) @ 1d25566c.
 func CrawlConfigNames(srcDir, ext string, includeBrackets bool, verify Verify) ([]string, error) {
 	enginePath := filepath.Join(srcDir, "scripts", "engine.rs2")
 	var names []string
@@ -35,8 +35,8 @@ func CrawlConfigNames(srcDir, ext string, includeBrackets bool, verify Verify) (
 			if !strings.HasPrefix(line, "[") {
 				continue
 			}
-			// TS runs the folder check for every `[` line
-			// (PackFile.ts:261-278).
+			// TS runs the folder check for every `[` line, before it looks
+			// at the name (PackFile.ts:378-397).
 			if verify.Folder() {
 				if folderErr = checkSourceFolder(file, ext); folderErr != nil {
 					return
@@ -64,8 +64,8 @@ func CrawlConfigNames(srcDir, ext string, includeBrackets bool, verify Verify) (
 	return names, nil
 }
 
-// checkSourceFolder is the BUILD_VERIFY_FOLDER rule of crawlConfigNames
-// (tools/pack/PackFile.ts:267-278 @e1dea19f): a .rs2 file must be in a
+// checkSourceFolder is the `build.verifyFolder` rule of crawlConfigNames
+// (tools/pack/PackFile.ts:384-395 @ 1d25566c): a .rs2 file must be in a
 // directory named `scripts` and any other config in one named `configs`,
 // directly or one level down. Anything within three levels below an
 // `_unpack` directory is exempt, and so is every .flo file.
@@ -95,24 +95,6 @@ func checkSourceFolder(file, ext string) error {
 // until it is rebuilt from these references.
 //
 // TS source: tools/pack/PackFile.ts:crawlConfigCategories.
-//
-// DEVIATION (order of the files): the reference visits the files in the
-// order the file system lists them (Parse.ts loadDirExtFull -> FsCache.ts
-// listDir -> fs.readdirSync, unsorted), so the id a category gets depends on
-// the directory order and on nothing in the content. RUN, its own walk under
-// this crawl, on two files `a.loc` (category=cat_a) and `z.loc`
-// (category=cat_z):
-//
-//	btrfs, a.loc made first:  0=cat_a 1=cat_z      z.loc made first:  0=cat_z 1=cat_a
-//	tmpfs, a.loc made first:  0=cat_z 1=cat_a      z.loc made first:  0=cat_a 1=cat_z
-//
-// (btrfs lists oldest first, tmpfs newest first; a sub-directory comes where
-// its own entry does.) goscape visits them in name order (LoadDirExtFull),
-// which gives one index for one content tree wherever it is checked out, and
-// is one of the orders the reference can produce. The index is written to
-// pack/category.pack and every user reads it from there, so either order is
-// consistent with itself; a pack made by the reference on another machine
-// may number the categories differently, as two reference packs may.
 func CrawlConfigCategories(srcDir string) ([]string, error) {
 	scripts := filepath.Join(srcDir, "scripts")
 	var names []string

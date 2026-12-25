@@ -279,75 +279,18 @@ func TestRootHandlerPublicFallbackDirectory404s(t *testing.T) {
 	}
 }
 
-// TestRootHandler_MidWithoutUnderscore404s pins M28: a ".mid" request whose
-// path has no "_" must return a clean 404, not panic on the [1:-1] slice.
-// Mirrors TS web.ts:68 (substring(1, lastIndexOf('_')) → non-existent file →
-// 404). A crafted GET /x.mid previously aborted the response mid-flight.
-func TestRootHandler_MidWithoutUnderscore404s(t *testing.T) {
-	a := &OnDemand{log: discardLogger()}
-
-	for _, p := range []string{"/x.mid", "/.mid", "/nounderscore.mid"} {
-		req := httptest.NewRequest(http.MethodGet, p, nil)
-		rr := httptest.NewRecorder()
-
-		// Must not panic.
-		a.RootHandler(rr, req)
-
-		if rr.Code != http.StatusNotFound {
-			t.Errorf("GET %s: status = %d, want 404", p, rr.Code)
-		}
-	}
-}
-
-// TestRootHandler_MidBeatsArchivePrefix pins L47: a ".mid" request whose
-// filename begins with an archive prefix word (here "config") must be
-// dispatched to the song handler, not captured by the "/config" archive
-// prefix. Mirrors TS web.ts dispatch order, where the `.mid` branch
-// (web.ts:62) precedes every archive `startsWith` branch. A regression that
-// re-ordered the prefix checks ahead of `.mid` would serve the wrong ondemand.
-func TestRootHandler_MidBeatsArchivePrefix(t *testing.T) {
-	// The handlers serve relative paths under <cfg.CachePath>/client, so
-	// run from a temp CWD seeded with both candidate files under the
-	// default cache_path "data/pack".
-	t.Chdir(t.TempDir())
-
-	songDir := filepath.Join("data", "pack", "client", "songs")
-	if err := os.MkdirAll(songDir, 0o755); err != nil {
-		t.Fatalf("mkdir songs: %v", err)
-	}
-	// GET /config_123.mid → filename = "config" + ".mid" (strip _<crc>).
-	const wantSong = "THE-SONG"
-	if err := os.WriteFile(filepath.Join(songDir, "config.mid"), []byte(wantSong), 0o644); err != nil {
-		t.Fatalf("write song: %v", err)
-	}
-	// The decoy archive the "/config" prefix would have served.
-	if err := os.WriteFile(filepath.Join("data", "pack", "client", "config"), []byte("THE-ARCHIVE"), 0o644); err != nil {
-		t.Fatalf("write archive: %v", err)
-	}
-
-	a := &OnDemand{log: discardLogger(), cfg: Config{CachePath: "data/pack"}}
-	req := httptest.NewRequest(http.MethodGet, "/config_123.mid", nil)
-	rr := httptest.NewRecorder()
-	a.RootHandler(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rr.Code)
-	}
-	got, _ := io.ReadAll(rr.Body)
-	if string(got) != wantSong {
-		t.Fatalf("body = %q, want %q (served the archive instead of the song?)", got, wantSong)
-	}
-}
-
-// TestRootHandler_RootIs404 pins TS web.ts:49-62 @e1dea19f: a request for /
-// that is not a WebSocket upgrade gets `new Response(null, { status: 404 })`.
-// (The 302 to /rs2.cgi belongs to a later pin.)
-func TestRootHandler_RootIs404(t *testing.T) {
+// TestRootHandler_RootRedirectsToRs2Cgi pins TS web.ts:74-79 @ba0a2ae0:
+// `fastify.route({ method: 'GET', url: '/', handler: (_req, reply) =>
+// reply.redirect('/rs2.cgi', 302), ... })`.
+func TestRootHandler_RootRedirectsToRs2Cgi(t *testing.T) {
 	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: t.TempDir()}}
 	rr := httptest.NewRecorder()
 	a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", rr.Code)
+	if rr.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302", rr.Code)
+	}
+	if got := rr.Header().Get("Location"); got != "/rs2.cgi" {
+		t.Errorf("Location = %q, want /rs2.cgi", got)
 	}
 }

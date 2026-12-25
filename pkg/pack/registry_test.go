@@ -64,3 +64,33 @@ func TestPackConfigs_BackwardCompat(t *testing.T) {
 		t.Fatalf("PackConfigs: %v", err)
 	}
 }
+
+// The packs of the media files: each is loaded once, on first use.
+func TestRegistry_MediaPacks(t *testing.T) {
+	tmp := t.TempDir()
+	reg := &Registry{SrcDir: tmp}
+	for _, tc := range []struct {
+		packType string
+		field    **PackFile
+		ensure   func() (*PackFile, error)
+	}{
+		{"anim", &reg.Anim, reg.EnsureAnim},
+		{"base", &reg.Base, reg.EnsureBase},
+		{"midi", &reg.Midi, reg.EnsureMidi},
+	} {
+		writeFile(t, filepath.Join(tmp, "pack", tc.packType+".pack"), "0=test\n")
+		if *tc.field != nil {
+			t.Fatalf("%s is loaded before it is needed", tc.packType)
+		}
+		pf, err := tc.ensure()
+		if err != nil {
+			t.Fatalf("%s: %v", tc.packType, err)
+		}
+		if pf.Type != tc.packType || pf.SrcDir != tmp {
+			t.Errorf("%s: Type %q, SrcDir %q", tc.packType, pf.Type, pf.SrcDir)
+		}
+		if again, err := tc.ensure(); err != nil || again != pf {
+			t.Errorf("%s: loaded again (%v)", tc.packType, err)
+		}
+	}
+}

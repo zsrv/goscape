@@ -65,6 +65,7 @@ func Release(s *ScriptState) {
 	s.IntStack = nil
 	s.StringStack = nil
 	s.Frames = nil
+	s.DebugFrames = nil
 	s.buf = nil
 	buffersPool.Put(b)
 }

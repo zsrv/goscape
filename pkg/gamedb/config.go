@@ -25,8 +25,8 @@ const (
 
 // Config selects and configures the central-database backend. It is a
 // top-level config section (database:) shared by every DB-using module,
-// analogous to TS Environment.DB_BACKEND (src/db/query.ts:12-28
-// @e1dea19f, sqlite | mysql there; goscape chooses postgres as its
+// analogous to TS Environment.db.backend (src/db/query.ts:12-28
+// @ba0a2ae0, sqlite | mysql there; goscape chooses postgres as its
 // second backend instead of mysql — explicit user decision).
 type Config struct {
 	Backend  string         `yaml:"backend"`

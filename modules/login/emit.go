@@ -63,9 +63,6 @@ func emitLogin(accountID, portalAccountID int64, worldID int32, worldRevision ui
 // The three results that admit the player are not; every other one is, and a
 // result this function has not been taught is reported as unspecified rather
 // than dropped (TestLoginFailedReason_CoversEveryResult keeps the list whole).
-//
-// This revision's login protocol has no rate-limit or hop-timer result, so
-// the two reasons the event schema has for them are never sent from here.
 func loginFailedReason(result loginpb.LoginResult) (eventspb.LoginFailedEvent_Reason, bool) {
 	switch result {
 	case loginpb.LoginResult_LOGIN_RESULT_OK,
@@ -86,6 +83,8 @@ func loginFailedReason(result loginpb.LoginResult) (eventspb.LoginFailedEvent_Re
 		return eventspb.LoginFailedEvent_REASON_LOGIN_IN_PROGRESS, true
 	case loginpb.LoginResult_LOGIN_RESULT_RATE_LIMITED:
 		return eventspb.LoginFailedEvent_REASON_RATE_LIMITED, true
+	case loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER:
+		return eventspb.LoginFailedEvent_REASON_HOP_TIMER, true
 	case loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED:
 		return eventspb.LoginFailedEvent_REASON_ADDRESS_UNCONFIRMED, true
 	default:

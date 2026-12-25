@@ -99,7 +99,7 @@ func vecCommonPreps(t *testing.T) map[string]func(*vecFixture, string) {
 	return map[string]func(*vecFixture, string){
 		"terrain":    func(fx *vecFixture, _ string) { vecTerrain(fx) },
 		"members":    func(fx *vecFixture, arg string) { fx.world.mapMembers = atoi(arg) },
-		"production": func(fx *vecFixture, arg string) { fx.world.mapLive = atoi(arg) },
+		"production": func(fx *vecFixture, arg string) { fx.world.mapProduction = atoi(arg) },
 		"tick":       func(fx *vecFixture, arg string) { fx.world.tick = atoi(arg) },
 		"world":      vecWorldPrep,
 	}
@@ -137,11 +137,19 @@ func TestServerOps_ReferenceVectors(t *testing.T) {
 		}
 	}
 	replayVectors(t, serverOpsVectors, &vecOptions{
-		rows:  1984,
+		rows:  2017,
 		preps: preps,
 		setup: func(fx *vecFixture) {
 			// no zone is allocated until `terrain` says so
 			vecUseFlags(fx, vecEmptyFlags())
+			fx.world.midiTickLengths = map[int]int{}
+			for _, raw := range fx.file.cfg.extra["midi"] {
+				var m struct{ ID, Ticks int }
+				if err := json.Unmarshal(raw, &m); err != nil {
+					t.Fatal(err)
+				}
+				fx.world.midiTickLengths[m.ID] = m.Ticks
+			}
 		},
 	})
 }

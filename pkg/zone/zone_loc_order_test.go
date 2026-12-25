@@ -11,8 +11,8 @@ import (
 // TS's zone loc list and compares the order after each one.
 //
 // The expected orders come from running Engine-TS's LinkList and Linkable
-// (src/datastruct @e1dea19f) under bun through the list operations of
-// Zone.addStaticLoc, addLoc, changeLoc and removeLoc (Zone.ts:205-257),
+// (src/datastruct @1d25566c) under bun through the list operations of
+// Zone.addStaticLoc, addLoc, changeLoc and removeLoc (Zone.ts:229-281),
 // transcribed from the source; Zone.ts itself needs the whole engine to
 // load. A, B, C are static (RESPAWN) locs, D and E dynamic (DESPAWN), F is
 // FOREVER.
@@ -77,7 +77,7 @@ func TestZone_LocListOrder_TS(t *testing.T) {
 		}
 	}
 
-	// changeLoc marks the loc active (Zone.ts:232), removeLoc inactive.
+	// changeLoc marks the loc active (Zone.ts:256), removeLoc inactive.
 	if !locs["C"].IsActive || locs["F"].IsActive {
 		t.Errorf("C active=%v (want true, changed after removal), F active=%v (want false, removed)",
 			locs["C"].IsActive, locs["F"].IsActive)

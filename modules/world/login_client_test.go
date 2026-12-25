@@ -166,6 +166,8 @@ func TestCallPlayerLoginRPC_ReplyByteMapping(t *testing.T) {
 		{"NOT_A_MEMBER", loginpb.LoginResult_LOGIN_RESULT_NOT_A_MEMBER, loginresp.OpNeedMembersAccount.Opcode, false},
 		{"LOGIN_IN_PROGRESS", loginpb.LoginResult_LOGIN_RESULT_LOGIN_IN_PROGRESS, loginresp.OpTooManyAttempts.Opcode, false},
 		{"IP_BANNED", loginpb.LoginResult_LOGIN_RESULT_IP_BANNED, loginresp.OpLoginServerRejected.Opcode, false},
+		// Only a login server of a later revision answers with this one.
+		{"HOP_TIMER", loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER, loginresp.OpIPLimit.Opcode, false},
 		{"UNSPECIFIED_default", loginpb.LoginResult_LOGIN_RESULT_UNSPECIFIED, loginresp.OpIPLimit.Opcode, false},
 	}
 	for _, tc := range cases {
@@ -465,7 +467,7 @@ func TestGRPCLoginClient_PlayerMute_LogsErrorOnFailure(t *testing.T) {
 	}
 }
 
-// TestCallPlayerLoginRPC_CarriesMutedUntil pins TS World.ts:1897 —
+// TestCallPlayerLoginRPC_CarriesMutedUntil pins TS World.ts:1919 —
 // `player.muted_until = muted_until ? new Date(muted_until) : null` — the mute
 // deadline in the login response reaches the Player. It used to be dropped,
 // so only a mute issued while the player was online ever applied.
@@ -499,9 +501,9 @@ func TestCallPlayerLoginRPC_CarriesMutedUntil(t *testing.T) {
 }
 
 // TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper pins TS
-// LoginThread.ts:49-51 @e1dea19f:
+// LoginThread.ts:49-51 @1d25566c:
 //
-//	if (!Environment.NODE_PRODUCTION) {
+//	if (!Environment.node.production) {
 //	    response.staffmodlevel = 4; // dev (destructive commands)
 //	}
 func TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper(t *testing.T) {
@@ -525,33 +527,5 @@ func TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper(t *testing.T) {
 		if c.staffModLevel != want {
 			t.Errorf("node_production=%v: staffModLevel got %d, want %d", production, c.staffModLevel, want)
 		}
-	}
-}
-
-// TestNewPlayer_CarriesMembers pins TS World.onLoginMessage
-// (World.ts:1898 @e1dea19f): `player.members = members`, the flag the login
-// response carries. The world cached it on the client and never copied it
-// onto the Player, so PLAYERMEMBER (PlayerOps.ts:1211-1213) answered 0 for
-// every account.
-func TestNewPlayer_CarriesMembers(t *testing.T) {
-	fake := newFakeLoginClient()
-	fake.playerLoginResp = &loginpb.PlayerLoginResponse{
-		Result:  loginpb.LoginResult_LOGIN_RESULT_OK,
-		Members: true,
-	}
-	c, _ := newClientWithFakeLoginServer(t, fake)
-	if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
-		t.Fatalf("unexpected err: %v", err)
-	}
-	if p := newPlayer(c); !p.Members() {
-		t.Error("Player.Members(): got false, want true (login response says members)")
-	}
-
-	fake.playerLoginResp = &loginpb.PlayerLoginResponse{Result: loginpb.LoginResult_LOGIN_RESULT_OK}
-	if _, err := c.callPlayerLoginRPC(sampleLoginReq(t, c), "test"); err != nil {
-		t.Fatalf("unexpected err: %v", err)
-	}
-	if p := newPlayer(c); p.Members() {
-		t.Error("Player.Members(): got true, want false (login response says not members)")
 	}
 }

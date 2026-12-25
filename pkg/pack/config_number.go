@@ -87,7 +87,7 @@ func setSparse(arr []int, index, value int) []int {
 }
 
 // parseConfigCoord ports the coord block shared by lookupParamValue
-// (ParamConfig.ts:83-99) and the npc patrol keys (NpcConfig.ts:239-250):
+// (ParamConfig.ts:83-99) and the npc patrol keys (NpcConfig.ts:242-253):
 // five lenient parseInt fields, none NaN, all within level 0..3,
 // mX/mZ 0..255, lX/lZ 0..63. Missing fields are NaN (parseInt(undefined)).
 func parseConfigCoord(parts []string) (level, mX, mZ, lX, lZ int, ok bool) {

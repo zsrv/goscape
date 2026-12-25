@@ -115,3 +115,13 @@ func (m *ZoneMap) ObjCount() int {
 	}
 	return total
 }
+
+// Totals counts the zones there are, and the locs and objs in them, the
+// inactive ones included. TS ZoneMap.zoneCount, locCount and objCount.
+func (m *ZoneMap) Totals() (zones, locs, objs int) {
+	for _, z := range m.zones {
+		locs += len(z.Locs)
+		objs += len(z.Objs)
+	}
+	return len(m.zones), locs, objs
+}

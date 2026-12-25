@@ -1,6 +1,8 @@
 package world
 
 import (
+	"slices"
+
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
@@ -21,15 +23,22 @@ func (s *Server) lookupComponent(id int) *objtype.ComponentType {
 	return s.componentTypes.Configs[id]
 }
 
-// handleIfButton handles client opcode 155 (IF_BUTTON).
+// handleIfButton handles client opcode 39 (IF_BUTTON).
 // Body: u16 component-id.
 //
-// Gates per TS IfButtonHandler.ts:14-22:
-//   - Component must be registered AND have buttonType != NO_BUTTON
-//   - Component must be IsComponentVisible to the player
+// Gates per TS IfButtonHandler.ts:15-22 @2e3bcf43:
+//   - Component must be registered AND not buttonType NO_BUTTON (the
+//     NO_BUTTON gate was dropped at 9aadcec4/244 and RE-ADDED by 7efd4827
+//     in the 254 pin range): `if (typeof com === 'undefined' ||
+//     com.buttonType === Component.NO_BUTTON) { return false; }` — "bad
+//     client: component is not acceptable for this packet". NO_BUTTON = 0;
+//     the unconfigured default is -1 in both engines, so only an explicit
+//     buttontype=0 rejects.
+//   - Component must be IsComponentVisible to the player.
 //
 // On pass, sets lastCom and either resumes a PauseButton-suspended script
-// or fires [if_button,<comId>]. The trigger fires with protect = !root.Overlay
+// (comId in resumeButtons — TS IfButtonHandler.ts:26-29) or fires
+// [if_button,<comId>]. The trigger fires with protect = !root.Overlay
 // (root = rootLayer's component).
 func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 2 {
@@ -38,24 +47,17 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 	comId := int(uint16(payload[0])<<8 | uint16(payload[1]))
 
 	com := s.lookupComponent(comId)
-	if com == nil || com.ButtonType == objtype.ButtonNone {
-		return false, nil // IfButtonHandler.ts:17
-	}
-	if !p.IsComponentVisible(com) {
-		return false, nil // IfButtonHandler.ts:20
+	if com == nil || com.ButtonType == objtype.ButtonNone || !p.IsComponentVisible(com) {
+		return false, nil
 	}
 
 	p.lastCom = comId
 
-	for _, b := range p.resumeButtons {
-		if b == comId {
-			if p.activeScript != nil && p.activeScript.Execution == script.PauseButton {
-				s.resumeSuspended(p)
-			}
-			// A resume button is accepted whether or not a script was
-			// paused on it (IfButtonHandler.ts:25-28 → :40).
-			return true, nil
+	if slices.Contains(p.resumeButtons, comId) {
+		if p.activeScript != nil && p.activeScript.Execution == script.PauseButton {
+			s.resumeSuspended(p)
 		}
+		return true, nil
 	}
 
 	if s.scriptProvider == nil {
@@ -78,13 +80,13 @@ func (s *Server) handleIfButton(p *Player, payload []byte) (bool, error) {
 //
 //	if (script) {
 //	    player.executeScript(...);
-//	} else if (Environment.NODE_DEBUG) {
+//	} else if (Environment.node.debug) {
 //	    player.messageGame(`No trigger for [${trigger},${subject}]`);
 //	}
 //
-// (IfButtonHandler.ts:35-37, InvButtonHandler.ts:56-58, InvButtonDHandler.ts:
-// 53-55, OpHeldHandler.ts:71-73, OpHeldTHandler.ts:67-69, OpHeldUHandler.ts:
-// 122-124 @e1dea19f). On a debug world the player — a developer — is told
+// (IfButtonHandler.ts:35-37, InvButtonHandler.ts:55-57, InvButtonDHandler.ts:
+// 53-55, OpHeldHandler.ts:69-71, OpHeldTHandler.ts:65-67, OpHeldUHandler.ts:
+// 120-122 @1d25566c). On a debug world the player — a developer — is told
 // which trigger the content is missing; on any other, nothing. The name is
 // the lower-cased trigger (ServerTriggerType.toString) and the subject the
 // component's or obj's debug name.
@@ -94,14 +96,14 @@ func (s *Server) debugNoTrigger(p *Player, trigger script.ServerTriggerType, sub
 	}
 }
 
-// handleIdkSaveDesign handles client opcode 52 (IDK_SAVEDESIGN).
+// handleIfPlayerDesign handles client opcode 8 (IF_PLAYERDESIGN).
 // Body: u8 gender | u8[7] idkit (255 → -1) | u8[5] color.
 //
 // Validates allowDesign, gender ≤ 1, idk disable+type (via IdkType registry),
 // and color ranges. On pass: updates p.gender/body/colors and calls
-// SetAppearanceInv to flag MaskAppearance.
-// Mirrors TS IdkSaveDesignHandler.ts:7-38.
-func (s *Server) handleIdkSaveDesign(p *Player, payload []byte) (bool, error) {
+// SetAppearanceInv with the Worn inv id to flag MaskAppearance.
+// Mirrors TS IfPlayerDesignHandler.ts:8-57 (9aadcec4).
+func (s *Server) handleIfPlayerDesign(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 13 {
 		return false, nil
 	}
@@ -123,7 +125,7 @@ func (s *Server) handleIdkSaveDesign(p *Player, payload []byte) (bool, error) {
 		idkit[i] = v
 	}
 
-	// IdkType validation — mirrors TS IdkSaveDesignHandler.ts:18-35.
+	// IdkType validation — mirrors TS IfPlayerDesignHandler.ts:15-39.
 	// TS calls IdkType.get(idkit[i]) which returns falsy when the
 	// registry has no entry for that id — the `!idk` arm then drops
 	// the design. net-client-h-social-5: goscape pre-fix wrapped the
@@ -164,14 +166,18 @@ func (s *Server) handleIdkSaveDesign(p *Player, payload []byte) (bool, error) {
 	p.gender = gender
 	p.body = idkit
 	p.colors = color
+	// 254 pin (TS IdkSaveDesignHandler.ts:55 @2e3bcf43):
+	// buildAppearance(player.appearanceInv) — reverts the 244-era
+	// buildAppearance(InvType.WORN). appearanceInv is already Worn at
+	// login (client.go); the -1 sentinel maps to Worn in appearance.go.
 	p.SetAppearanceInv(p.appearanceInv)
 	return true, nil
 }
 
-// handleTutClickSide handles client opcode 175 (TUT_CLICKSIDE).
+// handleTutorialClickSide handles client opcode 233 (TUTORIAL_CLICKSIDE).
 // Body: u8 sidebar tab index. Fires [tutorial] if tab is in [0,13].
-// Mirrors TS TutClickSideHandler.ts.
-func (s *Server) handleTutClickSide(p *Player, payload []byte) (bool, error) {
+// Mirrors TS TutorialClickSideHandler.ts (9aadcec4).
+func (s *Server) handleTutorialClickSide(p *Player, payload []byte) (bool, error) {
 	if len(payload) < 1 {
 		return false, nil
 	}

@@ -13,16 +13,17 @@ type LoadDirCallback func(lines []string, file string)
 
 // LoadFile returns the file's lines, or nil if the path is missing.
 //
-// TS source: Parse.ts:7-13 @e1dea19f —
-// fs.readFileSync(path, 'utf8').split(/\r?\n/). A lone \r that is not
-// followed by \n stays in the line.
+// TS source: Parse.ts:7-13 @ 1d25566c —
+// readTextFile(path).split(/\r?\n/). A lone \r that is not followed by
+// \n stays in the line (the rev-244 pin stripped every \r; this one does
+// not).
 func LoadFile(path string) []string {
 	if !FileExists(path) {
 		return nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil
+		return splitLinesCRLF("")
 	}
 	return splitLinesCRLF(string(data))
 }
@@ -174,12 +175,12 @@ func LoadDirExtFull(path, ext string, cb LoadDirCallback) error {
 	return nil
 }
 
-// LoadFileConfigLines returns the config-relevant lines of path using the TS
-// readConfigs line contract, NOT the loadFileFull one: lines are taken
-// verbatim off the reader with no trimming and no comment stripping, and only
-// fully-empty lines and lines whose first characters are "//" are skipped.
+// LoadFileConfigLines returns the lines of path as TS readConfigs reads them,
+// NOT as loadFileFull does: verbatim off the reader with no trimming and no
+// comment stripping. The caller skips empty lines and those that start with
+// "//"; they are here so that an index is a line number.
 //
-// TS PackShared.readConfigs (PackShared.ts:141-225 @e1dea19f) drives config
+// TS PackShared.readConfigs (PackShared.ts:217-260 @1d25566c) drives config
 // parsing straight from readline.createInterface — it never calls loadFileFull.
 // That distinction is observable: a config value may legitimately end in
 // whitespace, and loadFileFull's per-line .trim() would silently eat it.
@@ -193,15 +194,7 @@ func LoadFileConfigLines(path string) []string {
 	if err != nil {
 		return []string{}
 	}
-	raw := splitLinesReadline(string(data))
-	lines := make([]string, 0, len(raw))
-	for _, line := range raw {
-		if len(line) == 0 || strings.HasPrefix(line, "//") {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	return lines
+	return splitLinesReadline(string(data))
 }
 
 // LoadDirExtConfig is LoadDirExt over LoadFileConfigLines — the config-family
@@ -259,7 +252,7 @@ func ReadConfigs(srcDir, ext string) (map[string][]string, error) {
 }
 
 // splitLinesCRLF ports String.prototype.split(/\r?\n/), the line split of
-// Parse.ts loadFile and every NameMap.ts reader at e1dea19f: the separator
+// Parse.ts loadFile and every NameMap.ts reader at 1d25566c: the separator
 // is \n or \r\n, so a \r survives anywhere else — mid-line, or at the end
 // of a last line that has no \n.
 func splitLinesCRLF(s string) []string {

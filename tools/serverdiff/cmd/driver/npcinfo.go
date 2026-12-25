@@ -6,7 +6,7 @@ import (
 )
 
 // A minimal reader for the bit section of NPC_INFO. REVISION-SPECIFIC: at
-// this pin (e1dea19f, revision 225) the writer is the @2004scape/rsbuf wasm,
+// this pin (ba0a2ae0, revision 225) the writer is the @2004scape/rsbuf wasm,
 // not TypeScript; the layout here is the one goscape's pkg/rsbuf reproduces
 // and its tsparity fixture pins against that wasm — npc index 13 bits
 // (terminator 8191), npc type 11 bits, 5-bit signed offsets, then ONE bit

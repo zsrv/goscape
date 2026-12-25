@@ -81,7 +81,7 @@ func (s *Server) TrackZone(z *zone.Zone) { s.zonesTracking[z] = struct{}{} }
 
 // LookupPlayerByUID returns the logged-in player whose uid field matches
 // the argument, or nil if no such player is active. Intended to be
-// called from the tick goroutine (playerLoop is unguarded there).
+// called from the tick goroutine (players is unguarded there).
 // Implements the script.PlayerLookup interface consumed by
 // FINDUID / P_FINDUID (S7a).
 //
@@ -98,10 +98,7 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 	// composeUID output) failed every p_finduid call after the int32-cast
 	// PushInt fix landed.
 	target := int32(uid)
-	for p := range s.playerLoop.all() {
-		if p == nil {
-			continue
-		}
+	for p := range s.players.all() {
 		if int32(p.uid) == target {
 			return p
 		}
@@ -112,17 +109,14 @@ func (s *Server) LookupPlayerByUID(uid int) script.ActivePlayer {
 // LookupPlayerByUsername returns the logged-in player whose username
 // field matches the argument exactly, or nil if there is none.
 // Mirrors TS World.getPlayerByUsername (World.ts:1675-1689). Intended
-// to be called from the tick goroutine (playerLoop is unguarded there).
+// to be called from the tick goroutine (players is unguarded there).
 //
 // Match is case-sensitive on the goscape username field (which is set
 // at login from the client-supplied display name). TS keys on
 // username37 (base37-encoded) but the inputs to this lookup are
 // already strings in goscape's call sites.
 func (s *Server) LookupPlayerByUsername(name string) *Player {
-	for p := range s.playerLoop.all() {
-		if p == nil {
-			continue
-		}
+	for p := range s.players.all() {
 		if p.username == name {
 			return p
 		}
@@ -131,7 +125,7 @@ func (s *Server) LookupPlayerByUsername(name string) *Player {
 }
 
 // lookupPlayerByUsernameIncludingPending is TS World.getPlayerByUsername
-// (World.ts:1675-1690 @e1dea19f) in full: the registered players first, then
+// (World.ts:1691-1706 @1d25566c) in full: the registered players first, then
 // the players that have been accepted but not yet given a slot
 // (`this.newPlayers`). Must be called from the tick goroutine.
 func (s *Server) lookupPlayerByUsernameIncludingPending(name string) *Player {
@@ -148,8 +142,8 @@ func (s *Server) lookupPlayerByUsernameIncludingPending(name string) *Player {
 	return nil
 }
 
-// notifyPlayerBan mirrors TS World.notifyPlayerBan (World.ts:2265-2281
-// @e1dea19f): the ban takes effect on this world at once — the target, if
+// notifyPlayerBan mirrors TS World.notifyPlayerBan (World.ts:2307-2323
+// @1d25566c): the ban takes effect on this world at once — the target, if
 // online here, is logged out — and is then recorded with the login service.
 //
 //	const other = this.getPlayerByUsername(username);
@@ -168,13 +162,13 @@ func (s *Server) notifyPlayerBan(staff, username string, until time.Time) {
 	if other := s.lookupPlayerByUsernameIncludingPending(username); other != nil {
 		other.markLoggingOut(eventspb.LogoutEvent_REASON_KICKED)
 		other.setCloseReason(closeReasonCodeKick)
-		logoutAndClose(other) // TS World.ts:2269-2272
+		logoutAndClose(other) // TS World.ts:2311-2314
 	}
 	s.loginBridgeMod.NotifyPlayerBan(staff, username, until)
 }
 
-// notifyPlayerMute mirrors TS World.notifyPlayerMute (World.ts:2283-2295
-// @e1dea19f): the target, if online here, is muted immediately
+// notifyPlayerMute mirrors TS World.notifyPlayerMute (World.ts:2325-2337
+// @1d25566c): the target, if online here, is muted immediately
 // (`other.muted_until = new Date(until)`), and the mute is recorded with the
 // login service so it survives a relog (see client.mutedUntil).
 func (s *Server) notifyPlayerMute(staff, username string, until time.Time) {
@@ -189,10 +183,7 @@ func (s *Server) notifyPlayerMute(staff, username string, until time.Time) {
 // World.getPlayer(slot). Used by OpPlayer handlers to resolve a
 // message's PlayerSlot to a target Player.
 func (s *Server) LookupPlayerBySlot(slot int) *Player {
-	if slot < 0 || slot >= len(s.players) {
-		return nil
-	}
-	return s.players[slot]
+	return s.players.get(slot)
 }
 
 // ZonePlayers returns all valid players in the zone at (level, zoneX, zoneZ).

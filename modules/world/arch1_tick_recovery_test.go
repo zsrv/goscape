@@ -8,7 +8,7 @@ import (
 
 // ARCH-1 (A): a panic during the lifecycle transition must re-arm
 // lifecycleTick=1 (TS Npc.ts:144-150 setLifeCycle(1) retry), NOT evict.
-// Deterministic panic: s.npcs is a fixed [16384]*Npc array, so an
+// Deterministic panic: s.npcs is a fixed [8192]*Npc array, so an
 // out-of-bounds nid forces an index-out-of-range panic inside removeNpc's
 // despawn branch (s.npcs[n.nid] = nil) — standing in for any transition fault.
 func TestFireNpcLifecycle_DespawnPanicRetries(t *testing.T) {
@@ -104,14 +104,13 @@ func TestFireWorldScript_CleanReturnsFalse(t *testing.T) {
 func TestProcessWorldQueue_PanicRetriesNextTick(t *testing.T) {
 	s := newTestServer(t)
 	state := newPanickingWorldScript(t)
-	s.EnqueueWorldScript(state, 0) // stored=1; fires on the 2nd drain
+	s.EnqueueWorldScript(state, 0)
 
-	s.processWorldQueue() // tick 1: skip
-	s.processWorldQueue() // tick 2: fire → panics → LEFT queued
+	nextWorldQueueTick(s) // tick 1: fire → panics → LEFT queued
 	if got := len(s.worldScriptQueue); got != 1 {
 		t.Fatalf("after panic-fire: queue length got %d, want 1 (entry retained for retry)", got)
 	}
-	s.processWorldQueue() // tick 3: fires again, still panics, still queued
+	nextWorldQueueTick(s) // tick 2: fires again, still panics, still queued
 	if got := len(s.worldScriptQueue); got != 1 {
 		t.Errorf("after 2nd panic-fire: queue length got %d, want 1 (still retrying)", got)
 	}
@@ -123,8 +122,7 @@ func TestProcessWorldQueue_CleanEntryRemovedAfterFire(t *testing.T) {
 	state := newReturnImmediatelyScript(t)
 	s.EnqueueWorldScript(state, 0)
 
-	s.processWorldQueue() // tick 1: skip
-	s.processWorldQueue() // tick 2: fire → clean → removed
+	nextWorldQueueTick(s) // fire → clean → removed
 	if got := len(s.worldScriptQueue); got != 0 {
 		t.Errorf("after clean fire: queue length got %d, want 0 (removed)", got)
 	}

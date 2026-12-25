@@ -15,7 +15,6 @@ func init() {
 	scenarios["debugproc"] = scenarioDebugproc
 	scenarios["witch"] = scenarioWitch
 	scenarios["probe-protect"] = scenarioProbeProtect
-	scenarios["probe-errors"] = scenarioProbeErrors
 }
 
 // actTick queues one click and runs n ticks.
@@ -323,7 +322,7 @@ func scenarioRoutine(h *harness) {
 	h.idle(70) // the stump, and the tree growing back
 }
 
-// Debugprocs with typed parameters (ClientCheatHandler.ts:59-148 @e1dea19f),
+// Debugprocs with typed parameters (ClientCheatHandler.ts:61-146 @ba0a2ae0),
 // given what they expect and what they do not: a STAT parameter that names no
 // stat is `undefined` in the reference's argument list, and an undefined
 // argument is not an int — ScriptState's constructor files every argument
@@ -410,34 +409,5 @@ func scenarioProbeProtect(h *harness) {
 	h.cheatTick(a, "~bank")
 	h.idle(5)
 	a.act(func() { a.send("CLOSE_MODAL", nil) })
-	h.idle(4)
-}
-
-// probe-errors needs the same pack as probe-protect (probe/zz_probe_error.rs2):
-// one debugproc per class of script error — a handler's own throw, the
-// validators, missing pointers, an iterator of an earlier tick, the
-// JavaScript engine's TypeErrors, the interpreter loop, backtraces through
-// procs and labels, the edges of the npc queue ids — so that the report the
-// player is sent for each is compared, and the servers' logs of it can be
-// (errlog.py).
-func scenarioProbeErrors(h *harness) {
-	h.idle(2)
-	a := h.enterReal("A", "differrors", 22, 22)
-	for _, cheat := range []string{
-		"~zzerror", "~zzerrorempty", "~zzerrorlong", "~zzinvslot", "~zzopheld", "~zzitemspace", "~zzuid", "~zztrigger",
-		"~zznullobj", "~zznullcoord", "~zznullint", "~zznegative", "~zzcount",
-		"~zznopointer", "~zznopointer2", "~zznoprotect", "~zznoloc", "~zznoobj", "~zzprotinv", "~zznotable",
-		"~zzolditer", "~zzoldhunt",
-		"~zzpage", "~zzpagelines",
-		"~zzloop",
-		"~zzdeep", "~zzjump", "~zzstack",
-		"~zzqueue -1", "~zzqueue 0", "~zzqueue 19", "~zzqueue 20", "~zzqueue 21",
-		"~zzwalktrigger -1", "~zzwalktrigger 0", "~zzwalktrigger 20",
-		// the content's own [debugproc,error] and a script error of its own making
-		"~error an error of the player's own",
-	} {
-		h.cheatTick(a, cheat)
-		h.idle(3)
-	}
 	h.idle(4)
 }

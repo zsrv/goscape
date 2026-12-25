@@ -3,15 +3,18 @@ package world
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+
+	packmaps "github.com/zsrv/goscape/pkg/pack/maps"
 )
 
-// ref225Cache is the rev-225 reference cache (Server225_2/engine at the
-// Arc-26 byte-parity baseline). Tests that load game configs must use this
-// helper rather than a realCacheDir helper: the git common-dir fallback
-// that realCacheDir used can resolve a different revision's data/pack (e.g.
-// a 245.2-format pack from the main checkout) which panics in rev-225's
-// NPC/component decoders (config code 99 = unrecognized for this revision).
+// ref225Cache is the rev-225 reference cache: what the pinned Engine-TS packs
+// from the pinned Content. ALL modules/world tests that read a packed cache
+// resolve it here, never the repo's own data/pack: that is generated output of
+// whichever revision was packed last, and the numbering of the script commands
+// differs between revisions, so another revision's script.dat would run as
+// other commands.
 //
 // Resolved from GOSCAPE_REF225_DIR (pointing at .../engine, pack derived as
 // data/pack); returns "" when the env var is unset.
@@ -22,16 +25,84 @@ func ref225Cache() string {
 	return ""
 }
 
+// ref225Content is the rev-225 Content worktree (the source maps/ tree the
+// reference toolchain packs). The reference engine keeps its server-side maps
+// in one file, data/pack/server/maps (src/io/BlobStore.ts), which goscape
+// neither writes nor reads, so there is no loose maps directory. The
+// map-dependent collision and pathing tests therefore take LOOSE maps from
+// this Content tree through goscape's own pkg/pack/maps packer (see
+// packTestServerMapsLoose). The other cache data (loc.dat, script.dat, ...)
+// still resolves from ref225Cache, which has it.
+//
+// Resolved from GOSCAPE_REF225_DIR (content derived as a sibling of
+// .../engine); returns "" when the env var is unset.
+func ref225Content() string {
+	if ref := os.Getenv("GOSCAPE_REF225_DIR"); ref != "" {
+		return filepath.Join(ref, "..", "content")
+	}
+	return ""
+}
+
 // ref225CacheDir returns the reference cache-pack dir, skipping the test when
 // GOSCAPE_REF225_DIR is unset or the reference checkout is not present.
 func ref225CacheDir(t *testing.T) string {
 	t.Helper()
 	cache := ref225Cache()
 	if cache == "" {
-		t.Skip("Server225_2 cache unavailable: GOSCAPE_REF225_DIR not set")
+		t.Skip("Server225-ref cache unavailable: GOSCAPE_REF225_DIR not set")
 	}
 	if _, err := os.Stat(cache); err != nil {
-		t.Skipf("Server225_2 cache unavailable: %v", err)
+		t.Skipf("Server225-ref cache unavailable: %v", err)
 	}
 	return cache
+}
+
+var (
+	looseMapsOnce sync.Once
+	looseMapsDir  string
+	looseMapsErr  error
+)
+
+// packTestServerMapsLoose packs the rev-254 Content's maps into a temporary
+// cache directory with the loose server/maps/ layout (m/l/n/o + CSVs) that
+// gamemap.Init reads, using goscape's own pkg/pack/maps packer — the exact
+// production path, byte-parity-verified at plan Task T20.
+//
+// The reference engine cache keeps maps in one file, server/maps, so it
+// has no loose server/maps/. This helper restores that loose layout for the
+// map-dependent collision/pathing tests (NAI-95, NAI-101) without reading the
+// upstream build-infra zip. The result is cached per test process (~1.3s to
+// pack all 483 mapsquares) and shared via t.TempDir-independent storage
+// (os.MkdirTemp) so it survives across the subtests of every caller.
+//
+// Skips the test when the Content worktree is absent.
+func packTestServerMapsLoose(t *testing.T) string {
+	t.Helper()
+	content := ref225Content()
+	if content == "" {
+		t.Skip("Server225-ref content unavailable: GOSCAPE_REF225_DIR not set")
+	}
+	if _, err := os.Stat(filepath.Join(content, "maps")); err != nil {
+		t.Skipf("Server225-ref content maps unavailable: %v", err)
+	}
+	looseMapsOnce.Do(func() {
+		out, err := os.MkdirTemp("", "goscape-loosemaps-")
+		if err != nil {
+			looseMapsErr = err
+			return
+		}
+		// PackServerMaps writes only the loose server m/l/n/o streams + CSVs
+		// that gamemap.Init reads — the same byte-parity-verified encoders the
+		// production Pack uses, without the worldmap rebuild or NPC validation
+		// (which would need config artifacts these collision tests don't load).
+		if err := packmaps.PackServerMaps(content, out); err != nil {
+			looseMapsErr = err
+			return
+		}
+		looseMapsDir = out
+	})
+	if looseMapsErr != nil {
+		t.Fatalf("packTestServerMapsLoose: %v", looseMapsErr)
+	}
+	return looseMapsDir
 }

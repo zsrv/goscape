@@ -131,9 +131,7 @@ Every event envelope in `pkg/eventspb` carries two **origin** fields beside
 `world_id`/`account_id`: `revision`, the wire revision of the binary that
 emitted it (`revision.Expected`), and `profile`, the emitting module's
 configured deployment profile (`world.node_profile`, or the originating
-world's profile off the request in `modules/login`; `modules/friends` serves
-one profile, which `WorldConnect` pins to the world's, so it stamps its own
-`friends.node_profile`).
+world's profile off the request in `modules/login` and `modules/friends`).
 One world id can be served by several revisions and profiles at once and
 account ids are global across profiles, so neither pair alone identifies where
 an event came from. `0` / `""` mean the record predates these fields. Every

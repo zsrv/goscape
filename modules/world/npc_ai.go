@@ -54,14 +54,29 @@ func (n *Npc) turn(s *Server) {
 	// === Movement / interaction (NAI-11) ===
 	n.processMovementInteraction(s)
 
-	// PORTING-EXCEPTION (M3, npc-validateDistanceWalked): TS Npc.ts:184 calls
-	// validateDistanceWalked() here, which sets this.jump. But rsbuf.computeNpc
-	// (World.ts:1047-1073) passes npc.tele and never npc.jump — the NpcInfo
-	// protocol has no jump bit — so the NPC call is a no-op on the wire (note
-	// TS's own "Dev note: Is this necessary?"). goscape's Npc therefore has no
-	// jump field and intentionally omits the call. The player side (real wire
-	// effect via computePlayer) is ported in processValidateDistanceWalked. See
-	// docs/PORTING.md / fix-tracker M3.
+	// Reorient during the npc's own turn (not the post-movement processInfo
+	// sweep), so an npc that didn't take a turn this tick keeps its spawn
+	// orientation. TS Npc.ts:186-187 @4c95f87e (e31a8719): reorientEntity
+	// (faceAngle toward a player/npc) then reorient (face a loc/obj once
+	// stopped), then the FACE_ENTITY mask.
+	n.reorientEntity()
+	n.reorient()
+
+	// "// Update target facing" — TS Npc.ts:189 @2e3bcf43 (ee28c1aa):
+	// setFaceEntity() runs after processMovementInteraction/reorient,
+	// deriving faceEntity from the (possibly just-cleared/just-set) target.
+	n.setFaceEntity()
+
+	// rev-274: TS Npc.ts:186 calls validateDistanceWalked() at the NPC
+	// processing tail, which sets this.jump. The rev-274 NpcInfo add-leaf
+	// gained a jump bit (crate 66911610), so rsbuf.ComputeNpc now passes
+	// n.jump (World.ts:1048 @dee467c8 — npc.jump after npc.tele) and the flag
+	// reaches the wire. This was a documented dead-API skip pre-274 (the M3
+	// PORTING-EXCEPTION) because the NpcInfo protocol had no jump bit. The call
+	// is unconditional (TS Npc.ts:186 has no EXACT_MOVE gate — that's the
+	// player-only World.ts:733 path). jump is reset each tick in
+	// resetPathingEntity (npc_masks.go).
+	n.validateDistanceWalked()
 }
 
 // fireNpcLifecycle runs the once-per-cycle lifecycle transition (respawn /
@@ -86,14 +101,14 @@ func (s *Server) fireNpcLifecycle(n *Npc) (fired bool) {
 				"lifecycle", n.lifecycle,
 				"err", r,
 				"stack", string(debug.Stack()))
-			n.lifecycleTick = 1 // TS setLifeCycle(1): retry next tick
+			n.setLifeCycle(1) // TS Npc.ts:148: retry next tick
 			fired = true
 		}
 	}()
 	switch n.lifecycle {
 	case NpcLifecycleRespawn:
 		if n.dead {
-			// Respawn NPC (npc_del) — TS Npc.ts:124-127:
+			// Respawn NPC (npc_del) — TS Npc.ts:123-126:
 			//   if (!this.isActive) { World.addNpc(this, -1, false); }
 			// addNpc does all of it: moves to (startX, startZ), re-activates,
 			// enters the zone, plants collision at the start tile, runs
@@ -110,7 +125,7 @@ func (s *Server) fireNpcLifecycle(n *Npc) (fired bool) {
 			// it died on, so n.level is left alone here as well.
 			_ = s.addNpc(n, -1, false) // err only on slot-full; firstSpawn=false skips alloc
 		} else {
-			// Revert NPC (npc_changetype) — TS Npc.ts:128-131.
+			// Revert NPC (npc_changetype) — TS Npc.ts:127-130.
 			n.revertType()
 		}
 		return true
@@ -137,6 +152,9 @@ func (s *Server) fireNpcLifecycle(n *Npc) (fired bool) {
 
 // QueueWaypoint clears any existing path and sets a single destination.
 // Exported for use by pkg/script's ActiveNpc adapter (NAI-36).
+// Mirrors TS PathingEntity.queueWaypoint (PathingEntity.ts:253-256 @dee467c8).
+// Upstream #100 deleted the AllowRepath mechanism (and the
+// setAllowRepath(BEFOREDEST) tail).
 func (n *Npc) QueueWaypoint(x, z int) {
 	n.waypoints[0] = coordgrid.PackCoord(n.level, x, z)
 	n.waypointIndex = 0
@@ -147,17 +165,16 @@ func (n *Npc) QueueWaypoint(x, z int) {
 // cross-reference (*Player).queueWaypoints (modules/world/movement.go).
 //
 // Reverses the input on copy so that internal storage is [dest, …, first_step].
-// stepOnce reads waypoints[waypointIndex] starting at n-1 (= first_step) and
+// validateAndAdvanceStep reads waypoints[waypointIndex] starting at n-1 (= first_step) and
 // decrements toward 0 (= dest). Truncation drops far-from-dest entries when
 // input exceeds the waypoint buffer cap (TS-faithful).
 //
 // Unexported because external script-VM callers use QueueWaypoint
 // (single-step) only.
+//
+// Empty input clears the path (index stays -1). Upstream #100 deleted the
+// AllowRepath mechanism (and the setAllowRepath(BEFOREDEST) tail).
 func (n *Npc) queueWaypoints(packed []int) {
-	if len(packed) == 0 {
-		n.waypointIndex = -1
-		return
-	}
 	index := -1
 	for input, output := len(packed)-1, 0; input >= 0 && output < len(n.waypoints); input, output = input-1, output+1 {
 		n.waypoints[output] = packed[input]

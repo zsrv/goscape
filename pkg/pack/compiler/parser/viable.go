@@ -25,8 +25,7 @@ import (
 // `$a` as an expression statement stops at the first). Instead of teaching
 // it ANTLR's lookahead case by case, the position is worked out from the
 // grammar itself: grammarRules below is RuneScriptParser.g4 as bundled by
-// @lostcityrs/runescript 0.9.4 (a script has a one-word name, there is no
-// binary literal, and no number names a variable), rule for rule, and firstNonViable runs an
+// @lostcityrs/runescript 0.9.7, rule for rule, and firstNonViable runs an
 // Earley recognizer over the file's tokens and returns the first one the
 // grammar cannot take.
 
@@ -40,9 +39,10 @@ import (
 const grammarRules = `
 scriptFile: scripts EOF
 scripts: ε | scripts script
-script: LBRACK identifier COMMA identifier mulOpt RBRACK header statements
+script: LBRACK identifier COMMA scriptName mulOpt RBRACK header statements
 mulOpt: ε | MUL | STARCALL | STAREITHER
 header: ε | LPAREN parameterListOpt RPAREN | LPAREN parameterListOpt RPAREN LPAREN typeListOpt RPAREN
+scriptName: identifier | scriptName identifier
 parameterListOpt: ε | parameterList
 parameterList: parameter | parameterList COMMA parameter
 parameter: IDENTIFIER DOLLAR advancedIdentifier | TYPE_ARRAY DOLLAR advancedIdentifier
@@ -79,12 +79,12 @@ localVariable: DOLLAR advancedIdentifier
 localArrayVariable: DOLLAR advancedIdentifier parenthesis
 gameVariable: MOD advancedIdentifier | DOTMOD advancedIdentifier
 constantVariable: CARET advancedIdentifier
-literal: INTEGER_LITERAL | HEX_LITERAL | COORD_LITERAL | BOOLEAN_LITERAL | CHAR_LITERAL | NULL_LITERAL
+literal: INTEGER_LITERAL | HEX_LITERAL | BIN_LITERAL | COORD_LITERAL | BOOLEAN_LITERAL | CHAR_LITERAL | NULL_LITERAL
 joinedString: QUOTE_OPEN stringParts QUOTE_CLOSE
 stringParts: ε | stringParts stringPart
 stringPart: STRING_TEXT | STRING_TAG | STRING_CLOSE_TAG | STRING_PARTIAL_TAG | STRING_P_TAG | STRING_EXPR_START expression STRING_EXPR_END
 identifier: IDENTIFIER | HEX_LITERAL | BOOLEAN_LITERAL | NULL_LITERAL | COORD_LITERAL | MAPZONE_LITERAL | TYPE_ARRAY | SWITCH_TYPE | DEF_TYPE | DEFAULT
-advancedIdentifier: identifier | IF | ELSE | WHILE | RETURN | CALC
+advancedIdentifier: identifier | INTEGER_LITERAL | IF | ELSE | WHILE | RETURN | CALC
 starArguments: LPAREN expressionListOpt RPAREN
 headerParameters: LPAREN parameterListOpt RPAREN
 headerTypes: LPAREN typeListOpt RPAREN
@@ -92,10 +92,10 @@ starAsCall: MUL starArguments LPAREN
 starAsProduct: MUL arithmetic RPAREN
 `
 
-// starCallSign is the `*` of `name*(…)(…)` once tagStarCalls has told it from a
+// starCall is the `*` of `name*(…)(…)` once tagStarCalls has told it from a
 // multiplication sign: a token type of this file's own, STARCALL in
 // grammarRules.
-const starCallSign = lexer.TokenType(62)
+const starCall = lexer.TokenType(62)
 
 // starEither is a `*` after a name read both ways at once — the star of a
 // star command's call and a multiplication sign: what the grammar itself
@@ -132,7 +132,7 @@ var parserGrammar = sync.OnceValue(func() *grammar {
 	for t := lexer.EOF; t.String() != "?"; t++ {
 		tokens[t.String()] = int(t)
 	}
-	tokens["STARCALL"] = int(starCallSign)
+	tokens["STARCALL"] = int(starCall)
 	tokens["STAREITHER"] = int(starEither)
 	rules := map[string]int{}
 	var lines [][2]string
@@ -245,7 +245,7 @@ type earleySet struct {
 // group the grammar cannot get through therefore fails where the grammar
 // stops, not at a `*` on the way: `if ((a*b) = 1)` reports the `b`, where
 // `if (a*b = 1)` and `if ((1 = a*b))` report the `*` (RUN: fixture vectors
-// r-first-*). The same goes for a statement that can still be an
+// h10-08114, r-star-grp-*). The same goes for a statement that can still be an
 // assignment and an expression: `$x(a* 1)` reports the `1` (r-open-*).
 func firstNonViable(types []lexer.TokenType) int {
 	return firstStop(types).at
@@ -375,7 +375,7 @@ func inOpenGroup(types []lexer.TokenType, groups []groupKind, at int) bool {
 //     come to its end: the report is made later, after a look at the next
 //     token.)
 //
-// RUN against the bundled runescript 0.9.4: fixture vectors r-open-*, every
+// RUN against the bundled runescript 0.9.7: fixture vectors r-open-*, every
 // prefix of those and of the other statements and expressions before 33
 // tokens.
 func inOpenDecision(types []lexer.TokenType, marks *parseMarks, at int) bool {
@@ -572,7 +572,7 @@ func recognize(rule string, types []lexer.TokenType, marks *parseMarks) (matched
 
 // tagStarCalls tells the `*` of a `name*(…)(…)` call from a multiplication
 // sign, the way the reference's parser ends up doing it, and returns types
-// with the former retyped starCallSign.
+// with the former retyped starCall.
 //
 // The grammar has both
 //
@@ -600,8 +600,9 @@ func recognize(rule string, types []lexer.TokenType, marks *parseMarks) (matched
 //     `mes(tostring(null*(1)));` reports the missing second `(` at the `)`,
 //     where `mes(tostring(foo*(1)));` reports the `*`.
 //
-// RUN against the bundled runescript 0.9.4: fixture vectors r-first-*
-// and r-open-*.
+// RUN against the bundled runescript 0.9.7: fixture vectors n-star-* and
+// r-star-* (40 forms in a statement, in calc, as an argument, in a
+// condition).
 func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches map[int]int) {
 	out := types
 	reaches = map[int]int{}
@@ -610,7 +611,7 @@ func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches ma
 		// without a `(` behind it the call reading stops at once, and still
 		// wins over two plain readings of a literal name that the context
 		// cannot continue (`%v = null*` + anything that could be multiplied:
-		// "missing '('" at the next token; RUN, r-first-*).
+		// "missing '('" at the next token; RUN, r-star-lit-*).
 		if types[i] != lexer.MUL || !starAfterName(types, i) {
 			continue
 		}
@@ -659,7 +660,7 @@ func tagStarCalls(types []lexer.TokenType) (tagged []lexer.TokenType, reaches ma
 			if &out[0] == &types[0] {
 				out = append([]lexer.TokenType(nil), types...)
 			}
-			out[i] = starCallSign
+			out[i] = starCall
 		}
 	}
 	return out, reaches

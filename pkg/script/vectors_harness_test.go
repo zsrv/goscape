@@ -3,7 +3,9 @@ package script
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/zsrv/goscape/pkg/util/random"
 	"log/slog"
 	"maps"
 	"net/url"
@@ -14,21 +16,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/util/random"
-
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/fonttype"
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
 // This file replays testdata/ts225_*_vectors.txt: calls of the real command
-// handlers of Engine-TS at the rev-225 pin (e1dea19f), RUN under bun on a
+// handlers of Engine-TS at the rev-274 pin (1d25566c), RUN under node on a
 // real ScriptState by testdata/ts225gen, one call per line. Each file starts
 // with a description of its columns. For every line the Go handler is given
 // the same operand, the same bound entities, the same stacks, and must leave
-// the same stacks, fail with an error of exactly the text the TS handler
-// threw, make the same requests of the entities and the world, and change the
-// script state the same way.
+// the same stacks, throw an error with the same message, make the same requests of
+// the entities and the world, and change the script state the same way.
 //
 // The entities are this package's mocks wrapped by the generated recorders
 // of vectors_recmock_test.go, so "the same requests" means the same calls
@@ -50,8 +49,7 @@ type vecRow struct {
 	wantInts    string
 	wantStrs    []string
 	wantEffects string
-	raw         string // the message thrown
-	at          string // where the reference threw it
+	raw         string
 }
 
 func (r *vecRow) String() string {
@@ -113,10 +111,10 @@ func parseVectors(t *testing.T, data string) *vecFile {
 		case strings.HasPrefix(line, "#"):
 		default:
 			p := strings.Split(line, "\t")
-			if len(p) != 12 {
+			if len(p) != 11 {
 				t.Fatalf("line %d: %d fields", i+1, len(p))
 			}
-			r := vecRow{line: i + 1, op: p[0], operand: f.tok(t, p[1]), setup: p[2], args: p[4], outcome: p[6], wantInts: p[7], wantEffects: p[9], raw: p[10], at: p[11]}
+			r := vecRow{line: i + 1, op: p[0], operand: f.tok(t, p[1]), setup: p[2], args: p[4], outcome: p[6], wantInts: p[7], wantEffects: p[9], raw: p[10]}
 			if r.setup == "-" {
 				r.setup = ""
 			}
@@ -180,15 +178,6 @@ func newVecConfigs() *vecConfigs {
 		dbRows:   map[int]*objtype.DbRowType{},
 		extra:    map[string][]json.RawMessage{},
 	}
-}
-
-// VarpName is the varp's debug name: `%${varpType.debugname} requires
-// protected access` (CoreOps.ts:51).
-func (c *vecConfigs) VarpName(id int) (string, bool) {
-	if v := c.varps[id]; v != nil {
-		return v.DebugName, true
-	}
-	return "", false
 }
 
 func (c *vecConfigs) DbTableType(id int) *objtype.DbTableType { return c.dbTables[id] }
@@ -356,6 +345,9 @@ func (c *vecConfigs) add(kind string, js []byte) error {
 		Len           []int
 		Advance       []int
 		Transmit      bool
+		Basevar       int
+		Startbit      int
+		Endbit        int
 	}
 	if err := json.Unmarshal(js, &v); err != nil {
 		return err
@@ -1010,6 +1002,79 @@ func (fx *vecFixture) stateDiff(a, b vecSnapshot) []string {
 	return out
 }
 
+// vecClassify names the class of a handler error exactly as the generator
+// names the class of a TS throw (harness.mts kind()), from the same message:
+// a handler's error carries the reference's text (RefError), and the replay
+// compares that text itself; the class is only the label the deliberate
+// differences are keyed on.
+func vecClassify(err error) string {
+	msg := err.Error()
+	if errors.Is(err, ErrReferenceTypeError) {
+		return "typeerror"
+	}
+	if _, ok := errors.AsType[*RefError](err); !ok {
+		// a condition only goscape raises (the run-time pointer guard): its
+		// wording is goscape's own
+		switch {
+		case errors.Is(err, ErrScriptNotProtected):
+			return "protect"
+		case errors.Is(err, ErrNoActivePlayer), errors.Is(err, ErrNoActivePlayer2):
+			return "player"
+		case errors.Is(err, ErrNoActiveNpc):
+			return "npc"
+		}
+	}
+	for _, c := range vecKinds {
+		if m := c.re.FindStringSubmatch(msg); m != nil {
+			if len(m) > 1 {
+				return c.kind + strings.ToLower(m[1])
+			}
+			return c.kind
+		}
+	}
+	return "other"
+}
+
+var vecKinds = func() []struct {
+	re   *regexp.Regexp
+	kind string
+} {
+	var out []struct {
+		re   *regexp.Regexp
+		kind string
+	}
+	for _, c := range [][2]string{
+		{`null active_player|player is null|No (?:primary|secondary) active_player`, "player"},
+		{`null active_npc|No (?:primary|secondary) active_npc`, "npc"},
+		{`null active_loc`, "loc"},
+		{`null active_obj`, "obj"},
+		{`requires protected access`, "protect"},
+		{`An input for an? (\w+) type was not valid`, "bad:"},
+		{`An input for an? (\w+) was out of range`, "bad:"},
+		{`input number was null`, "null"},
+		{`input number was negative`, "negative"},
+		{`input string was null`, "strnull"},
+		{`is not safe to use in this trigger`, "trigger"},
+		{`^unimplemented$`, "unimplemented"},
+		{`Unable to find (?:queue|timer) script|unable to find proc`, "noscript"},
+		{`^stack overflow$`, "overflow"},
+		{`No table selected`, "notable"},
+		{`Tuple index out-of-bounds`, "tuple"},
+		{`Type validation error`, "enumtype"},
+		{`attempted to use invalid (?:player|npc) uid`, "baduid"},
+		{`^Invalid op(?:loc|npc|obj|player)`, "badop"},
+		{`^Invalid npc\.$`, "badnpc"},
+		{`^Invalid idk slot`, "badslot"},
+		{`tried to use an old iterator`, "olditer"},
+	} {
+		out = append(out, struct {
+			re   *regexp.Regexp
+			kind string
+		}{regexp.MustCompile(c[0]), c[1]})
+	}
+	return out
+}()
+
 // vecEffectsWithResult are the interface calls that return something and
 // are requests all the same.
 var vecEffectsWithResult = map[string]bool{
@@ -1041,9 +1106,6 @@ func (fx *vecFixture) effects(before, after vecSnapshot) []string {
 	return append(out, fx.stateDiff(before, after)...)
 }
 
-// vecMaxFails is how many differing rows a replay prints.
-var vecMaxFails = 40
-
 // replayVectors runs every row of data against the Go handlers.
 func replayVectors(t *testing.T, data string, opts *vecOptions) {
 	t.Helper()
@@ -1055,6 +1117,11 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 
 	used := map[string]int{}
 	fails := 0
+	var ptrChecks vecPtrChecks
+	defer func() {
+		t.Logf("compiler pointer table: %d refusals by the run-time guard alone, each with less bound than the compiler requires; %d successful calls of a pointer-setting command",
+			ptrChecks.refusals, ptrChecks.sets)
+	}()
 	for i := range file.rows {
 		row := &file.rows[i]
 		op, ok := ScriptOpcodeMap[row.op]
@@ -1124,13 +1191,15 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 				}
 			}()
 			if err := handler(fx.s); err != nil {
-				outcome = "throw " + strconv.Quote(vecFromLatin1(err.Error()))
+				// the class, then the message itself, word for word
+				outcome = "throw:" + vecClassify(err) + " " + strconv.Quote(err.Error())
 			} else {
 				outcome = "ok"
 			}
 		}()
 		fx.rec.off = true
 		after := fx.snapshot()
+		vecCheckCompilerPointers(fx, op, outcome, fx.s.Pointers, &ptrChecks)
 
 		ints := make([]string, 0, fx.s.ISP)
 		for _, v := range fx.s.IntStack[:fx.s.ISP] {
@@ -1154,7 +1223,7 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 		}
 		wantOutcome := row.outcome
 		if strings.HasPrefix(wantOutcome, "throw:") {
-			wantOutcome = "throw " + strconv.Quote(row.raw)
+			wantOutcome += " " + strconv.Quote(vecToLatin1(t, row.raw))
 		}
 		want := fmt.Sprintf("%s | ints [%s] | strs %q | %s", wantOutcome, wantInts, wantStrs, vecCanonAll(wantEffects))
 		if got == want {
@@ -1167,12 +1236,12 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 			}
 		}
 		fails++
-		if fails <= vecMaxFails {
+		if fails <= 40 {
 			t.Errorf("%s\n   got  %s\n   want %s", row, got, want)
 		}
 	}
-	if fails > vecMaxFails {
-		t.Errorf("... and %d more", fails-vecMaxFails)
+	if fails > 40 {
+		t.Errorf("... and %d more", fails-40)
 	}
 	t.Logf("%d calls replayed, %d differ", len(file.rows), fails)
 	if len(file.rows) != opts.rows {
@@ -1180,5 +1249,97 @@ func replayVectors(t *testing.T, data string, opts *vecOptions) {
 	}
 	if !maps.Equal(used, opts.want) && fails == 0 {
 		t.Errorf("deliberate differences used: %v, want %v", used, opts.want)
+	}
+}
+
+// vecPtrChecks counts what vecCheckCompilerPointers looked at.
+type vecPtrChecks struct{ refusals, sets int }
+
+// vecSetupFacts are the compiler's pointers a row's set-up letters stand for.
+var vecSetupFacts = map[rune]string{
+	'p': "active_player", 'P': "p_active_player", 'q': "active_player2", 'Q': "p_active_player2",
+	'n': "active_npc", 'm': "active_npc2", 'l': "active_loc", 'k': "active_loc2", 'o': "active_obj", 'j': "active_obj2",
+}
+
+var vecPtrTables *ptrTables
+
+// vecCheckCompilerPointers holds every replayed call against the compiler's
+// table (ScriptOpcodePointers.ts, testdata/ts225_command_pointers.json), to
+// settle whether the run-time guard of DEVIATION SYNC289-D5 can refuse a
+// compiled script. The guard is three tests Engine-TS does not make:
+//
+//  1. requireActivePlayer / requireActivePlayer2 want the pointer BIT as well
+//     as the bound player. TS's getter throws on a null player and knows no
+//     bit, so the test is the reference's as long as a bound player always
+//     has its bit: checked here after every call. (The npc, loc and obj
+//     commands test the bound entity only, as the reference's getters do.)
+//  2. requireProtectedActivePlayer wants protected access. A call that only
+//     goscape refuses for it — the reference handler, RUN, did something
+//     else — must have LESS bound than the compiler requires of the command,
+//     so that no compiled script makes it; and a command the table says
+//     grants protected access must, when it answers true, leave it granted.
+//  3. DB_FINDNEXT / DB_FIND_REFINE want find_db: the same two checks.
+//
+// A dot command the table has no *2 entry for is no command to the compiler
+// (LoadSpecialSymbols registers ".name" only then): no compiled script
+// contains it, and its rows are skipped.
+func vecCheckCompilerPointers(fx *vecFixture, op Opcode, outcome string, after Pointer, n *vecPtrChecks) {
+	t, row, s := fx.t, fx.row, fx.s
+	if s.Self != nil && after&PtrActivePlayer == 0 {
+		t.Errorf("%s: active_player is bound and its pointer is not set", row)
+	}
+	if s.Self2 != nil && after&PtrActivePlayer2 == 0 {
+		t.Errorf("%s: active_player2 is bound and its pointer is not set", row)
+	}
+	if vecPtrTables == nil {
+		vecPtrTables = loadPtrTables(t)
+	}
+	onlyGoscape := func(class string) bool {
+		return strings.HasPrefix(outcome, class) && !strings.HasPrefix(row.outcome, class)
+	}
+	cmd, ok := vecPtrTables.commands[op]
+	if !ok {
+		if onlyGoscape("throw:protect") && op >= 100 {
+			t.Errorf("%s: only goscape refuses it for protected access, and the compiler requires no pointer of it", row)
+		}
+		return
+	}
+	c := cmd[0]
+	if row.operand == 1 {
+		if c = cmd[1]; c == nil {
+			return
+		}
+	}
+	var bound ptrFacts
+	for _, letter := range row.setup {
+		bound |= ptrFact(vecSetupFacts[letter])
+	}
+	if onlyGoscape("throw:protect") || onlyGoscape("throw:player") {
+		n.refusals++
+		if need := c.require & (1<<10 - 1); bound&need == need {
+			t.Errorf("%s: only goscape refuses it (%s; TS: %s) although everything the compiler requires (%s) is bound", row, outcome, row.outcome, c.require)
+		}
+	}
+	if strings.Contains(outcome, "find_db") && !strings.Contains(row.raw, "find_db") {
+		n.refusals++
+		if c.require&ptrFact("find_db") == 0 {
+			t.Errorf("%s: only goscape refuses it for find_db, which the compiler does not require of it", row)
+		}
+	}
+	if outcome != "ok" || c.set == 0 {
+		return
+	}
+	if c.conditional && (s.ISP == 0 || s.IntStack[s.ISP-1] != 1) {
+		return
+	}
+	n.sets++
+	for name, bits := range map[string]Pointer{
+		"p_active_player":  PtrProtectedActivePlayer | PtrGuardProtected,
+		"p_active_player2": PtrProtectedActivePlayer2 | PtrGuardProtected2,
+		"find_db":          PtrFindDb,
+	} {
+		if c.set&ptrFact(name) != 0 && after&bits == 0 {
+			t.Errorf("%s: succeeded and left %s unset, which the compiler takes to be set after it", row, name)
+		}
 	}
 }

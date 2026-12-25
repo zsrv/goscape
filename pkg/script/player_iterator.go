@@ -17,11 +17,20 @@ const (
 
 // PlayerIterator is the script-VM iterator state for the player
 // iterator family (HUNTALL only at NAI-35). Lifetime: single-tick.
-// Created by HUNTALL; consumed by HUNTNEXT.
+// Created by HUNTALL (stored in the typed s.playerIterator); consumed by
+// HUNTNEXT.
 //
 // Mirrors NpcIterator template (pkg/script/npc_iterator.go) closely:
 // same lazy zone-walking shape, same Stale check, same exhaustion
 // semantics. PlayerLookup.ZonePlayerCursor provides the live per-zone walk.
+//
+// Equivalence note (254 pin-advance 2e3bcf43): PlayerIterator is the Go
+// equivalent of TS's PlayerHuntAllCommandIterator (ScriptIterators.ts:
+// 174-230 @2e3bcf43 — the same scan the 244-era HuntIterator PLAYER branch
+// performed). Both perform the same descending zone scan, same
+// getAllPlayersSafe(true), same player-as-src LoS argument order. The
+// 244-era untyped shared s.huntIterator is gone — TS restored the typed
+// ScriptState.playerIterator field (ScriptState.ts:124 @2e3bcf43).
 type PlayerIterator struct {
 	mode          PlayerIteratorMode
 	creationTick  int
@@ -132,7 +141,7 @@ func (it *PlayerIterator) Next(now int) (ActivePlayer, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, errOldIterator("HuntIterator")
+			return nil, false, errOldIterator("HuntIterator") // PlayerHuntAllCommandIterator, ScriptIterators.ts:209 @1d25566c
 		}
 		if it.passesFilter(p) {
 			return p, true, nil

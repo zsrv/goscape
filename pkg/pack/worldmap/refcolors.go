@@ -3,12 +3,10 @@
 // CSV/font/sprite assets.
 package worldmap
 
-// refColors is the 79-entry hardcoded floor-color palette from TS
-// Worldmap.ts:533-613 (lines 534-612 inclusive carry one [edge, fill]
-// pair each). Each row is [edgeColor, fillColor] as u32.
-// Ordering matches FloType id ordering — if Content adds a new
-// flo before this is in sync, the packer will panic on out-of-
-// range access. Update both Content and this table together.
+// refColors is refColors of tools/pack/map/Worldmap.ts @ba0a2ae0: the edge
+// and the fill colour of every floor type, in the order of their ids. The
+// packer panics on a floor type past the end, so a new one in the content
+// needs a row here.
 var refColors = [79][2]uint32{
 	{0x00000038, 0x009c8f8e}, // cliff
 	{0x00000016, 0x004a4242}, // cliff2

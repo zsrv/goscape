@@ -17,29 +17,13 @@ import (
 // stamps fallbackDrainTimeout on the socket instead, so teardown stays
 // bounded without discarding the queued bytes the drain exists to deliver.
 //
-// Which cap binds depends on the frame size. On this revision the game
-// client is the ONLY producer: rev-225's world has no in-process OnDemand
-// TCP path (no ClientStateOndemand, no odClient) — cache downloads are
-// served by the separate modules/ondemand HTTP server, which never touches
-// this writer. A stalled game client, whose frames are large, trips the
-// byte cap (1 MiB) long before the 512-slot cap.
-//
-// DEVIATION SEC1-D3 (continued): on rev-274 the small-frame OnDemand
-// producer consulted Backlogged and yielded at the soft high-water mark so
-// a slow downloader was served slowly instead of disconnected. rev-225 has
-// no such producer, so Backlogged is retained (see below) but currently
-// has no consumer in this package.
+// Which cap binds depends on the frame size: a stalled game client, whose
+// frames are large, trips the byte cap (1 MiB) long before the slots run out.
+// Nothing else writes here: this revision's client loads its files over HTTP
+// (modules/ondemand) and its maps in game packets.
 const (
 	maxOutboundQueueSlots = 512
 	maxOutboundQueueBytes = 1 << 20
-
-	// Soft thresholds a producer consults (via Backlogged) to yield
-	// before it reaches the hard caps above. Half of each cap leaves the
-	// same amount of headroom again for producers that cannot yield —
-	// the tick goroutine's own per-player frames, which must never be
-	// dropped just because a cache download is in flight.
-	outboundHighWater      = maxOutboundQueueBytes / 2
-	outboundHighWaterSlots = maxOutboundQueueSlots / 2
 )
 
 // fallbackDrainTimeout bounds teardown when writeTimeout <= 0 has turned
@@ -75,30 +59,15 @@ const (
 // tick goroutine inside net.Conn.Write (SEC1 M-2).
 //
 // Single producer (whoever owns bufw: the conn goroutine pre-login, the
-// tick goroutine post-login — each already serialised by the existing
-// ownership rules), single consumer (the goroutine). Close is safe from
-// any goroutine.
+// tick goroutine post-login — serialised by the existing ownership rules),
+// single consumer (the goroutine). Close is safe from any goroutine.
 type outboundWriter struct {
 	conn         net.Conn
 	writeTimeout time.Duration
 	log          *slog.Logger
 
-	// closeDelay is how long the socket stays open after Close has drained
-	// it: TS TcpClientSocket.close (TcpClientSocket.ts:19-23 @e1dea19f) is
-	//
-	//	this.state = -1;
-	//	setTimeout(() => this.socket.end(), 1000); // give time to acknowledge and receive packets
-	//
-	// so a client that was logged out, or refused at login, sees the
-	// connection end a second after the last byte, not with it. Zero (a
-	// writer built without a Server) closes at once. Abort cuts it short.
-	closeDelay time.Duration
-
 	queue chan []byte
 	done  chan struct{}
-	abort chan struct{}
-	// abortOnce guards abort; Abort is safe from any goroutine.
-	abortOnce sync.Once
 
 	mu     sync.Mutex // guards queued, state, failed
 	queued int
@@ -117,7 +86,6 @@ func newOutboundWriter(conn net.Conn, writeTimeout time.Duration, log *slog.Logg
 		log:          log,
 		queue:        make(chan []byte, maxOutboundQueueSlots),
 		done:         make(chan struct{}),
-		abort:        make(chan struct{}),
 	}
 }
 
@@ -160,19 +128,6 @@ func (o *outboundWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Backlogged reports whether the queue has passed its soft high-water
-// mark, i.e. whether a producer that can yield should stop feeding it.
-// It is advisory: Write still accepts frames above the mark, right up to
-// the hard cap. Only optional producers consult it, and rev-225 has none
-// (see the DEVIATION SEC1-D3 note at the top of this file: the rev-274
-// OnDemand producer this was built for does not exist on this branch).
-// The tick goroutine's frames are not optional and are never withheld.
-func (o *outboundWriter) Backlogged() bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.queued >= outboundHighWater || len(o.queue) >= outboundHighWaterSlots
-}
-
 // Close stops accepting writes and lets the writer goroutine drain what
 // is already queued under one writeTimeout budget before it closes the
 // socket. It does not wait for that drain — no caller of Close (least of
@@ -209,41 +164,11 @@ func (o *outboundWriter) Close() {
 	if !started {
 		// Nothing was ever written, so there is nothing to drain and no
 		// goroutine that will ever close the socket.
-		if o.closeDelay > 0 {
-			go func() {
-				o.linger()
-				_ = o.conn.Close()
-			}()
-			return
-		}
 		_ = o.conn.Close()
 		return
 	}
 	if o.writeTimeout <= 0 {
 		_ = o.conn.SetWriteDeadline(time.Now().Add(fallbackDrainTimeout))
-	}
-}
-
-// Abort closes the socket now, whatever Close is still waiting for. It is TS
-// TcpClientSocket.terminate (socket.destroy()), which is what the server does
-// when data arrives on a connection it has already closed (TcpServer.ts:30-33
-// @e1dea19f), and what there is left to do when the peer has gone first.
-// Idempotent and safe from any goroutine.
-func (o *outboundWriter) Abort() {
-	o.abortOnce.Do(func() { close(o.abort) })
-	_ = o.conn.Close()
-}
-
-// linger waits out closeDelay, or returns early on Abort.
-func (o *outboundWriter) linger() {
-	if o.closeDelay <= 0 {
-		return
-	}
-	t := time.NewTimer(o.closeDelay)
-	defer t.Stop()
-	select {
-	case <-t.C:
-	case <-o.abort:
 	}
 }
 
@@ -260,9 +185,7 @@ func (o *outboundWriter) run() {
 		// of the single budget drain() applies.
 		select {
 		case <-o.done:
-			if o.drain() {
-				o.linger()
-			}
+			o.drain()
 			return
 		default:
 		}
@@ -273,9 +196,7 @@ func (o *outboundWriter) run() {
 				return
 			}
 		case <-o.done:
-			if o.drain() {
-				o.linger()
-			}
+			o.drain()
 			return
 		}
 	}
@@ -285,10 +206,7 @@ func (o *outboundWriter) run() {
 // deadline, so a logout byte or login rejection flushed immediately
 // before closeConn still reaches the peer without letting a dead peer
 // hold the goroutine for one writeTimeout per frame.
-//
-// It reports whether everything was written: only then is there a peer to
-// keep the socket open for (see closeDelay).
-func (o *outboundWriter) drain() bool {
+func (o *outboundWriter) drain() {
 	// With deadlines disabled the socket already carries the
 	// fallbackDrainTimeout that Close stamped on it; leave it in force
 	// rather than clearing the only bound teardown has.
@@ -300,10 +218,10 @@ func (o *outboundWriter) drain() bool {
 		case buf := <-o.queue:
 			if _, err := o.conn.Write(buf); err != nil {
 				o.discardAll()
-				return false
+				return
 			}
 		default:
-			return true
+			return
 		}
 	}
 }

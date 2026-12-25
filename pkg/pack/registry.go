@@ -5,7 +5,8 @@ package pack
 // graphics) read from it after PackConfigs returns.
 //
 // Each EnsureX accessor lazily constructs on first call and memoizes.
-// Field names match the TS singleton names (InterfacePack → Interface).
+// Field names match the TS singleton names (InterfacePack → Interface,
+// MidiPack → Midi).
 //
 // NAI-213-D-REGISTRY-RETURN: TS exposes these as module-level singletons
 // (e.g. tools/pack/PackFile.ts:InterfacePack); goscape returns a
@@ -14,14 +15,12 @@ type Registry struct {
 	SrcDir string
 
 	// ValidateSources attaches the TS source-file validators to the file-
-	// backed packs (model, anim, base, synth, texture), as the shared
-	// `export const` registries in tools/pack/PackFile.ts:192-217 @e1dea19f
-	// do. The pack pipeline sets it (NewPackRegistry); the graphics/maps
-	// unpack tools construct validator-less local packs in TS
-	// (`new PackFile('model')`) and leave it false.
+	// backed packs (model, anim, base, midi, synth, texture). The pack
+	// pipeline sets it (NewPackRegistry); a tool that only reads the packs
+	// leaves it false.
 	ValidateSources bool
 
-	// Verify is the TS BUILD_VERIFY / BUILD_VERIFY_FOLDER / BUILD_VERIFY_PACK
+	// Verify is the TS build.verify / build.verifyFolder / build.verifyPack
 	// settings every stage that takes this Registry packs under. The zero
 	// value is the TS default, all on.
 	Verify Verify
@@ -29,7 +28,7 @@ type Registry struct {
 	Interface, Obj, Seq, Loc, Npc, Model, Anim, Base,
 	Synth, Texture, Varp, Varn, Vars, Inv, SpotAnim, Idk,
 	Flo, Category, Hunt, Param, DbTable, DbRow, MesAnim, Struct,
-	Enum, Script *PackFile
+	Midi, Enum, Script *PackFile
 }
 
 // NewPackRegistry returns the Registry the pack pipeline uses: packs reload
@@ -56,24 +55,25 @@ func (r *Registry) ensure(field **PackFile, packType string) (*PackFile, error) 
 	return pf, nil
 }
 
-// sourceValidator returns the validator TS registers for a file-backed pack
-// type, or nil for the types that have none here (the config families are
-// validated by generateConfigPackIndexes / validateConfigPack).
+// sourceValidator returns the validator of a pack whose ids belong to source
+// files, or nil for the types that have none here (the config families are
+// validated by syncConfigPackNames / generateConfigPackIndexes).
 //
-// TS source: tools/pack/PackFile.ts:192-217 @e1dea19f. This pin has no
-// animset, map or midi pack.
+// TS source: FILE_PACKS in tools/pack/Pipeline.ts @ba0a2ae0.
 func sourceValidator(srcDir, packType string, verify Verify) Validator {
 	switch packType {
 	case "interface":
 		return validateInterfacePack(verify)
-	case "anim":
-		return validateFilesPack([]string{srcDir + "/models"}, ".frame", false)
-	case "base":
-		return validateFilesPack([]string{srcDir + "/models"}, ".base", false)
 	case "model":
-		return validateFilesPack([]string{srcDir + "/models"}, ".ob2", true)
+		return validateFilesPack([]string{srcDir + "/models"}, ".ob2", verify)
+	case "anim":
+		return validateFilesPack([]string{srcDir + "/models"}, ".frame", verify)
+	case "base":
+		return validateFilesPack([]string{srcDir + "/models"}, ".base", verify)
+	case "midi":
+		return validateFilesPack([]string{srcDir + "/jingles", srcDir + "/songs"}, ".mid", verify)
 	case "synth":
-		return validateFilesPack([]string{srcDir + "/synth"}, ".synth", true)
+		return validateFilesPack([]string{srcDir + "/synth"}, ".synth", verify)
 	case "texture":
 		return validateImagePack(srcDir+"/textures", ".png", verify)
 	}
@@ -106,3 +106,4 @@ func (r *Registry) EnsureDbTable() (*PackFile, error)   { return r.ensure(&r.DbT
 func (r *Registry) EnsureDbRow() (*PackFile, error)     { return r.ensure(&r.DbRow, "dbrow") }
 func (r *Registry) EnsureMesAnim() (*PackFile, error)   { return r.ensure(&r.MesAnim, "mesanim") }
 func (r *Registry) EnsureStruct() (*PackFile, error)    { return r.ensure(&r.Struct, "struct") }
+func (r *Registry) EnsureMidi() (*PackFile, error)      { return r.ensure(&r.Midi, "midi") }

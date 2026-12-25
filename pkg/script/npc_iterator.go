@@ -35,22 +35,14 @@ const (
 // sight / type filters, so in a later tick any valid entity left anywhere in
 // the scan trips it, whether or not it would have been returned.
 //
-// ErrOldIterator is the class; the error an iterator returns carries the
-// reference's message, which names the iterator (errOldIterator).
-var ErrOldIterator = errors.New("tried to use an old iterator. Create a new iterator instead.")
+// ErrOldIterator is the class; the error itself carries the reference's
+// message, which names the iterator's class (errOldIterator).
+var ErrOldIterator = errors.New("old iterator")
 
-// errOldIterator is the throw itself: `[${name}] tried to use an old
-// iterator. Create a new iterator instead.` The npc_find* iterators say
-// NpcIterator, loc_find* LocIterator, obj_find* ObjIterator, and both
-// huntall iterators — PlayerHuntAllCommandIterator and
-// NpcHuntAllCommandIterator — say HuntIterator (ScriptIterators.ts:209, 272,
-// 332, 343, 380, 402 @e1dea19f).
-func errOldIterator(name string) error {
-	return refErr(ErrOldIterator, "["+name+"] tried to use an old iterator. Create a new iterator instead.")
-}
-
-// oldIterator is this iterator's errOldIterator.
-func (it *NpcIterator) oldIterator() error {
+// errOld is this iterator's throw: NpcHuntAllCommandIterator says
+// "[HuntIterator]" (ScriptIterators.ts:272 @1d25566c), NpcIterator
+// "[NpcIterator]" (:332, :343).
+func (it *NpcIterator) errOld() error {
 	if it.mode == NpcIteratorHuntAll {
 		return errOldIterator("HuntIterator")
 	}
@@ -329,7 +321,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, it.oldIterator()
+			return nil, false, it.errOld()
 		}
 		if it.passesFilter(npc) {
 			return npc, true, nil
@@ -339,7 +331,7 @@ func (it *NpcIterator) Next(now int) (ActiveNpc, bool, error) {
 
 // Drain runs the rest of the scan through yield inside ONE instruction — the
 // TS `for (const npc of iterator) { ... }` of NPC_FIND, NPC_FINDCAT, NPC_HUNT
-// and NPC_FINDEXACT (NpcOps.ts:102, 318, 364, 397) — and leaves the iterator
+// and NPC_FINDEXACT (NpcOps.ts:117, 318, 364, 397) — and leaves the iterator
 // finished, whether the scan ran out or yield returned false: a for-of that
 // is left early calls return() on the generator, so nothing can resume it.
 //
@@ -362,7 +354,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 				continue
 			}
 			if it.Stale(now) {
-				return it.oldIterator()
+				return it.errOld()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil
@@ -374,7 +366,7 @@ func (it *NpcIterator) Drain(now int, yield func(ActiveNpc) bool) error {
 		}
 		for _, npc := range it.lookup.ZoneNpcs(it.level, it.curZoneX*8, it.curZoneZ*8) {
 			if it.Stale(now) {
-				return it.oldIterator()
+				return it.errOld()
 			}
 			if it.passesFilter(npc) && !yield(npc) {
 				return nil

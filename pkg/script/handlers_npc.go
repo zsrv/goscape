@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 	"math"
 
@@ -31,11 +32,11 @@ func handleNpcAdd(s *ScriptState) error {
 	id := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_ADD")
 	if err != nil {
 		return err
 	}
-	if err := checkNpcType(s, id); err != nil {
+	if err := checkNpcType(s, id, "NPC_ADD"); err != nil {
 		return err
 	}
 	if err := checkDuration(duration); err != nil {
@@ -53,9 +54,9 @@ func handleNpcAdd(s *ScriptState) error {
 // checkCoord mirrors TS CoordValid (ScriptValidators.ts:109) — validates
 // the packed int is in [0, 2147483647] and unpacks to (level, x, z).
 // Uses the package-local unpackCoord helper at handlers_player.go:18.
-func checkCoord(v int) (level, x, z int, err error) {
+func checkCoord(v int, op string) (level, x, z int, err error) {
 	if v < 0 || v > 2147483647 {
-		return 0, 0, 0, errRange("Coord", 0, 2147483647, v)
+		return 0, 0, 0, errRangeInput("Coord", 0, 2147483647, v)
 	}
 	level, x, z = unpackCoord(v)
 	return
@@ -64,9 +65,9 @@ func checkCoord(v int) (level, x, z int, err error) {
 // checkNpcStatID validates a stat id against objtype.NpcStatCount. Mirrors
 // TS NpcStatValid (ScriptValidators.ts) — range [0, NpcStatCount). NAI-120
 // Bundle 2C.
-func checkNpcStatID(id int) error {
+func checkNpcStatID(id int, op string) error {
 	if id < 0 || id >= objtype.NpcStatCount {
-		return errRange("NpcStat", 0, objtype.NpcStatCount-1, id)
+		return errRangeInput("NpcStat", 0, 5, id)
 	}
 	return nil
 }
@@ -75,9 +76,9 @@ func checkNpcStatID(id int) error {
 // at pkg/objtype/npctype.go. Accepts every declared value (Null=-1 through
 // ApNpc5=46). Mirrors TS NpcModeValid (ScriptValidators.ts:116) — same
 // ScriptInputRangeValidator(NULL, APNPC5) range, no enum-table dispatch.
-func checkNpcMode(mode int) error {
+func checkNpcMode(mode int, op string) error {
 	if mode < objtype.NPCModeNull || mode > objtype.NPCModeApNpc5 {
-		return errRange("NpcMode", objtype.NPCModeNull, objtype.NPCModeApNpc5, mode)
+		return errRangeInput("NpcMode", objtype.NPCModeNull, objtype.NPCModeApNpc5, mode)
 	}
 	return nil
 }
@@ -85,9 +86,9 @@ func checkNpcMode(mode int) error {
 // checkNpcType mirrors TS NpcTypeValid (ScriptValidators.ts:111) — range
 // + registry presence check, collapsed into a single Configs.NpcType(id)
 // nil check per the S7c checkInvType pattern at handlers_player.go:75.
-func checkNpcType(s *ScriptState, id int) error {
+func checkNpcType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.NpcType(id) == nil {
-		return errConfigType("Npc", id)
+		return errConfigInput("Npc", id)
 	}
 	return nil
 }
@@ -97,9 +98,9 @@ func checkNpcType(s *ScriptState, id int) error {
 // Configs.HuntType(id) nil check per the checkNpcType pattern. Used by
 // NPC_SETHUNTMODE; callers are responsible for handling the -1 ("clear")
 // sentinel before invoking this validator (TS does the same).
-func checkHuntType(s *ScriptState, id int) error {
+func checkHuntType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.HuntType(id) == nil {
-		return errConfigType("Hunt", id)
+		return errConfigInput("Hunt", id)
 	}
 	return nil
 }
@@ -108,31 +109,28 @@ func checkHuntType(s *ScriptState, id int) error {
 // objtype.HitTypeCount. Mirrors TS HitTypeValid (ScriptValidators.ts:117)
 // — ScriptInputRangeValidator(HitType.BLOCK, HitType.POISON), inclusive
 // range [0, 2]. Accepts BLOCK / DAMAGE / POISON.
-func checkHitType(v int) error {
+func checkHitType(v int, op string) error {
 	if v < 0 || v >= objtype.HitTypeCount {
-		return errRange("Hit", 0, objtype.HitTypeCount-1, v)
+		return errRangeInput("Hit", 0, 2, v)
 	}
 	return nil
 }
 
-// checkQueue is TS QueueValid, ScriptInputRangeValidator(0, 19, 'AIQueue')
-// (ScriptValidators.ts:114 @e1dea19f): the queue id of NPC_QUEUE and
-// NPC_WALKTRIGGER.
+// checkQueue is QueueValid, ScriptInputRangeValidator(0, 19, 'AIQueue')
+// (ScriptValidators.ts:115 @1d25566c).
 //
-// REVIEW (M14, queue-range): matches TS by the owner's decision of
-// 2026-12-16; goscape accepted 1..20 until then. TS checks 0..19 and then
-// uses the number as 1..20 (`AI_QUEUE1 + queueId - 1`), which looks like an
-// upstream off-by-one: npc_queue(20, ..) and npc_walktrigger(20, ..) are
-// script errors, so they can never run an [ai_queue20] (only a hunt with
-// find_newmode=queue20 still does, Npc.ts:895-898), and 0 is accepted and
-// does nothing — npc_queue(0, ..) enqueues trigger 116, the players' QUEUE,
-// for which no npc has a script, and npc_walktrigger(0, ..) stores -1, no
-// walk trigger. RUN: modules/world/testdata/ts225_npcqueue.txt. The
-// reference content uses 1..14 only (at this pin 1..8 and 10..12). To be
-// revisited.
-func checkQueue(v int) error {
+// REVIEW (M14, queue-range): matches TS by the owner's decision of 2026-12-16;
+// goscape accepted 1..20 until then. TS checks 0..19 and then uses the number
+// as 1..20 (`AI_QUEUE1 + queueId - 1`, `walktrigger = queueId - 1`), which
+// looks like an upstream off-by-one: neither command can reach [ai_queue20] —
+// only a hunt with find_newmode=queue20 can (Npc.ts:971-973) — and 0 is
+// accepted and does nothing: npc_queue(0) queues trigger 116, under which no
+// script can be looked up, and npc_walktrigger(0) stores -1, "no walktrigger"
+// (RUN: testdata/ts225_aiqueue.txt). The reference content uses ids 1..14 only.
+// To be revisited.
+func checkQueue(v int, op string) error {
 	if v < 0 || v > 19 {
-		return errRange("AIQueue", 0, 19, v)
+		return errRangeInput("AIQueue", 0, 19, v)
 	}
 	return nil
 }
@@ -140,9 +138,9 @@ func checkQueue(v int) error {
 // checkHuntVis mirrors TS HuntVisValid (ScriptValidators.ts:125) — range
 // [HuntVisOff=0, HuntVisLineOfWalk=2]. Constants live in
 // pkg/objtype/hunttype.go:22-26 and match TS values.
-func checkHuntVis(v int) error {
+func checkHuntVis(v int, op string) error {
 	if v < 0 || v > 2 {
-		return errRange("HuntVis", 0, 2, v)
+		return errRangeInput("HuntVis", 0, 2, v)
 	}
 	return nil
 }
@@ -152,9 +150,9 @@ func checkHuntVis(v int) error {
 // collapsed into a single Configs.CategoryType(id) nil check per the
 // checkNpcType / checkHuntType pattern. Used by NPC_FINDCAT
 // (NpcOps.ts:373) and INV_TOTALCAT (InvOps.ts:638).
-func checkCategoryType(s *ScriptState, id int) error {
+func checkCategoryType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.CategoryType(id) == nil {
-		return errConfigType("Cat", id)
+		return errConfigInput("Cat", id)
 	}
 	return nil
 }
@@ -180,13 +178,15 @@ func setActiveNpcSlot(s *ScriptState, npc ActiveNpc) {
 	}
 }
 
-// requireActiveNpc is TS `state.activeNpc` (ScriptState.ts:246-252 @e1dea19f):
-// an error if the operand-resolved slot — primary for operand 0, else the
-// secondary — holds no npc. The pointer check most NPC_* commands are wrapped
-// in comes before the handler (checked.go).
-func requireActiveNpc(s *ScriptState) error {
+// requireActiveNpc returns the activeNpc getter's throw if the
+// operand-resolved active NPC slot is unbound. Mirrors TS
+// `checkedHandler(ActiveNpc, ...)` → `pointerCheck(ActiveNpc[intOperand])`
+// (ScriptPointer.ts:52): operand 0 checks the primary slot, operand 1 the
+// secondary. All NPC_* read/mutate handlers gate on this, then read the same
+// operand-resolved npc via s.activeNpc().
+func requireActiveNpc(s *ScriptState, op string) error {
 	if s.activeNpc() == nil {
-		return refErr(ErrNoActiveNpc, "Attempt to access null active_npc")
+		return errNullActiveNpc()
 	}
 	return nil
 }
@@ -194,14 +194,14 @@ func requireActiveNpc(s *ScriptState) error {
 // handleNpcType pushes the ActiveNpc's NpcType id. Mirrors TS
 // NpcOps.ts:259-261: pushInt(check(activeNpc.type, NpcTypeValid).id).
 func handleNpcType(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_TYPE"); err != nil {
 		return err
 	}
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NPC_TYPE"); err != nil {
 		return err
 	}
 	id := s.activeNpc().NpcType()
-	if err := checkNpcType(s, id); err != nil {
+	if err := checkNpcType(s, id, "NPC_TYPE"); err != nil {
 		return err
 	}
 	s.PushInt(id)
@@ -211,7 +211,7 @@ func handleNpcType(s *ScriptState) error {
 // handleNpcCoord pushes the packed RS2 coord of the ActiveNpc:
 // (level<<28) | (x<<14) | z.
 func handleNpcCoord(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_COORD"); err != nil {
 		return err
 	}
 	n := s.activeNpc()
@@ -224,11 +224,11 @@ func handleNpcCoord(s *ScriptState) error {
 // check(state.popInt(), NpcStatValid). Goscape mirrors via
 // checkNpcStatID.
 func handleNpcStat(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	stat := s.PopInt()
+	if err := checkNpcStatID(stat, "NPC_STAT"); err != nil {
 		return err
 	}
-	stat := s.PopInt()
-	if err := checkNpcStatID(stat); err != nil {
+	if err := requireActiveNpc(s, "NPC_STAT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activeNpc().NpcStat(stat))
@@ -239,11 +239,11 @@ func handleNpcStat(s *ScriptState) error {
 // Mirrors TS NpcOps.ts NPC_BASESTAT — check(state.popInt(),
 // NpcStatValid). Goscape mirrors via checkNpcStatID.
 func handleNpcBaseStat(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	stat := s.PopInt()
+	if err := checkNpcStatID(stat, "NPC_BASESTAT"); err != nil {
 		return err
 	}
-	stat := s.PopInt()
-	if err := checkNpcStatID(stat); err != nil {
+	if err := requireActiveNpc(s, "NPC_BASESTAT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activeNpc().NpcBaseStat(stat))
@@ -255,17 +255,17 @@ func handleNpcBaseStat(s *ScriptState) error {
 // NpcType.name).
 // Mirrors TS NpcOps.ts:270-272 — check(activeNpc.type, NpcTypeValid).
 func handleNpcName(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_NAME"); err != nil {
 		return err
 	}
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NPC_NAME"); err != nil {
 		return err
 	}
 	typeID := s.activeNpc().NpcType()
-	if err := checkNpcType(s, typeID); err != nil {
+	if err := checkNpcType(s, typeID, "NPC_NAME"); err != nil {
 		return err
 	}
-	// `check(...).name ?? 'null'` (NpcOps.ts:271): only a name that was
+	// `check(...).name ?? 'null'` (NpcOps.ts:286): only a name that was
 	// never given reads "null"; one given as the empty string stays empty.
 	nt := s.Configs.NpcType(typeID)
 	name := nt.Name
@@ -280,11 +280,11 @@ func handleNpcName(s *ScriptState) error {
 // NpcType has a non-empty op string at that slot, else 0.
 // Mirrors TS NpcOps.ts NPC_HASOP: check(op, NumberNotNull) (NAI-23 Bundle 4a).
 func handleNpcHasOp(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	op := s.PopInt()
+	if err := checkNotNull(op, "NPC_HASOP"); err != nil {
 		return err
 	}
-	op := s.PopInt()
-	if err := checkNotNull(op); err != nil {
+	if err := requireActiveNpc(s, "NPC_HASOP"); err != nil {
 		return err
 	}
 	if s.Configs == nil {
@@ -307,7 +307,7 @@ func handleNpcHasOp(s *ScriptState) error {
 
 // handleNpcUID pushes the NPC's packed UID: (typeId << 16) | nid.
 func handleNpcUID(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_UID"); err != nil {
 		return err
 	}
 	s.PushInt(s.activeNpc().NpcUID())
@@ -318,14 +318,14 @@ func handleNpcUID(s *ScriptState) error {
 // pushes its Category. Mirrors TS NpcOps.ts:68-70 —
 // check(activeNpc.type, NpcTypeValid).category (no fallback).
 func handleNpcCategory(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_CATEGORY"); err != nil {
 		return err
 	}
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NPC_CATEGORY"); err != nil {
 		return err
 	}
 	typeID := s.activeNpc().NpcType()
-	if err := checkNpcType(s, typeID); err != nil {
+	if err := checkNpcType(s, typeID, "NPC_CATEGORY"); err != nil {
 		return err
 	}
 	s.PushInt(s.Configs.NpcType(typeID).Category)
@@ -335,11 +335,11 @@ func handleNpcCategory(s *ScriptState) error {
 // handleNpcSay pops a string and sets it as the active NPC's speech
 // bubble for this tick. Empty strings are legal (clears the bubble).
 func handleNpcSay(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	// `state.activeNpc.say(state.popString())`: the npc is read before the pop.
+	if err := requireActiveNpc(s, "NPC_SAY"); err != nil {
 		return err
 	}
-	text := s.PopString()
-	s.activeNpc().Say([]byte(text))
+	s.activeNpc().Say([]byte(s.PopString()))
 	return nil
 }
 
@@ -348,14 +348,14 @@ func handleNpcSay(s *ScriptState) error {
 // Mirrors TS NpcOps.ts NPC_ANIM: check(delay, NumberNotNull); seq is NOT
 // wrapped per TS (NAI-23 Bundle 4a).
 func handleNpcAnim(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	delay := s.PopInt()
-	if err := checkNotNull(delay); err != nil {
+	if err := checkNotNull(delay, "NPC_ANIM"); err != nil {
 		return err
 	}
 	id := s.PopInt()
+	if err := requireActiveNpc(s, "NPC_ANIM"); err != nil {
+		return err
+	}
 	s.activeNpc().Animate(id, delay)
 	return nil
 }
@@ -364,13 +364,13 @@ func handleNpcAnim(s *ScriptState) error {
 // and rotates the NPC to face that absolute square. Level bits are unused
 // here (the NPC's own level always matches its face target in practice).
 func handleNpcFaceSquare(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	// TS NpcOps.ts:103-107: `check(state.popInt(), CoordValid)` — an
+	// out-of-range coord (including the -1 null) aborts the script.
+	_, x, z, err := checkCoord(s.PopInt(), "NPC_FACESQUARE")
+	if err != nil {
 		return err
 	}
-	// TS NpcOps.ts:88-92: `check(state.popInt(), CoordValid)` — an
-	// out-of-range coord (including the -1 null) aborts the script.
-	_, x, z, err := checkCoord(s.PopInt())
-	if err != nil {
+	if err := requireActiveNpc(s, "NPC_FACESQUARE"); err != nil {
 		return err
 	}
 	s.activeNpc().FaceCoord(x, z)
@@ -383,20 +383,20 @@ func handleNpcFaceSquare(s *ScriptState) error {
 // The full body (guard + typeId/uid/mask + stats-reset +
 // lifecycleTick fast-path) lives in *Npc.changeTypeImpl.
 func handleNpcChangeType(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	duration := s.PopInt()
 	newType := s.PopInt()
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NPC_CHANGETYPE"); err != nil {
 		return err
 	}
-	if err := checkNpcType(s, newType); err != nil {
+	if err := checkNpcType(s, newType, "NPC_CHANGETYPE"); err != nil {
 		return err
 	}
-	// TS NpcOps.ts:460: `check(duration, DurationValid)` — a duration below
+	// TS NpcOps.ts:475: `check(duration, DurationValid)` — a duration below
 	// 1 aborts the script; it is not a silent no-op.
 	if err := checkDuration(duration); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_CHANGETYPE"); err != nil {
 		return err
 	}
 	s.activeNpc().ChangeType(newType, duration)
@@ -408,18 +408,18 @@ func handleNpcChangeType(s *ScriptState) error {
 // Matches TS NpcOps.ts:465-471 including the check(id, NpcTypeValid)
 // registry-presence gate at :467.
 func handleNpcChangeTypeKeepAll(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	duration := s.PopInt()
 	newType := s.PopInt()
-	if err := requireConfigs(s); err != nil {
+	if err := requireConfigs(s, "NPC_CHANGETYPE_KEEPALL"); err != nil {
 		return err
 	}
-	if err := checkNpcType(s, newType); err != nil {
+	if err := checkNpcType(s, newType, "NPC_CHANGETYPE_KEEPALL"); err != nil {
 		return err
 	}
-	if err := checkDuration(duration); err != nil { // TS NpcOps.ts:468
+	if err := checkDuration(duration); err != nil { // TS NpcOps.ts:483
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_CHANGETYPE_KEEPALL"); err != nil {
 		return err
 	}
 	s.activeNpc().ChangeTypeKeepAll(newType, duration)
@@ -432,22 +432,22 @@ func handleNpcChangeTypeKeepAll(s *ScriptState) error {
 // check(dmgType, HitTypeValid). Goscape mirrors via checkNotNull +
 // checkHitType.
 func handleNpcDamage(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	amount := s.PopInt()
-	if err := checkNotNull(amount); err != nil {
+	if err := checkNotNull(amount, "NPC_DAMAGE"); err != nil {
 		return err
 	}
 	dmgType := s.PopInt()
-	if err := checkHitType(dmgType); err != nil {
+	if err := checkHitType(dmgType, "NPC_DAMAGE"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_DAMAGE"); err != nil {
 		return err
 	}
 	s.activeNpc().Damage(amount, dmgType)
 	return nil
 }
 
-// handleNpcDel (NPC_DEL, opcode 2510) removes the active NPC. The
+// handleNpcDel (NPC_DEL, opcode 2508) removes the active NPC. The
 // duration passed to World.RemoveNpc is the active NPC type's
 // respawnrate; Server.removeNpc scales it by player count and writes
 // it to lifecycleTick (RESPAWN-lifecycle) or, on DESPAWN-lifecycle,
@@ -466,28 +466,30 @@ func handleNpcDamage(s *ScriptState) error {
 // upstream invariant proves s.World is non-nil for any executing
 // script.
 func handleNpcDel(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	if s.World == nil {
-		return fmt.Errorf("no world surface")
+		return errors.New("no world surface")
+	}
+	if err := requireActiveNpc(s, "NPC_DEL"); err != nil {
+		return err
 	}
 	s.World.RemoveNpc(s.activeNpc(), s.activeNpc().Respawnrate())
 	return nil
 }
 
-// handleNpcDelay (NPC_DELAY, opcode 2511) suspends the active NPC's
+// handleNpcDelay (NPC_DELAY, opcode 2509) suspends the active NPC's
 // script for N ticks. Transitions the script to NpcSuspended and
 // records the wake tick on the NPC via SetDelayed. The tick loop
 // resumes the script from Npc.turn() when delayedUntil expires.
 // Mirrors TS NpcOps.ts:82-84, including the NumberNotNull check
 // (closed in NAI-20).
 func handleNpcDelay(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	// `state.activeNpc.delayed = true` comes first: the npc is read before
+	// the pop (NpcOps.ts NPC_DELAY @1d25566c).
+	if err := requireActiveNpc(s, "NPC_DELAY"); err != nil {
 		return err
 	}
 	ticks := s.PopInt()
-	if err := checkNotNull(ticks); err != nil {
+	if err := checkNotNull(ticks, "NPC_DELAY"); err != nil {
 		return err
 	}
 	s.activeNpc().SetDelayed(ticks)
@@ -495,7 +497,7 @@ func handleNpcDelay(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcArriveDelay implements NPC_ARRIVEDELAY (opcode 2502): if the
+// handleNpcArriveDelay implements NPC_ARRIVEDELAY (opcode 2546): if the
 // active NPC has moved within the past 3 ticks (this tick, last tick, or
 // 2 ticks ago), suspend the script with a delay computed from the
 // movement recency; otherwise no-op. TS NpcOps.ts:542-555.
@@ -521,11 +523,11 @@ func handleNpcDelay(s *ScriptState) error {
 // defensive; TS skips this check). Mirrors handlePArriveDelay /
 // handleMapClock / handlePlayerCount sibling-handler convention.
 func handleNpcArriveDelay(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	if s.World == nil {
 		return ErrNoWorld
+	}
+	if err := requireActiveNpc(s, "NPC_ARRIVEDELAY"); err != nil {
+		return err
 	}
 	last := s.activeNpc().LastMovement()
 	tick := s.World.CurrentTick()
@@ -541,95 +543,99 @@ func handleNpcArriveDelay(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcQueue (NPC_QUEUE, opcode 2530) enqueues an ai_queueN
+// handleNpcQueue (NPC_QUEUE, opcode 2524) enqueues an ai_queueN
 // dispatch on the active NPC. Pop order: delay (top), arg, queueId
-// (bottom). The queueId, 0..19 (see checkQueue), becomes the trigger
-// TriggerAiQueue1 + queueId - 1. Mirrors TS NpcOps.ts:144-150,
+// (bottom). queueId ∈ [0, 19] (REVIEW M14, see checkQueue); the
+// trigger is AI_QUEUE1 + queueId - 1, so 0 queues a trigger no script has:
+// trigger = TriggerAiQueue1 + queueId - 1. Mirrors TS NpcOps.ts:144-150,
 // including the NumberNotNull check on delay (closed in NAI-20). The
 // arg pop is unwrapped per TS.
 func handleNpcQueue(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	delay := s.PopInt()
-	if err := checkNotNull(delay); err != nil {
+	if err := checkNotNull(delay, "NPC_QUEUE"); err != nil {
 		return err
 	}
 	lastIntArg := s.PopInt()
 	queueID := s.PopInt()
-	if err := checkQueue(queueID); err != nil {
+	if err := checkQueue(queueID, "NPC_QUEUE"); err != nil {
 		return err
 	}
 	trigger := TriggerAiQueue1 + ServerTriggerType(queueID-1)
+	if err := requireActiveNpc(s, "NPC_QUEUE"); err != nil {
+		return err
+	}
 	s.activeNpc().EnqueueScriptForTrigger(trigger, delay, lastIntArg)
 	return nil
 }
 
-// handleNpcSetTimer (NPC_SETTIMER, opcode 2536) sets the active
+// handleNpcSetTimer (NPC_SETTIMER, opcode 2534) sets the active
 // NPC's ai_timer tick interval. Pop order: interval. Mirrors TS
 // NpcOps.ts:278-280, including the NumberNotNull check (closed in S7b).
 func handleNpcSetTimer(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	// `state.activeNpc.setTimer(check(state.popInt(), NumberNotNull))`: the
+	// npc is read first.
+	if err := requireActiveNpc(s, "NPC_SETTIMER"); err != nil {
 		return err
 	}
 	interval := s.PopInt()
-	if err := checkNotNull(interval); err != nil {
+	if err := checkNotNull(interval, "NPC_SETTIMER"); err != nil {
 		return err
 	}
 	s.activeNpc().SetTimer(interval)
 	return nil
 }
 
-// handleNpcTele (NPC_TELE, opcode 2541) teleports the active NPC to
+// handleNpcTele (NPC_TELE, opcode 2539) teleports the active NPC to
 // the packed coord. Pop order: coord (single int). Mirrors TS
 // NpcOps.ts:443 — checkedHandler(ActiveNpc) + CoordValid +
 // activeNpc.teleport(x, z, level).
 func handleNpcTele(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	coord := s.PopInt()
+	level, x, z, err := checkCoord(coord, "NPC_TELE")
+	if err != nil {
 		return err
 	}
-	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord)
-	if err != nil {
+	if err := requireActiveNpc(s, "NPC_TELE"); err != nil {
 		return err
 	}
 	s.activeNpc().Teleport(x, z, level)
 	return nil
 }
 
-// handleNpcWalk (NPC_WALK, opcode 2544) queues a single waypoint for the
+// handleNpcWalk (NPC_WALK, opcode 2543) queues a single waypoint for the
 // active NPC at the unpacked coord. Pop order: coord (single int). Mirrors
 // TS NpcOps.ts:451-455 — checkedHandler(ActiveNpc) + CoordValid +
 // activeNpc.queueWaypoint(x, z). NOTE: level is dropped TS-faithfully; the
 // waypoint uses the NPC's current level by convention.
 func handleNpcWalk(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	coord := s.PopInt()
+	_, x, z, err := checkCoord(coord, "NPC_WALK")
+	if err != nil {
 		return err
 	}
-	coord := s.PopInt()
-	_, x, z, err := checkCoord(coord)
-	if err != nil {
+	if err := requireActiveNpc(s, "NPC_WALK"); err != nil {
 		return err
 	}
 	s.activeNpc().QueueWaypoint(x, z)
 	return nil
 }
 
-// handleNpcWalkTrigger (NPC_WALKTRIGGER, opcode 2545) sets a deferred
+// handleNpcWalkTrigger (NPC_WALKTRIGGER, opcode 2533) sets a deferred
 // AI-queue trigger and arg on the active NPC; the trigger fires when
 // the NPC completes a walk step. Pop order: arg (top), queueID
-// (bottom). queueId is 0..19 (see checkQueue) and is stored as TS
-// NpcOps.ts:488 does, `walktrigger = queueId - 1`: 0 stores -1, "no
-// walktrigger", which is how a script clears one. Mirrors TS NpcOps.ts:483-490. The walktrigger consumer
+// (bottom). queueId ∈ [0, 19] (REVIEW M14, see checkQueue);
+// then queueId-1 mirrors TS NpcOps.ts:488 storage
+// (walktrigger = queueId - 1: -1, none, for 0). Mirrors TS NpcOps.ts:483-490. The walktrigger consumer
 // fires from (*Npc).updateMovement (modules/world/npc_interaction.go,
 // NAI-51 T2.1).
 func handleNpcWalkTrigger(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
+	// `const [queueId, arg] = state.popInts(2); check(queueId, QueueValid);`
 	arg := s.PopInt()
 	queueID := s.PopInt()
-	if err := checkQueue(queueID); err != nil {
+	if err := checkQueue(queueID, "NPC_WALKTRIGGER"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_WALKTRIGGER"); err != nil {
 		return err
 	}
 	s.activeNpc().SetWalkTrigger(queueID - 1)
@@ -637,18 +643,18 @@ func handleNpcWalkTrigger(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcGetMode (NPC_GETMODE, opcode 2522) pushes the active NPC's
+// handleNpcGetMode (NPC_GETMODE, opcode 2520) pushes the active NPC's
 // targetOp value (the mode set by NPC_SETMODE / interaction binding).
 // Mirrors TS NpcOps.ts:473-475 — checkedHandler(ActiveNpc) + pushInt.
 func handleNpcGetMode(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_GETMODE"); err != nil {
 		return err
 	}
 	s.PushInt(s.activeNpc().TargetOp())
 	return nil
 }
 
-// handleNpcSetMode (NPC_SETMODE, opcode 2535) sets the active NPC's mode
+// handleNpcSetMode (NPC_SETMODE, opcode 2532) sets the active NPC's mode
 // (targetOp). 3-branch dispatch:
 //
 //  1. clear-target modes (NONE/WANDER/PATROL): clearInteraction +
@@ -664,15 +670,17 @@ func handleNpcGetMode(s *ScriptState) error {
 // state.IntOperands[PC] (TS state.intOperand): operand==0 selects
 // OtherActiveNpc (".npc2" syntax), nonzero selects ActiveNpc (self).
 func handleNpcSetMode(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	mode := s.PopInt()
-	if err := checkNpcMode(mode); err != nil {
+	if err := checkNpcMode(mode, "NPC_SETMODE"); err != nil {
 		return err
 	}
 
 	// Branch 1: clear-target modes.
+	// every branch below starts by reading `state.activeNpc`
+	if err := requireActiveNpc(s, "NPC_SETMODE"); err != nil {
+		return err
+	}
+
 	if mode == objtype.NPCModeNone || mode == objtype.NPCModeWander || mode == objtype.NPCModePatrol {
 		s.activeNpc().ClearInteraction()
 		s.activeNpc().SetTargetOp(mode)
@@ -716,35 +724,40 @@ func handleNpcSetMode(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcSetHunt (NPC_SETHUNT, opcode 2533) sets the NPC's hunt
+// handleNpcSetHunt (NPC_SETHUNT, opcode 2530) sets the NPC's hunt
 // search range. Despite the opcode name, this sets RANGE only —
 // hunt mode is set via the separate NPC_SETHUNTMODE opcode.
 // Mirrors TS NpcOps.ts:174-176, including the NumberNotNull check
 // (closed in NAI-20).
 func handleNpcSetHunt(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	// `state.activeNpc.huntrange = check(state.popInt(), NumberNotNull)`: the
+	// assignment reads the npc first.
+	if err := requireActiveNpc(s, "NPC_SETHUNT"); err != nil {
 		return err
 	}
 	huntRange := s.PopInt()
-	if err := checkNotNull(huntRange); err != nil {
+	if err := checkNotNull(huntRange, "NPC_SETHUNT"); err != nil {
 		return err
 	}
 	s.activeNpc().SetHuntRange(huntRange)
 	return nil
 }
 
-// handleNpcSetHuntMode (NPC_SETHUNTMODE, opcode 2534) sets the NPC's
+// handleNpcSetHuntMode (NPC_SETHUNTMODE, opcode 2531) sets the NPC's
 // HuntType id. -1 clears the hunt mode (valid input, bypasses the
 // registry check). Any other id is validated against Configs.HuntType
 // before being assigned — an unknown id aborts the script. Mirrors TS
 // NpcOps.ts:178-186 (check(huntTypeId, HuntTypeValid)).
 func handleNpcSetHuntMode(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	// `const huntTypeId = state.popInt()`, then either branch assigns to
+	// `state.activeNpc.huntMode` — reading the npc before the hunt type is
+	// validated.
+	hid := s.PopInt()
+	if err := requireActiveNpc(s, "NPC_SETHUNTMODE"); err != nil {
 		return err
 	}
-	hid := s.PopInt()
 	if hid != -1 {
-		if err := checkHuntType(s, hid); err != nil {
+		if err := checkHuntType(s, hid, "NPC_SETHUNTMODE"); err != nil {
 			return err
 		}
 	}
@@ -752,7 +765,7 @@ func handleNpcSetHuntMode(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFind (NPC_FIND, opcode 2513) pops (coord, npc, distance,
+// handleNpcFind (NPC_FIND, opcode 2511) pops (coord, npc, distance,
 // huntvis), validates each, asks NpcLookup for the closest NPC of that
 // type within square-bounded distance, and either sets the active NPC
 // slot + pushes 1 or pushes 0. Mirrors TS NpcOps.ts:336-367. Gate:
@@ -764,17 +777,17 @@ func handleNpcFind(s *ScriptState) error {
 	npcTypeID := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_FIND")
 	if err != nil {
 		return err
 	}
-	if err := checkNpcType(s, npcTypeID); err != nil {
+	if err := checkNpcType(s, npcTypeID, "NPC_FIND"); err != nil {
 		return err
 	}
-	if err := checkNotNull(distance); err != nil {
+	if err := checkNotNull(distance, "NPC_FIND"); err != nil {
 		return err
 	}
-	if err := checkHuntVis(checkVis); err != nil {
+	if err := checkHuntVis(checkVis, "NPC_FIND"); err != nil {
 		return err
 	}
 
@@ -791,7 +804,7 @@ func handleNpcFind(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFindCat (NPC_FINDCAT, opcode 2517) pops (coord, category,
+// handleNpcFindCat (NPC_FINDCAT, opcode 2512) pops (coord, category,
 // distance, huntvis). Same spine as handleNpcFind but filter is by
 // NpcType.Category == category (handled in the world-side impl).
 // Mirrors TS NpcOps.ts:369-400.
@@ -801,17 +814,17 @@ func handleNpcFindCat(s *ScriptState) error {
 	category := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_FINDCAT")
 	if err != nil {
 		return err
 	}
-	if err := checkCategoryType(s, category); err != nil {
+	if err := checkCategoryType(s, category, "NPC_FINDCAT"); err != nil {
 		return err
 	}
-	if err := checkNotNull(distance); err != nil {
+	if err := checkNotNull(distance, "NPC_FINDCAT"); err != nil {
 		return err
 	}
-	if err := checkHuntVis(checkVis); err != nil {
+	if err := checkHuntVis(checkVis, "NPC_FINDCAT"); err != nil {
 		return err
 	}
 
@@ -830,7 +843,7 @@ func handleNpcFindCat(s *ScriptState) error {
 
 // handleNpcFindExact (NPC_FINDEXACT) pops (coord, npcType) and looks for an
 // NPC of that type standing exactly on the coord. Literal port of TS
-// NpcOps.ts:94-112 @e1dea19f:
+// NpcOps.ts:108-126 @1d25566c:
 //
 //	state.npcIterator = new NpcIterator(World.currentTick, level, x, z, 0, 0, NpcIteratorType.ZONE);
 //	for (const npc of state.npcIterator) {
@@ -860,11 +873,11 @@ func handleNpcFindExact(s *ScriptState) error {
 	npcTypeID := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_FINDEXACT")
 	if err != nil {
 		return err
 	}
-	if err := checkNpcType(s, npcTypeID); err != nil {
+	if err := checkNpcType(s, npcTypeID, "NPC_FINDEXACT"); err != nil {
 		return err
 	}
 
@@ -900,7 +913,7 @@ func handleNpcFindExact(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFindAllAny (NPC_FINDALLANY, opcode 2515) pops (coord, distance,
+// handleNpcFindAllAny (NPC_FINDALLANY, opcode 2513) pops (coord, distance,
 // huntvis), validates, and stores a DISTANCE-mode NpcIterator on
 // state.npcIterator with no type filter. Mirrors TS NpcOps.ts:403-411.
 // Pointer-set is `set ['find_npc']` (ScriptOpcodePointers.ts:586-588);
@@ -913,14 +926,14 @@ func handleNpcFindAllAny(s *ScriptState) error {
 	distance := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_FINDALLANY")
 	if err != nil {
 		return err
 	}
-	if err := checkNotNull(distance); err != nil {
+	if err := checkNotNull(distance, "NPC_FINDALLANY"); err != nil {
 		return err
 	}
-	if err := checkHuntVis(checkVis); err != nil {
+	if err := checkHuntVis(checkVis, "NPC_FINDALLANY"); err != nil {
 		return err
 	}
 
@@ -950,17 +963,17 @@ func handleNpcFindAll(s *ScriptState) error {
 	npcTypeID := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_FINDALL")
 	if err != nil {
 		return err
 	}
-	if err := checkNotNull(distance); err != nil {
+	if err := checkNotNull(distance, "NPC_FINDALL"); err != nil {
 		return err
 	}
-	if err := checkNpcType(s, npcTypeID); err != nil {
+	if err := checkNpcType(s, npcTypeID, "NPC_FINDALL"); err != nil {
 		return err
 	}
-	if err := checkHuntVis(checkVis); err != nil {
+	if err := checkHuntVis(checkVis, "NPC_FINDALL"); err != nil {
 		return err
 	}
 
@@ -975,13 +988,13 @@ func handleNpcFindAll(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFindAllZone (NPC_FINDALLZONE, opcode 2516) pops a coord,
+// handleNpcFindAllZone (NPC_FINDALLZONE, opcode 2517) pops a coord,
 // validates, and stores a ZONE-mode NpcIterator targeting the single
 // zone containing that coord. Mirrors TS NpcOps.ts:424-428. No
 // distance/huntvis/type validation (TS doesn't do them either).
 func handleNpcFindAllZone(s *ScriptState) error {
 	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_FINDALLZONE")
 	if err != nil {
 		return err
 	}
@@ -994,29 +1007,35 @@ func handleNpcFindAllZone(s *ScriptState) error {
 }
 
 // handleNpcHuntAll (NPC_HUNTALL, opcode 2526) pops [coord, distance,
-// huntvis] and stores a HuntAll-mode NpcIterator in s.npcIterator
-// (consumed by NPC_FINDNEXT 2520). Mirrors TS NpcOps.ts:325-333.
+// huntvis] and stores a HuntAll-mode NpcIterator in the SHARED
+// s.npcIterator — consumed by NPC_FINDNEXT, exactly like the NPC_FINDALL
+// family. Mirrors TS NpcOps.ts @2e3bcf43:
+//
+//	state.npcIterator = new NpcHuntAllCommandIterator(World.currentTick, ...);
+//
+// 2e3bcf43 (254 pin-advance): the 244-era split (NPC_HUNTALL → untyped
+// huntIterator → NPC_HUNTNEXT) is gone — NPC_HUNTNEXT was deleted from
+// the enum and NPC_HUNTALL feeds npcIterator again.
 //
 // Pop order (top-of-stack first): huntvis, distance, coord.
 // Validation: checkCoord, checkNotNull(distance), checkHuntVis.
 // Nil-Npcs degrades silently (matches NPC_FINDALL convention).
 //
 // NAI-35-T3: HuntAll-mode iterator activated LoS/LoW filtering at the
-// passesFilter HuntAll branch. Distance mode and FindClosestNpc* were
-// closed at NAI-33-D1 retire (TS ScriptIterators.ts:348-352).
+// passesFilter HuntAll branch.
 func handleNpcHuntAll(s *ScriptState) error {
 	checkVis := s.PopInt()
 	distance := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_HUNTALL")
 	if err != nil {
 		return err
 	}
-	if err := checkNotNull(distance); err != nil {
+	if err := checkNotNull(distance, "NPC_HUNTALL"); err != nil {
 		return err
 	}
-	if err := checkHuntVis(checkVis); err != nil {
+	if err := checkHuntVis(checkVis, "NPC_HUNTALL"); err != nil {
 		return err
 	}
 
@@ -1031,15 +1050,16 @@ func handleNpcHuntAll(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcHunt (NPC_HUNT, opcode 2525) pops [coord, distance, huntvis] and
+// handleNpcHunt (NPC_HUNT, opcode 2527) pops [coord, distance, huntvis] and
 // selects the closest NPC by euclidean² distance from a HuntAll-mode
 // iterator over zone-sweep candidates, then sets ActiveNpc + pushes 1. On
 // empty iterator (no candidates), nil-Npcs, or no in-range NPCs, pushes 0.
-// Mirrors TS NpcOps.ts:290-321.
+// Mirrors TS ServerOps.ts:79-110 at pin 9aadcec4.
 //
 // Pop order (top first): huntvis, distance, coord.
 // Validation: checkCoord, checkNotNull(distance), checkHuntVis.
-// Tie-break: TS uses `<=` (NpcOps.ts:307), so later iterator yields win
+// Tie-break: TS uses `<=` (ServerOps.ts:96 at pin 9aadcec4 — NPC_HUNT
+// moved from NpcOps to ServerOps), so later iterator yields win
 // equidistant comparisons; pinned by TestHandleNpcHunt_TieBreak_*.
 //
 // Iterator lifetime: LOCAL to this handler — not stored in s.npcIterator
@@ -1052,14 +1072,14 @@ func handleNpcHunt(s *ScriptState) error {
 	distance := s.PopInt()
 	coord := s.PopInt()
 
-	level, x, z, err := checkCoord(coord)
+	level, x, z, err := checkCoord(coord, "NPC_HUNT")
 	if err != nil {
 		return err
 	}
-	if err := checkNotNull(distance); err != nil {
+	if err := checkNotNull(distance, "NPC_HUNT"); err != nil {
 		return err
 	}
-	if err := checkHuntVis(huntvis); err != nil {
+	if err := checkHuntVis(huntvis, "NPC_HUNT"); err != nil {
 		return err
 	}
 
@@ -1095,7 +1115,7 @@ func handleNpcHunt(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFindNext (NPC_FINDNEXT, opcode 2520) advances the active
+// handleNpcFindNext (NPC_FINDNEXT, opcode 2518) advances the active
 // NpcIterator and either sets active_npc + pushes 1 on hit, or pushes 0
 // on miss / nil-iterator. Mirrors TS NpcOps.ts:430-441. Pointer-set is
 // `require ['find_npc']`, `set ['active_npc']`, conditional
@@ -1134,7 +1154,7 @@ func handleNpcFindNext(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcFindUID (NPC_FINDUID, opcode 2521) pops a packed NPC UID and
+// handleNpcFindUID (NPC_FINDUID, opcode 2519) pops a packed NPC UID and
 // binds the matching live NPC to the active slot dictated by the bytecode
 // IntOperand (.npc → primary, .npc2 → secondary). Pushes 1 on hit, 0 on
 // miss. Does NOT set the Protect bit. Mirrors TS NpcOps.ts:26-40:
@@ -1168,7 +1188,7 @@ func handleNpcFindUID(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcRange (NPC_RANGE, opcode 2531) pops a packed coord and pushes the
+// handleNpcRange (NPC_RANGE, opcode 2525) pops a packed coord and pushes the
 // Chebyshev distance from the active NPC to that 1x1 tile. Returns -1 when
 // the coord's level differs from the NPC's level (TS sentinel). Mirrors TS
 // NpcOps.ts:152-168:
@@ -1196,12 +1216,12 @@ func handleNpcFindUID(s *ScriptState) error {
 // section 6 deferral per docs/superpowers/specs/2026-05-21-npc-range-
 // size-aware-distance-design.md.
 func handleNpcRange(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	coord := s.PopInt()
+	level, x, z, err := checkCoord(coord, "NPC_RANGE")
+	if err != nil {
 		return err
 	}
-	coord := s.PopInt()
-	level, x, z, err := checkCoord(coord)
-	if err != nil {
+	if err := requireActiveNpc(s, "NPC_RANGE"); err != nil {
 		return err
 	}
 	n := s.activeNpc()
@@ -1245,7 +1265,7 @@ func handleNpcRange(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcStatAdd (NPC_STATADD, opcode 2538) boosts the active NPC's stat.
+// handleNpcStatAdd (NPC_STATADD, opcode 2536) boosts the active NPC's stat.
 // Pop order: percent (top), constant, stat (bottom). All three are popped
 // before any validation runs so that validation order matches TS exactly:
 // stat → constant → percent (TS NpcOps.ts:495-497, popInts(3) destructured).
@@ -1256,19 +1276,19 @@ func handleNpcRange(s *ScriptState) error {
 //
 // Mirrors TS NpcOps.ts:492-504. NAI-120 Bundle 2C.
 func handleNpcStatAdd(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	stat := s.PopInt()
-	if err := checkNpcStatID(stat); err != nil {
+	if err := checkNpcStatID(stat, "NPC_STATADD"); err != nil {
 		return err
 	}
-	if err := checkNotNull(constant); err != nil {
+	if err := checkNotNull(constant, "NPC_STATADD"); err != nil {
 		return err
 	}
-	if err := checkNotNull(percent); err != nil {
+	if err := checkNotNull(percent, "NPC_STATADD"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_STATADD"); err != nil {
 		return err
 	}
 	base := s.activeNpc().NpcBaseStat(stat)
@@ -1279,7 +1299,7 @@ func handleNpcStatAdd(s *ScriptState) error {
 	return nil
 }
 
-// handleNpcStatSub (NPC_STATSUB, opcode 2540) drains the active NPC's stat.
+// handleNpcStatSub (NPC_STATSUB, opcode 2538) drains the active NPC's stat.
 // Pop order matches NPC_STATADD; validation order is stat → constant →
 // percent to match TS NpcOps.ts:509-511 exactly. Formula clamped at 0:
 //
@@ -1288,19 +1308,19 @@ func handleNpcStatAdd(s *ScriptState) error {
 //
 // Mirrors TS NpcOps.ts:506-518. NAI-120 Bundle 2C.
 func handleNpcStatSub(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	stat := s.PopInt()
-	if err := checkNpcStatID(stat); err != nil {
+	if err := checkNpcStatID(stat, "NPC_STATSUB"); err != nil {
 		return err
 	}
-	if err := checkNotNull(constant); err != nil {
+	if err := checkNotNull(constant, "NPC_STATSUB"); err != nil {
 		return err
 	}
-	if err := checkNotNull(percent); err != nil {
+	if err := checkNotNull(percent, "NPC_STATSUB"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_STATSUB"); err != nil {
 		return err
 	}
 	base := s.activeNpc().NpcBaseStat(stat)
@@ -1311,7 +1331,7 @@ func handleNpcStatSub(s *ScriptState) error {
 	return nil
 }
 
-// handleSpotAnimNpc (SPOTANIM_NPC, opcode 2547) queues a spotanim on the
+// handleSpotAnimNpc (SPOTANIM_NPC, opcode 2542) queues a spotanim on the
 // active NPC. Pop order: delay (top), height, spotanim id (bottom). Mirrors
 // TS NpcOps.ts:282-288:
 //
@@ -1322,26 +1342,26 @@ func handleNpcStatSub(s *ScriptState) error {
 //
 // NAI-120 Bundle 2C.
 func handleSpotAnimNpc(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	delay := s.PopInt()
-	if err := checkNotNull(delay); err != nil {
+	if err := checkNotNull(delay, "SPOTANIM_NPC"); err != nil {
 		return err
 	}
 	height := s.PopInt()
-	if err := checkNotNull(height); err != nil {
+	if err := checkNotNull(height, "SPOTANIM_NPC"); err != nil {
 		return err
 	}
 	id := s.PopInt()
-	if err := checkSpotAnimType(s, id); err != nil {
+	if err := checkSpotAnimType(s, id, "SPOTANIM_NPC"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "SPOTANIM_NPC"); err != nil {
 		return err
 	}
 	s.activeNpc().PlaySpotAnim(id, height, delay)
 	return nil
 }
 
-// handleNpcHeroPoints (NPC_HEROPOINTS, opcode 2524) credits the active
+// handleNpcHeroPoints (NPC_HEROPOINTS, opcode 2521) credits the active
 // player's UID with `amount` hero points on the active NPC's ledger. Used
 // for damage-contribution loot routing on NPC death. Mirrors TS
 // NpcOps.ts:477-480 (https://x.com/JagexAsh/status/1704492467226091853):
@@ -1359,32 +1379,24 @@ func handleSpotAnimNpc(s *ScriptState) error {
 // of TS hash64 (player UID is the goscape analog of the hash64 player
 // identity token). NAI-120 Bundle 2D.
 func handleNpcHeroPoints(s *ScriptState) error {
-	// At this pin: checkedHandler([ScriptPointer.ActivePlayer, ...ActiveNpc],
-	// ...) (NpcOps.ts:478-480 @e1dea19f). The pointer list is indexed by the
-	// operand, so the plain command tests active_player and the dotted one
-	// tests active_npc — the PRIMARY npc pointer, list entry 1 — before the
-	// handler reads the npc and the player the operand selects.
-	if err := pointerCheck(s, operandPointer(checkedHeroPoints, s.intOperand())); err != nil {
-		return err
-	}
 	// `state.activeNpc.heroPoints.addHero(state.activePlayer.hash64,
 	// check(state.popInt(), NumberNotNull))`: the npc, then the player, then
 	// the pop.
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s); err != nil {
+	if err := requireActivePlayer(s, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
 	amount := s.PopInt()
-	if err := checkNotNull(amount); err != nil {
+	if err := checkNotNull(amount, "NPC_HEROPOINTS"); err != nil {
 		return err
 	}
 	s.activeNpc().AddHeroPoints(s.activePlayer().Hash64(), amount)
 	return nil
 }
 
-// handleNpcFindHero (NPC_FINDHERO, opcode 2519) returns the player
+// handleNpcFindHero (NPC_FINDHERO, opcode 2516) returns the player
 // with the largest HeroPoints credit on this NPC's ledger and binds
 // them to the primary or secondary active-player slot per IntOperand.
 // Pushes 1 on success, 0 if the ledger is empty, the resolved player
@@ -1397,9 +1409,6 @@ func handleNpcHeroPoints(s *ScriptState) error {
 // an upstream invariant proves s.World non-nil for any executing
 // script.
 func handleNpcFindHero(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	pushed := 0
 	var topUID int
 	lookupNonNil := false
@@ -1415,6 +1424,9 @@ func handleNpcFindHero(s *ScriptState) error {
 	if s.World == nil {
 		s.PushInt(0)
 		return nil
+	}
+	if err := requireActiveNpc(s, "NPC_FINDHERO"); err != nil {
+		return err
 	}
 	topUID = s.activeNpc().TopContributor()
 	if topUID == 0 {
@@ -1443,7 +1455,7 @@ func handleNpcFindHero(s *ScriptState) error {
 // NpcOps.ts:556-558). Calls ActiveNpc.TargetWithinMaxRange() and pushes
 // 0/1. NAI-160 T7.
 func handleNpcInRange(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_INRANGE"); err != nil {
 		return err
 	}
 	if s.activeNpc().TargetWithinMaxRange() {
@@ -1454,44 +1466,64 @@ func handleNpcInRange(s *ScriptState) error {
 	return nil
 }
 
+// handleNpcDestination implements OpNpcDestination (TS NPC_DESTINATION at
+// NpcOps.ts:575-581 @dee467c8). With waypoints queued, pushes
+// waypoints[0]; without, pushes the NPC's current packed coord. Both TS
+// and goscape store the waypoint queue reversed ([dest, …, first_step] —
+// queueWaypoints copies the route backwards), so waypoints[0] is the
+// route's FINAL destination tile, matching the op name. New in 274.
+func handleNpcDestination(s *ScriptState) error {
+	if err := requireActiveNpc(s, "NPC_DESTINATION"); err != nil {
+		return err
+	}
+	n := s.activeNpc()
+	if !n.HasWaypoints() {
+		s.PushInt((n.NpcLevel() << 28) | (n.NpcX() << 14) | n.NpcZ())
+		return nil
+	}
+	s.PushInt(n.WaypointDestination())
+	return nil
+}
+
 // handleNpcAttackRange implements OpNpcAttackRange (TS NPC_ATTACKRANGE at
 // NpcOps.ts:521-523). Reads the active NPC's type, validates via
 // checkNpcType, pushes NpcType.AttackRange widened from uint16 to int
 // (deviation NAI-160-D-NPC-ATTACKRANGE-WIDEN — value-faithful, width is
 // Go-side artifact). NAI-160 T6.
 func handleNpcAttackRange(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
+	if err := requireActiveNpc(s, "NPC_ATTACKRANGE"); err != nil {
 		return err
 	}
 	typeID := s.activeNpc().NpcType()
-	if err := checkNpcType(s, typeID); err != nil {
+	if err := checkNpcType(s, typeID, "NPC_ATTACKRANGE"); err != nil {
 		return err
 	}
 	s.PushInt(int(s.Configs.NpcType(typeID).AttackRange))
 	return nil
 }
 
-// handleNpcStatHeal (NPC_STATHEAL, opcode 2539) heals the active NPC's
-// stat by `constant + (base*percent/100)`, capped at base. When the
-// healed value reaches base and the stat is HITPOINTS, the NPC's HeroPoints
-// ledger is cleared. Mirrors TS NpcOps.ts:241-257.
+// handleNpcStatHeal (NPC_STATHEAL, opcode 2537) heals the active NPC's
+// stat by `constant + (base*percent/100)`, capped at base.
+// Mirrors TS NpcOps.ts:239-254 @2e3bcf43 (the 254 pin restores the
+// HeroPointsClear branch that 244 deleted: healing HITPOINTS back to base
+// clears the hero-point contributor ledger).
 //
 // Pop order (LIFO): percent (top), constant, stat (bottom) — TS popInts(3)
 // returns [stat, constant, percent].
 func handleNpcStatHeal(s *ScriptState) error {
-	if err := requireActiveNpc(s); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	stat := s.PopInt()
-	if err := checkNpcStatID(stat); err != nil {
+	if err := checkNpcStatID(stat, "NPC_STATHEAL"); err != nil {
 		return err
 	}
-	if err := checkNotNull(constant); err != nil {
+	if err := checkNotNull(constant, "NPC_STATHEAL"); err != nil {
 		return err
 	}
-	if err := checkNotNull(percent); err != nil {
+	if err := checkNotNull(percent, "NPC_STATHEAL"); err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_STATHEAL"); err != nil {
 		return err
 	}
 	base := s.activeNpc().NpcBaseStat(stat)
@@ -1500,17 +1532,11 @@ func handleNpcStatHeal(s *ScriptState) error {
 		// TS `| 0` ≡ Go int truncation
 		cur+statDelta(constant, base, percent), base)
 	s.activeNpc().SetNpcStat(stat, healed)
-	// TS NpcOps.ts:252-256 @e1dea19f reads the level back out of the array:
+	// TS NpcOps.ts:251-253 @2e3bcf43:
 	//
-	//	npc.levels[stat] = Math.min(healed, base);
 	//	if (stat === NpcStat.HITPOINTS && npc.levels[stat] >= npc.baseLevels[stat]) {
 	//	    npc.heroPoints.clear();
 	//	}
-	//
-	// Npc.levels is a Uint16Array (Npc.ts:50), so a heal that takes the level
-	// below zero stores it wrapped (-50 is 65486) — which is at or above the
-	// base, and the hero points are cleared. Comparing the value computed
-	// here instead of the one stored missed that.
 	if stat == objtype.NpcStatHitpoints && s.activeNpc().NpcStat(stat) >= base {
 		s.activeNpc().HeroPointsClear()
 	}

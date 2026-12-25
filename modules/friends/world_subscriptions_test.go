@@ -8,11 +8,11 @@ import (
 
 func TestWorldSubscriptions_RegisterDeregister(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
-	sub := newWorldSubscriber(1)
+	sub := newWorldSubscriber("main", 1)
 	s.register(sub)
 	// Send routes to the registered subscriber.
 	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send(1, ev)
+	s.send("main", 1, ev)
 	select {
 	case got := <-sub.ch:
 		if got != ev {
@@ -23,7 +23,7 @@ func TestWorldSubscriptions_RegisterDeregister(t *testing.T) {
 	}
 	s.deregister(sub)
 	// Now send is a silent no-op (no subscriber).
-	s.send(1, ev)
+	s.send("main", 1, ev)
 	select {
 	case <-sub.ch:
 		t.Fatal("expected no event after deregister")
@@ -33,9 +33,9 @@ func TestWorldSubscriptions_RegisterDeregister(t *testing.T) {
 
 func TestWorldSubscriptions_DupRegisterKicksPrior(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
-	prior := newWorldSubscriber(1)
+	prior := newWorldSubscriber("main", 1)
 	s.register(prior)
-	next := newWorldSubscriber(1)
+	next := newWorldSubscriber("main", 1)
 	s.register(next)
 	// Prior's done is closed; next is current.
 	select {
@@ -44,7 +44,7 @@ func TestWorldSubscriptions_DupRegisterKicksPrior(t *testing.T) {
 		t.Fatal("expected prior.done to be closed by register-on-conflict")
 	}
 	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send(1, ev)
+	s.send("main", 1, ev)
 	select {
 	case <-next.ch:
 	default:
@@ -59,15 +59,15 @@ func TestWorldSubscriptions_DupRegisterKicksPrior(t *testing.T) {
 
 func TestWorldSubscriptions_DeregisterIdentityChecked(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
-	prior := newWorldSubscriber(1)
+	prior := newWorldSubscriber("main", 1)
 	s.register(prior)
-	next := newWorldSubscriber(1)
+	next := newWorldSubscriber("main", 1)
 	s.register(next) // kicks prior
 	// Deregistering the (now-stale) prior must NOT remove next.
 	s.deregister(prior)
 	// next must still be registered: send routes to it.
 	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send(1, ev)
+	s.send("main", 1, ev)
 	select {
 	case <-next.ch:
 	default:
@@ -81,8 +81,8 @@ func TestWorldSubscriptions_DeregisterIdentityChecked(t *testing.T) {
 // so a subsequent register does not see (and re-close) a stale entry.
 func TestWorldSubscriptions_CloseAll(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
-	a := newWorldSubscriber(1)
-	b := newWorldSubscriber(2)
+	a := newWorldSubscriber("main", 1)
+	b := newWorldSubscriber("main", 2)
 	s.register(a)
 	s.register(b)
 
@@ -104,7 +104,7 @@ func TestWorldSubscriptions_CloseAll(t *testing.T) {
 
 	// A late registration for a key closeAll already cleared must not
 	// panic and must not itself be pre-closed.
-	c := newWorldSubscriber(1)
+	c := newWorldSubscriber("main", 1)
 	s.register(c)
 	select {
 	case <-c.done:
@@ -117,20 +117,54 @@ func TestWorldSubscriptions_SendNoSubscriberSilent(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
 	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
 	// Should not panic, should not block.
-	s.send(42, ev)
+	s.send("main", 42, ev)
+}
+
+// TestWorldSubscriptions_ProfileIsolation pins the (profile, worldId) re-key
+// introduced for rev-244 multi-profile: sending to "beta"/worldId must reach
+// only the beta worldSubscriber, leaving the "main" subscriber's channel
+// empty. The test fails if the map is re-keyed back to plain worldId.
+func TestWorldSubscriptions_ProfileIsolation(t *testing.T) {
+	s := newWorldSubscriptions(noopLogger())
+	const worldId int32 = 1
+
+	mainSub := newWorldSubscriber("main", worldId)
+	betaSub := newWorldSubscriber("beta", worldId)
+	s.register(mainSub)
+	s.register(betaSub)
+
+	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
+	s.send("beta", worldId, ev)
+
+	// betaSub must receive the event.
+	select {
+	case got := <-betaSub.ch:
+		if got != ev {
+			t.Fatalf("betaSub: got %v, want %v", got, ev)
+		}
+	default:
+		t.Fatal("betaSub: expected event; got none")
+	}
+
+	// mainSub must remain empty — profiles are isolated.
+	select {
+	case <-mainSub.ch:
+		t.Fatal("mainSub: received event targeted at beta profile; profiles are not isolated")
+	default:
+	}
 }
 
 func TestWorldSubscriptions_DropOnFull(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
-	sub := newWorldSubscriber(1)
+	sub := newWorldSubscriber("main", 1)
 	s.register(sub)
 	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
 	// Fill the buffer.
 	for range worldSubscriberBufferSize {
-		s.send(1, ev)
+		s.send("main", 1, ev)
 	}
 	// Overflow event is dropped (not blocking the caller).
-	s.send(1, ev)
+	s.send("main", 1, ev)
 	// Drain to verify exactly worldSubscriberBufferSize events queued.
 	got := 0
 drain:

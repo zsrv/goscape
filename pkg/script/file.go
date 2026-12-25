@@ -32,72 +32,50 @@ type ScriptFile struct {
 	SwitchTables []SwitchTable
 }
 
-// Errors Decode returns where ScriptFile.decode throws.
-var (
-	// ErrScriptMinimumLength is "Invalid script file (minimum length)".
-	ErrScriptMinimumLength = errors.New("script: invalid script file (minimum length)")
-	// ErrScriptTrailerPos is "Invalid script file (bad trailer pos)".
-	ErrScriptTrailerPos = errors.New("script: invalid script file (bad trailer pos)")
-	// ErrScriptOutOfBounds is the RangeError a DataView read past the end of
-	// the blob raises in the reference.
-	ErrScriptOutOfBounds = errors.New("script: invalid script file (read past the end)")
-)
+// errScriptRange is the reference's RangeError: a read outside the blob.
+var errScriptRange = errors.New("script: read outside the script (RangeError: Offset is outside the bounds of the DataView)")
 
-// scriptReader reads a script blob the way the reference's Packet does: a
-// read that would pass the end of the buffer fails (DataView throws a
-// RangeError there), and the failure sticks.
+// scriptReader reads a script blob the way the reference's Packet does on its
+// DataView (io/Packet.ts): every read outside the data throws.
 type scriptReader struct {
 	data []byte
 	pos  int
-	fail bool
 }
 
-func (r *scriptReader) need(n int) bool {
-	if r.fail || r.pos < 0 || r.pos+n > len(r.data) {
-		r.fail = true
-		return false
+func (r *scriptReader) need(n int) {
+	if r.pos < 0 || r.pos+n > len(r.data) {
+		panic(errScriptRange)
 	}
-	return true
 }
 
-func (r *scriptReader) g1() uint8 {
-	if !r.need(1) {
-		return 0
-	}
+func (r *scriptReader) g1() int {
+	r.need(1)
 	r.pos++
-	return r.data[r.pos-1]
+	return int(r.data[r.pos-1])
 }
 
-func (r *scriptReader) g2() uint16 {
-	if !r.need(2) {
-		return 0
-	}
+func (r *scriptReader) g2() int {
+	r.need(2)
 	r.pos += 2
-	return uint16(r.data[r.pos-2])<<8 | uint16(r.data[r.pos-1])
+	return int(r.data[r.pos-2])<<8 | int(r.data[r.pos-1])
 }
 
 func (r *scriptReader) g4() uint32 {
-	if !r.need(4) {
-		return 0
-	}
+	r.need(4)
 	r.pos += 4
 	return uint32(r.data[r.pos-4])<<24 | uint32(r.data[r.pos-3])<<16 | uint32(r.data[r.pos-2])<<8 | uint32(r.data[r.pos-1])
 }
 
-// gjstr is Packet.gjstr(0) (Packet.ts:267-275 @e1dea19f):
+// gjstr is Packet.gjstr(0) (Packet.ts:267-275):
 //
 //	while ((b = view.getUint8(this.pos++)) !== terminator && this.pos < length) str += String.fromCharCode(b);
 //
-// A string that reaches the last byte of the buffer without a terminator
-// ends there and LOSES that last byte (it is read, the position is then the
-// length, and the loop ends before appending it); only a string that starts
-// at or past the end fails.
+// A string that runs to the last byte of the data without a terminator loses
+// that byte and does not throw; one that starts past the end throws.
 func (r *scriptReader) gjstr() string {
-	if !r.need(1) {
-		return ""
-	}
 	start := r.pos
 	for {
+		r.need(1)
 		b := r.data[r.pos]
 		r.pos++
 		if b == 0 || r.pos >= len(r.data) {
@@ -107,134 +85,115 @@ func (r *scriptReader) gjstr() string {
 }
 
 // Decode parses the raw bytes of one script blob. It is ScriptFile.decode
-// (ScriptFile.ts:59-130 @e1dea19f), on well-formed and malformed input alike:
-// it returns the script the reference returns, or an error where the
-// reference throws, and never panics.
+// (Engine-TS src/engine/script/ScriptFile.ts:57-126 @1d25566c), statement
+// for statement, and returns an error exactly where that throws:
 //
-// The layout: a header at the start (name, source path, lookup key, parameter
-// types, line table), the instructions, and a trailer located from the END —
-// the last two bytes are the length of the switch tables, and the trailer
-// (instruction count, four local/argument counts, then the tables) sits that
-// many bytes plus 14 before the end. An operand is a NUL-terminated string
-// for PUSH_CONSTANT_STRING, four bytes for isLargeOperand, else one.
+//   - fewer than 16 bytes: 'Invalid script file (minimum length)';
+//   - a trailer that does not start inside the data: 'Invalid script file
+//     (bad trailer pos)';
+//   - any read outside the data — a DataView RangeError.
 //
-// What the reference does with a blob that is not what the compiler meant —
-// and what this therefore does too:
+// Nothing else is checked there, and nothing else is checked here. In
+// particular the trailer's instruction count is read and NOT used: the
+// instructions are whatever the bytes between the header and the trailer
+// decode to, one after the other, until the position reaches the trailer —
+// the last one may run into the trailer's bytes.
 //
-//   - The instruction count in the trailer is read and IGNORED ("we don't
-//     need to preallocate anything in JS"). Instructions are read from the end
-//     of the line table while the position is before the trailer, however
-//     many that makes: the script has as many instructions as were read, not
-//     as many as the trailer says. (InstructionCount keeps the trailer's
-//     number; nothing sizes anything by it.)
-//   - Nothing checks that the header and the instructions stay clear of the
-//     trailer. A header that runs into the trailer is read from the trailer's
-//     bytes; the last instruction may start before the trailer and take its
-//     operand from it.
-//   - A string operand with a zero byte in it ends there — the compiler writes
-//     one byte per UTF-16 unit, so `mes("😀")` (d83d de00) is written `3d 00`
-//     and its terminator — and the bytes after it are read as the next
-//     opcode. The reference decodes the misaligned rest without complaint.
-//   - Only three things fail: fewer than 16 bytes, a trailer position outside
-//     the blob, and a read past the end of the blob.
+// goscape sized its instruction arrays from that count. A script whose bytes
+// decode to a different number of instructions — the compiler writes one for
+// a string constant with a character outside the BMP, `mes("\U0001F600")`:
+// the string is written as `3d 00`, its terminator arrives early and
+// the rest of the stream is read one byte out of step — was a slice index
+// out of range (a panic, at server start) when they were more, and came out
+// with zero-filled instructions at its end (PUSH_CONSTANT_INT 0, which the
+// reference does not have) when they were fewer; a count of some billions was
+// an allocation of that size. A truncated blob panicked in pkg/io/packet.
 //
-// Held to the reference by TestDecodeMatchesScriptFileDecode: 2,284 blobs
-// decoded by RUNNING ScriptFile.decode.
-func Decode(data []byte) (*ScriptFile, error) {
+// Differential-fuzzed against the reference decoder RUN under node:
+// testdata/ts225_scriptdecode.txt.gz.
+func Decode(data []byte) (f *ScriptFile, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if r != errScriptRange {
+				panic(r)
+			}
+			f, err = nil, errScriptRange
+		}
+	}()
+
 	length := len(data)
 	if length < 16 {
-		return nil, ErrScriptMinimumLength
+		return nil, errors.New("script: invalid script file (minimum length)")
 	}
-
 	r := &scriptReader{data: data}
 
-	// Last 2 bytes = u16 trailer byte length.
 	r.pos = length - 2
-	trailerLen := int(r.g2())
+	trailerLen := r.g2()
 	trailerPos := length - trailerLen - 12 - 2
 	if trailerPos < 0 || trailerPos >= length {
-		return nil, ErrScriptTrailerPos
+		return nil, errors.New("script: invalid script file (bad trailer pos)")
 	}
 
-	// Parse trailer.
 	r.pos = trailerPos
-	f := &ScriptFile{}
+	f = &ScriptFile{}
 	f.InstructionCount = r.g4()
-	f.IntLocalCount = r.g2()
-	f.StringLocalCount = r.g2()
-	f.IntArgCount = r.g2()
-	f.StringArgCount = r.g2()
+	f.IntLocalCount = uint16(r.g2())
+	f.StringLocalCount = uint16(r.g2())
+	f.IntArgCount = uint16(r.g2())
+	f.StringArgCount = uint16(r.g2())
 
-	switchCount := int(r.g1())
-	if r.fail {
-		return nil, ErrScriptOutOfBounds
-	}
-	f.SwitchTables = make([]SwitchTable, switchCount)
-	for i := range switchCount {
-		count := int(r.g2())
-		// every entry is 8 bytes: a count the blob cannot hold fails on its
-		// first missing entry, so the table is never sized past the blob
-		table := make(SwitchTable, min(count, (length-r.pos)/8+1))
+	switches := r.g1()
+	f.SwitchTables = make([]SwitchTable, 0, switches)
+	for range switches {
+		count := r.g2()
+		table := SwitchTable{}
 		for range count {
 			key := int32(r.g4())
 			offset := int32(r.g4())
-			if r.fail {
-				return nil, ErrScriptOutOfBounds
-			}
 			table[key] = offset
 		}
-		f.SwitchTables[i] = table
+		f.SwitchTables = append(f.SwitchTables, table)
 	}
 
-	// Parse header at the start of the blob.
 	r.pos = 0
 	f.Name = r.gjstr()
 	f.SourceFile = r.gjstr()
 	f.FileName = filepath.Base(f.SourceFile)
 	f.LookupKey = r.g4()
 
-	paramCount := int(r.g1())
-	if r.fail {
-		return nil, ErrScriptOutOfBounds
-	}
-	f.ParamTypes = make([]byte, paramCount)
-	for i := range paramCount {
-		f.ParamTypes[i] = r.g1()
+	f.ParamTypes = []byte{}
+	for range r.g1() {
+		f.ParamTypes = append(f.ParamTypes, byte(r.g1()))
 	}
 
-	lineTableLen := int(r.g2())
-	if r.fail || lineTableLen*8 > length-r.pos {
-		// the line table's first missing entry is a read past the end
-		return nil, ErrScriptOutOfBounds
-	}
-	f.PCs = make([]uint32, lineTableLen)
-	f.Lines = make([]uint32, lineTableLen)
-	for i := range lineTableLen {
-		f.PCs[i] = r.g4()
-		f.Lines[i] = r.g4()
+	f.PCs, f.Lines = []uint32{}, []uint32{}
+	for range r.g2() {
+		f.PCs = append(f.PCs, r.g4())
+		f.Lines = append(f.Lines, r.g4())
 	}
 
-	// Instructions: from here while the position is before the trailer.
-	f.Opcodes = []Opcode{}
-	f.IntOperands = []int32{}
-	f.StringOperands = []string{}
-	for !r.fail && r.pos < trailerPos {
+	f.Opcodes, f.IntOperands, f.StringOperands = []Opcode{}, []int32{}, []string{}
+	for trailerPos > r.pos {
 		op := Opcode(r.g2())
 		var intOperand int32
 		var stringOperand string
-		if op == OpPushConstantString {
+		switch {
+		case op == OpPushConstantString:
 			stringOperand = r.gjstr()
-		} else if isLargeOperand(op) {
+		case isLargeOperand(op):
 			intOperand = int32(r.g4())
-		} else {
+		default:
 			intOperand = int32(r.g1())
 		}
 		f.Opcodes = append(f.Opcodes, op)
 		f.IntOperands = append(f.IntOperands, intOperand)
 		f.StringOperands = append(f.StringOperands, stringOperand)
 	}
-	if r.fail {
-		return nil, ErrScriptOutOfBounds
+
+	// A file cut short or put together wrongly (ScriptFile.ts:132-134
+	// @fba2f4a3).
+	if uint64(len(f.Opcodes)) != uint64(f.InstructionCount) {
+		return nil, errors.New("script: invalid script file (instruction count)")
 	}
 
 	return f, nil
@@ -247,7 +206,7 @@ func (f *ScriptFile) LineNumber(pc int) int {
 	return line
 }
 
-// LineNumberOK is ScriptFile.lineNumber (ScriptFile.ts:141-149 @e1dea19f):
+// LineNumberOK is ScriptFile.lineNumber (ScriptFile.ts:141-149 @1d25566c):
 //
 //	for (let i = 0; i < this.info.pcs.length; i++) {
 //	    if (this.info.pcs[i] > pc) return this.info.lines[i - 1];

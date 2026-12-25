@@ -18,7 +18,7 @@ func invButtonPayload(obj, slot, com int) []byte {
 	}
 }
 
-// invButtonDPayload encodes a 6-byte INV_BUTTOND payload (com:G2 slot:G2 targetSlot:G2).
+// invButtonDPayload encodes an INV_BUTTOND payload.
 func invButtonDPayload(com, slot, targetSlot int) []byte {
 	return []byte{
 		byte(com >> 8), byte(com),
@@ -48,10 +48,15 @@ func setupInvButtonServer(t *testing.T) (*Server, *Player) {
 
 // --- INV_BUTTON1-5 tests ---
 
-// TestHandleInvButtonDelayed pins that a delayed player causes an early drop
-// with no state mutation (mirrors TS InvButtonHandler.ts:14-17).
+// TestHandleInvButtonDelayed pins that a delayed player causes a drop.
+// At the 254 pin the delayed check is FIRST (TS InvButtonHandler.ts:15-18
+// @2e3bcf43; 244 had it after validation).
 func TestHandleInvButtonDelayed(t *testing.T) {
 	s, p := setupInvButtonServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, InventoryOptions: []string{"option1", "", "", "", ""}},
+	})
+	p.tabs[0] = 149
 	s.currentTick = 5
 	p.delayed = true
 	p.delayedUntil = 10
@@ -77,12 +82,56 @@ func TestHandleInvButtonShortPayload(t *testing.T) {
 	}
 }
 
+// TestHandleInvButtonDShortPayload pins that a payload under 6 bytes is dropped
+// before any state change even when all other conditions (component, listener,
+// inv) are valid. TS InvButtonDDecoder.ts @ba0a2ae0: three g2, and no mode byte
+// after them, which came with 244.
+func TestHandleInvButtonDShortPayload(t *testing.T) {
+	s, p := setupInvButtonServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Draggable: true},
+	})
+	p.tabs[0] = 149
+
+	payload := []byte{0, 149, 0, 3, 0, 5}
+	_, _ = s.handleInvButtonD(p, payload[:5])
+	if p.lastSlot != -1 {
+		t.Error("state mutated on a 5-byte payload")
+	}
+}
+
+// TestHandleInvButtonDRunsTheScript pins that a whole payload reaches the
+// component's script with both slots.
+func TestHandleInvButtonDRunsTheScript(t *testing.T) {
+	s, p := setupInvButtonServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Draggable: true},
+	})
+	p.tabs[0] = 149
+	sf := &script.ScriptFile{
+		Name:        "[inv_buttond,149]",
+		LookupKey:   script.LookupKeyForType(script.TriggerInvButtonD, 149),
+		Opcodes:     []script.Opcode{script.OpReturn},
+		IntOperands: []int32{0}, StringOperands: []string{""}, InstructionCount: 1,
+	}
+	s.scriptProvider.Register(sf)
+
+	_, _ = s.handleInvButtonD(p, invButtonDPayload(149, 3, 5))
+
+	if p.lastSlot != 3 {
+		t.Errorf("lastSlot: got %d, want 3", p.lastSlot)
+	}
+	if p.lastTargetSlot != 5 {
+		t.Errorf("lastTargetSlot: got %d, want 5", p.lastTargetSlot)
+	}
+}
+
 // TestHandleInvButtonNoListener pins that a comId absent from invListeners
-// causes a drop (mirrors TS InvButtonHandler.ts:30-36).
+// causes a drop (mirrors TS InvButtonHandler.ts:24-27).
 func TestHandleInvButtonNoListener(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		999: {RootLayer: 999, Iop: []string{"option1", "", "", "", ""}},
+		999: {RootLayer: 999, InventoryOptions: []string{"option1", "", "", "", ""}},
 	})
 	p.tabs[0] = 999
 
@@ -95,11 +144,11 @@ func TestHandleInvButtonNoListener(t *testing.T) {
 }
 
 // TestHandleInvButtonNilInv pins that a listener whose inv cannot be resolved
-// causes a drop (mirrors TS InvButtonHandler.ts:37-41).
+// causes a drop (mirrors TS InvButtonHandler.ts:29-32).
 func TestHandleInvButtonNilInv(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Iop: []string{"option1", "", "", "", ""}},
+		149: {RootLayer: 149, InventoryOptions: []string{"option1", "", "", "", ""}},
 	})
 	p.tabs[0] = 149
 	delete(s.invs, 93) // break the world-inv so resolveListenerInv returns nil
@@ -112,11 +161,11 @@ func TestHandleInvButtonNilInv(t *testing.T) {
 }
 
 // TestHandleInvButtonItemMismatch pins that HasAt(slot, obj) false causes a
-// drop (mirrors TS InvButtonHandler.ts:43-47: validSlot + hasAt checks).
+// drop (mirrors TS InvButtonHandler.ts:29-32: validSlot + hasAt checks).
 func TestHandleInvButtonItemMismatch(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Iop: []string{"option1", "", "", "", ""}},
+		149: {RootLayer: 149, InventoryOptions: []string{"option1", "", "", "", ""}},
 	})
 	p.tabs[0] = 149
 
@@ -134,7 +183,7 @@ func TestHandleInvButtonItemMismatch(t *testing.T) {
 func TestHandleInvButtonSetsStateAndRunsScript(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Iop: []string{"option1", "", "", "", ""}},
+		149: {RootLayer: 149, InventoryOptions: []string{"option1", "", "", "", ""}},
 	})
 	p.tabs[0] = 149
 	sf := &script.ScriptFile{
@@ -165,7 +214,7 @@ func TestHandleInvButtonSetsStateAndRunsScript(t *testing.T) {
 func TestHandleInvButtonOpVariant(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Iop: []string{"o1", "o2", "", "", ""}},
+		149: {RootLayer: 149, InventoryOptions: []string{"o1", "o2", "", "", ""}},
 	})
 	p.tabs[0] = 149
 	sf := &script.ScriptFile{
@@ -226,7 +275,7 @@ func TestHandleInvButtonDNilInv(t *testing.T) {
 }
 
 // TestHandleInvButtonDSlotOOB pins that a slot or targetSlot outside
-// inv.Capacity causes a drop (mirrors TS InvButtonDHandler.ts:31-35:
+// inv.Capacity causes a drop (mirrors TS InvButtonDHandler.ts:27:
 // validSlot(slot) || validSlot(targetSlot) false).
 func TestHandleInvButtonDSlotOOB(t *testing.T) {
 	s, p := setupInvButtonServer(t)
@@ -244,7 +293,7 @@ func TestHandleInvButtonDSlotOOB(t *testing.T) {
 }
 
 // TestHandleInvButtonDSourceEmpty pins that an empty source slot causes a drop
-// (mirrors TS InvButtonDHandler.ts:36-39: inv.get(slot) falsy).
+// (mirrors TS InvButtonDHandler.ts:27: inv.get(slot) falsy).
 func TestHandleInvButtonDSourceEmpty(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
@@ -262,7 +311,7 @@ func TestHandleInvButtonDSourceEmpty(t *testing.T) {
 
 // TestHandleInvButtonDDelayedRevert pins that a delayed player triggers
 // an UpdateInvPartial revert packet and does NOT set lastSlot/lastTargetSlot
-// (mirrors TS InvButtonDHandler.ts:41-44: UpdateInvPartial + return false).
+// (mirrors TS InvButtonDHandler.ts:31-35: UpdateInvPartial + return false).
 func TestHandleInvButtonDDelayedRevert(t *testing.T) {
 	s := newTestServer(t)
 	s.scriptProvider = script.NewProvider()
@@ -302,7 +351,7 @@ func TestHandleInvButtonDDelayedRevert(t *testing.T) {
 
 // TestHandleInvButtonDSetsStateAndRunsScript pins the happy path: valid payload
 // sets lastSlot/lastTargetSlot and fires [inv_buttond,<com>]
-// (mirrors TS InvButtonDHandler.ts:46-55).
+// (mirrors TS InvButtonDHandler.ts:37-51).
 func TestHandleInvButtonDSetsStateAndRunsScript(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
@@ -346,18 +395,18 @@ func TestHandleInvButton_NilComponentRejects(t *testing.T) {
 }
 
 // TestHandleInvButton_BlankOptionIsAccepted pins TS InvButtonHandler.ts:29-32
-// @e1dea19f — `if (!com.iop || com.iop[message.op - 1] === null) return false;`
+// @1d25566c — `if (!com.iop || com.iop[message.op - 1] === null) return false;`
 // — together with how iop is decoded (`com.iop[i] = dat.gjstr()`,
-// Component.ts:140-143): a blank option is the string "", not null, so it
+// Component.ts:142-145): a blank option is the string ”, not null, so it
 // passes the gate. Only a component with no option array is rejected.
 func TestHandleInvButton_BlankOptionIsAccepted(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Iop: []string{"option1", "", "", "", ""}},
+		149: {RootLayer: 149, InventoryOptions: []string{"option1", "", "", "", ""}},
 	})
 	p.tabs[0] = 149
 
-	// op=2 → Iop[1]="" → accepted
+	// op=2 → InventoryOptions[1]="" → accepted
 	if _, err := s.handleInvButton(p, invButtonPayload(555, 3, 149), 2); err != nil {
 		t.Fatalf("handleInvButton: %v", err)
 	}
@@ -386,7 +435,7 @@ func TestHandleInvButton_NoOptionArrayRejects(t *testing.T) {
 func TestHandleInvButton_NotVisibleRejects(t *testing.T) {
 	s, p := setupInvButtonServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 999, Iop: []string{"option1", "", "", "", ""}},
+		149: {RootLayer: 999, InventoryOptions: []string{"option1", "", "", "", ""}},
 	})
 	// p.tabs left at default — 999 not visible
 
@@ -419,7 +468,7 @@ func runInvButtonProtectScript(t *testing.T, op int, rootOverlay, includeRoot bo
 			_, err := s.handleInvButton(p, invButtonPayload(555, 3, comId), op)
 			return err
 		},
-		&objtype.ComponentType{Iop: []string{"option1", "", "", "", ""}},
+		&objtype.ComponentType{InventoryOptions: []string{"option1", "", "", "", ""}},
 	)
 }
 

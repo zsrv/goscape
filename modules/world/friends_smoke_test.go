@@ -29,10 +29,10 @@ import (
 // newFriendsDBCfg pre-migrates a fresh central database (in an on-disk
 // file so a second *sql.DB can reopen it for persistence assertions)
 // and inserts one bare account row per username37 in seedUsernames37.
-// Central-DB re-key: friends.New now opens its OWN pool against the
-// shared database: config (independent-clients model, same as
-// login.New) — AddFriend/ResolvePrivateMessageEndpoints resolve both
-// endpoints against the `account` table, so any smoke test that exercises those
+// TS 274 re-key: friends.New now opens its OWN pool against the shared
+// database: config (independent-clients model, same as login.New) —
+// AddFriend/ResolvePrivateMessageEndpoints resolve both endpoints
+// against the `account` table, so any smoke test that exercises those
 // RPCs meaningfully needs the accounts seeded first. Mirrors the
 // login.New pre-migrate pattern in TestLoginClient_E2E_PlayerSessionIsUUID.
 func newFriendsDBCfg(t *testing.T, log *slog.Logger, dbPath string, seedUsernames37 ...uint64) gamedb.Config {
@@ -86,9 +86,9 @@ func freePort(t *testing.T) int {
 func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -126,6 +126,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	// 2. PlayerLogin — registers a player on world 10.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
 		WorldId:     10,
+		Profile:     "main",
 		Username37:  1234,
 		PrivateChat: 0,
 		StaffLvl:    0,
@@ -134,6 +135,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	// 3. FriendlistAdd — adds target 5678 to player 1234's friend set.
 	client.FriendlistAdd(ctx, &friendspb.FriendlistAddRequest{
 		WorldId:          10,
+		Profile:          "main",
 		Username37:       1234,
 		TargetUsername37: 5678,
 	})
@@ -141,6 +143,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	// 4. ChatSetMode — coerces in-range value.
 	client.ChatSetMode(ctx, &friendspb.ChatSetModeRequest{
 		WorldId:     10,
+		Profile:     "main",
 		Username37:  1234,
 		PrivateChat: 1, // FRIENDS
 	})
@@ -148,6 +151,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	// 5. PrivateMessage — accepted-and-logged slice 1 contract.
 	client.PrivateMessage(ctx, &friendspb.PrivateMessageRequest{
 		WorldId:          10,
+		Profile:          "main",
 		Username37:       1234,
 		TargetUsername37: 5678,
 		StaffLvl:         0,
@@ -159,6 +163,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	// 6. PlayerLogout — cleanup.
 	client.PlayerLogout(ctx, &friendspb.PlayerLogoutRequest{
 		WorldId:    10,
+		Profile:    "main",
 		Username37: 1234,
 	})
 
@@ -177,9 +182,9 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -215,16 +220,16 @@ func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 
 	// A logs in.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 1111, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 1111, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 	// A friends B.
 	client.FriendlistAdd(ctx, &friendspb.FriendlistAddRequest{
-		WorldId: 10, Username37: 1111, TargetUsername37: 2222,
+		WorldId: 10, Profile: "main", Username37: 1111, TargetUsername37: 2222,
 	})
 
 	// A subscribes via the world-side subscriber.
 	disp := &recordingFriendsDispatcher{}
-	sub := newFriendsSubscriber(client, 10, 1111, disp, log)
+	sub := newFriendsSubscriber(client, 10, "main", 1111, disp, log)
 	subCtx, subCancel := context.WithCancel(ctx)
 	t.Cleanup(subCancel)
 	go sub.run(subCtx)
@@ -236,7 +241,7 @@ func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 
 	// B logs in. A should see B's world.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 2222, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 2222, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 	if !waitForFriendlistEntryWithWorld(t, disp, 2*time.Second, 2222, 10) {
 		t.Fatalf("expected FriendlistUpdate naming 2222 on world 10")
@@ -244,7 +249,7 @@ func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 
 	// B logs out. A should see world=0.
 	client.PlayerLogout(ctx, &friendspb.PlayerLogoutRequest{
-		WorldId: 10, Username37: 2222,
+		WorldId: 10, Profile: "main", Username37: 2222,
 	})
 	if !waitForFriendlistEntryWithWorld(t, disp, 2*time.Second, 2222, 0) {
 		t.Fatalf("expected FriendlistUpdate naming 2222 on world 0 after logout")
@@ -321,9 +326,9 @@ func waitForPrivate(t *testing.T, disp *recordingFriendsDispatcher, d time.Durat
 func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -358,11 +363,11 @@ func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 
 	// Recipient (2222) logs in and subscribes.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 2222, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 2222, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 
 	disp := &recordingFriendsDispatcher{}
-	sub := newFriendsSubscriber(client, 10, 2222, disp, log)
+	sub := newFriendsSubscriber(client, 10, "main", 2222, disp, log)
 	subCtx, subCancel := context.WithCancel(ctx)
 	t.Cleanup(subCancel)
 	go sub.run(subCtx)
@@ -374,12 +379,13 @@ func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 
 	// Sender (1111) logs in.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 1111, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 1111, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 
 	// Sender PMs recipient.
 	client.PrivateMessage(ctx, &friendspb.PrivateMessageRequest{
 		WorldId:          10,
+		Profile:          "main",
 		Username37:       1111,
 		TargetUsername37: 2222,
 		StaffLvl:         0,
@@ -404,10 +410,10 @@ func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 }
 
 // TestFriendsClient_E2E_PrivateMessageEmitsEvent pins that a
-// client.PrivateMessage call against a real in-process friends.Friends
-// emits the PM's PrivateChatEvent (chat is Kafka-only, spec
-// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md); delivery
-// is pinned by TestFriendsClient_E2E_PrivateMessageDelivery.
+// client.PrivateMessage call against a real in-process
+// friends.Friends emits the PM's PrivateChatEvent (Kafka-only chat,
+// spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md);
+// delivery is pinned by TestFriendsClient_E2E_PrivateMessageDelivery.
 func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	cap := &captureEmitter{}
 	telemetry.Set(cap)
@@ -416,9 +422,9 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	port := freePort(t)
 	dbPath := filepath.Join(t.TempDir(), "friends.db")
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -451,14 +457,15 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 
 	client.WorldConnect(ctx, 10, "main")
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 2222, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 2222, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 1111, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 1111, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 
 	client.PrivateMessage(ctx, &friendspb.PrivateMessageRequest{
 		WorldId:          10,
+		Profile:          "main",
 		Username37:       1111,
 		TargetUsername37: 2222,
 		StaffLvl:         0,
@@ -467,7 +474,6 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 		Coord:            42,
 	})
 
-	// The RPC is synchronous — after it returns the event is emitted.
 	var pmEnvs []*eventspb.PlayerInputEnvelope
 	cap.mu.Lock()
 	for _, e := range cap.playerInputEnvs {
@@ -483,7 +489,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	if pc.Coord != 42 || pc.Text != "persisted" {
 		t.Errorf("event = (coord %d, %q), want (42, %q)", pc.Coord, pc.Text, "persisted")
 	}
-	// Sender/recipient ride as RESOLVED account ids.
+	// Sender/recipient ride as RESOLVED account ids (TS 274 re-key).
 	if pmEnvs[0].AccountId == 0 || pc.RecipientAccountId == 0 {
 		t.Errorf("account ids = (%d, %d), want both non-zero resolved ids",
 			pmEnvs[0].AccountId, pc.RecipientAccountId)
@@ -498,9 +504,9 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 func TestFriendsClient_E2E_PlayerLoginCapRejected(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        1,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -576,9 +582,9 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 	// follow the pattern from TestFriendsClient_E2E_SmokeAgainstFriendsServer).
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -612,8 +618,8 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 	dispA := newRecordingWorldEventsDispatcher()
 	dispB := newRecordingWorldEventsDispatcher()
 
-	subA := newWorldEventsSubscriber(client, 1, dispA, log)
-	subB := newWorldEventsSubscriber(client, 2, dispB, log)
+	subA := newWorldEventsSubscriber(client, 1, "main", dispA, log)
+	subB := newWorldEventsSubscriber(client, 2, "main", dispB, log)
 
 	ctxA, cancelA := context.WithCancel(context.Background())
 	ctxB, cancelB := context.WithCancel(context.Background())
@@ -634,7 +640,7 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 
 	// Now issue cross-world events targeting world B and assert they arrive.
 	client.RelayMute(context.Background(), &friendspb.RelayMuteRequest{
-		TargetWorldId: 2, Username37: 123, MutedUntilMs: 4567,
+		TargetWorldId: 2, Username37: 123, MutedUntilMs: 4567, Profile: "main",
 	})
 	select {
 	case got := <-dispB.mute:
@@ -646,7 +652,7 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 	}
 
 	client.RelayShutdown(context.Background(), &friendspb.RelayShutdownRequest{
-		TargetWorldId: 2, DurationTicks: 50,
+		TargetWorldId: 2, DurationTicks: 50, Profile: "main",
 	})
 	select {
 	case d := <-dispB.shutdown:
@@ -657,7 +663,7 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 		t.Fatal("timeout waiting for shutdown on world B")
 	}
 
-	client.RelayReload(context.Background(), &friendspb.RelayReloadRequest{TargetWorldId: 2})
+	client.RelayReload(context.Background(), &friendspb.RelayReloadRequest{TargetWorldId: 2, Profile: "main"})
 	select {
 	case <-dispB.reload:
 	case <-time.After(2 * time.Second):
@@ -684,7 +690,7 @@ func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 
 	// Cross-direction sanity: target world A → arrives on world A.
 	client.RelayBroadcast(context.Background(), &friendspb.RelayBroadcastRequest{
-		TargetWorldId: 1, Message: "hello-A",
+		TargetWorldId: 1, Message: "hello-A", Profile: "main",
 	})
 	select {
 	case msg := <-dispA.broadcast:
@@ -720,7 +726,7 @@ func awaitWorldStream(t *testing.T, client FriendsClient, worldID int32, kick <-
 	const last = 1
 	deadline := time.After(10 * time.Second)
 	for registered := false; !registered; {
-		client.RelayKick(t.Context(), &friendspb.RelayKickRequest{TargetWorldId: worldID, Username37: 9999})
+		client.RelayKick(t.Context(), &friendspb.RelayKickRequest{TargetWorldId: worldID, Profile: "main", Username37: 9999})
 		select {
 		case <-kick:
 			registered = true
@@ -729,7 +735,7 @@ func awaitWorldStream(t *testing.T, client FriendsClient, worldID int32, kick <-
 			t.Fatalf("world %d's event stream did not register within 10s", worldID)
 		}
 	}
-	client.RelayKick(t.Context(), &friendspb.RelayKickRequest{TargetWorldId: worldID, Username37: last})
+	client.RelayKick(t.Context(), &friendspb.RelayKickRequest{TargetWorldId: worldID, Profile: "main", Username37: last})
 	for {
 		select {
 		case u := <-kick:
@@ -750,9 +756,9 @@ func awaitWorldStream(t *testing.T, client FriendsClient, worldID int32, kick <-
 func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -790,7 +796,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	inner := newSlogWorldEventsDispatcher(log)
 	dispatcher := kickProbeDispatcher{newActionWorldEventsDispatcher(inner, s), make(chan uint64, 64)}
 	const targetWorldID = 7
-	sub := newWorldEventsSubscriber(client, targetWorldID, dispatcher, log)
+	sub := newWorldEventsSubscriber(client, targetWorldID, "main", dispatcher, log)
 	subCtx, subCancel := context.WithCancel(context.Background())
 	subDone := make(chan struct{})
 	go func() { sub.run(subCtx); close(subDone) }()
@@ -804,7 +810,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	// Issue RelayShutdown(duration=50) and assert shutdownTick advances.
 	wantTick := s.currentTick + 50
 	client.RelayShutdown(context.Background(), &friendspb.RelayShutdownRequest{
-		TargetWorldId: targetWorldID, DurationTicks: 50,
+		TargetWorldId: targetWorldID, DurationTicks: 50, Profile: "main",
 	})
 
 	// Poll up to 2s for the closure to land + drain.
@@ -824,14 +830,14 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 	// (gap-world-reload-events-1 — TS World.ts:2036). Stub reloadFn to
 	// record the call without touching the (absent) test cache.
 	reloadCh := make(chan bool, 1)
-	s.reloadFn = func(clearInvs bool) error {
+	s.reloadFn = func(clearInvs bool, _ map[string]bool) error {
 		select {
 		case reloadCh <- clearInvs:
 		default:
 		}
 		return nil
 	}
-	client.RelayReload(context.Background(), &friendspb.RelayReloadRequest{TargetWorldId: targetWorldID})
+	client.RelayReload(context.Background(), &friendspb.RelayReloadRequest{TargetWorldId: targetWorldID, Profile: "main"})
 	deadline = time.Now().Add(2 * time.Second)
 	var gotClearInvs bool
 	delivered := false
@@ -881,16 +887,14 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	}
 
 	cfg := login.Config{
-		GRPCListenAddress:       "127.0.0.1",
-		GRPCListenPort:          port,
-		NodeProfile:             "main",
-		SavePath:                savePath,
-		AutoRegister:            true,
-		AutoSubscribeMembers:    true,
-		BCryptCost:              4,
-		Enable:                  true,
-		GracefulShutdownTimeout: 5 * time.Second,
-		AuthMode:                login.AuthModeLocal,
+		GRPCListenAddress:    "127.0.0.1",
+		GRPCListenPort:       port,
+		SavePath:             savePath,
+		AutoRegister:         true,
+		AutoSubscribeMembers: true,
+		BCryptCost:           4,
+		Enable:               true,
+		AuthMode:             login.AuthModeLocal,
 	}
 	svc, err := login.New(cfg, dbCfg, log)
 	if err != nil {
@@ -972,16 +976,17 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 // production emitFriendsDispatcher to close the loop on wire emit.
 //
 // Design note: the SubscribeUpdates stream sends an initial snapshot
-// (one empty UPDATE_IGNORELIST = 3 bytes) before delivering the PM.
-// We accumulate ALL bytes from the wire and check the PM opcode at its
-// correct position (byte 3, after the ignorelist packet) to avoid
-// conflating the two packets.
+// (an empty friendlist writes nothing, then one empty
+// UPDATE_IGNORELIST = 3 bytes) before delivering the PM. We accumulate
+// ALL bytes from the wire and check the PM opcode at its correct
+// position (byte 3, after the snapshot packet) to avoid conflating
+// the packets.
 func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -1021,8 +1026,9 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	const recipient uint64 = 2222
 	p.username37 = recipient
 	p.active = true
+	p.slot = 1
 	p.client.server = s // required: sendMessagePrivate calls server.wordenc.Filter
-	s.addToLoop(p)
+	s.players.set(1, p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
@@ -1030,16 +1036,16 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 
 	// Recipient logs in and subscribes via the real gRPC stream.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: recipient, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: recipient, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
-	sub := newFriendsSubscriber(client, 10, recipient, disp, log)
+	sub := newFriendsSubscriber(client, 10, "main", recipient, disp, log)
 	subCtx, subCancel := context.WithCancel(ctx)
 	t.Cleanup(subCancel)
 	go sub.run(subCtx)
 
 	// Sender logs in.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
-		WorldId: 10, Username37: 1111, PrivateChat: 0, StaffLvl: 0,
+		WorldId: 10, Profile: "main", Username37: 1111, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
 
 	// accumulated collects all wire bytes across multiple reads. The
@@ -1065,7 +1071,8 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	// The dispatcher enqueues on s.relayActionQueue, which is drained from
 	// the tick-goroutine seat (the test goroutine here) before the write.
 	//
-	// Wire layout (OpUpdateIgnoreList.PayloadSize == -2):
+	// Wire layout (the empty friendlist snapshot writes nothing, then the
+	// ignorelist — handler.go SubscribeUpdates):
 	//   got[0] = encrypted OpUpdateIgnoreList opcode (ISAAC advance #1)
 	//   got[1:3] = 2-byte length = 0 (empty ignorelist)
 	//   got[3] = encrypted OpMessagePrivate opcode (ISAAC advance #2)
@@ -1085,15 +1092,16 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 			}
 		})
 	}
-	// The ignore list first: it is sent after the server has registered the
+	// The lists first: they are sent after the server has registered the
 	// stream, and a message for a player without one is dropped.
 	if !receive(pmOpcodeOffset) {
-		t.Fatalf("recipient wire received only %d bytes; want the ignore list", len(got))
+		t.Fatalf("recipient wire received only %d bytes; want the %d of the first snapshot", len(got), pmOpcodeOffset)
 	}
 
 	// Sender PMs recipient.
 	client.PrivateMessage(ctx, &friendspb.PrivateMessageRequest{
 		WorldId:          10,
+		Profile:          "main",
 		Username37:       1111,
 		TargetUsername37: recipient,
 		StaffLvl:         0,
@@ -1105,9 +1113,9 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 		t.Fatalf("recipient wire received only %d bytes (need > %d for PM opcode)", len(got), pmOpcodeOffset)
 	}
 
-	// Advance enc past ISAAC advance #1 (the UPDATE_IGNORELIST opcode).
+	// Advance enc past ISAAC advance #1 (the UPDATE_IGNORELIST opcode); #2
+	// is the PM opcode.
 	enc.GetNext()
-	// ISAAC advance #2 is the PM opcode.
 	wantOpcode := byte((int(gameserver.OpMessagePrivate.Opcode) + int(enc.GetNext())) & 0xff)
 	if got[pmOpcodeOffset] != wantOpcode {
 		t.Errorf("PM wire opcode byte (offset %d): got 0x%02x, want 0x%02x (encrypted OpMessagePrivate)",
@@ -1125,9 +1133,9 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
 	port := freePort(t)
 	cfg := friends.Config{
+		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
 		GRPCListenPort:          port,
-		NodeProfile:             "main",
 		WorldPlayerLimit:        100,
 		Enable:                  true,
 		GracefulShutdownTimeout: 5 * time.Second,
@@ -1169,7 +1177,7 @@ func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
 	inner := newSlogWorldEventsDispatcher(log)
 	dispatcher := kickProbeDispatcher{newActionWorldEventsDispatcher(inner, s), make(chan uint64, 64)}
 	const targetWorldID = 7
-	sub := newWorldEventsSubscriber(client, targetWorldID, dispatcher, log)
+	sub := newWorldEventsSubscriber(client, targetWorldID, "main", dispatcher, log)
 	subCtx, subCancel := context.WithCancel(context.Background())
 	subDone := make(chan struct{})
 	go func() { sub.run(subCtx); close(subDone) }()
@@ -1183,6 +1191,7 @@ func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
 	// Issue RelayQueueScript and poll for the closure to land.
 	client.RelayQueueScript(context.Background(), &friendspb.RelayQueueScriptRequest{
 		TargetWorldId: targetWorldID,
+		Profile:       "main",
 		ScriptName:    "e2e_dispatch",
 		Username37:    u37,
 	})

@@ -79,8 +79,8 @@ func TestWorldServiceFnsStartingBodyErrorSkipsRun(t *testing.T) {
 // TestWorldServiceFnsStartingBodyErrorClosesClients pins the arch-29.8 fix
 // wave: BasicService skips stoppingFn entirely when startingFn returns an
 // error ("if StartingFn returns error, no other functions are called" —
-// pkg/dskit/services/basic_service.go:44), and the bridge client closes
-// used to live only in stopping — so a startingBody failure (PreloadClient,
+// pkg/dskit/services/basic_service.go:45), and the bridge client closes
+// used to live only in stopping — so a startingBody failure (MakeCRCs,
 // Listen, ...) leaked both gRPC connections. The starting closure must now
 // close both clients exactly once before propagating the error.
 func TestWorldServiceFnsStartingBodyErrorClosesClients(t *testing.T) {

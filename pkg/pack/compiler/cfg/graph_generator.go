@@ -59,23 +59,6 @@ func NewGraphGenerator(
 	}
 }
 
-// firstOrNil is `instructions[0]` of the reference: the first instruction,
-// or nothing where there is none (JavaScript's undefined). The reference then
-// makes a node for "undefined" and links to it (GraphGenerator.ts:73-83 at
-// runescript 0.9.4): the flow of control ends there, in a node that is not
-// in the graph. It happens where a block is followed by an empty one: a
-// `while` that ends a switch case leaves its exit block empty, and what
-// follows the switch is then cut off from the case — `mes` after such a
-// switch requires no player as far as the checker can see (RUN: fixture
-// vector r-graph-switch-while compiles). goscape indexed the empty slice and
-// panicked.
-func firstOrNil(instructions []codegen.Instruction) *codegen.Instruction {
-	if len(instructions) == 0 {
-		return nil
-	}
-	return &instructions[0]
-}
-
 // Generate builds the CFG. Returns nodes in insertion order: the synthetic
 // start node first, then each instruction node in block order. Returns
 // nil for an empty block list. Mirrors TS GraphGenerator.generate.
@@ -117,17 +100,15 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 			if potentialConditionalPointer && inst.Opcode == codegen.BranchEquals && g.checkInvertedConditional(b.Instructions, instIdx) {
 				// Inverted pointer-set: command + push 0 + branch_equals.
 				if g.allowPointerInversion {
-					if instIdx+1 >= len(b.Instructions) {
-						panic("Invalid inverted conditional layout")
-					}
-					next := &b.Instructions[instIdx+1]
-					nextNode := getOrCreate(nodeCache, next)
-					if next.Opcode != codegen.Branch {
-						panic("Expected Branch opcode")
+					var nextNode *InstructionNode
+					if instIdx+1 < len(b.Instructions) {
+						nextNode = getOrCreate(nodeCache, &b.Instructions[instIdx+1])
+					} else {
+						nextNode = g.firstInstruction(blocks[blockIdx+1], nodeCache, blocks, blockIndex, firstValidByBlock)
 					}
 					commandInst := &b.Instructions[instIdx-2]
 					if commandInst.Opcode != codegen.Command {
-						panic("Expected command before conditional")
+						panic("graph_generator: expected Command before inverted conditional")
 					}
 					commandName := commandInst.Operand.(symbol.Symbol).SymbolName()
 					holder := g.commandPointers[commandName]
@@ -144,9 +125,9 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 					case instIdx+1 < len(b.Instructions):
 						next = &b.Instructions[instIdx+1]
 					case blockIdx+1 < len(blocks):
-						next = firstOrNil(blocks[blockIdx+1].Instructions)
+						next = g.firstInstruction(blocks[blockIdx+1], nodeCache, blocks, blockIndex, firstValidByBlock).Instruction
 					default:
-						panic("No next instruction")
+						panic("graph_generator: no next instruction (inversion disabled fallback)")
 					}
 					node.AddNext(getOrCreate(nodeCache, next))
 				}
@@ -157,9 +138,9 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 				case instIdx+1 < len(b.Instructions):
 					next = &b.Instructions[instIdx+1]
 				case blockIdx+1 < len(blocks):
-					next = firstOrNil(blocks[blockIdx+1].Instructions)
+					next = g.firstInstruction(blocks[blockIdx+1], nodeCache, blocks, blockIndex, firstValidByBlock).Instruction
 				default:
-					panic("No next instruction")
+					panic("graph_generator: no next instruction (fallthrough)")
 				}
 				node.AddNext(getOrCreate(nodeCache, next))
 			}
@@ -169,11 +150,11 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 				lbl := inst.Operand.(*codegen.Label)
 				jumpBlock := labelToBlock[lbl]
 				if jumpBlock == nil {
-					panic("Unable to find block.")
+					panic("graph_generator: unknown label on conditional pointer arc")
 				}
 				commandInst := &b.Instructions[instIdx-2]
 				if commandInst.Opcode != codegen.Command {
-					panic("Expected command before conditional.")
+					panic("graph_generator: expected Command before conditional pointer arc")
 				}
 				commandName := commandInst.Operand.(symbol.Symbol).SymbolName()
 				holder := g.commandPointers[commandName]
@@ -190,7 +171,7 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 				lbl := inst.Operand.(*codegen.Label)
 				jumpBlock := labelToBlock[lbl]
 				if jumpBlock == nil {
-					panic("Unable to find block.")
+					panic("graph_generator: unknown label on branch")
 				}
 				node.AddNext(g.firstInstruction(jumpBlock, nodeCache, blocks, blockIndex, firstValidByBlock))
 			} else if inst.Opcode == codegen.Switch {
@@ -201,7 +182,7 @@ func (g *GraphGenerator) Generate(blocks []*codegen.Block) []*InstructionNode {
 					}
 					jumpBlock := labelToBlock[c.Label]
 					if jumpBlock == nil {
-						panic("Unable to find block.")
+						panic("graph_generator: unknown label on switch")
 					}
 					node.AddNext(g.firstInstruction(jumpBlock, nodeCache, blocks, blockIndex, firstValidByBlock))
 				}
@@ -255,6 +236,8 @@ func (g *GraphGenerator) isConditionalPointerSetter(inst *codegen.Instruction) b
 	return holder != nil && holder.ConditionalSet
 }
 
+// firstInstruction is the first instruction at or after the start of b: a
+// block may be empty, and then runs into the one after it.
 func (g *GraphGenerator) firstInstruction(
 	b *codegen.Block,
 	cache map[*codegen.Instruction]*InstructionNode,
@@ -274,7 +257,7 @@ func (g *GraphGenerator) firstInstruction(
 			return getOrCreate(cache, first)
 		}
 	}
-	panic("No instructions remaining.")
+	panic("graph_generator: no instructions remaining")
 }
 
 func firstValidInstruction(insts []codegen.Instruction) *codegen.Instruction {

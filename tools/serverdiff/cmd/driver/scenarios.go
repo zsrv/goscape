@@ -333,7 +333,7 @@ func scenarioFight(h *harness) {
 	// Step off the rat's tile before attacking it: this scenario is the
 	// fight from a neighbouring tile. Attacked from the same tile the player
 	// first takes one step in a random cardinal direction
-	// (PathingEntity.ts:464-465 @e1dea19f, findNaivePath) — that is `ontile`.
+	// (PathingEntity.ts, findNaivePath) — that is `ontile`.
 	a.walk(a.px+1, a.pz, false)
 	h.idle(2)
 	a.opNpc(2, rat)
@@ -560,7 +560,7 @@ func scenarioLimits(h *harness) {
 	burst("::getcoord (user event, handled)", 7, "CLIENT_CHEAT", append([]byte("getcoord"), 10), 0)
 	burst("::nosuchcheat (user event, handler refuses)", 6, "CLIENT_CHEAT", append([]byte("nosuchcheat"), 10), 3)
 	burst("IF_BUTTON on a component that is not open (refused)", 6, "IF_BUTTON", p2(h.names.id("interface", "bank_main:inv")), 3)
-	// REVISION-SPECIFIC: the packet table of e1dea19f. IDLE_TIMER is its one
+	// REVISION-SPECIFIC: the packet table of ba0a2ae0. IDLE_TIMER is its one
 	// CLIENT_EVENT packet with a decoder (the handler does nothing on a debug
 	// world), EVENT_TRACKING and REBUILD_GETMAPS its two RESTRICTED_EVENT
 	// packets (limit 2 a tick), and NO_TIMEOUT / EVENT_CAMERA_POSITION /
@@ -705,12 +705,10 @@ func (h *harness) spawnRatHere(s *session) int {
 
 // `fight` WITHOUT the step off the rat's tile: six rats in turn are spawned
 // on the player's tile and attacked from it. A player standing on its target
-// steps off in a random cardinal direction (PathingEntity.ts:464-465
-// @e1dea19f), and so does the rat when it turns on a player standing on it
-// (Npc.ts:330). At this pin that direction is drawn inside the path finder
-// wasm, not from Math.random; the harness keys the wasm's generator
-// (ts/diffapp.ts) and gives goscape a replica of it (cmd/gosrv), so the step
-// is part of the comparison.
+// steps off in a random cardinal direction, and so does the rat when it turns
+// on a player standing on it. At this pin the path finder is TypeScript and
+// the choice is a Math.random draw like any other; both servers must step the
+// same way every time.
 func scenarioOnTile(h *harness) {
 	h.idle(2)
 	a := h.enter("A", "diffontile")
@@ -726,8 +724,4 @@ func scenarioOnTile(h *harness) {
 		h.idle(30)
 	}
 	h.idle(10)
-	if h.steps == 0 {
-		panic("no step off a target's tile was taken: the scenario compared nothing")
-	}
-	h.logf("# steps off a target's tile: %d", h.steps)
 }

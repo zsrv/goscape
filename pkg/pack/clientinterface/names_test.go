@@ -44,6 +44,8 @@ func TestNameToScript(t *testing.T) {
 		"stat_level": 1, "stat_base_level": 2, "stat_xp": 3, "inv_count": 4,
 		"pushvar": 5, "stat_xp_remaining": 6, "op7": 7, "op8": 8, "op9": 9,
 		"inv_contains": 10, "runenergy": 11, "runweight": 12, "testbit": 13,
+		// Later revisions have these.
+		"push_varbit": 0, "subtract": 0, "push_constant": 0,
 		"unknown": 0,
 	}
 	for in, want := range cases {
@@ -71,7 +73,7 @@ func TestNameToStat(t *testing.T) {
 func TestNameToFont(t *testing.T) {
 	cases := map[string]int{
 		"p11": 0, "p12": 1, "b12": 2, "q8": 3,
-		"unknown": -1,
+		"p11_full": -1, "unknown": -1,
 	}
 	for in, want := range cases {
 		if got := nameToFont(in); got != want {

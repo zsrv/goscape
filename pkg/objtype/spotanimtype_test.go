@@ -28,8 +28,8 @@ func TestNewSpotanimTypeDefaults(t *testing.T) {
 	if s.Resizev != 128 {
 		t.Errorf("Resizev: got %d, want 128", s.Resizev)
 	}
-	if s.Orientation != 0 {
-		t.Errorf("Orientation: got %d, want 0", s.Orientation)
+	if s.Angle != 0 {
+		t.Errorf("Angle: got %d, want 0", s.Angle)
 	}
 	if s.Ambient != 0 {
 		t.Errorf("Ambient: got %d, want 0", s.Ambient)
@@ -109,13 +109,13 @@ func TestSpotanimTypeDecode_Resizev(t *testing.T) {
 	}
 }
 
-func TestSpotanimTypeDecode_Orientation(t *testing.T) {
+func TestSpotanimTypeDecode_Angle(t *testing.T) {
 	s, err := decodeSpotanim(func(p *packet.Packet) { p.P1(6); p.P2(0x0090) })
 	if err != nil {
 		t.Fatalf("DecodeType: %v", err)
 	}
-	if s.Orientation != 0x0090 {
-		t.Errorf("Orientation: got %d, want %d", s.Orientation, 0x0090)
+	if s.Angle != 0x0090 {
+		t.Errorf("Angle: got %d, want %d", s.Angle, 0x0090)
 	}
 }
 

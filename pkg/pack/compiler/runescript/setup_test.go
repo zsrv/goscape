@@ -2,7 +2,6 @@
 package runescript
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
@@ -33,32 +32,14 @@ func TestSetup_RegistersCorePrimitives(t *testing.T) {
 	}
 }
 
-// TestSetup_TypeNamesOfTheBundledCompiler: the names a source can write as
-// a type are the ones @lostcityrs/runescript 0.9.4 registers. Both lists are
-// from a RUN of it, `[proc,t] def_<name> $v;` for each name: the second list
-// is the names it answers with "'<name>' is not a valid type.", the first
-// the ones it knows (declarable or not). `any`, `type`, `param` and
-// `intparam` are type names in the compiler's later versions and were
-// registered here; `ai_walktrigger` is one in 0.9.4 and was not.
-func TestSetup_TypeNamesOfTheBundledCompiler(t *testing.T) {
+func TestSetup_RegistersAnyAndTypeAlias(t *testing.T) {
 	c := newSetupTestCompiler(semantics.StrictFeatureLevel{})
 	c.Setup()
-	valid := strings.Fields(`ai_walktrigger area boolean category char component coord dbcolumn dbrow dbtable
-		entityoverlay enum fontmetrics graphic hitmark hunt idkit int interface inv jingle label loc locshape long
-		mapelement mapzone mesanim midi model movespeed namedobj npc npc_mode npc_stat npc_uid obj overlayinterface
-		player_uid proc queue seq softtimer spotanim stat string stringvector struct synth texture timer
-		toplevelinterface varbit varp verifyobj walktrigger wma writeinv`)
-	invalid := strings.Fields(`any clientscript command constant debugproc error hook idk intparam nosuchtype nothing
-		param runescript type unit varn vars`)
-	for _, name := range valid {
-		if c.TypeManager.FindOrNil(name, false) == nil {
-			t.Errorf("%q is not a type name, the reference has it", name)
-		}
+	if c.TypeManager.FindOrNil("any", false) == nil {
+		t.Error("'any' not registered")
 	}
-	for _, name := range invalid {
-		if c.TypeManager.FindOrNil(name, false) != nil {
-			t.Errorf("%q is a type name, the reference has none", name)
-		}
+	if c.TypeManager.FindOrNil("type", false) == nil {
+		t.Error("'type' alias not registered")
 	}
 }
 

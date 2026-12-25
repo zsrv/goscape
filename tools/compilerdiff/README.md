@@ -1,169 +1,208 @@
-# compilerdiff — goscape's script compiler against the one this pin bundles
+# compilerdiff — goscape's script compiler against the pinned one, source by source
 
-Engine-TS at this pin (e1dea19f, revision 225) compiles the content's scripts
-with `@lostcityrs/runescript` 0.9.4. `compilerdiff` runs that compiler and
-goscape's over the same one-file sources and compares what each makes of
-them:
+Engine-TS compiles its content with the `@lostcityrs/runescript` release it
+bundles; goscape ports that compiler to Go (`pkg/pack/compiler`). This tool
+runs both over the same sources — one script file each, or a script file and
+the `.macro` files beside it — and compares, for each source,
 
-- the **verdict**: accept, reject, or throw (an `Error` leaving
-  `CompileServerScript`);
-- for a rejected source, **everything the diagnostics handler printed**: each
-  diagnostic's line, column, kind and text, and the two lines that show the
-  place. Of syntax errors only the position of the first is held to: the
-  wording of a syntax error and how the parser goes on after one are the
-  parser generator's (ANTLR's);
-- for a throw, **the message**;
-- for an accepted source, the **warnings** printed and the **scripts
-  written**: each read back (id, name, lookup key, parameter types, local and
-  argument counts, line table, every instruction, switch tables) and its bytes
-  digested, but for the source path (see "The source path" below).
+- the **verdict**: accepted, rejected with diagnostics, or ended by a thrown
+  `Error`;
+- every **diagnostic**: line, column, kind and text, in the order printed —
+  the errors of a rejected source and the warnings of an accepted one;
+- the text of a **throw**;
+- the **scripts written**, decoded the way Engine-TS's `ScriptFile.decode`
+  reads them (name, lookup key, parameter types, local and argument counts,
+  line table, every instruction and operand, switch tables).
 
-A goscape panic or hang is a difference whatever the reference does.
+One thing is left out on purpose. A syntax error's wording and the syntax
+errors that follow a file's first one are the parser generator's (ANTLR's
+token names and error recovery; goscape's parser is written by hand): of the
+syntax errors, only the position of the first is compared (and the `NOTE` that
+says which macro it was expanded from).
 
-The reference runs unmodified: `refrun.ts` is copied into a private directory
-of links into the reference checkout and calls Engine-TS's own
-`runServerCompiler` (`tools/pack/Compiler.ts`). Nothing is written under the
-reference checkout, and nothing in `go test ./...` needs it.
+The committed fixture `pkg/pack/compiler/testdata/literals<pin>` is this
+tool's output — sources, the reference's results, and a cut of the reference
+tree small enough to commit — and `go test ./pkg/pack/compiler` replays it
+without the reference. The record format is described in
+`pkg/pack/compiler/vectors`.
 
-## Setup
+## What you need
 
-You need the Engine-TS checkout at the pin with `node_modules` installed and
-its content packed (`data/pack`), the content checkout beside it
-(`<engine>/../content`), bun, and Go.
+- the Engine-TS checkout at the pin this branch ports, `node_modules`
+  installed and its content packed (`data/pack`), with the content checkout it
+  was packed from beside it as `../content`; its directory goes in the
+  environment variable named in `pin.go` (`GOSCAPE_REF225_DIR` on this branch);
+- node ≥ 24, which runs the checkout with its own `tsx` (`pin.go`);
+- a private work directory: `-work <dir>` or `COMPILERDIFF_WORK`.
+
+Nothing is written below the reference checkout: each worker runs the
+reference from a directory of links into it (`ref.go`).
+
+## Running
 
 ```bash
 export GOSCAPE_REF225_DIR=<the reference engine directory>
-export GOSCAPE_COMPILERDIFF_DIR=<a private scratch directory>   # or -work <dir>
-go build -o compilerdiff ./tools/compilerdiff                    # run it from the repository root
+export COMPILERDIFF_WORK=<a scratch directory>
+go build -o "$COMPILERDIFF_WORK/compilerdiff" ./tools/compilerdiff   # run it from inside the repository
+cd=$COMPILERDIFF_WORK/compilerdiff
+
+$cd run -kind mix -seed 7 -n 10000     # a fresh batch: generate, run both, print the differences by class
+$cd run -kind probes                    # the hand-written probes
+$cd run -kind valid -seed 3 -n 500 -examples 3
+$cd run -kind macro -seed 5 -n 10000    # sources with macros only
+$cd run -in some-sources.txt -name mine # your own sources (### label / source records)
+
+$cd fixture                             # is the committed fixture what the tool makes? (new sources only)
+$cd fixture -all                        # the same, the reference rerun over every source
+$cd fixture -write -add "$COMPILERDIFF_WORK/mix-7/ref.txt" -labels '^(g7-00012|m7-00345)$'
+$cd content                             # compile the whole reference content with goscape; print the hashes
 ```
 
-The scratch directory must be on a file system that lists a directory's
-files in an order `compilerdiff` can arrange to be name order (tmpfs and btrfs
-are; it checks and says so if not): the reference compiler reads
-`scripts/` in directory order, goscape in name order, and the harness's tree
-holds `engine.rs2` and the source, `t.rs2`.
+`run` keeps `sources.txt`, `ref.txt`, `go.txt` and `diff.txt` in
+`<work>/<name>` (default name `<kind>-<seed>`). `gen`, `ref`, `go` and `cmp`
+are the steps of `run` on their own.
 
-## Commands
+A batch is a pure function of `-kind`, `-seed` and `-n`, and so is each
+source of it: a label (`g7-00012`) is the kind's letter, the seed and the
+source's number, and names that source for good — as long as the reference
+content and this pin's tables, which the generator draws its names from, are
+the same.
 
-```bash
-compilerdiff batch -seed 7 -n 10000          # generate 10,000 sources, run both compilers, compare
-compilerdiff cmp -d <work>/batch-7.txt       # the differing sources: the lines only one side has
-compilerdiff cmp -v -class CODE <vectors>    # ... the source and both results in full, one class
-compilerdiff one a.rs2 b.rs2                 # both compilers over single sources, printed
-compilerdiff content                         # the whole reference content against the reference pack
-compilerdiff gen -seed 7 -n 500 -o x.txt     # only generate;   ref x.txt / go x.txt / cmp x.txt  run the steps
+## The sources
+
+`grammar.go` writes a source from the grammar of the pin's compiler
+(`RuneScriptParser.g4` in the bundled runescript): scripts of every trigger
+with the subject its trigger wants, parameter and return lists, every
+statement (declaration, array declaration, assignment to one or several
+variables, `if` / `else`, `while`, `switch_<type>`, `return`, block, empty,
+expression) and every expression (literals of every lexer rule, locals, array
+elements, `%` game variables, `^` constants, commands and their `.` forms,
+`name*(…)(…)`, `~proc`, `@label`, `calc`, parentheses, joined strings with
+tags and interpolations, conditions with `&` and `|`). Every expression is
+written for the type its place wants, so most sources are valid; the names
+come from the pin (`world.go`): the commands and their signatures from the
+reference content's `engine.rs2`, the symbols of every kind from its name
+tables and packed configs, the type and trigger names from the compiler's
+tables.
+
+| kind | letter | what |
+|---|---|---|
+| `valid` | `g` | a grammar source |
+| `wrong` | `w` | a grammar source with one expression of another type than its place wants |
+| `mutate` | `m` | a grammar source with one token replaced, dropped, written twice, swapped with the next, or one put in |
+| `content` | `c` | a script of the reference content together with every script it refers to |
+| `contentmut` | `d` | the same with one token mutation |
+| `chars` | `h` | a grammar or content source with one character replaced, dropped or put in |
+| `macro` | `x` | a grammar or content source with parts of it moved into macros, beside it the `.macro` files (`macrogen.go`) |
+| `mix` | | all of the above (`gen.go`: `mix`; macro sources are 12%) |
+| `probes` | `r-` | the hand-written sources of `probes.go` and `macroprobes.go` |
+| `fixture` | | the committed fixture's sources |
+
+**Macro sources.** A source goes on after a line `+++ <path>` with another file
+of its tree, at that path below the scripts directory (`vectors.Files`):
+
+```
+### a-label
+[proc,t]
+#say("a");
++++ m.macro
+#define say, x
+mes(x);
+#enddef
 ```
 
-`batch` exits 1 when a source differs and prints the classes:
+`macrogen.go` moves one to four parts of a source — whole lines, runs of
+tokens, so statements, expressions, headers, halves of either — into macros,
+turns some of the names in them into parameters, puts one macro through
+another, and then mostly does one thing the macro pass has an answer to: a
+wrong number of arguments, an unknown name, a macro that uses itself, a
+definition written twice or not closed, a use in a string or a comment, other
+line ends, a token or a character changed on either side.
 
-| class | meaning |
-|---|---|
-| `VERDICT ref=… go=…` | one accepts what the other rejects or throws on |
-| `SYNTAX-POS` | the first syntax error is somewhere else |
-| `DIAG` | another diagnostic differs |
-| `THROW-TEXT` | both throw, with another message |
-| `WARN` | both accept, with other diagnostics printed |
-| `CODE` | both accept, the decoded scripts differ |
-| `RAW` | the decoded scripts are equal and their bytes are not |
-| `GO-PANIC`, `GO-HANG` | goscape panicked (a Go runtime error), or did not come back within a minute or within 6 GB |
-| `REF-FAILED` | the reference did not come back, or its process died |
+About one source in thirty has its line ends turned into `\r\n` and about as
+many (never a `valid` or `content` one) get a lone `\r`.
 
-A vectors file is records of `### <label>`, the source, `=== `; a result file
-(`.ref`, `.go`) is records of `### <label>`, `=== <verdict>`, the lines. Both
-are plain text.
+Of a mixed batch about 23% of the sources are accepted by the reference
+(every `content` source, somewhat under half of the `valid` ones — a random
+script is easily wrong about a pointer, a name's type or a comparison — and a
+tenth to a sixth of the mutated ones); the rest are rejected, a few dozen in
+10,000 end in a throw.
 
-Each compiler runs in several processes (`-j`, default the number of CPUs up
-to 16), each with a tree of its own; a process that stops writing for a minute
-is killed and the source it was on recorded as `hang`, one that dies as
-`crash`, and the rest goes on. goscape's workers are copies of `compilerdiff`
-itself with their address space capped at 6 GB. The reference compiler ends a
-rejected compile with `process.exit(1)`; `refrun.ts` catches that so one bun
-process serves many sources. `ref -isolate` runs one process per source
-instead: the first 6,725 sources of the committed fixture were made that
-way, and the two ways give the same results.
+`probes.go` holds the hand-written sources, in groups by label: what a
+generated batch turned up is pinned there from several sides (`r-cr-`
+carriage returns, `r-ptr-` pointer diagnostics, `r-subj-` trigger subjects,
+`r-idx-` array indexes, `r-star-` and `r-star-grp-` `name*(…)`, `r-syn-` and
+`r-ord-` syntax errors and their order, `r-mac-` the macro pass, `r-lex-`
+char literals and comments, `r-empty-` empty blocks, `r-db-`, `r-dump-`,
+`r-param-` the commands typed from their arguments, `r-val-` `nothing` and
+`unit` where a value is expected, `r-line-` line tables, `r-zone-` zone
+subjects, `r-open-` a syntax error where the parser has two readings in hand,
+`r-opt-` what the optimiser makes of a script).
+`macroprobes.go` holds those with macro definitions: `r-md-use-` and
+`r-md-notuse-` what a use is, `r-md-head-` macros in headers, `r-md-arity-`,
+`r-md-name-`, `r-md-def-` the definition syntax, `r-md-param-`, `r-md-body-`
+bodies and recursion, `r-md-files-` several macro files, `r-md-diag-` where
+diagnostics are, `r-md-line-` line tables, `r-md-deep-` a macro nested as deep as a fresh
+reference process takes.
 
-## The generator
+## How the two compilers are run
 
-`gen` walks the grammar of runescript 0.9.4 (`RuneScriptParser.g4`,
-`RuneScriptLexer.g4`): every statement alternative (block, return, if / else,
-while, switch, declaration, array declaration, assignment to locals, array
-elements and game variables, one or several at once, expression statement,
-empty statement) and every expression alternative (parenthesis, calc with the
-arithmetic operators, command call, star command call, proc call, jump, local,
-array element, game variable, constant, each literal, joined string with tags
-and interpolated expressions, bare identifier), in procs, labels, queue /
-timer / softtimer / walktrigger scripts and every trigger's scripts, with the
-subject the trigger's subject mode wants. Where a value of some type is
-wanted it picks what the pin's symbols give of that type: the commands of the
-reference `engine.rs2` by signature (keeping, three times in four, to the
-commands whose pointers the script's trigger provides), every type name the
-compiler registers, the names of the reference `pack/*.pack` tables, the
-packed configs' variables, params and table columns, the content's constants,
-and the procs of the same source. Names include the grammar's odd identifiers
-(`if`, `default`, `true`, `0x1f`, `1_2_3`, `def_int`, …).
+**The reference** (`ref.go`, `ref/driver.ts`): Engine-TS's own
+`tools/pack/script/Compiler.ts`, unmodified, on a content tree
+made of links to the reference content's `pack/*.pack` name tables, its
+`engine.rs2`, every `.constant` file of the content, the fixture's
+`literals.constant`, the source as `t.rs2` (its other files, for that source
+only, where it names them), and a `script.pack` numbering the source's scripts
+as the pack step would — from the text as written, before any macro. The pack
+step gathers the name tables and constants and hands them to a child process
+that compiles; the driver does the gathering and runs the child's half. A
+script header without its `]` has no name to number: the pack step stops there
+with "Pack file has an empty name", the driver leaves it out so that the
+compiler is asked. `-batch n` sets how many sources one
+reference process compiles (default 100; what the compiler keeps
+from one run for the next is removed between two). `-batch 1` gives every source a process of its own, which is how
+the fixture was first made; `fixture -all` shows the two give the same
+vectors, and `run` reruns every source the compilers disagree on in a process
+of its own before counting it.
 
-A batch mixes six kinds, the letter being part of each label
-(`g<seed>-<kind><index>`):
+**goscape** (`gorun.go`): `runescript.Compile` with the symbols
+`compiler.LoadCompilerSymbols` builds from the same tree and the reference's
+packed configs, in copies of this program — one source at a time each, under
+a 6 GB address-space limit and a one-minute watchdog — so that a source the
+compiler hangs on, panics on or exhausts memory with is named (`hang`,
+`panic`, `crash`) instead of ending the run. Any of those is a goscape bug
+whatever the reference does.
 
-| kind | sources |
-|---|---|
-| `v` | as generated |
-| `t` | one token changed (to a mark, keyword, literal or another token of the source), dropped, duplicated, or swapped with the next |
-| `w` | an expression of another type in one position |
-| `s` | the same tokens run together, pulled apart, or with a comment between two |
-| `c` | a run of scripts from one file of the reference content, with the procs and labels they call |
-| `m` | the same with one piece of text changed, dropped, duplicated or swapped |
+## Reading the result
 
-`-kinds` sets the mix (a letter per kind, as often as it is to come). The same
-seed, count and mix give the same sources. Generated sources are compiled on
-a tree with every constant of the reference content (flavour `content`, named
-in the file's first line); the fixture's sources on one with the fixture's
-constants only (flavour `fixture`).
-
-## The committed fixture
-
-`pkg/pack/compiler/testdata/literals225` holds sources with what the reference
-made of each (`vectors.txt`), and the cut of the reference's `pack/*.pack` and
-`engine.rs2` those sources name. `TestLiteralVectors_ReferenceCompiler` holds
-goscape to it without the reference; `TestLiteralVectors_ReferenceTree` on the
-whole reference tree when `GOSCAPE_REF225_DIR` is set.
-
-The fixture's sources are their own record: the lists that first wrote them
-were scratch scripts. To check or renew what the reference makes of them, or
-to add sources:
-
-```bash
-cp pkg/pack/compiler/testdata/literals225/vectors.txt $GOSCAPE_COMPILERDIFF_DIR/fix.txt
-# append records (`### label`, the source, `=== `) to fix.txt to add sources
-compilerdiff ref $GOSCAPE_COMPILERDIFF_DIR/fix.txt          # the reference over every source
-compilerdiff fixture $GOSCAPE_COMPILERDIFF_DIR/fix.txt      # rewrite the fixture from fix.txt.ref
-git diff --stat pkg/pack/compiler/testdata/literals225      # nothing, if nothing was added
-```
-
-`fixture` writes `vectors.txt`, cuts `pack/` and `scripts/engine.rs2` to the
-names the sources use, and marks ` tree` the vectors whose result goscape
-only reaches with the packed configs of the whole tree (a variable's or a
-param's type, a table's columns, which inventories are protected).
-`extract <vectors> <label>...` copies sources of a batch into a file of
-fixture flavour to add them — their constants must be among the fixture's
-(`scripts/literals.constant`), since the reference's verdict is taken on the
-fixture's tree.
-
-## The source path
-
-A compiled script carries the path of its source file. The reference writes
-the path as the compiler walked it (`<cwd>/../content/scripts/...`, an
-absolute path of the machine that packed); goscape writes it relative to the
-scripts directory, in slash form, so a pack does not depend on where it was
-built. Engine-TS uses the path's file name only (`ScriptFile.fileName`, in
-error messages). `compilerdiff` compares the file name and digests the other
-bytes.
+`run` and `cmp` print the differences grouped by class — which of the things
+compared differs first, and the wording of the two diagnostics involved, with
+positions, quoted names and numbers taken out — most frequent first, with the
+labels and (`-examples n`) the sources and both results. No difference prints
+`N sources compared, 0 differ`.
 
 ## What is not compared
 
-- the wording of syntax errors, and syntax errors after a file's first;
-- sources of several files: the order in which the reference reads files is
-  the file system's directory order, goscape's is name order (which script
-  of two with one name is the duplicate, and the order of diagnostics across
-  files, follow from it);
-- the JS5 writer (`writer.js5`), which Engine-TS at this pin does not use.
+- the wording of a syntax error, and the syntax errors after a file's first
+  (see above);
+- what macros can make the reference do without end: the generator writes no
+  macros that grow (`pkg/pack/compiler/runescript/macro.go` says where each
+  compiler gives up);
+- trees of more than one script (diagnostics across files, the order of
+  files);
+- sources that do not end in a line end, or that hold a line starting with
+  `### `, `=== ` or `+++ ` (the record format's limits);
+- the compiler's feature switches (`features`): the pack step sets none;
+- the `js5` writer.
+
+## The fixture
+
+`fixture -write` rebuilds `testdata/literals<pin>`: `vectors.txt`; `pack/`,
+`scripts/engine.rs2` and `scripts/content.constant`, cut to the lines whose
+name occurs in a source; and the `tree` marks — a vector is marked when
+goscape gives the reference's result with the whole tree's symbols but not
+with the cut, because it needs what only the packed configs know.
+`TestLiteralVectors_ReferenceCompiler` replays the unmarked vectors anywhere;
+`TestLiteralVectors_ReferenceTree` replays all of them when the reference is
+there. After adding vectors, set `literalsCount` in
+`pkg/pack/compiler/literals_ref_test.go`.

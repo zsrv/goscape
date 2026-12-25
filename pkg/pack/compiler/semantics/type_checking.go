@@ -345,6 +345,52 @@ func (tc *TypeChecker) checkTypeMatch(n ast.Node, expected, actual typ.Type, rep
 	return match
 }
 
+// The two TypeErrors a switch over a name that is no type ends in, as node —
+// the runtime this pin's Engine-TS runs its compiler under — words them (see
+// checkTypeMatchNoType).
+const (
+	NoSwitchTypeInError             = "Cannot use 'in' operator to search for 'inner' in null"
+	NoSwitchTypeRepresentationError = "Cannot read properties of null (reading 'representation')"
+)
+
+// checkTypeMatchNoType is the reference's checkTypeMatch(node, null, actual):
+// what visitSwitchStatement and visitSwitchCase call once `switch_<name>`
+// named no type. In the bundled runescript 0.9.7 visitSwitchStatement reports
+// "'<name>' is not a valid type." for a `typeManager.findOrNull(name)` of
+// null and goes on with that null as the switch's type:
+//
+//	this.checkTypeMatch(condition, type, condition.type ?? MetaType.Error)
+//	... for each case key: this.checkTypeMatch(key, type, key.type)
+//
+// and checkTypeMatch with a null expected type does not survive unless the
+// actual type is the error type:
+//
+//   - an actual tuple of other than one type is a mismatch, and reporting it
+//     reads `expected.representation` of null;
+//   - else typeManager.check(null, actual) runs the type checkers in order:
+//     `expected === any` no, `expected === error || actual === error` — the
+//     one way out —, `expected === actual` no, the script and hook checkers
+//     no, and then `"inner" in expected`, the `in` operator on null.
+//
+// Either TypeError leaves the compile as a throw, with no diagnostic printed
+// (RUN: `switch_idk ($i) { case default : return; }` ends in the first text,
+// `switch_idk (~two) { ... }` with a proc returning two ints in the second;
+// `switch_idk ($nosuch) { case default : return; }` is the two diagnostics).
+// Here the panic comes back from ServerScriptCompiler.Run as an
+// *InternalError with the same text; goscape used to skip the check and
+// report "'idk' is not a valid type.".
+func (tc *TypeChecker) checkTypeMatchNoType(actual typ.Type) {
+	if actual == typ.MetaError {
+		return
+	}
+	// `actual instanceof TupleType ? actual.children : [actual]`: unit is one
+	// type here, not none
+	if tuple, ok := actual.(*typ.TupleType); ok && len(tuple.Children) != 1 {
+		panic(NoSwitchTypeRepresentationError)
+	}
+	panic(NoSwitchTypeInError)
+}
+
 // checkTypeMatchAny returns true if actual matches any of the expected types.
 // Never emits diagnostics (mismatches are silent — caller is responsible).
 // Mirrors TS TypeChecking.checkTypeMatchAny().
@@ -357,16 +403,13 @@ func (tc *TypeChecker) checkTypeMatchAny(n ast.Node, expected []typ.Type, actual
 	return false
 }
 
-// flattenTuple is the flattening inside checkTypeMatch of the runescript
-// 0.9.4 this pin bundles (TypeChecking.ts:1173-1174 at RuneScriptTS 497c0a3):
-//
-//	expected instanceof TupleType ? expected.children : [expected]
-//
-// A type that is no tuple is one type — `unit` and `nothing` included. So a
-// `nothing` (a jump: `@label`) where one value is wanted is compared with it
-// one to one, and the type manager's bottom-type rule lets it pass:
-// `def_int $x = @l;` compiles. goscape used TupleToList, which turns unit and
-// nothing into no types at all and made that a count mismatch.
+// flattenTuple returns the children of a TupleType, or the type itself as
+// the one element for any other type — `unit` and `nothing` included: TS
+// checkTypeMatch flattens with `t instanceof TupleType ? t.children : [t]`,
+// so `unit` against `unit` is one type against one, and an error-typed value
+// where `unit` is expected matches (the error type matches anything) instead
+// of being a length mismatch. goscape used typ.TupleToList, which makes
+// `unit` and `nothing` empty lists.
 func flattenTuple(t typ.Type) []typ.Type {
 	if tup, ok := t.(*typ.TupleType); ok {
 		return tup.Children

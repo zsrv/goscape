@@ -3,16 +3,27 @@ package ondemand
 import (
 	"bytes"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/pemtoken"
 )
 
 // rs2cgiClientData is the template payload for templates/client.html
-// (port of view/client.ejs). Mirrors the EJS locals at web.ts:104-107.
+// (port of view/client.ejs). Mirrors the EJS locals at web.ts:101-106.
+// Token is the per-deployment public token (non-empty only when
+// WsTokenProtection is true); the template conditionally emits a
+// document.cookie setter mirroring view/client.ejs:322-324.
 type rs2cgiClientData struct {
 	NodeID  int
 	Lowmem  int
 	Members bool
+	// Token is the per-deployment public token. Empty string means the gate is
+	// off (WEB_SOCKET_TOKEN_PROTECTION false, default). Non-empty means the
+	// template should emit the document.cookie setter. Mirrors
+	// web.ts:105 + view/client.ejs:322-324.
+	Token string
 }
 
 // rs2cgiJavaData is the template payload for templates/java.html
@@ -37,6 +48,12 @@ const rs2cgiPortBase = 43594
 // `Environment.NODE_DEBUG && plugin === 1` gate at web.ts:92. All other
 // requests render the JS/WebSocket client bootstrap (client.html). Invalid
 // numeric query params silently fall back to 0, matching tryParseInt.
+//
+// When WsTokenProtection is true (mirrors WEB_SOCKET_TOKEN_PROTECTION,
+// Environment.ts:21 default false), the public per-deployment token is
+// computed from PubPEM via pkg/util/pemtoken and injected into the client
+// template (mirrors web.ts:105 + view/client.ejs:322-324). A bad PEM
+// returns 500.
 //
 // DEVIATION: the page is rendered by Go's html/template, not EJS, and is not
 // byte-identical to TS's although the template source is. html/template
@@ -69,10 +86,30 @@ func (a *OnDemand) Rs2CgiHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		// Compute the per-deployment token when WsTokenProtection is on.
+		// Mirrors web.ts:105: WEB_SOCKET_TOKEN_PROTECTION ? getPublicPerDeploymentToken() : ''
+		// Token derivation mirrors PemUtil.ts:3,18 (Engine-TS 9aadcec4):
+		//   import { hostname } from 'os'  (line 3)
+		//   pubkeySha1.update(hostname())  (line 18)
+		// The OS system hostname is the third sha1 input alongside rsa.N and
+		// rsa.E. Errors from os.Hostname fall back to "" (acceptable — the
+		// token still uniquifies per-deployment via the RSA key material).
+		var token string
+		if a.cfg.WsTokenProtection {
+			hn, _ := os.Hostname()
+			var err error
+			token, err = pemtoken.Token(a.cfg.PubPEM, hn)
+			if err != nil {
+				a.log.Error("rs2.cgi: per-deployment token computation failed", "err", err)
+				http.Error(w, "token error", http.StatusInternalServerError)
+				return
+			}
+		}
 		data := rs2cgiClientData{
 			NodeID:  a.cfg.NodeID,
 			Lowmem:  lowmem,
 			Members: a.cfg.Members,
+			Token:   token,
 		}
 		if err := rs2cgiTemplates.ExecuteTemplate(&buf, "client.html", data); err != nil {
 			a.log.Error("rs2.cgi: client template render failed", "err", err)

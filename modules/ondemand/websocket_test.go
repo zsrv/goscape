@@ -91,7 +91,7 @@ func newTestOnDemand(t *testing.T, cfg WebSocketConfig, handler *fakeConnHandler
 // preserving the existing static dispatch chain for non-WS clients.
 func TestWebSocketHandler_NonUpgradeRequest_FallsThroughToRootHandler(t *testing.T) {
 	fake := newFakeConnHandler()
-	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, fake)
 
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/", nil)
 	resp, err := http.DefaultClient.Do(req)
@@ -112,17 +112,15 @@ func TestWebSocketHandler_NonUpgradeRequest_FallsThroughToRootHandler(t *testing
 	}
 }
 
-// TestWebSocketHandler_OriginRejected_TerminatedAfterUpgrade pins TS open()
-// (web.ts:127-132 @e1dea19f): with an allowed origin configured, a client
-// from another origin completes the upgrade and is then cut off by
-// `ws.terminate()` — no close frame — before the client socket is
-// initialised, so the world never sees it. This test used to pin goscape's
-// 403 before the upgrade.
-func TestWebSocketHandler_OriginRejected_TerminatedAfterUpgrade(t *testing.T) {
+// TestWebSocketHandler_OriginRejected_401BeforeUpgrade pins TS verifyClient
+// (web.ts:68-75 @1d25566c): with an allowed origin configured, a request
+// from another origin gets `next(false)`, which the ws library turns into a
+// 401 before any upgrade. This test used to pin goscape's 403.
+func TestWebSocketHandler_OriginRejected_401BeforeUpgrade(t *testing.T) {
 	fake := newFakeConnHandler()
 	_, srv := newTestOnDemand(t, WebSocketConfig{
 		Enable:          true,
-		MaxPayloadBytes: 2000,
+		MaxPayloadBytes: 1600,
 		AllowedOrigins:  []string{"https://example.com"},
 	}, fake)
 
@@ -131,69 +129,20 @@ func TestWebSocketHandler_OriginRejected_TerminatedAfterUpgrade(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+	_, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": []string{"https://evil.example"}},
 	})
-	if err != nil {
-		t.Fatalf("dial failed (%v); want the upgrade to succeed and the socket to be dropped after it", err)
+	if err == nil {
+		t.Fatalf("dial succeeded; want 401")
 	}
-	defer conn.CloseNow()
-	if _, _, err := conn.Read(ctx); err == nil {
-		t.Fatal("read succeeded on a connection that should have been terminated")
-	} else if status := websocket.CloseStatus(err); status != -1 {
-		t.Errorf("close status = %d, want none (terminate sends no close frame)", status)
+	if resp == nil {
+		t.Fatalf("nil response on dial failure: %v", err)
+	}
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", resp.StatusCode)
 	}
 	if conns, _ := fake.snapshot(); len(conns) != 0 {
 		t.Fatalf("handler invoked on rejected origin: %d conns", len(conns))
-	}
-}
-
-// TestWebSocketHandler_ClientAddress pins the address the world is given for
-// a WS client: TS `getIp(req) ?? ws.remoteAddress` (web.ts:16-24, 132
-// @e1dea19f) — the first entry of cf-connecting-ip, else of x-forwarded-for,
-// else the socket's own address.
-func TestWebSocketHandler_ClientAddress(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		header http.Header
-		want   string // "" = the socket address (not a websocket placeholder)
-	}{
-		{"cf-connecting-ip wins", http.Header{"Cf-Connecting-Ip": {"203.0.113.7"}, "X-Forwarded-For": {"198.51.100.1"}}, "203.0.113.7"},
-		{"x-forwarded-for first entry, trimmed", http.Header{"X-Forwarded-For": {" 198.51.100.1 , 10.0.0.1"}}, "198.51.100.1"},
-		{"no header: the socket address", http.Header{}, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fake := newFakeConnHandler()
-			_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
-			wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: tc.header})
-			if err != nil {
-				t.Fatalf("dial: %v", err)
-			}
-			conn.Close(websocket.StatusNormalClosure, "")
-			select {
-			case <-fake.done:
-			case <-time.After(2 * time.Second):
-				t.Fatal("handler did not finish")
-			}
-			conns, _ := fake.snapshot()
-			if len(conns) != 1 {
-				t.Fatalf("handler saw %d conns, want 1", len(conns))
-			}
-			got := conns[0].RemoteAddr().String()
-			if tc.want != "" {
-				if got != tc.want {
-					t.Errorf("RemoteAddr = %q, want %q", got, tc.want)
-				}
-				return
-			}
-			host, _, err := net.SplitHostPort(got)
-			if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
-				t.Errorf("RemoteAddr = %q, want the loopback socket address of the test client", got)
-			}
-		})
 	}
 }
 
@@ -202,7 +151,7 @@ func TestWebSocketHandler_ClientAddress(t *testing.T) {
 // default at Environment.ts:13).
 func TestWebSocketHandler_OriginEmptyList_AllowsAllOrigins(t *testing.T) {
 	fake := newFakeConnHandler()
-	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, fake)
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
 
@@ -224,7 +173,7 @@ func TestWebSocketHandler_OriginExactMatch_AllowsUpgrade(t *testing.T) {
 	fake := newFakeConnHandler()
 	_, srv := newTestOnDemand(t, WebSocketConfig{
 		Enable:          true,
-		MaxPayloadBytes: 2000,
+		MaxPayloadBytes: 1600,
 		AllowedOrigins:  []string{"https://example.com"},
 	}, fake)
 
@@ -243,7 +192,7 @@ func TestWebSocketHandler_OriginExactMatch_AllowsUpgrade(t *testing.T) {
 }
 
 // TestWebSocketHandler_ReadLimitEnforced asserts that messages larger than
-// MaxPayloadBytes cause a WS close (mirrors TS maxPayloadLength at web.ts:125).
+// MaxPayloadBytes cause a WS close (mirrors TS maxPayload at web.ts:66).
 func TestWebSocketHandler_ReadLimitEnforced(t *testing.T) {
 	fake := newFakeConnHandler()
 	_, srv := newTestOnDemand(t, WebSocketConfig{
@@ -296,7 +245,7 @@ func TestWebSocketHandler_ReadLimitEnforced(t *testing.T) {
 // of the world handler.
 func TestWebSocketHandler_BridgesToConnHandler(t *testing.T) {
 	fake := newFakeConnHandler()
-	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}, fake)
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, fake)
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
 
@@ -336,7 +285,7 @@ func TestWebSocketHandler_BridgesToConnHandler(t *testing.T) {
 func TestWebSocketHandler_NilConnHandler(t *testing.T) {
 	a := &OnDemand{
 		log: discardLogger(),
-		cfg: Config{WebSocket: WebSocketConfig{Enable: true, MaxPayloadBytes: 2000}},
+		cfg: Config{WebSocket: WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", a.WebSocketHandler)
@@ -354,16 +303,16 @@ func TestWebSocketHandler_NilConnHandler(t *testing.T) {
 	io.Copy(io.Discard, resp.Body)
 }
 
-// TestWebSocketDefaultMaxPayloadIs2000 pins the default against TS
-// `maxPayloadLength: 2000` (web.ts:125 @e1dea19f), and where the line falls: a
-// 2000-byte message is delivered, a 2001-byte one closes the connection
+// TestWebSocketDefaultMaxPayloadIs1600 pins the default against TS
+// `maxPayload: 1600` (web.ts:66 @1d25566c), and where the line falls: a
+// 1600-byte message is delivered, a 1601-byte one closes the connection
 // with 1009 (message too big). goscape's default was 2000, an older pin's
 // value.
-func TestWebSocketDefaultMaxPayloadIs2000(t *testing.T) {
+func TestWebSocketDefaultMaxPayloadIs1600(t *testing.T) {
 	var cfg Config
 	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("test", flag.ContinueOnError))
-	if cfg.WebSocket.MaxPayloadBytes != 2000 {
-		t.Fatalf("default max payload: got %d, want 2000", cfg.WebSocket.MaxPayloadBytes)
+	if cfg.WebSocket.MaxPayloadBytes != 1600 {
+		t.Fatalf("default max payload: got %d, want 1600", cfg.WebSocket.MaxPayloadBytes)
 	}
 
 	send := func(t *testing.T, size int) (delivered int, closeStatus websocket.StatusCode) {
@@ -408,11 +357,11 @@ func TestWebSocketDefaultMaxPayloadIs2000(t *testing.T) {
 		}
 	}
 
-	if n, _ := send(t, 2000); n != 2000 {
-		t.Errorf("a 2000-byte message: %d bytes reached the world handler, want 2000", n)
+	if n, _ := send(t, 1600); n != 1600 {
+		t.Errorf("a 1600-byte message: %d bytes reached the world handler, want 1600", n)
 	}
-	if n, status := send(t, 2001); n != 0 || status != websocket.StatusMessageTooBig {
-		t.Errorf("a 2001-byte message: %d bytes delivered, close status %d; want 0 and %d (1009)", n, status, websocket.StatusMessageTooBig)
+	if n, status := send(t, 1601); n != 0 || status != websocket.StatusMessageTooBig {
+		t.Errorf("a 1601-byte message: %d bytes delivered, close status %d; want 0 and %d (1009)", n, status, websocket.StatusMessageTooBig)
 	}
 }
 
@@ -428,7 +377,7 @@ func TestWSMessageConn_ReadDeadline(t *testing.T) {
 			got <- err
 			return
 		}
-		c := newWSMessageConn(context.Background(), ws, 2000)
+		c := newWSMessageConn(context.Background(), ws, 1600)
 		defer c.Close()
 		_ = c.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
 		_, err = c.Read(make([]byte, 8))

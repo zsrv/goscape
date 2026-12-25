@@ -371,7 +371,7 @@ func TestMuteDispatchNodeProductionGate(t *testing.T) {
 	}
 }
 
-// kickAttachTarget wires a second Player as `targetName` into s.playerLoop
+// kickAttachTarget wires a second Player as `targetName` into s.players
 // (active=true) so s.LookupPlayerByUsername(targetName) returns it.
 // Mirrors handler_reportabuse_test.go:315 reportAbuseSetupWithOnlineOffender.
 func kickAttachTarget(t *testing.T, s *Server, targetName string) *Player {
@@ -380,11 +380,16 @@ func kickAttachTarget(t *testing.T, s *Server, targetName string) *Player {
 	target.client.server = s
 	target.username = targetName
 	target.active = true
-	s.addToLoop(target)
+	slot := s.players.nextSlot()
+	if slot == -1 {
+		t.Fatal("kickAttachTarget: world full")
+	}
+	target.slot = slot
+	s.players.set(slot, target)
 	return target
 }
 
-// TestKickDispatchHappy pins TS ClientCheatHandler.ts:605-612 @e1dea19f:
+// TestKickDispatchHappy pins TS ClientCheatHandler.ts:672-679 @1d25566c:
 // lookup hit → loggingOut=true, and — when the target is connected —
 // logout() + client.close() at once, then the ack message.
 func TestKickDispatchHappy(t *testing.T) {
@@ -412,7 +417,7 @@ func TestKickDispatchHappy(t *testing.T) {
 // not exist or is not logged in" message; no state mutation elsewhere.
 func TestKickDispatchLookupMiss(t *testing.T) {
 	p, cc, _, _ := supermodSetup(t)
-	// Do NOT call kickAttachTarget — playerLoop has only the caller.
+	// Do NOT call kickAttachTarget — s.players has only the caller.
 
 	received := drainConn(t, cc)
 	dispatchCheat(t, p, "kick ghost")

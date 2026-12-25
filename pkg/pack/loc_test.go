@@ -2,6 +2,7 @@ package pack
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -301,17 +302,23 @@ func TestPackLocConfigs_Anim(t *testing.T) {
 	}
 }
 
-func TestPackLocConfigs_HasalphaTrue(t *testing.T) {
+func TestPackLocConfigs_Hasalpha(t *testing.T) {
 	mp, _, _, _, _, _ := locTestRegistries(t)
-	locPack := locOneSlotPack("x")
-	configs := map[string][]ConfigLine{"x": {{Key: "hasalpha", Value: true}}}
-	_, client, err := packLocConfigs(configs, locPack, mp)
-	if err != nil {
-		t.Fatal(err)
+	for value, want := range map[bool][]byte{
+		true:  {0x00, 0x01, 0x19, 0x00},
+		false: {0x00, 0x01, 0x00},
+	} {
+		configs := map[string][]ConfigLine{"x": {{Key: "hasalpha", Value: value}}}
+		_, client, err := packLocConfigs(configs, locOneSlotPack("x"), mp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(client.Dat.Data, want) {
+			t.Errorf("hasalpha=%v: got % x, want % x", value, client.Dat.Data, want)
+		}
 	}
-	want := []byte{0x00, 0x01, 0x19, 0x00}
-	if !bytes.Equal(client.Dat.Data, want) {
-		t.Fatalf("got % x, want % x", client.Dat.Data, want)
+	if _, ok := locBooleanKeys["hasalpha"]; !ok {
+		t.Error("locBooleanKeys does not contain hasalpha")
 	}
 }
 
@@ -615,10 +622,11 @@ func TestPackLocConfigs_Desc(t *testing.T) {
 }
 
 func TestPackLocConfigs_Models_ForceShape8(t *testing.T) {
-	// "chair" exists in modelPack and has no shape-suffix variants → forced shape _8.
+	// "chair" exists in modelPack as the raw (unsuffixed) name → resolves to
+	// shape _8 (centrepiece_straight) via the raw-name probe.
 	mp, _, _, _, _, _ := locTestRegistries(t)
 	locPack := locOneSlotPack("c")
-	configs := map[string][]ConfigLine{"c": {{Key: "model1", Value: "chair"}}}
+	configs := map[string][]ConfigLine{"c": {{Key: "model", Value: "chair"}}}
 	_, client, err := packLocConfigs(configs, locPack, mp)
 	if err != nil {
 		t.Fatal(err)
@@ -632,23 +640,49 @@ func TestPackLocConfigs_Models_ForceShape8(t *testing.T) {
 	}
 }
 
-func TestPackLocConfigs_Models_DirectMatchWithShape8Variant(t *testing.T) {
-	// "table" matches exactly (id=0) AND "table_8" exists (id=2). TS
-	// directReference probe scans shape 0..22 SKIPPING shape 10 (_8),
-	// so the "_8" variant alone does NOT flip directReference to false.
-	// Result: directReference wins → emit id=0 forced into shape _8.
-	mp, _, _, _, _, _ := locTestRegistries(t)
-	locPack := locOneSlotPack("t")
-	configs := map[string][]ConfigLine{"t": {{Key: "model1", Value: "table"}}}
+func TestPackLocConfigs_Models_MixedShapes(t *testing.T) {
+	// "wall" resolves via the raw-name centrepiece probe (id=1, post-rename
+	// naming — TS LocConfig.ts:329-336 @4c95f87e; upstream 3b653372) AND the
+	// wall_1 shape-suffix variant (wall_straight shape 0, id=0).
+	mp := newTestPF("model", map[int]string{
+		0: "wall_1", // LocShapeSuffix[0] = "_1" (wall_straight)
+		1: "wall",   // centrepiece_straight (raw name, no _8 suffix)
+	})
+	locPack := locOneSlotPack("mywall")
+	configs := map[string][]ConfigLine{
+		"mywall": {{Key: "model", Value: "wall"}},
+	}
 	_, client, err := packLocConfigs(configs, locPack, mp)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// opcode 1 + p1(1) + p2(modelID=0 for "table") + p1(shape=10)
-	// + opcode 2 + pjstr("t\n") (shape _8 forces name) + Next
-	want := []byte{0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x0A, 0x02, 't', 0x0A, 0x00}
+	// opcode 1 + p1(count=2) + (p2(1)+p1(10)) [raw "wall" probed first] +
+	// (p2(0)+p1(0)) + opcode 2 + pjstr (centrepiece presence forces name)
+	// + Next
+	want := []byte{0x00, 0x01,
+		0x01, 0x02,
+		0x00, 0x01, 0x0A,
+		0x00, 0x00, 0x00,
+		0x02, 'm', 'y', 'w', 'a', 'l', 'l', 0x0A,
+		0x00,
+	}
 	if !bytes.Equal(client.Dat.Data, want) {
 		t.Fatalf("got % x, want % x", client.Dat.Data, want)
+	}
+}
+
+func TestParseLocConfig_OnlyOneModelKey(t *testing.T) {
+	_, cp, sp, tp, pt, lk := locTestRegistries(t)
+	parse := parseLocConfigFor(cp, sp, tp, lk, pt)
+
+	if v, accepted, err := parse("model", "chair"); err != nil || !accepted || v != "chair" {
+		t.Errorf("model: %v, %v, %v; want the raw string", v, accepted, err)
+	}
+	// Later revisions have model2 to model5 and raiseobject.
+	for _, key := range []string{"model1", "model2", "model5", "raiseobject"} {
+		if _, accepted, err := parse(key, "chair"); err != nil || accepted {
+			t.Errorf("%s: accepted %v, %v; want an unknown key", key, accepted, err)
+		}
 	}
 }
 
@@ -724,5 +758,125 @@ func TestPackLocConfigs_DebugnameEmpty(t *testing.T) {
 	want := []byte{0x00, 0x01, 0x00}
 	if !bytes.Equal(server.Dat.Data, want) {
 		t.Fatalf("got % x, want % x", server.Dat.Data, want)
+	}
+}
+
+// TestResolveLocModels_RawNameHit pins pin (a): a raw-name hit alone (no
+// shape-suffix variants) resolves to the centrepiece shape. TS LocConfig.ts:329-336 @4c95f87e (upstream 3b653372) — the
+// old directReference machinery required "door_8" for this; the simplified
+// probe reads the raw name directly since Content dropped the `_8` filename
+// suffix in the paired rename.
+func TestResolveLocModels_RawNameHit(t *testing.T) {
+	mp := newTestPF("model", map[int]string{
+		0: "door", // raw name only, no shape suffixes in pack
+	})
+	models, err := resolveLocModels([]string{"door"}, mp, "test")
+	if err != nil {
+		t.Fatalf("resolveLocModels: %v", err)
+	}
+	if len(models) != 1 || models[0].model != 0 || models[0].shape != locShapeCentrepieceStraight {
+		t.Fatalf("expected [{model:0 shape:10}], got %v", models)
+	}
+}
+
+// TestResolveLocModels_RawPlusShapedVariant pins pin (b): when BOTH the raw
+// name and a shape-suffixed variant exist in modelPack, BOTH are resolved
+// and emitted — the raw name as centrepiece (shape 10), the suffixed
+// variant at its own shape. TS LocConfig.ts:329-346 @4c95f87e (upstream
+// 3b653372). Under the old directReference logic, the presence of any
+// shape-suffix variant flipped directReference to false and caused the raw
+// name to be dropped entirely (only the suffixed variant was emitted); the
+// simplified probe treats the two checks independently.
+func TestResolveLocModels_RawPlusShapedVariant(t *testing.T) {
+	// LocShapeSuffix[0] == "_1" (shape value 0).
+	mp := newTestPF("model", map[int]string{
+		0: "door",
+		1: "door" + LocShapeSuffix[0],
+	})
+	models, err := resolveLocModels([]string{"door"}, mp, "test")
+	if err != nil {
+		t.Fatalf("resolveLocModels: %v", err)
+	}
+	want := []locModelShape{
+		{model: 0, shape: locShapeCentrepieceStraight},
+		{model: 1, shape: 0},
+	}
+	if len(models) != len(want) || models[0] != want[0] || models[1] != want[1] {
+		t.Fatalf("got %v, want %v", models, want)
+	}
+}
+
+// TestResolveLocModels_MultiModelShapeSort pins the TS shape sort
+// (LocConfig.ts:350-356): with several source models the resolved list is
+// one shape-ordered run — every centrepiece_straight first, then ascending
+// shape — not per-model groups. Equal shapes keep source-model order
+// (Array.prototype.sort is stable).
+func TestResolveLocModels_MultiModelShapeSort(t *testing.T) {
+	mp := newTestPF("model", map[int]string{
+		0: "a",
+		1: "a" + LocShapeSuffix[0],
+		2: "a" + LocShapeSuffix[22],
+		3: "b",
+		4: "b" + LocShapeSuffix[0],
+		5: "b" + LocShapeSuffix[11],
+	})
+	models, err := resolveLocModels([]string{"a", "b"}, mp, "test")
+	if err != nil {
+		t.Fatalf("resolveLocModels: %v", err)
+	}
+	want := []locModelShape{
+		{model: 0, shape: locShapeCentrepieceStraight},
+		{model: 3, shape: locShapeCentrepieceStraight},
+		{model: 1, shape: 0},
+		{model: 4, shape: 0},
+		{model: 5, shape: 11},
+		{model: 2, shape: 22},
+	}
+	if !slices.Equal(models, want) {
+		t.Fatalf("got %v, want %v", models, want)
+	}
+}
+
+// TestPackLocConfigs_MultiModelShapeSort_Bytes pins the opcode-1 body for
+// two source models: (model, shape) pairs in sorted order.
+func TestPackLocConfigs_MultiModelShapeSort_Bytes(t *testing.T) {
+	mp := newTestPF("model", map[int]string{
+		0: "a" + LocShapeSuffix[2],
+		1: "b",
+		2: "b" + LocShapeSuffix[0],
+	})
+	locPack := newTestPF("loc", map[int]string{0: "myloc"})
+	configs := map[string][]ConfigLine{
+		"myloc": {{Key: "model", Value: "a"}, {Key: "model2", Value: "b"}, {Key: "name", Value: "x"}},
+	}
+	_, client, err := packLocConfigs(configs, locPack, mp)
+	if err != nil {
+		t.Fatalf("packLocConfigs: %v", err)
+	}
+	want := []byte{
+		0, 1, // config count
+		1, 3,
+		0, 1, 10, // b (centrepiece_straight) sorts first
+		0, 2, 0, // b_1 (shape 0)
+		0, 0, 2, // a_3 (shape 2)
+		2, 'x', 10, // name
+		0,
+	}
+	if !bytes.Equal(client.Dat.Data, want) {
+		t.Fatalf("got % x, want % x", client.Dat.Data, want)
+	}
+}
+
+// TestResolveLocModels_NoMatches pins pin (c): no raw or suffixed match at
+// all for a non-empty srcModels → error "failed to find suitable loc
+// models" (unchanged from before this task).
+func TestResolveLocModels_NoMatches(t *testing.T) {
+	mp := newTestPF("model", map[int]string{0: "unrelated"})
+	_, err := resolveLocModels([]string{"ghost"}, mp, "test")
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if got, want := err.Error(), "test: failed to find suitable loc models"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

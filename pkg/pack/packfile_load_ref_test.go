@@ -10,18 +10,6 @@ import (
 	"testing"
 )
 
-// emptyPackFile is a PackFile that has loaded nothing yet (NewPackFile
-// reloads from <srcDir>/pack/<type>.pack on construction).
-func emptyPackFile(srcDir, packType string) *PackFile {
-	return &PackFile{
-		Type:     packType,
-		SrcDir:   srcDir,
-		Pack:     map[int]string{},
-		Names:    map[string]struct{}{},
-		NameToID: map[string]int{},
-	}
-}
-
 // describePack renders a PackFile the way the TS harness printed one:
 // max, the id->name entries by id, the distinct names sorted, and the
 // name->id entries sorted by name.
@@ -41,9 +29,8 @@ func describePack(pf *PackFile) string {
 }
 
 // TestPackFileLoad_ReferenceVectors: what TS PackFile.load makes of each kind
-// of line (tools/pack/PackFileBase.ts:50-71 @e1dea19f). Every `want` is the
-// state of a TS PackFile after load() was RUN (bun) on that file content at
-// this pin
+// of line (tools/pack/PackFileBase.ts:56-77 @ 1d25566c). Every `want` is the
+// state of a TS PackFile after load() was RUN on that file content at the pin
 // (names and name->id pairs listed in sorted order here), or the message it
 // threw.
 //
@@ -81,7 +68,7 @@ func TestPackFileLoad_ReferenceVectors(t *testing.T) {
 				t.Fatal(err)
 			}
 			ClearFsCache()
-			pf := emptyPackFile(filepath.Dir(path), "t")
+			pf := newEmptyPackFile(filepath.Dir(path), "t", nil)
 			got := ""
 			if err := pf.Load(path); err != nil {
 				got = "THROW " + strings.Replace(err.Error(), filepath.Dir(path)+string(filepath.Separator), "", 1)
@@ -106,7 +93,7 @@ func TestPackFileLoad_IDTooLargeIsSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 	ClearFsCache()
-	pf := emptyPackFile(filepath.Dir(path), "t")
+	pf := newEmptyPackFile(filepath.Dir(path), "t", nil)
 	if err := pf.Load(path); err != nil {
 		t.Fatal(err)
 	}

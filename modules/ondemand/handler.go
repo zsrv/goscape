@@ -2,7 +2,10 @@ package ondemand
 
 import (
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/cache"
@@ -21,9 +24,33 @@ var publicMimeTypes = map[string]string{
 	".sf2":  "application/octet-stream",
 }
 
+// archives are the client's files, in the order of the CRC table
+// (web.ts:161 @ba0a2ae0). The table's first slot is not an archive.
+var archives = []string{"title", "config", "interface", "media", "models", "textures", "wordenc", "sounds"}
+
+// archiveCRCMatches reports whether suffix, what follows an archive's name in
+// the request, is the CRC that archive currently has.
+//
+// TS parses with tryParseInt(crc, -1) and compares against CrcTable, so
+// an absent or unparseable suffix yields -1 and can never match a real CRC.
+// The CRC is a signed int32 on the wire (CrcTable holds getcrc output), so the
+// comparison is done in int32 space; parsing into uint32 and comparing would
+// reject every negative CRC.
+func archiveCRCMatches(suffix string, archive int) bool {
+	table := cache.CRC().Table
+	if archive+1 >= len(table) {
+		return false
+	}
+	got, err := strconv.ParseInt(suffix, 10, 64)
+	if err != nil {
+		return false
+	}
+	return int32(got) == int32(table[archive+1])
+}
+
 // isValidMapName matches the m{x}_{z} / l{x}_{z} cache-key convention used
 // by goscape-client (see client.go:9479 / 9496). Anything else is rejected
-// so the path joined under <cache_path>/client/maps (default data/pack) cannot escape that dir
+// so the path joined under <cache_path>/client/maps cannot escape that dir
 // via "..", absolute paths, or unexpected segments.
 func isValidMapName(s string) bool {
 	if len(s) < 4 || (s[0] != 'm' && s[0] != 'l') {
@@ -48,115 +75,65 @@ func isValidMapName(s string) bool {
 }
 
 func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
-	// client concats the prefix with the expected crc from the initial /crc call (or the one it has cached? idk)
-	// should make a way for the server to store all the crcs and check against them when they're requested
-	// then reject a request if a crc we don't have is requested or something
-
-	// L47: .mid is matched FIRST, before /crc and the archive prefixes, to
-	// mirror TS web.ts dispatch order (web.ts:62-86 — the `.mid` branch
-	// precedes every `startsWith` archive branch). Otherwise a song whose
-	// filename begins with an archive word (e.g. GET /config_<crc>.mid) would
-	// be captured by the `/config` prefix and served the wrong archive. The `/`
-	// WebSocket-upgrade branch that leads TS's chain is handled at the server
-	// layer, so .mid is RootHandler's first check.
-	if strings.HasSuffix(r.URL.Path, ".mid") {
-		a.log.Debug("rootHandler mid", "path", r.URL.Path)
-
-		// TODO: packing process should spit out files with crc included in
-		//  the name, but the server needs to be aware of the crc so it can
-		//  send the proper length, so that's been pushed off till later...
-
-		// strip _crc from filename, but keep extension. M28: a ".mid" path with
-		// no "_" gives LastIndex == -1, and slicing [1:-1] panics. TS web.ts:68
-		// (substring(1, lastIndexOf('_'))) clamps to a filename that can't exist
-		// and falls through to a 404, so reject the malformed path the same way
-		// rather than panicking mid-response.
-		us := strings.LastIndex(r.URL.Path, "_")
-		if us < 1 {
-			http.NotFound(w, r)
-			return
-		}
-		filename := r.URL.Path[1:us] + ".mid"
-
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client/songs", filename))
+	// GET / — TS `handler: (_req, reply) => reply.redirect('/rs2.cgi', 302)`
+	// (web.ts:74-79 @ba0a2ae0). The WebSocket upgrade on the same route is
+	// WebSocketHandler's; a plain request for the root is sent to the
+	// client page. (goscape answered 404.)
+	if r.URL.Path == "/" {
+		w.Header().Set("Location", "/rs2.cgi")
+		w.WriteHeader(http.StatusFound)
 		return
 	}
 
-	if strings.HasPrefix(r.URL.Path, "/crc") { // archive checksums
-		// the number appended to the url is random
+	// /crc:cachebust — archive checksums, however the request ends.
+	if strings.HasPrefix(r.URL.Path, "/crc") {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.WriteHeader(http.StatusOK)
 		w.Write(cache.CRC().Bytes)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/title") { // title screen
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "title"))
-		return
+
+	// /<archive>:crc — web.ts:161-175 @ba0a2ae0. The client appends the CRC
+	// it holds, so a stale request fails fast instead of being served an
+	// archive the client will reject anyway. /crc itself is how the client
+	// learns the CRCs, so it is not gated.
+	//
+	// These routes start with fixed text and win over the song route below,
+	// also for a request that ends in .mid.
+	for i, name := range archives {
+		if crc, ok := strings.CutPrefix(r.URL.Path, "/"+name); ok {
+			if !archiveCRCMatches(crc, i) {
+				http.NotFound(w, r)
+				return
+			}
+			a.serveFile(w, r, name)
+			return
+		}
 	}
-	if strings.HasPrefix(r.URL.Path, "/config") { // config
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "config"))
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/interface") { // interface
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "interface"))
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/media") { // 2d graphics
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "media"))
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/models") { // 3d graphics
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "models"))
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/textures") { // textures
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "textures"))
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/wordenc") { // chat system
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "wordenc"))
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/sounds") { // sound effects
-		// TODO: check [http.Dir.Open] for path sanitization ideas
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client", "sounds"))
-		return
-	}
-	if after, ok := strings.CutPrefix(r.URL.Path, "/maps/"); ok { // per-zone map/loc files (m{x}_{z}, l{x}_{z})
-		// HTTP cache fallback for per-zone map/loc files: a client's signlink
-		// CacheHTTPFallback fetches missing map/loc cache items here. Live
-		// clients never hit this — they request map data via game opcode 150
-		// over the TCP stream. The name is constrained to ^[ml]\d+_\d+$ to
-		// guarantee the joined path resolves under <cache_path>/client/maps (default data/pack).
-		name := after
+
+	// /maps/ — goscape's own (no TS route): a client's signlink
+	// CacheHTTPFallback fetches missing map/loc cache items here. Live clients
+	// ask for map data over the game connection. The name is constrained to
+	// ^[ml]\d+_\d+$ to guarantee the joined path stays under client/maps.
+	if name, ok := strings.CutPrefix(r.URL.Path, "/maps/"); ok {
 		if !isValidMapName(name) {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, path.Join(a.cfg.CachePath, "client/maps", name))
+		a.serveFile(w, r, "maps", name)
 		return
 	}
+
 	// /rs2.cgi Java applet bootstrap — mirrors web.ts:88-113. Matched before
 	// the public/ fallback to preserve TS dispatch order.
 	if r.URL.Path == "/rs2.cgi" {
 		a.Rs2CgiHandler(w, r)
+		return
+	}
+
+	// /<song>_<crc>.mid
+	if file := r.URL.Path[1:]; strings.HasSuffix(file, ".mid") && !strings.Contains(file, "/") {
+		a.serveSong(w, r, file)
 		return
 	}
 
@@ -169,6 +146,45 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 
 	a.log.Debug("unmatched path", "path", r.URL.Path, "sourceIPs", a.clientIP(r))
 	http.NotFound(w, r)
+}
+
+// serveSong answers a request for a song, "<name>_<crc>.mid" (web.ts:177-198
+// @ba0a2ae0). The CRC is not checked. A client that has no CRC for a song says
+// 12345678, and writes the spaces in its name as underscores.
+func (a *OnDemand) serveSong(w http.ResponseWriter, r *http.Request, file string) {
+	name, crc := "", file
+	if i := strings.LastIndexByte(file, '_'); i != -1 {
+		name, crc = file[:i], file[i+1:]
+	}
+	if crc == "12345678.mid" {
+		name = strings.ReplaceAll(name, "_", " ")
+	}
+	name += ".mid"
+	if strings.Contains(name, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	a.serveFile(w, r, "songs", name)
+}
+
+// serveFile sends a file of the packed client, <cache_path>/client/<elem...>,
+// or a 404 when it is not a regular file.
+func (a *OnDemand) serveFile(w http.ResponseWriter, r *http.Request, elem ...string) {
+	name := filepath.Join(append([]string{a.cfg.CachePath, "client"}, elem...)...)
+	st, err := os.Stat(name)
+	if err != nil || !st.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(name)
+	if err != nil {
+		a.log.Error("cannot read a client file", "file", name, "err", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.WriteHeader(http.StatusOK)
+	w.Write(data)
 }
 
 // clientIP returns the request's source IP per the configured

@@ -2,7 +2,6 @@ package script
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/zsrv/goscape/pkg/objtype"
 )
@@ -22,9 +21,9 @@ import (
 // ScriptInputConfigTypeValidator over DbTableType. Range + presence checks
 // both collapse into "s.Configs.DbTableType(id) != nil" per the Configs
 // interface contract. Follows the S7c checkInvType pattern.
-func checkDbTable(s *ScriptState, id int) error {
+func checkDbTable(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.DbTableType(id) == nil {
-		return errConfigType("Dbtable", id)
+		return errConfigInput("Dbtable", id)
 	}
 	return nil
 }
@@ -32,9 +31,9 @@ func checkDbTable(s *ScriptState, id int) error {
 // checkDbRow mirrors TS DbRowTypeValid (ScriptValidators.ts:134) — same
 // contract-collapse as checkDbTable above (range + presence collapsed into
 // the Configs lookup).
-func checkDbRow(s *ScriptState, id int) error {
+func checkDbRow(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.DbRowType(id) == nil {
-		return errConfigType("Dbrow", id)
+		return errConfigInput("Dbrow", id)
 	}
 	return nil
 }
@@ -51,10 +50,10 @@ func handleDbGetFieldCount(s *ScriptState) error {
 	table := (tableColumnPacked >> 12) & 0xffff
 	column := (tableColumnPacked >> 4) & 0x7f
 
-	if err := checkDbRow(s, row); err != nil {
+	if err := checkDbRow(s, row, "DB_GETFIELDCOUNT"); err != nil {
 		return err
 	}
-	if err := checkDbTable(s, table); err != nil {
+	if err := checkDbTable(s, table, "DB_GETFIELDCOUNT"); err != nil {
 		return err
 	}
 
@@ -69,62 +68,78 @@ func handleDbGetFieldCount(s *ScriptState) error {
 	// (DbOps.ts:149): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
 	if column >= len(rowType.IntValues) || column >= len(tableType.Types) {
-		return errTypeError("undefined is not an object (evaluating 'rowType.columnValues[column].length')")
+		return errUndefinedRead("length")
 	}
 	s.PushInt(len(rowType.IntValues[column]) / len(tableType.Types[column]))
 	return nil
 }
 
 // handleDbGetField (DB_GETFIELD, opcode 7502) pops listIndex, a
-// (table << 12 | column << 4 | tupleIndex+1) packed key, and a row id,
-// and pushes the requested value(s) in order. Type-directed push uses
-// the table's type schema (not the row's). When the row's TableID doesn't
+// (table << 12 | column << 4 | (tupleIndex+1)) packed key, and a row id,
+// then pushes the requested column values. Type-directed push uses the
+// table's type schema (not the row's). When the row's TableID doesn't
 // match the packed table, falls back to the table's column default.
-// Mirrors TS DbOps.ts:97.
+//
+// 254 pin (TS DbOps.ts:97-133 @2e3bcf43) RESTORES the tuple-index nibble
+// that 244 dropped: `tupleIndex = (packed & 0xF) - 1`; when >= 0 the push
+// loop windows to [tupleIndex, tupleIndex+1) after an out-of-bounds check:
+//
+//	if (tupleIndex >= len) {
+//	    throw new Error(`Tuple index out-of-bounds. Requested: ${tupleIndex}, Max: ${len}`);
+//	}
+//
+// tupleIndex < 0 (nibble 0) pushes the full column width, matching TS's
+// `for (let i = off; i < len; i++)`.
+//
+// Note on Go shape: GetValue / GetDefault return parallel ints/strs slices
+// positionally indexed by the column's type list — valueTypes[i] selects
+// which slice to read at position i. The windowed loop preserves that.
 func handleDbGetField(s *ScriptState) error {
 	listIndex := s.PopInt()
-	packed := s.PopInt()
+	tableColumnPacked := s.PopInt()
 	row := s.PopInt()
 
-	fieldTable := (packed >> 12) & 0xffff
-	fieldColumn := (packed >> 4) & 0x7f
-	tupleIndex := (packed & 0xf) - 1
+	table := (tableColumnPacked >> 12) & 0xffff
+	column := (tableColumnPacked >> 4) & 0x7f
+	tupleIndex := (tableColumnPacked & 0xf) - 1
 
-	if err := checkDbRow(s, row); err != nil {
+	if err := checkDbRow(s, row, "DB_GETFIELD"); err != nil {
 		return err
 	}
-	if err := checkDbTable(s, fieldTable); err != nil {
+	if err := checkDbTable(s, table, "DB_GETFIELD"); err != nil {
 		return err
 	}
 
 	rowType := s.Configs.DbRowType(row)
-	tableType := s.Configs.DbTableType(fieldTable)
+	tableType := s.Configs.DbTableType(table)
 	// `const valueTypes = tableType.types[fieldColumn]; ... valueTypes.length`
 	// (DbOps.ts:107-110): a column the table does not have is `undefined`, and
 	// reading its length throws. goscape indexed past the slice and panicked.
-	if fieldColumn >= len(tableType.Types) {
-		return errTypeError("undefined is not an object (evaluating 'valueTypes.length')")
+	if column >= len(tableType.Types) {
+		return errUndefinedRead("length")
 	}
-	valueTypes := tableType.Types[fieldColumn]
+	valueTypes := tableType.Types[column]
 
-	off, length := 0, len(valueTypes)
+	// TS DbOps.ts:104-113 @2e3bcf43 — tuple windowing with bounds check.
+	off := 0
+	end := len(valueTypes)
 	if tupleIndex >= 0 {
-		if tupleIndex >= length {
-			return fmt.Errorf("Tuple index out-of-bounds. Requested: %d, Max: %d", tupleIndex, length)
+		if tupleIndex >= end {
+			return throwf("Tuple index out-of-bounds. Requested: %d, Max: %d", tupleIndex, end)
 		}
 		off = tupleIndex
-		length = tupleIndex + 1
+		end = tupleIndex + 1
 	}
 
 	var ints []int32
 	var strs []string
-	if rowType.TableID != fieldTable {
-		ints, strs, _ = tableType.GetDefault(fieldColumn)
+	if rowType.TableID != table {
+		ints, strs, _ = tableType.GetDefault(column)
 	} else {
-		ints, strs, _ = rowType.GetValue(fieldColumn, listIndex, tableType)
+		ints, strs, _ = rowType.GetValue(column, listIndex, tableType)
 	}
 
-	for i := off; i < length; i++ {
+	for i := off; i < end; i++ {
 		// A value the row does not hold (a list cut short of a whole
 		// tuple) is `undefined`: pushed as '' / 0.
 		if valueTypes[i] == objtype.ScriptVarTypeString {
@@ -146,7 +161,7 @@ func handleDbGetField(s *ScriptState) error {
 // pushes the row's TableID. Mirrors TS DbOps.ts:175.
 func handleDbGetRowTable(s *ScriptState) error {
 	row := s.PopInt()
-	if err := checkDbRow(s, row); err != nil {
+	if err := checkDbRow(s, row, "DB_GETROWTABLE"); err != nil {
 		return err
 	}
 	s.PushInt(s.Configs.DbRowType(row).TableID)
@@ -160,7 +175,7 @@ func handleDbGetRowTable(s *ScriptState) error {
 // DbOps.ts:25.
 func dbListAll(s *ScriptState, withCount bool) error {
 	table := s.PopInt()
-	if err := checkDbTable(s, table); err != nil {
+	if err := checkDbTable(s, table, "DB_LISTALL"); err != nil {
 		return err
 	}
 
@@ -188,13 +203,14 @@ func handleDbListAllWithCount(s *ScriptState) error { return dbListAll(s, true) 
 func handleDbFindNext(s *ScriptState) error {
 	// `if (!state.dbTable) throw new Error('No table selected')` (DbOps.ts:83-85).
 	if s.DbTable == nil {
-		return errors.New("No table selected")
+		return throwf("No table selected")
 	}
 	// SYNC289-D5: goscape also keeps the compiler's find_db requirement at
 	// run time; TS has no such test (a table selected by DB_FIND_WITH_COUNT,
 	// which does not set find_db, satisfies it).
 	if s.Pointers&PtrFindDb == 0 {
-		return fmt.Errorf("find_db pointer not set")
+		guardRefusals.Add(1)
+		return errors.New("find_db pointer not set")
 	}
 	if s.DbRow+1 >= len(s.DbRowQuery) {
 		s.PushInt(-1)
@@ -202,7 +218,7 @@ func handleDbFindNext(s *ScriptState) error {
 	}
 	s.DbRow++
 	rowID := s.DbRowQuery[s.DbRow]
-	if err := checkDbRow(s, rowID); err != nil {
+	if err := checkDbRow(s, rowID, "DB_FINDNEXT"); err != nil {
 		return err
 	}
 	s.PushInt(rowID)
@@ -216,7 +232,7 @@ func handleDbFindNext(s *ScriptState) error {
 // Mirrors TS DbOps.ts:152.
 func handleDbFindByIndex(s *ScriptState) error {
 	if s.DbTable == nil {
-		return errors.New("No table selected")
+		return throwf("No table selected")
 	}
 	index := s.PopInt()
 	if index < 0 || index >= len(s.DbRowQuery) {
@@ -224,7 +240,7 @@ func handleDbFindByIndex(s *ScriptState) error {
 		return nil
 	}
 	rowID := s.DbRowQuery[index]
-	if err := checkDbRow(s, rowID); err != nil {
+	if err := checkDbRow(s, rowID, "DB_FINDBYINDEX"); err != nil {
 		return err
 	}
 	s.PushInt(rowID)
@@ -238,7 +254,7 @@ func handleDbFindByIndex(s *ScriptState) error {
 // sets PtrFindDb. For DB_FIND_WITH_COUNT, also pushes len(DbRowQuery).
 // Pointer-set is asymmetric — DB_FIND_WITH_COUNT omits it per TS.
 // Mirrors TS DbOps.ts:10-23.
-func dbFind(s *ScriptState, withCount, setsPointer bool) error {
+func dbFind(s *ScriptState, withCount, setsPointer bool, op string) error {
 	isString := s.PopInt() == 2
 
 	var rowIDs []int
@@ -246,7 +262,7 @@ func dbFind(s *ScriptState, withCount, setsPointer bool) error {
 		q := s.PopString()
 		packed := s.PopInt()
 		tableID := (packed >> 12) & 0xffff
-		if err := checkDbTable(s, tableID); err != nil {
+		if err := checkDbTable(s, tableID, op); err != nil {
 			return err
 		}
 		s.DbTable = s.Configs.DbTableType(tableID)
@@ -255,7 +271,7 @@ func dbFind(s *ScriptState, withCount, setsPointer bool) error {
 		q := s.PopInt()
 		packed := s.PopInt()
 		tableID := (packed >> 12) & 0xffff
-		if err := checkDbTable(s, tableID); err != nil {
+		if err := checkDbTable(s, tableID, op); err != nil {
 			return err
 		}
 		s.DbTable = s.Configs.DbTableType(tableID)
@@ -277,11 +293,11 @@ func dbFind(s *ScriptState, withCount, setsPointer bool) error {
 }
 
 // handleDbFind (DB_FIND, opcode 7508).
-func handleDbFind(s *ScriptState) error { return dbFind(s, false, true) }
+func handleDbFind(s *ScriptState) error { return dbFind(s, false, true, "DB_FIND") }
 
 // handleDbFindWithCount (DB_FIND_WITH_COUNT, opcode 7500).
 func handleDbFindWithCount(s *ScriptState) error {
-	return dbFind(s, true, false)
+	return dbFind(s, true, false, "DB_FIND_WITH_COUNT")
 }
 
 // dbFindRefine is the shared implementation of DB_FIND_REFINE /
@@ -293,9 +309,10 @@ func handleDbFindWithCount(s *ScriptState) error {
 // Allocates a fresh slice to avoid an aliasing trap on
 // `append(s.DbRowQuery[:0], ...)` while iterating the same backing array.
 // Resets DbRow to -1; pushes count if withCount. Mirrors TS DbOps.ts:42-63.
-func dbFindRefine(s *ScriptState, withCount, requiresPointer bool) error {
+func dbFindRefine(s *ScriptState, withCount, requiresPointer bool, op string) error {
 	if requiresPointer && s.Pointers&PtrFindDb == 0 {
-		return fmt.Errorf("find_db pointer not set")
+		guardRefusals.Add(1)
+		return errors.New("find_db pointer not set")
 	}
 	// DB_FIND_REFINE_WITH_COUNT intentionally omits the require (TS asymmetry — see preamble).
 
@@ -307,7 +324,7 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool) error {
 	// warning: `table.debugname` of undefined (DbTableIndex.ts:84).
 	noTable := func(packed int) error {
 		if id := (packed >> 12) & 0xffff; s.Configs.DbTableType(id) == nil {
-			return errTypeError("undefined is not an object (evaluating 'table.debugname')")
+			return errUndefinedRead("debugname")
 		}
 		return nil
 	}
@@ -353,10 +370,10 @@ func dbFindRefine(s *ScriptState, withCount, requiresPointer bool) error {
 
 // handleDbFindRefine (DB_FIND_REFINE, opcode 7509).
 func handleDbFindRefine(s *ScriptState) error {
-	return dbFindRefine(s, false, true)
+	return dbFindRefine(s, false, true, "DB_FIND_REFINE")
 }
 
 // handleDbFindRefineWithCount (DB_FIND_REFINE_WITH_COUNT, opcode 7507).
 func handleDbFindRefineWithCount(s *ScriptState) error {
-	return dbFindRefine(s, true, false)
+	return dbFindRefine(s, true, false, "DB_FIND_REFINE_WITH_COUNT")
 }

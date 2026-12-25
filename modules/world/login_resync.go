@@ -4,14 +4,11 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// sendUpdatePid writes one UPDATE_PID packet. Mirrors TS
-// UpdatePidEncoder (`buf.p2(message.uid)`); TS passes p.slot at
-// Player.ts:495 via `new UpdatePid(this.slot)` — slot is the int
-// field, not the composed uid. NAI-182.
+// sendUpdatePid writes one UPDATE_PID packet: p2, the player's slot
+// (UpdatePidEncoder.ts @ba0a2ae0; whether the player is a member came with 244).
 func sendUpdatePid(p *Player, slot int) {
 	buf := packet.NewPacket(nil)
 	buf.P2(uint16(slot))
@@ -29,13 +26,13 @@ func sendResetAnims(p *Player) {
 	p.writeOut(gameserver.OpResetAnims, nil)
 }
 
-// onLogin is TS Player.onLogin (Player.ts:472-514 @e1dea19f): the packets a
+// onLogin is TS Player.onLogin (Player.ts:488-534 @1d25566c): the packets a
 // player who has just been given a slot is sent, in TS's order, then the
 // [login] script.
 //
 //	REBUILD_NORMAL
 //	CHAT_FILTER_SETTINGS
-//	UPDATE_IGNORELIST([])        only without a friends server
+//	UPDATE_IGNORELIST([])      only without a friends server
 //	IF_CLOSE
 //	UPDATE_PID
 //	RESET_CLIENT_VARCACHE
@@ -44,8 +41,7 @@ func sendResetAnims(p *Player) {
 //	whatever the [login] script writes
 //
 // TS's write() puts each packet on the socket as it is called
-// (Player.ts:2161-2167, NetworkPlayer.ts:191-232), so this is the wire
-// order. This pin has no FRIENDLIST_LOADED packet.
+// (Player.ts:2239-2245), so this is the wire order.
 func onLogin(s *Server, p *Player) {
 	// `this.buildArea.rebuildNormal()`. A new player's origin is -1, so the
 	// reload test always fires: REBUILD_NORMAL is the first game packet a
@@ -56,16 +52,12 @@ func onLogin(s *Server, p *Player) {
 
 	sendChatFilterSettings(p, p.publicChat, p.privateChat, p.tradeDuel)
 
-	// "todo: exact order" upstream (Player.ts:489-492):
-	//
-	//	if (!Environment.FRIEND_SERVER) {
-	//	    this.write(new UpdateIgnoreList([]));
-	//	}
-	//
-	// s.friendsClient is non-nil iff FriendsServerEnabled and the client
-	// dialed. goscape used to leave this packet out on the grounds that a
-	// friends server is always there; a world configured without one sends
-	// it, as TS does.
+	// "todo: exact order" upstream. Gate mirrors TS
+	// Environment.friend.enabled: s.friendsClient is non-nil iff
+	// FriendsServerEnabled and the client dialed. With a friends server
+	// nothing is sent here and the relayed lists arrive later; without one
+	// the client gets the empty ignore list at once. (FRIENDLIST_LOADED, the
+	// state of the list, is a packet of later revisions.)
 	if s.friendsClient == nil {
 		sendUpdateIgnoreList(p, nil)
 	}
@@ -74,7 +66,7 @@ func onLogin(s *Server, p *Player) {
 	// state.
 	p.writeOut(gameserver.OpIfClose, nil)
 
-	// `new UpdatePid(this.slot)` (Player.ts:495).
+	// `new UpdatePid(this.slot, this.members)`.
 	sendUpdatePid(p, p.slot)
 	sendResetClientVarCache(p)
 	if s.varpTypes != nil {
@@ -119,7 +111,7 @@ func onLogin(s *Server, p *Player) {
 
 // onReconnect runs the resync sequence for a player whose session a
 // reconnecting client has just taken over (reconnectPlayer). Mirrors TS
-// Player.onReconnect (Player.ts:516-558 @e1dea19f).
+// Player.onReconnect (Player.ts:535-579 @1d25566c).
 func onReconnect(s *Server, p *Player) {
 	// (a) RESET_CLIENT_VARCACHE
 	sendResetClientVarCache(p)
@@ -186,18 +178,8 @@ func onReconnect(s *Server, p *Player) {
 	// (j) RESET_ANIMS.
 	sendResetAnims(p)
 
-	// (k) masks |= entitymask | appearance — resync face_entity AND
-	// appearance on the next mask block. Mirrors TS Player.onReconnect
-	// (Player.ts:554-555). The appearance OR is load-bearing for
-	// newly-visible observers post-resync — without it, an appearance
-	// change that occurred just before the disconnect (or between login
-	// and reconnect) would not propagate, since the mask-block emitter
-	// gates the appearance payload on this bit. player-net-3.
-	p.masks |= p.entitymask
-	p.masks |= rsbuf.MaskAppearance
-
-	// (l) `this.tele = true; this.jump = true;` (Player.ts:557-558) are
-	// applied by the caller, reconnectPlayer. `this.moveSpeed =
-	// MoveSpeed.INSTANT` (Player.ts:556):
+	// (k) `this.masks |= this.entitymask; this.masks |= APPEARANCE;` and
+	// (l) `this.tele = true; this.jump = true;` are applied by the caller,
+	// reconnectPlayer. `this.moveSpeed = MoveSpeed.INSTANT` (Player.ts:575):
 	p.moveSpeed = MoveSpeedInstant
 }

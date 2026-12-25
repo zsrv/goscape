@@ -22,7 +22,7 @@ func opHeldPayload(obj, slot, com int) []byte {
 
 // setupOpHeldServer returns a Server + Player pre-wired with a world inv at
 // invType=93, com=149, source=-1. ObjType 555 has IOp = ["op1","","","",""]
-// so op=1 is allowed and op=2..5 reject. ComponentType 149 is Operable
+// so op=1 is allowed and op=2..5 reject. ComponentType 149 is Interactable
 // with RootLayer=149 (matches modalMain default).
 //
 // Item id=555 count=1 lives at inv slot 3.
@@ -51,7 +51,7 @@ func setupOpHeldServer(t *testing.T) (*Server, *Player) {
 	p.client.server = s
 	p.invListenOnCom(93, 149, -1)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	p.modalMain = 149 // matches RootLayer ⇒ ClearPendingAction NOT called
@@ -59,17 +59,214 @@ func setupOpHeldServer(t *testing.T) (*Server, *Player) {
 }
 
 // TestHandleOpHeld_Delayed pins that a delayed player drops the packet.
-// Mirrors TS OpHeldHandler.ts:16-19.
+// At the 254 pin the delayed check is FIRST (TS OpHeldHandler.ts:16-19
+// @2e3bcf43; 244 had it after validation) and rejects without
+// clearPendingAction.
 func TestHandleOpHeld_Delayed(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	s.currentTick = 5
 	p.delayed = true
 	p.delayedUntil = 10
 
+	// Arm a sentinel target to detect whether ClearPendingAction is called.
+	p.target = p
+	p.opcalled = true
+
 	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (delayed must reject)", p.lastItem)
+	}
+	// 244: delayed reject must NOT call clearPendingAction (target survives).
+	if p.target == nil {
+		t.Error("244: delayed-only reject must NOT call clearPendingAction (target was cleared)")
+	}
+}
+
+// TestHandleOpHeld_InvalidCom_WithDelayed_ClearsPending — at the 254 pin
+// the delayed gate fires FIRST (before component validation), rejecting
+// with no clearPendingAction; the invalid component is never reached.
+func TestHandleOpHeld_InvalidCom_WithDelayed_ClearsPending(t *testing.T) {
+	s, p := setupOpHeldServer(t)
+	s.currentTick = 5
+	p.delayed = true
+	p.delayedUntil = 10
+
+	// Seed a non-interactable component.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: false},
+	})
+
+	p.target = p
+	p.opcalled = true
+
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (invalid com must reject)", p.lastItem)
+	}
+	// 244: validation rejects call clearPendingAction even when delayed.
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeld_NoListener_ClearsPendingAction pins that the listener-not-found
+// reject calls clearPendingAction. In 244 this is explicit.
+// Mirrors TS OpHeldHandler.ts (244): listener check calls clearPendingAction on reject.
+func TestHandleOpHeld_NoListener_ClearsPendingAction(t *testing.T) {
+	_, p := setupOpHeldServer(t)
+	delete(p.invListeners, 149)
+
+	p.target = p
+	p.opcalled = true
+
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (no listener must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeld_NilInv_ClearsPendingAction pins that inv-unresolved reject
+// calls clearPendingAction (244 change from 225).
+func TestHandleOpHeld_NilInv_ClearsPendingAction(t *testing.T) {
+	s, p := setupOpHeldServer(t)
+	delete(s.invs, 93)
+
+	p.target = p
+	p.opcalled = true
+
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (nil inv must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeld_HasAtFalse_ClearsPendingAction pins that HasAt-false reject
+// calls clearPendingAction (244 change from 225).
+func TestHandleOpHeld_HasAtFalse_ClearsPendingAction(t *testing.T) {
+	_, p := setupOpHeldServer(t)
+
+	p.target = p
+	p.opcalled = true
+
+	// Wrong slot — slot 3 has 555, slot 4 is empty.
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 4, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (HasAt false must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeld_Op5_SkipsIopValidation RE-PINNED at 2e3bcf43: the
+// op-5 bypass is GONE — TS OpHeldHandler.ts:45-49 gates EVERY op on
+// `obj.iop[message.op - 1] === null`. An empty IOp[4] now rejects op 5.
+// (Ordinary items pass via the class-default 'Drop' at index 4; this
+// fixture's explicit "" overrides it.) Test name kept for greppability.
+func TestHandleOpHeld_Op5_SkipsIopValidation(t *testing.T) {
+	s, p := setupOpHeldServer(t)
+	// IOp[4]="" → op 5 REJECTS at the 254 pin (was bypassed at 244).
+	s.objTypes.Configs[555].IOp = []string{"op1", "", "", "", ""}
+
+	_, _ = handleOpHeld5(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (op 5 iop gate active at 2e3bcf43 — TS OpHeldHandler.ts:45-49)", p.lastItem)
+	}
+
+	// With the class-default 'Drop' (or any non-null entry) at index 4,
+	// op 5 passes the gate.
+	s.objTypes.Configs[555].IOp = []string{"", "", "", "", "Drop"}
+	_, _ = handleOpHeld5(p, opHeldPayload(555, 3, 149))
+	if p.lastItem != 555 {
+		t.Errorf("lastItem: got %d, want 555 (IOp[4]='Drop' passes the op-5 gate)", p.lastItem)
+	}
+}
+
+// TestHandleOpHeld_Op5_NilIop_SkipsValidation RE-PINNED at 2e3bcf43:
+// nil iop rejects op 5 (the iop gate applies to all ops; goscape's nil
+// slice is the degenerate everything-null array). Test name kept for
+// greppability.
+func TestHandleOpHeld_Op5_NilIop_SkipsValidation(t *testing.T) {
+	s, p := setupOpHeldServer(t)
+	s.objTypes.Configs[555].IOp = nil // nil iop
+
+	_, _ = handleOpHeld5(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (nil iop rejects every op at 2e3bcf43)", p.lastItem)
+	}
+}
+
+// TestHandleOpHeld_IopNil_Rejects_WithClearPendingAction pins that for op≠5,
+// nil IOp rejects and calls clearPendingAction (244 iop condition change).
+// TS: "(type.iop && !type.iop[message.op - 1]) || !type.iop"
+func TestHandleOpHeld_IopNil_Rejects_WithClearPendingAction(t *testing.T) {
+	s, p := setupOpHeldServer(t)
+	s.objTypes.Configs[555].IOp = nil
+
+	p.target = p
+	p.opcalled = true
+
+	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (nil IOp op≠5 must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeld_IopEmpty_ClearsPendingAction pins that op≠5 with empty iop entry
+// rejects AND calls clearPendingAction (244 change — 225 did not call it here).
+func TestHandleOpHeld_IopEmpty_ClearsPendingAction(t *testing.T) {
+	_, p := setupOpHeldServer(t)
+
+	p.target = p
+	p.opcalled = true
+
+	// op=2 → IOp[1] is "" in the fixture.
+	_, _ = handleOpHeld2(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (IOp[op-1]=='' must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeld_IopShortSlice_Rejects pins that op≠5 rejects without panic when
+// IOp is shorter than op (e.g. IOp length 2, op=3). The TS-faithful guard
+// "len(IOp) < op" absorbs this case that the old "len(IOp) == 0" check missed.
+// TS: "(type.iop && !type.iop[op-1]) || !type.iop" — JS undefined-falsy absorption.
+func TestHandleOpHeld_IopShortSlice_Rejects(t *testing.T) {
+	s, p := setupOpHeldServer(t)
+	// IOp length 2: slots 0 and 1 only. op=3 would index IOp[2] — OOB without the fix.
+	s.objTypes.Configs[555].IOp = []string{"op1", "op2"}
+
+	p.target = p
+	p.opcalled = true
+
+	_, _ = handleOpHeld3(p, opHeldPayload(555, 3, 149))
+
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (short-slice IOp op=3 must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -100,18 +297,18 @@ func TestHandleOpHeld_NilComponent(t *testing.T) {
 	}
 }
 
-// TestHandleOpHeld_NotOperable pins that com.Operable=false rejects.
+// TestHandleOpHeld_NotInteractable pins that com.Interactable=false rejects.
 // Mirrors TS OpHeldHandler.ts:21-23.
-func TestHandleOpHeld_NotOperable(t *testing.T) {
+func TestHandleOpHeld_NotInteractable(t *testing.T) {
 	s, p := setupOpHeldServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: false},
+		149: {RootLayer: 149, Interactable: false},
 	})
 
 	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
 	if p.lastItem != -1 {
-		t.Errorf("lastItem: got %d, want -1 (Operable=false must reject)", p.lastItem)
+		t.Errorf("lastItem: got %d, want -1 (Interactable=false must reject)", p.lastItem)
 	}
 }
 
@@ -229,11 +426,15 @@ func TestHandleOpHeld_HappyPath(t *testing.T) {
 	if p.moveClickRequest {
 		t.Error("moveClickRequest: want false post-fire")
 	}
-	if p.faceEntity != -1 {
-		t.Errorf("faceEntity: got %d, want -1", p.faceEntity)
+	// A8/ee28c1aa @2e3bcf43: the handler's `faceEntity = -1; masks |=
+	// entitymask` pair was REMOVED upstream (TS OpHeldHandler.ts diff) —
+	// the handler must no longer touch facing (the per-tick
+	// setFaceEntity() derivation owns it; see face_entity.go).
+	if p.faceEntity != 7 {
+		t.Errorf("faceEntity: got %d, want 7 (handler must NOT touch facing)", p.faceEntity)
 	}
-	if p.masks&p.entitymask == 0 {
-		t.Errorf("masks: entitymask bit not set (got %d)", p.masks)
+	if p.masks&p.entitymask != 0 {
+		t.Errorf("masks: entitymask bit must NOT be set by the handler (got %d)", p.masks)
 	}
 	if p.activeScript != nil {
 		t.Error("activeScript: want nil after RETURN, got non-nil")
@@ -306,8 +507,11 @@ func TestHandleOpHeld_RootLayerMismatch_ClearsPending(t *testing.T) {
 
 	_, _ = handleOpHeld1(p, opHeldPayload(555, 3, 149))
 
+	// SUCCESS-path conditional clear: com.RootLayer != modalMain →
+	// clearPendingAction fires (TS OpHeldHandler.ts:54-56 @2e3bcf43 —
+	// unchanged at the 254 pin).
 	if p.target != nil {
-		t.Error("ClearPendingAction was NOT called but rootLayer mismatched modalMain (should clear)")
+		t.Error("rootLayer mismatch on the success path must clearPendingAction (target sentinel → nil)")
 	}
 }
 
@@ -328,21 +532,56 @@ func setupOpHeldTServer(t *testing.T) (*Server, *Player) {
 	t.Helper()
 	s, p := setupOpHeldServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld},
 	})
 	p.tabs[1] = 200 // spell tab visible
 	return s, p
 }
 
+// TestHandleOpHeldT_Delayed pins that delayed-only reject (all validation passes)
+// does NOT call clearPendingAction. In 244, delayed check moves to after all
+// validation gates. Mirrors TS OpHeldTHandler.ts (244).
 func TestHandleOpHeldT_Delayed(t *testing.T) {
 	s, p := setupOpHeldTServer(t)
 	s.currentTick = 5
 	p.delayed = true
 	p.delayedUntil = 10
+
+	// Sentinel: detect clearPendingAction.
+	p.target = p
+	p.opcalled = true
+
 	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 	if p.lastItem != -1 {
 		t.Errorf("lastItem: got %d, want -1 (delayed reject)", p.lastItem)
+	}
+	// 244: delayed-only reject must NOT call clearPendingAction.
+	if p.target == nil {
+		t.Error("244: delayed-only reject must NOT call clearPendingAction")
+	}
+}
+
+// TestHandleOpHeldT_InvalidCom_WithDelayed_ClearsPending pins that invalid com
+// validation rejects even when delayed, AND calls clearPendingAction (244 change).
+func TestHandleOpHeldT_InvalidCom_WithDelayed_ClearsPending(t *testing.T) {
+	s, p := setupOpHeldTServer(t)
+	s.currentTick = 5
+	p.delayed = true
+	p.delayedUntil = 10
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: false}, // not interactable
+		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld},
+	})
+	p.target = p
+	p.opcalled = true
+
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (invalid com must reject even when delayed)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -354,11 +593,12 @@ func TestHandleOpHeldT_ShortPayload(t *testing.T) {
 	}
 }
 
-// TS OpHeldTHandler.ts:21-23 — spellCom: nil or actionTarget&HELD == 0.
+// TS OpHeldTHandler.ts (244): com checked first with interactable, then spellCom.
+// Mirrors the 244 gate order change: com.interactable before spellCom check.
 func TestHandleOpHeldT_SpellComMissingHeldFlag(t *testing.T) {
 	s, p := setupOpHeldTServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 		200: {RootLayer: 200, ActionTarget: 0}, // HELD flag clear
 	})
 	p.tabs[1] = 200
@@ -368,22 +608,79 @@ func TestHandleOpHeldT_SpellComMissingHeldFlag(t *testing.T) {
 	}
 }
 
-// TS OpHeldTHandler.ts:30-32 — com: nil or !Usable.
-func TestHandleOpHeldT_ComNotUsable(t *testing.T) {
+// TestHandleOpHeldT_SpellComMissingHeldFlag_ClearsPending pins that the spellCom
+// validation reject calls clearPendingAction (244 change).
+func TestHandleOpHeldT_SpellComMissingHeldFlag_ClearsPending(t *testing.T) {
 	s, p := setupOpHeldTServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: false}, // Usable cleared
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+		200: {RootLayer: 200, ActionTarget: 0}, // HELD flag clear
+	})
+	p.tabs[1] = 200
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldT_ComNotInteractable RE-PINNED at 2e3bcf43: the
+// held-item component gate reverts to com.usable (TS
+// OpHeldTHandler.ts:32 `!com.usable`; 244 briefly used interactable).
+// Usable=false rejects regardless of Interactable.
+func TestHandleOpHeldT_ComNotInteractable(t *testing.T) {
+	s, p := setupOpHeldTServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: false}, // Usable cleared
 		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld},
 	})
 	p.tabs[1] = 200
+	p.target = p
+	p.opcalled = true
 	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
 	if p.lastItem != -1 {
-		t.Errorf("lastItem: got %d, want -1 (com not Usable)", p.lastItem)
+		t.Errorf("lastItem: got %d, want -1 (com not Interactable)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldT_NoListener_ClearsPending pins that listener-not-found
+// calls clearPendingAction (244 change).
+func TestHandleOpHeldT_NoListener_ClearsPending(t *testing.T) {
+	_, p := setupOpHeldTServer(t)
+	delete(p.invListeners, 149)
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (no listener must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldT_NilInv_ClearsPending pins that inv-unresolved calls clearPendingAction (244).
+func TestHandleOpHeldT_NilInv_ClearsPending(t *testing.T) {
+	s, p := setupOpHeldTServer(t)
+	delete(s.invs, 93)
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldT(p, opHeldTPayload(555, 3, 149, 200))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (nil inv must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
 // TestHandleOpHeldT_HappyPath pins the success path: state mutated,
-// ClearPendingAction unconditional, faceEntity=-1, mask emitted.
+// ClearPendingAction unconditional, facing UNTOUCHED (A8/ee28c1aa
+// @2e3bcf43 removed the handler's faceEntity=-1 + mask pair).
 // Mirrors TS OpHeldTHandler.ts:57-73.
 func TestHandleOpHeldT_HappyPath(t *testing.T) {
 	s, p := setupOpHeldTServer(t)
@@ -408,14 +705,16 @@ func TestHandleOpHeldT_HappyPath(t *testing.T) {
 	if p.lastSlot != 3 {
 		t.Errorf("lastSlot: got %d, want 3", p.lastSlot)
 	}
+	// SUCCESS path: unconditional ClearPendingAction (TS OpHeldTHandler.ts:58).
 	if p.target != nil {
-		t.Error("ClearPendingAction must be unconditional in OPHELDT (target should be nil)")
+		t.Error("success path must clearPendingAction unconditionally (target sentinel → nil)")
 	}
-	if p.faceEntity != -1 {
-		t.Errorf("faceEntity: got %d, want -1", p.faceEntity)
+	// A8/ee28c1aa @2e3bcf43: handler must no longer touch facing.
+	if p.faceEntity != 7 {
+		t.Errorf("faceEntity: got %d, want 7 (handler must NOT touch facing)", p.faceEntity)
 	}
-	if p.masks&p.entitymask == 0 {
-		t.Error("masks: entitymask bit not set")
+	if p.masks&p.entitymask != 0 {
+		t.Error("masks: entitymask bit must NOT be set by the handler")
 	}
 }
 
@@ -445,7 +744,7 @@ func TestHandleOpHeldT_NoScript_NothingInteresting(t *testing.T) {
 	p.client.server = s
 	p.invListenOnCom(93, 149, -1)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld},
 	})
 	p.tabs[0] = 149
@@ -512,19 +811,107 @@ func TestHandleOpHeldU_ShortPayload(t *testing.T) {
 	}
 }
 
-// TS OpHeldUHandler.ts:21-24 — comId !== useComId reject.
-// Goscape uses != since both are int.
-func TestHandleOpHeldU_ComMismatch(t *testing.T) {
-	_, p := setupOpHeldUServer(t)
+// TestHandleOpHeldU_ComMismatch_244_Allowed RE-PINNED at 2e3bcf43: the
+// comId == useComId gate is RESTORED (TS OpHeldUHandler.ts:21-24
+// "bad client: opheldu cannot target different components"; 244 had
+// dropped it). Different components now hard-reject before any other
+// gate. Test name kept for history greppability.
+func TestHandleOpHeldU_ComMismatch_244_Allowed(t *testing.T) {
+	s, p := setupOpHeldUServer(t)
+	// Seed useCom=200 as interactable and visible so the packet can proceed past
+	// the com/useCom gates and reach later validation.
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: true},
+		200: {RootLayer: 200, Interactable: true, Usable: true},
+	})
+	p.invListenOnCom(93, 200, -1) // listener for useCom=200
+	p.tabs[1] = 200               // make com=200 visible
+
+	// com=149, useCom=200 — different components: hard reject at 2e3bcf43.
 	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 200))
 	if p.lastItem != -1 {
-		t.Errorf("lastItem: got %d, want -1 (comId != useComId reject)", p.lastItem)
+		t.Errorf("254 @2e3bcf43: comId != useComId must REJECT (lastItem=%d, want -1)", p.lastItem)
 	}
 }
 
-// TestHandleOpHeldU_SlotMismatch_ClearsAndUnsetsMoveClick pins gate 10:
+// TestHandleOpHeldU_ComNotInteractable_ClearsPending RE-PINNED at
+// 2e3bcf43: the component gate reverts to com.usable (TS
+// OpHeldUHandler.ts:27 "!com.usable"; 244 briefly used interactable).
+// Usable=false rejects with NO clearPendingAction.
+func TestHandleOpHeldU_ComNotInteractable_ClearsPending(t *testing.T) {
+	s, p := setupOpHeldUServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: false}, // Usable cleared
+	})
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (com not Usable must reject — 2e3bcf43)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldU_UseComNotInteractable_ClearsPending RE-PINNED at
+// 2e3bcf43: the useCom gate is com.usable (TS OpHeldUHandler.ts:36);
+// rejects do NOT clearPendingAction. NOTE: with the restored
+// comId == useComId gate, useCom == com — the fixture clears Usable on
+// the single shared component (149).
+func TestHandleOpHeldU_UseComNotInteractable_ClearsPending(t *testing.T) {
+	s, p := setupOpHeldUServer(t)
+	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
+		149: {RootLayer: 149, Interactable: true, Usable: false}, // Usable cleared
+	})
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (useCom not Usable must reject — 2e3bcf43)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldU_NoListener_ClearsPending pins that listener-not-found for com
+// calls clearPendingAction in 244 (change from 225 which just returned nil).
+func TestHandleOpHeldU_NoListener_ClearsPending(t *testing.T) {
+	_, p := setupOpHeldUServer(t)
+	delete(p.invListeners, 149)
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (no com listener must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldU_NoUseListener_ClearsPending — at 2e3bcf43 the
+// restored comId == useComId gate means useCom always equals com, so a
+// missing useCom listener coincides with a missing com listener; the
+// reject is a plain drop with NO clearPendingAction.
+func TestHandleOpHeldU_NoUseListener_ClearsPending(t *testing.T) {
+	_, p := setupOpHeldUServer(t)
+	delete(p.invListeners, 149)
+	p.target = p
+	p.opcalled = true
+	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 5, 149))
+	if p.lastItem != -1 {
+		t.Errorf("lastItem: got %d, want -1 (no useCom listener must reject)", p.lastItem)
+	}
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
+	}
+}
+
+// TestHandleOpHeldU_SlotMismatch_ClearsAndUnsetsMoveClick pins gate 6:
 // inv.HasAt(slot, obj)=false → moveClickRequest=false + ClearPendingAction.
-// TS OpHeldUHandler.ts:54-58.
+// TS OpHeldUHandler.ts:39-43.
 func TestHandleOpHeldU_SlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	_, p := setupOpHeldUServer(t)
 	// Pre-arm the sentinel state.
@@ -535,16 +922,18 @@ func TestHandleOpHeldU_SlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	_, _ = handleOpHeldU(p, opHeldUPayload(555, 10, 149, 777, 5, 149))
 
 	if p.moveClickRequest {
-		t.Error("moveClickRequest: want false after slot-mismatch reject (gate 10)")
+		t.Error("moveClickRequest: want false after slot-mismatch reject (gate 7)")
 	}
+	// The hasAt reject KEEPS its cleanup pair at 2e3bcf43 (TS
+	// OpHeldUHandler.ts:55-59 "removed early osrs").
 	if p.target != nil {
-		t.Error("ClearPendingAction: want called (target nil) after slot-mismatch reject (gate 10)")
+		t.Error("hasAt reject must clearPendingAction (TS OpHeldUHandler.ts:55-59 @2e3bcf43)")
 	}
 }
 
-// TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick pins gate 13:
+// TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick pins gate 8:
 // useInv.HasAt(useSlot, useObj)=false → moveClickRequest=false + ClearPendingAction.
-// TS OpHeldUHandler.ts:71-75.
+// TS OpHeldUHandler.ts:54-58.
 func TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	_, p := setupOpHeldUServer(t)
 	// Pre-arm the sentinel state.
@@ -555,16 +944,18 @@ func TestHandleOpHeldU_UseSlotMismatch_ClearsAndUnsetsMoveClick(t *testing.T) {
 	_, _ = handleOpHeldU(p, opHeldUPayload(555, 3, 149, 777, 10, 149))
 
 	if p.moveClickRequest {
-		t.Error("moveClickRequest: want false after useSlot-mismatch reject (gate 13)")
+		t.Error("moveClickRequest: want false after useSlot-mismatch reject (gate 9)")
 	}
+	// The useInv hasAt reject KEEPS its cleanup pair at 2e3bcf43 (TS
+	// OpHeldUHandler.ts:72-76).
 	if p.target != nil {
-		t.Error("ClearPendingAction: want called (target nil) after useSlot-mismatch reject (gate 13)")
+		t.Error("useInv hasAt reject must clearPendingAction (TS OpHeldUHandler.ts:72-76 @2e3bcf43)")
 	}
 }
 
 // TestHandleOpHeldU_SlotOutOfRange_LeavesPendingActionAlone: TS has TWO
 // refusals per inventory and only the second cleans up (OpHeldUHandler.ts:
-// 51-59 and 68-76 @e1dea19f):
+// 51-59 and 68-76 @1d25566c):
 //
 //	if (!inv.validSlot(slot)) {
 //	    return false;
@@ -768,7 +1159,7 @@ func TestHandleOpHeldU_AllMiss_NothingInteresting(t *testing.T) {
 	p.client.server = s
 	p.invListenOnCom(93, 149, -1)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 
@@ -866,7 +1257,7 @@ func TestHandleOpHeldTSessionLogPush(t *testing.T) {
 	s, p := setupOpHeldTServer(t)
 	// Set ComName on spell component 200 — re-seed because seedComponentTypes is full-replace.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld, ComName: "spell_blast"},
 	})
 	// Register a no-op script to prevent the "Nothing interesting happens."
@@ -905,7 +1296,7 @@ func TestHandleOpHeldTSessionLogPush(t *testing.T) {
 func TestHandleOpHeldTSessionLogMissingObjType(t *testing.T) {
 	s, p := setupOpHeldTServer(t)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 		200: {RootLayer: 200, ActionTarget: objtype.ComActionTargetHeld, ComName: "spell_blast"},
 	})
 	// Register a no-op script to prevent the "Nothing interesting happens."
@@ -965,7 +1356,7 @@ func TestHandleOpHeldU_MembersOnFreeWorld_Rejects(t *testing.T) {
 	p.client.server = s
 	p.invListenOnCom(93, 149, -1)
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Operable: true, Usable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 

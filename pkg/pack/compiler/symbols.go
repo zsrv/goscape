@@ -18,12 +18,12 @@ import (
 
 // loadCompilerConstants walks scriptsDir recursively for *.constant
 // files and returns a flat map of constant name → raw textual value.
-// Mirrors TS Compiler.ts:152-173 @e1dea19f.
+// Mirrors TS Compiler.ts:149-171 @ 1d25566c.
 //
 // NAI-202-D-CONSTANT-LOOSE-PARSER: this is goscape's second .constant
-// parser. TS has two semantically different parsers — PackShared.ts:264
+// parser. TS has two semantically different parsers — PackShared.ts:322
 // is strict (dedup-error, no quote-strip, exactly one '=');
-// Compiler.ts:152 is loose (last-writer-wins, surrounding-quote strip,
+// Compiler.ts:149 is loose (last-writer-wins, surrounding-quote strip,
 // drop-past-second '='). Goscape mirrors that two-parser shape rather
 // than collapsing them.
 //
@@ -43,7 +43,7 @@ func loadCompilerConstants(scriptsDir string) (map[string]string, error) {
 // scriptsDir, in file order then line order.
 //
 // The files are read with pack.LoadDirExtFull, as TS does
-// (Compiler.ts:153 loadDirExtFull → Parse.ts loadFileFull): each line is
+// (Compiler.ts:150 loadDirExtFull → Parse.ts loadFileFull): each line is
 // trimmed, `//` and `/* */` comments are stripped — also when they follow
 // a value on the same line — and lines left empty are dropped. This
 // loader used to read the raw lines, so `^x = 5 /* five */` had the value
@@ -109,10 +109,12 @@ func populateCommandInfo(info *TypeInfo) {
 // populateCommandInfoFrom is the testable seam under populateCommandInfo.
 // Mirrors TS Compiler.ts:110-150 (allCommands sort + commandInfo build).
 //
-// TS Compiler.ts:147 writes the corrupt2 arm to commandInfo.corrupt[opcode]
-// (overwriting the corrupt arm assigned one line above) rather than to
-// commandInfo.corrupt2[opcode]. Goscape preserves this behavior for
-// TS parity — info.Corrupt2 is never populated.
+// Engine-TS 8139461a fixed a one-line bug at Compiler.ts:144: the corrupt2 arm
+// was written to commandInfo.corrupt[opcode], overwriting the corrupt arm
+// assigned one line above, instead of to commandInfo.corrupt2[opcode].
+// goscape had faithfully reproduced the bug (info.Corrupt2 was never
+// populated); it now follows the fix, so an opcode with distinct corrupt and
+// corrupt2 pointer sets reports both.
 func populateCommandInfoFrom(
 	info *TypeInfo,
 	opmap map[string]script.Opcode,
@@ -159,7 +161,7 @@ func populateCommandInfoFrom(
 		if len(ptrs.Corrupt) > 0 {
 			info.Corrupt[op] = strings.Join(ptrs.Corrupt, ",")
 			if len(ptrs.Corrupt2) > 0 {
-				info.Corrupt[op] = strings.Join(ptrs.Corrupt2, ",")
+				info.Corrupt2[op] = strings.Join(ptrs.Corrupt2, ",")
 			}
 		}
 	}
@@ -232,6 +234,10 @@ func scriptVarTypeName(t objtype.ScriptVarType) string {
 		return "idkit"
 	case objtype.ScriptVarTypeDbrow:
 		return "dbrow"
+	case objtype.ScriptVarTypeMidi:
+		// 254 (2dc4a811): midi column type — ScriptVarType.getType
+		// 'midi' case. Same omission class as pack-media-compiler-1.
+		return "midi"
 	default:
 		return "unknown"
 	}
@@ -333,18 +339,29 @@ func enrichVarpInfo(info *TypeInfo, configs *objtype.VarpTypeConfigs) {
 	}
 }
 
-// enrichVarnInfo populates varn.VarType from VarNpcType.Type. Mirrors TS
-// Compiler.ts:245-253 faithfully, including the typo at line 247 where
-// the loop guard reads varpInfo.map[id] (NOT varnInfo.map[id]). Net
-// effect: varn ids without a varp at the same id are skipped, and
-// varp-only ids may still receive a vartype write if a varn config
-// exists at that id slot.
-func enrichVarnInfo(info *TypeInfo, varpInfo *TypeInfo, configs *objtype.VarnTypeConfigs) {
+// enrichVarnInfo populates varn.VarType from VarNpcType.Type.
+//
+// NEW semantics (CompilerSymbols.ts:167-178 @ Engine-TS@9aadcec4):
+// iterates info.Map (varn pack entries), enriching only ids present in
+// varn.pack. This matches the NEW CompilerSymbols.ts which iterates
+// `varns` (the varn.pack slice) directly.
+//
+// DEVIATION from OLD Compiler.ts:245-253 (Engine-TS@e1dea19f):
+// OLD had a typo at line 247 — the loop guard read `varpInfo.map[id]`
+// instead of `varnInfo.map[id]`, meaning varn ids without a varp at the
+// same id were silently skipped, and varp-only ids could incorrectly
+// receive a vartype write. NEW CompilerSymbols.ts fixes this by iterating
+// varn entries directly. Go is updated to NEW semantics here so the
+// in-memory compiler symbol table agrees with what the jar sees via
+// varn.sym.
+//
+// rev244-b6-cs-delta3: enrichVarnInfo updated from OLD to NEW semantics.
+func enrichVarnInfo(info *TypeInfo, configs *objtype.VarnTypeConfigs) {
 	if configs == nil {
 		return
 	}
-	for id := 0; id <= varpInfo.Max; id++ {
-		if _, ok := varpInfo.Map[id]; !ok {
+	for id := 0; id <= info.Max; id++ {
+		if _, ok := info.Map[id]; !ok {
 			continue
 		}
 		if id < 0 || id >= len(configs.Configs) {
@@ -416,9 +433,25 @@ type configLoaders struct {
 	dbtable *objtype.DbTableTypeConfigs
 }
 
-// loadConfigs reads the 7 entity-type configurations from dataPackDir.
-// Mirrors the cluster of TS .load() calls at Compiler.ts:203, 214, 234,
-// 245, 255, 265, 275.
+// emptyConfigLoaders returns a *configLoaders with every field set to an
+// empty (but non-nil) Configs slice — exercises the
+// inclusive-<=Max-with-presence-guard pattern for the case where no
+// entity-type data is available.
+func emptyConfigLoaders() *configLoaders {
+	return &configLoaders{
+		inv:     &objtype.InvTypeConfigs{Configs: []*objtype.InvType{}},
+		comp:    &objtype.ComponentTypeConfigs{Configs: []*objtype.ComponentType{}},
+		varp:    &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{}},
+		varn:    &objtype.VarnTypeConfigs{Configs: []*objtype.VarNpcType{}},
+		varsCfg: &objtype.VarsTypeConfigs{Configs: []*objtype.VarSharedType{}},
+		param:   &objtype.ParamTypeConfigs{Configs: []*objtype.ParamType{}},
+		dbtable: &objtype.DbTableTypeConfigs{Configs: []*objtype.DbTableType{}},
+	}
+}
+
+// loadConfigs reads the 8 entity-type configurations from dataPackDir.
+// Mirrors the cluster of TS .load() calls at Compiler.ts:202, 213, 229,
+// 240, 252, 262, 272, 282 @ 2e3bcf43.
 func loadConfigs(dataPackDir string) (*configLoaders, error) {
 	inv, err := objtype.LoadInvTypes(dataPackDir)
 	if err != nil {
@@ -460,10 +493,12 @@ func loadConfigs(dataPackDir string) (*configLoaders, error) {
 //
 // srcDir: path containing scripts/ and pack/ subdirs.
 // dataPackDir: path containing client/ and server/ subdirs with cache
-// .dat/.idx for InvType, Component, VarP, VarN, VarS, Param, DbTableType.
+// .dat/.idx for InvType, Component, VarP, VarN, VarS, Param,
+// DbTableType.
 //
-// Returns the 32-key symbol-category dict the bytecode compiler's
-// typechecker consumes. Categories match TS Compiler.ts:330-365 exactly.
+// Returns the 33-key symbol-category dict the bytecode compiler's
+// typechecker consumes: the symbols of compile() in
+// tools/pack/script/Compiler.ts @ba0a2ae0.
 func BuildSymbols(srcDir, dataPackDir string) (map[string]*TypeInfo, error) {
 	loaders, err := loadConfigs(dataPackDir)
 	if err != nil {
@@ -524,6 +559,9 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	dbtableInfo := loadOrFail("dbtable")
 	dbcolumnInfo := newTypeInfo() // synthesized below
 	dbrowInfo := loadOrFail("dbrow")
+	// TS Compiler.ts:199 @ 2e3bcf43: midiInfo from pack/midi.pack — plain
+	// load, no enrichment (feeds midi_song()/midi_jingle() string symbols).
+	midiInfo := loadOrFail("midi")
 	// TS Compiler.ts:204 re-loads inv.pack for writeinv (separate
 	// TypeInfo with its own .Protect map enriched below).
 	writeinvInfo := loadOrFail("inv")
@@ -539,7 +577,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 
 	// 6. varp/varn/vars/param vartype + protect enrichments.
 	enrichVarpInfo(varpInfo, loaders.varp)
-	enrichVarnInfo(varnInfo, varpInfo, loaders.varn)
+	enrichVarnInfo(varnInfo, loaders.varn)
 	enrichVarsInfo(varsInfo, loaders.varsCfg)
 	enrichParamInfo(paramInfo, loaders.param)
 
@@ -566,7 +604,8 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 		"grounddecor",
 	})
 
-	// 10. Assemble the 32-key dict, mirroring TS Compiler.ts:330-365 order.
+	// 10. Assemble the 34-key dict, mirroring TS Compiler.ts:337-376
+	// @ 2e3bcf43 order (incl. the "midi" key, Compiler.ts:368).
 	symbols := map[string]*TypeInfo{
 		"command":          commandInfo,
 		"constant":         constantInfo,
@@ -595,6 +634,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 		"dbtable":          dbtableInfo,
 		"dbcolumn":         dbcolumnInfo,
 		"dbrow":            dbrowInfo,
+		"midi":             midiInfo,
 		"stat":             statInfo,
 		"npc_stat":         npcStatInfo,
 		"npc_mode":         npcModeInfo,
@@ -607,11 +647,24 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 
 // populateInterfaceOverlay derives the `interface` and `overlayinterface`
 // TypeInfos from componentInfo (loaded from interface.pack) enriched
-// with Component.ComName / Component.Overlay from the cache loader.
-// Mirrors TS Compiler.ts:214-232.
+// with Component.ComName / Component.Overlay from the cache loader, as
+// tools/pack/Compiler.ts:213-227 @ Engine-TS@1d25566c does:
 //
-// `name` is com.ComName if non-empty, else componentInfo.Map[id]
-// (TS `com.comName || componentInfo.map[id]`).
+//	const com = Component.get(id);
+//	const name = com.comName || componentInfo.map[id];
+//	interfaceInfo.add(id, name);
+//	if (com.overlay) {
+//	    overlayInfo.add(id, name);
+//	}
+//
+// EVERY entry of interface.pack is an `interface` symbol, the `a:b` names of
+// components included; the overlays are `overlayinterface` symbols as well.
+// goscape used to leave the `a:b` names out of `interface` (the three-way
+// split of a tools/pack/CompilerSymbols.ts that this pin does not have), so
+// a component name was refused where an interface is wanted —
+// `def_interface $v = inventory:inv;`, `~u(inventory:inv)` for an interface
+// parameter, `if ($interface = inventory:inv)` — which the reference
+// compiles (RUN, testdata/literals225).
 //
 // NAI-212-D-INTERFACE-FALLBACK-FROM-COMPONENTINFO: defensive fallback
 // when loaders.comp is empty or missing entries. When compile runs
@@ -621,12 +674,11 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 // `goscape-cli compile` via compiler.LoadCompilerSymbols
 // (cmd_compile.go:91) — do NOT run clientinterface.Pack first, and
 // LoadComponentTypes returns empty configs when the client/interface
-// jagfile is missing (componenttype.go:133-134). In that state the
-// fallback populates interfaceInfo from componentInfo.Map alone (base
-// names, no ComName override, no overlay flag) so `interface`-typed
-// identifier lookups still resolve to a BasicSymbol. Permanent —
-// removing the fallback would break `goscape-cli compile` on a fresh
-// dataPackDir.
+// jagfile is missing (componenttype.go:133-134). In that state every
+// entry keeps its interface.pack name (no ComName override, no overlay
+// flag), so `interface`-typed identifier lookups still resolve.
+// Permanent — removing the fallback would break `goscape-cli compile` on
+// a fresh dataPackDir.
 func populateInterfaceOverlay(
 	componentInfo, interfaceInfo, overlayInfo *TypeInfo,
 	components *objtype.ComponentTypeConfigs,

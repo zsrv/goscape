@@ -1,8 +1,10 @@
 package audio
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/jagfile"
@@ -34,7 +36,7 @@ func TestPackSound_BytePinned(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureSynth(); err != nil {
 		t.Fatalf("EnsureSynth: %v", err)
 	}
@@ -57,5 +59,26 @@ func TestPackSound_BytePinned(t *testing.T) {
 	soundsDat.GData(got, soundsDat.Length())
 	if string(got) != string(want) {
 		t.Errorf("sounds.dat = %v, want %v", got, want)
+	}
+}
+
+// TestPackSound_VerifyRejectsForeignArchive: under build.verify, which a
+// Registry's zero Verify has on, an archive other than the original one fails
+// the pack. TS packSounds, tools/pack/media/Client.ts @ba0a2ae0.
+func TestPackSound_VerifyRejectsForeignArchive(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	_ = os.MkdirAll(filepath.Join(src, "synth"), 0o755)
+	_ = os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	_ = os.WriteFile(filepath.Join(src, "pack", "synth.order"), []byte(""), 0o644)
+
+	err := PackSound(&pack.Registry{SrcDir: src}, src, filepath.Join(tmp, "out"))
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "sounds checksum mismatch!") {
+		t.Fatalf("PackSound(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+	}
+
+	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
+	if err := PackSound(reg, src, filepath.Join(tmp, "out")); err != nil {
+		t.Fatalf("PackSound(build.verify off) = %v, want nil", err)
 	}
 }

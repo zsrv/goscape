@@ -26,22 +26,32 @@ func newReturnImmediatelyScript(t *testing.T) *script.ScriptState {
 	return script.Init(sf, nil, false, nil, nil)
 }
 
-func TestProcessWorldQueue_DelayZero_FiresOnSecondCall(t *testing.T) {
+// nextWorldQueueTick moves the world on by one tick and runs its script queue.
+func nextWorldQueueTick(s *Server) {
+	s.currentTick++
+	s.processWorldQueue()
+}
+
+// A script queued with delay 0 runs on the next tick — not again in the tick
+// that queued it, and not a tick later (TS World.enqueueScript: currentTick +
+// delay + 1).
+func TestProcessWorldQueue_DelayZero_FiresNextTick(t *testing.T) {
 	s := newTestServer(t)
+	s.currentTick = 50
 	state := newReturnImmediatelyScript(t)
-	s.EnqueueWorldScript(state, 0) // stored as delay=1 per TS World.enqueueScript
+	s.EnqueueWorldScript(state, 0)
 	if got, want := len(s.worldScriptQueue), 1; got != want {
 		t.Fatalf("queue length post-enqueue: got %d, want %d", got, want)
 	}
-	// Tick 1: stored delay=1; post-decrement returns 1, decrements to 0; 1>0 skip.
+	// However often the queue is walked, the tick decides.
+	s.processWorldQueue()
 	s.processWorldQueue()
 	if got, want := len(s.worldScriptQueue), 1; got != want {
-		t.Fatalf("after tick 1: queue length got %d, want %d (delay=0 user-side fires on 2nd call per TS)", got, want)
+		t.Fatalf("within the queueing tick: queue length got %d, want %d", got, want)
 	}
-	// Tick 2: stored delay=0; post-decrement returns 0, decrements to -1; 0>0 false → fire.
-	s.processWorldQueue()
+	nextWorldQueueTick(s)
 	if got, want := len(s.worldScriptQueue), 0; got != want {
-		t.Errorf("after tick 2: queue length got %d, want %d (delay=0 user-side fires on 2nd call per TS)", got, want)
+		t.Errorf("on the next tick: queue length got %d, want %d", got, want)
 	}
 	if got, want := state.Execution, script.Finished; got != want {
 		t.Errorf("script Execution post-fire: got %v, want %v", got, want)
@@ -51,32 +61,17 @@ func TestProcessWorldQueue_DelayZero_FiresOnSecondCall(t *testing.T) {
 func TestProcessWorldQueue_DelayN_FiresAfterNPlusOneTicks(t *testing.T) {
 	s := newTestServer(t)
 	state := newReturnImmediatelyScript(t)
-	s.EnqueueWorldScript(state, 3) // stored as delay=4 per TS World.enqueueScript
+	s.EnqueueWorldScript(state, 3)
 
-	// Tick 1: const=4, store=3, 4>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after tick 1: queue length got %d, want 1", got)
+	for tick := 1; tick <= 3; tick++ {
+		nextWorldQueueTick(s)
+		if got := len(s.worldScriptQueue); got != 1 {
+			t.Fatalf("after tick %d: queue length got %d, want 1", tick, got)
+		}
 	}
-	// Tick 2: const=3, store=2, 3>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after tick 2: queue length got %d, want 1", got)
-	}
-	// Tick 3: const=2, store=1, 2>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after tick 3: queue length got %d, want 1", got)
-	}
-	// Tick 4: const=1, store=0, 1>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after tick 4: queue length got %d, want 1", got)
-	}
-	// Tick 5: const=0, store=-1, 0>0 false → fire.
-	s.processWorldQueue()
+	nextWorldQueueTick(s)
 	if got := len(s.worldScriptQueue); got != 0 {
-		t.Errorf("after tick 5: queue length got %d, want 0 (user delay=3 stored as 4 fires on 5th call per TS)", got)
+		t.Errorf("after tick 4: queue length got %d, want 0 (delay 3 runs 4 ticks on)", got)
 	}
 }
 
@@ -88,19 +83,13 @@ func TestProcessWorldQueue_FifoOrder(t *testing.T) {
 	b.Script.Name = "B"
 	c := newReturnImmediatelyScript(t)
 	c.Script.Name = "C"
-	s.EnqueueWorldScript(a, 0) // stored=1 each
+	s.EnqueueWorldScript(a, 0)
 	s.EnqueueWorldScript(b, 0)
 	s.EnqueueWorldScript(c, 0)
 
 	wantOrder := []string{"A", "B", "C"}
 
-	// Tick 1: each entry stored=1; post-decrement returns 1, 1>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 3 {
-		t.Fatalf("after tick 1: queue length got %d, want 3 (delay=0 user-side fires on 2nd call per TS)", got)
-	}
-	// Tick 2: each entry stored=0; post-decrement returns 0, 0>0 false → fire.
-	s.processWorldQueue()
+	nextWorldQueueTick(s)
 	if got := len(s.worldScriptQueue); got != 0 {
 		t.Fatalf("queue post-drain: got %d, want 0", got)
 	}
@@ -122,9 +111,8 @@ func TestProcessWorldQueue_RemovedAfterCleanFire(t *testing.T) {
 	// post-fire the queue contains exactly 0 entries.
 	s := newTestServer(t)
 	state := newReturnImmediatelyScript(t)
-	s.EnqueueWorldScript(state, 0) // stored=1; needs 2 calls to fire per TS
-	s.processWorldQueue()          // tick 1: skip
-	s.processWorldQueue()          // tick 2: fire
+	s.EnqueueWorldScript(state, 0)
+	nextWorldQueueTick(s)
 	if got := len(s.worldScriptQueue); got != 0 {
 		t.Errorf("queue length post-fire: got %d, want 0 (entry must be removed before+after fire)", got)
 	}
@@ -148,15 +136,9 @@ func TestProcessWorldQueue_MultipleEntries_AllFireSameTick(t *testing.T) {
 	s := newTestServer(t)
 	a := newReturnImmediatelyScript(t)
 	b := newReturnImmediatelyScript(t)
-	s.EnqueueWorldScript(a, 0) // stored=1
-	s.EnqueueWorldScript(b, 0) // stored=1
-	// Tick 1: both stored=1; post-decrement returns 1, 1>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 2 {
-		t.Fatalf("after tick 1: queue length got %d, want 2 (delay=0 user-side fires on 2nd call per TS)", got)
-	}
-	// Tick 2: both stored=0; post-decrement returns 0, 0>0 false → fire.
-	s.processWorldQueue()
+	s.EnqueueWorldScript(a, 0)
+	s.EnqueueWorldScript(b, 0)
+	nextWorldQueueTick(s)
 	if got := len(s.worldScriptQueue); got != 0 {
 		t.Errorf("queue length: got %d, want 0 (both entries should fire same tick)", got)
 	}
@@ -244,8 +226,8 @@ func TestResumeOrFinishWorld_WorldSuspendedSelfReenqueue(t *testing.T) {
 	if got := len(s.worldScriptQueue); got != 1 {
 		t.Fatalf("WorldSuspended self-loop: queue length got %d, want 1", got)
 	}
-	if got := s.worldScriptQueue[0].delay; got != 5 {
-		t.Errorf("re-enqueued delay: got %d, want 5 (popped 4 from int stack, stored as 4+1=5 per TS World.enqueueScript)", got)
+	if got, want := s.worldScriptQueue[0].executionTick, s.currentTick+5; got != want {
+		t.Errorf("re-enqueued for tick %d, want %d (popped 4 from the int stack: 4+1 ticks on)", got, want)
 	}
 	if got := s.worldScriptQueue[0].script; got != state {
 		t.Errorf("re-enqueued script identity: got %p, want %p", got, state)
@@ -364,20 +346,8 @@ func TestResumeOrFinishWorld_CountDialogDropsSilently(t *testing.T) {
 // delay, calls WORLD_DELAY, then completes after the world tick wakes
 // it up.
 //
-// Tick timeline with user delay=2 (stored as delay+1=3 per TS
-// World.enqueueScript at World.ts:1239; processWorldQueue uses
-// post-decrement so user delay N fires on the (N+2)-th call):
-//
-//	T1 (script first runs via runScript): pushes 2, hits WORLD_DELAY,
-//	   sets Execution=WorldSuspended. resumeOrFinish (player path)
-//	   pops 2, calls EnqueueWorldScript with user delay=2, stores
-//	   delay=3, clears p.activeScript.
-//	T2 (1st processWorldQueue): const=3, store=2, 3>0 skip.
-//	T3 (2nd processWorldQueue): const=2, store=1, 2>0 skip.
-//	T4 (3rd processWorldQueue): const=1, store=0, 1>0 skip.
-//	T5 (4th processWorldQueue): const=0, store=-1, 0>0 false → fire.
-//	   Script resumes from after WORLD_DELAY, runs OpReturn, completes.
-//	   resumeOrFinishWorld sees Finished, drops entry.
+// With a delay of 2 the script comes back three ticks after the one that
+// suspended it (TS World.enqueueScript: currentTick + delay + 1).
 //
 // Per gettimer_passthrough_opcode_semantic_audit.md: handler-mock
 // tests pass values through unchanged; only this integration test
@@ -402,64 +372,38 @@ func TestWorldDelay_FullRoundTrip(t *testing.T) {
 		InstructionCount: 3,
 	}
 
-	// Tick 1: fresh-run via the production runScript path. The script
-	// will execute pushInt(2); WORLD_DELAY; suspend. The player-path
-	// resumeOrFinish handles the suspend → enqueue (user delay=2 stored
-	// as 3) + clear.
+	// Tick 0: fresh run via the production runScript path. The script runs
+	// pushInt(2), WORLD_DELAY and suspends; the player-path resumeOrFinish
+	// hands it to the world queue and lets go of it.
 	s.runScript(sf, p, nil, script.TriggerProc, false, nil, nil)
 
-	// After T1: enqueued with stored delay=3, activeScript cleared.
 	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after T1: queue length got %d, want 1 (script suspended to world queue)", got)
-	}
-	if got := s.worldScriptQueue[0].delay; got != 3 {
-		t.Fatalf("after T1: enqueued delay got %d, want 3 (user delay=2 stored as 3 per TS World.enqueueScript)", got)
+		t.Fatalf("after the run: queue length got %d, want 1 (script suspended to world queue)", got)
 	}
 	if p.activeScript != nil {
-		t.Fatalf("after T1: p.activeScript should be nil (script transitioned to world-bound)")
+		t.Fatalf("after the run: p.activeScript should be nil (script transitioned to world-bound)")
 	}
 	state := s.worldScriptQueue[0].script
 
-	// Tick 2 (1st processWorldQueue): const=3, store=2, 3>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after T2: queue length got %d, want 1 (delay 3→2)", got)
-	}
-	if got := s.worldScriptQueue[0].delay; got != 2 {
-		t.Errorf("after T2: delay got %d, want 2", got)
+	for tick := 1; tick <= 2; tick++ {
+		nextWorldQueueTick(s)
+		if got := len(s.worldScriptQueue); got != 1 {
+			t.Fatalf("after tick %d: queue length got %d, want 1", tick, got)
+		}
 	}
 
-	// Tick 3 (2nd processWorldQueue): const=2, store=1, 2>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after T3: queue length got %d, want 1 (delay 2→1)", got)
-	}
-	if got := s.worldScriptQueue[0].delay; got != 1 {
-		t.Errorf("after T3: delay got %d, want 1", got)
-	}
-
-	// Tick 4 (3rd processWorldQueue): const=1, store=0, 1>0 skip.
-	s.processWorldQueue()
-	if got := len(s.worldScriptQueue); got != 1 {
-		t.Fatalf("after T4: queue length got %d, want 1 (delay 1→0)", got)
-	}
-	if got := s.worldScriptQueue[0].delay; got != 0 {
-		t.Errorf("after T4: delay got %d, want 0", got)
-	}
-
-	// Tick 5 (4th processWorldQueue): const=0, store=-1, 0>0 false → fire.
-	// Script resumes from after WORLD_DELAY, runs OpReturn, reaches
-	// Finished. resumeOrFinishWorld sees Finished and drops the entry.
-	s.processWorldQueue()
+	// Tick 3: the script goes on after WORLD_DELAY, runs OpReturn and is
+	// Finished; resumeOrFinishWorld drops the entry.
+	nextWorldQueueTick(s)
 	if got := len(s.worldScriptQueue); got != 0 {
-		t.Errorf("after T5: queue length got %d, want 0 (delay 0→-1, fires + completes)", got)
+		t.Errorf("after tick 3: queue length got %d, want 0", got)
 	}
 	if state.Execution != script.Finished {
-		t.Errorf("after T5: state.Execution got %v, want Finished", state.Execution)
+		t.Errorf("after tick 3: state.Execution got %v, want Finished", state.Execution)
 	}
 }
 
-// --- LinkList cursor semantics of the world queue --------------------------
+// --- Scripts that queue themselves again -----------------------------------
 
 // newWorldRoundsScript builds a script that runs `rounds` times: every round
 // but the last ends in world_delay(delayArg).
@@ -477,19 +421,16 @@ func newWorldRoundsScript(name string, rounds, delayArg int) *script.ScriptState
 	return script.Init(sf, nil, false, nil, nil)
 }
 
-// TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor pins the passes on
-// which self-requeueing world scripts fire.
+// TestProcessWorldQueue_SelfRequeue pins the ticks on which self-requeueing
+// world scripts run.
 //
-// The expected pass numbers were produced by RUNNING the world-queue loop of
-// World.processWorld (World.ts:534-560 @e1dea19f) on the reference's own
-// LinkList and EntityQueueState (a lifted harness; see the whole-server diff
-// README). The loop reads an entry's successor before running its script, so
-// a script re-queued by the LAST entry waits a pass longer than one re-queued
-// while another entry still follows.
-//
-// Before the fix goscape walked the live slice by index and gave
-// alone=[2,3,4,5,6], behind-a-sleeper A=[2,3,4,5,6], delay1-alone=[3,5,7,9].
-func TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor(t *testing.T) {
+// The expected ticks were produced by RUNNING the world-queue loop of
+// World.processWorld (World.ts:548-573 @fba2f4a3) on the reference's own
+// LinkList and WorldQueue request (tools/serverdiff/ts/lift/worldqueue.ts).
+// What else is in the queue makes no difference. It did until upstream
+// replaced the countdown by an execution tick: a script re-queued by the last
+// entry then waited a tick longer than one with another entry behind it.
+func TestProcessWorldQueue_SelfRequeue(t *testing.T) {
 	type spec struct {
 		name          string
 		rounds        int
@@ -499,23 +440,23 @@ func TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor(t *testing.T) {
 	}
 	cases := []struct {
 		name    string
-		passes  int
+		ticks   int
 		scripts []spec
 	}{
-		{"alone", 12, []spec{{"A", 5, 0, 0, []int{2, 4, 6, 8, 10}}}},
+		{"alone", 12, []spec{{"A", 5, 0, 0, []int{1, 2, 3, 4, 5}}}},
 		{"two", 14, []spec{
-			{"A", 5, 0, 0, []int{2, 3, 4, 5, 6}},
-			{"B", 5, 0, 0, []int{2, 3, 4, 5, 6}},
+			{"A", 5, 0, 0, []int{1, 2, 3, 4, 5}},
+			{"B", 5, 0, 0, []int{1, 2, 3, 4, 5}},
 		}},
 		{"first-short", 14, []spec{
-			{"A", 6, 0, 0, []int{2, 3, 4, 6, 8, 10}},
-			{"B", 2, 0, 0, []int{2, 3}},
+			{"A", 6, 0, 0, []int{1, 2, 3, 4, 5, 6}},
+			{"B", 2, 0, 0, []int{1, 2}},
 		}},
 		{"behind-a-sleeper", 14, []spec{
-			{"A", 5, 0, 0, []int{2, 3, 5, 7, 9}},
-			{"Z", 1, 0, 6, []int{8}},
+			{"A", 5, 0, 0, []int{1, 2, 3, 4, 5}},
+			{"Z", 1, 0, 6, []int{7}},
 		}},
-		{"delay1-alone", 14, []spec{{"A", 4, 1, 1, []int{3, 6, 9, 12}}}},
+		{"delay1-alone", 14, []spec{{"A", 4, 1, 1, []int{2, 4, 6, 8}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -527,21 +468,21 @@ func TestProcessWorldQueue_SelfRequeueFollowsLinkListCursor(t *testing.T) {
 				s.EnqueueWorldScript(states[i], sp.enqueuedDelay)
 			}
 			fired := make([][]int, len(states))
-			for pass := 1; pass <= tc.passes; pass++ {
+			for tick := 1; tick <= tc.ticks; tick++ {
 				before := make([]int, len(states))
 				for i, st := range states {
 					before[i] = st.PC
 				}
-				s.processWorldQueue()
+				nextWorldQueueTick(s)
 				for i, st := range states {
 					if st.PC != before[i] {
-						fired[i] = append(fired[i], pass)
+						fired[i] = append(fired[i], tick)
 					}
 				}
 			}
 			for i, sp := range tc.scripts {
 				if !slices.Equal(fired[i], sp.want) {
-					t.Errorf("script %s fired on passes %v, want %v (TS, run)", sp.name, fired[i], sp.want)
+					t.Errorf("script %s ran on ticks %v, want %v (TS, run)", sp.name, fired[i], sp.want)
 				}
 			}
 			if n := len(s.worldScriptQueue); n != 0 {

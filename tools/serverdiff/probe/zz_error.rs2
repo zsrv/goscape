@@ -1,0 +1,168 @@
+// One script error per debugproc, for the probe-errors scenario: every class
+// of message the reference has, and every shape of report.
+
+// --- the script's own words, and how a long line is broken
+[debugproc,zzerror]
+error("boom");
+
+[debugproc,zzempty]
+error("");
+
+[debugproc,zzlong]
+error("the quick brown fox jumps over the lazy dog and keeps on running through the fields until the sun goes down behind the hills of the far country");
+
+[debugproc,zzbar]
+error("one|two|three");
+
+// --- validators
+[debugproc,zzconfig]
+def_obj $obj = null;
+mes(oc_name($obj));
+
+[debugproc,zznull]
+if (p_finduid(uid) = true) {
+    p_delay(-1);
+}
+
+[debugproc,zzcoord]
+npc_findallzone(null);
+
+[debugproc,zzrange]
+if (p_finduid(uid) = true) {
+    setgender(2);
+}
+
+[debugproc,zzslot]
+if (p_finduid(uid) = true) {
+    setidkcolour(99, 1);
+}
+
+[debugproc,zznegative]
+def_coord $c = map_findsquare(coord, -1, 2, 2);
+mes(tostring(coordx($c)));
+
+[debugproc,zzsquare]
+def_coord $c = map_findsquare(coord, 0, 2, 3);
+mes(tostring(coordx($c)));
+
+// --- inventories
+[debugproc,zzinvslot]
+def_obj $obj = inv_getobj(inv, 99);
+mes(oc_name($obj));
+
+[debugproc,zzinvsize]
+if (inv_itemspace(inv, coins, 5, 9999) = true) {
+    mes("space");
+}
+
+[debugproc,zzinvempty]
+inv_dropslot(inv, coord, 27, 100);
+
+// --- the trigger, the split pages (TypeErrors of the JavaScript engine)
+[debugproc,zztrigger]
+mes(tostring(last_slot));
+
+[debugproc,zzsplit]
+split_init("a few words", 175, 22, q8);
+mes(split_get(7, 0));
+
+[debugproc,zzsplitlines]
+split_init("a few words", 175, 22, q8);
+mes(tostring(split_linecount(-1)));
+
+// --- nothing bound, a secondary command (the '.'), no protected access any more
+[debugproc,zznonpc]
+npc_say("nobody says this");
+
+[debugproc,zzsecondary]
+.mes("nobody reads this");
+
+[debugproc,zzvarp]
+if (p_finduid(uid) = true) {
+    world_delay(1);
+    %cookquest = 1;
+}
+
+[debugproc,zzprotinv]
+if (p_finduid(uid) = true) {
+    world_delay(1);
+    inv_clear(worn);
+}
+
+// --- arrays are not implemented
+[debugproc,zzarray]
+def_int $a(3);
+$a(0) = 1;
+mes(tostring($a(0)));
+
+// --- the runner: the instruction limit, the frames
+[debugproc,zzloop]
+def_int $i = 0;
+while ($i < 1) {
+    $i = 0;
+}
+
+[debugproc,zzrecurse]
+~zzrecurse_proc;
+
+[proc,zzrecurse_proc]
+~zzrecurse_proc;
+
+// --- backtraces: a return, two jumps and procs before the error. A jump
+// leaves its frame in the backtrace although nothing returns to it.
+[debugproc,zztrace]
+~zztrace_returns;
+@zztrace_first(3);
+
+[label,zztrace_first](int $n)
+~zztrace_returns;
+@zztrace_second($n);
+
+[label,zztrace_second](int $n)
+~zztrace_returns;
+~zztrace_deep($n);
+
+[proc,zztrace_returns]
+mes("zztrace_returns");
+
+[proc,zztrace_deep](int $n)
+~zztrace_returns;
+if ($n > 0) {
+    ~zztrace_deep(calc($n - 1));
+}
+error("at the bottom");
+
+// --- the npc queue range (REVIEW M14, queue-range)
+[debugproc,zzqueue0]
+npc_add(coord, rat, 20);
+npc_queue(0, 7, 0);
+npc_walktrigger(0, 7);
+mes("zzqueue0: both accepted");
+
+[debugproc,zzqueue20]
+npc_add(coord, rat, 20);
+npc_queue(20, 7, 0);
+
+[debugproc,zzwalktrigger20]
+npc_add(coord, rat, 20);
+npc_walktrigger(20, 7);
+
+// --- whose error it is: the player's, wherever the script fails
+[debugproc,zzworlderror]
+world_delay(2);
+error("in the world's hands");
+
+[debugproc,zziterator]
+npc_add(coord, rat, 20);
+npc_findallzone(coord);
+world_delay(1);
+if (npc_findnext = true) {
+    mes("found");
+}
+
+[debugproc,zzqueued]
+queue(zzqueued_q, 1, 42);
+mes("zzqueued: queued");
+
+[queue,zzqueued_q](int $arg)
+error("queued with <tostring($arg)>");

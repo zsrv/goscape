@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -17,19 +16,18 @@ const (
 )
 
 type Config struct {
-	LogLevel                *log.Level    `yaml:"log_level"` // optional per-module override; nil = inherit global
-	GRPCListenAddress       string        `yaml:"grpc_listen_address"`
-	SavePath                string        `yaml:"save_path"`
-	NodeProfile             string        `yaml:"node_profile"`
-	GRPCListenPort          int           `yaml:"grpc_listen_port"`
-	BCryptCost              int           `yaml:"bcrypt_cost"`
-	AutoRegister            bool          `yaml:"auto_register"`
-	AutoSubscribeMembers    bool          `yaml:"auto_subscribe_members"`
-	Enable                  bool          `yaml:"enable"`
-	GracefulShutdownTimeout time.Duration `yaml:"graceful_shutdown_timeout"`
+	LogLevel             *log.Level `yaml:"log_level"` // optional per-module override; nil = inherit global
+	GRPCListenAddress    string     `yaml:"grpc_listen_address"`
+	SavePath             string     `yaml:"save_path"`
+	NodeProfile          string     `yaml:"node_profile"`
+	GRPCListenPort       int        `yaml:"grpc_listen_port"`
+	BCryptCost           int        `yaml:"bcrypt_cost"`
+	AutoRegister         bool       `yaml:"auto_register"`
+	AutoSubscribeMembers bool       `yaml:"auto_subscribe_members"`
+	Enable               bool       `yaml:"enable"`
 	// AuthMode selects credential verification: "local" (default) is the
 	// TS-faithful path — bcrypt against account.password with the
-	// lowercase quirk, auto_register honored. "account" delegates to the
+	// lowercase quirk, auto-register honored. "account" delegates to the
 	// account module's VerifyGameLogin gRPC (character name + portal
 	// account password, case-sensitive, no auto-register).
 	AuthMode           string `yaml:"auth_mode"`
@@ -56,7 +54,6 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.AutoRegister, "login.auto-register", true, "Automatically create accounts on first login.")
 	f.BoolVar(&c.AutoSubscribeMembers, "login.auto-subscribe-members", true, "Automatically upgrade non-member accounts to members on member worlds.")
 	f.BoolVar(&c.Enable, "login.enable", false, "Whether to run the login module.")
-	f.DurationVar(&c.GracefulShutdownTimeout, "login.graceful-shutdown-timeout", 30*time.Second, "Timeout for graceful gRPC server shutdown.")
 	f.StringVar(&c.AuthMode, "login.auth-mode", AuthModeLocal, "Credential verification mode: local (TS-faithful bcrypt) or account (delegate to account module).")
 	f.StringVar(&c.AccountGRPCAddress, "login.account-grpc-address", "", "AccountService gRPC address (host:port). Required when login.auth-mode=account.")
 }

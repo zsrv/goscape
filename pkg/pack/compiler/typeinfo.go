@@ -103,13 +103,12 @@ func (p *TypeInfo) Add(id int, name string, updateMax bool) {
 
 // Load reads a .pack-style file (one `id=name` entry per line) and
 // returns a *TypeInfo populated via Add. It is TS CompilerTypeInfo.load
-// (tools/pack/Compiler.ts:38-58 @e1dea19f):
+// (tools/pack/Compiler.ts:38-58 @ 1d25566c):
 //
-//	const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+//	const lines = readTextFile(file).split(/\r?\n/);
 //	for (const line of lines) {
 //	    if (!line.length || line.indexOf('=') === -1) continue;
 //	    const [id, name] = line.split('=');
-//	    if (name === 'null' || name === 'null:null') continue;
 //	    pack.add(parseInt(id), name);
 //	}
 //
@@ -117,8 +116,8 @@ func (p *TypeInfo) Add(id int, name string, updateMax bool) {
 // looser one:
 //
 //   - the name is what lies between the first '=' and the second;
-//   - the names "null" and "null:null" are skipped; an empty name is an entry
-//     like any other;
+//   - a line whose name is "null:null" is skipped (loadPack @ba0a2ae0);
+//   - an empty name, and the name "null", are entries like any other;
 //   - the id goes through parseInt: " 12", "12x" and "0x10" are 12, 12 and
 //     16;
 //   - an id with no number at all is NaN. TS stores the name under the key
@@ -150,8 +149,8 @@ func Load(path string) (*TypeInfo, error) {
 		if len(parts) < 2 {
 			continue
 		}
-		if parts[1] == "null" || parts[1] == "null:null" {
-			continue
+		if parts[1] == "null:null" {
+			continue // an interface id without a component
 		}
 		id := jsnum.ParseInt(parts[0])
 		if math.IsNaN(id) {
@@ -178,11 +177,20 @@ func LoadArray(input []string) *TypeInfo {
 }
 
 // LoadRecords builds a *TypeInfo from a string-keyed map. The
-// valueAsKey flag flips which side of the input becomes the NameMap
-// key. Mirrors TS Compiler.ts:72-84 (CompilerTypeInfo.loadRecords).
+// valueAsKey flag flips which side of the input becomes the NameMap key.
 //
-//	false: NameMap[k] = lowercase(v)
+//	false: NameMap[k] = v   (value stored as-is)
 //	true:  NameMap[v] = lowercase(k)
+//
+// TS Compiler.ts:72-84 (CompilerTypeInfo.loadRecords) did
+// `pack.map[key] = value.toLowerCase()` for the false branch.
+// RuneScriptKt-26 supersedes the TS compiler and reads constant.sym
+// (written with raw case by CompilerSymbols.ts) without any lowercasing.
+// Lowercasing the value here produces wrong bytecode for mixed-case
+// string constants (e.g. "You need..." → "you need..."; B6 Class-1 fix).
+//
+// The valueAsKey=true path (NameMap[v] = lowercase(k)) is unused in the
+// current call graph but preserved for TS-structural fidelity.
 //
 // Used by runServerCompiler for the constant table loaded
 // from data/src/scripts/**/*.constant files.
@@ -192,7 +200,7 @@ func LoadRecords(input map[string]string, valueAsKey bool) *TypeInfo {
 		if valueAsKey {
 			p.NameMap[v] = strings.ToLower(k)
 		} else {
-			p.NameMap[k] = strings.ToLower(v)
+			p.NameMap[k] = v
 		}
 	}
 	return p

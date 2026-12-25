@@ -18,8 +18,13 @@ const (
 // active player emits a MODERATOR "Server check in" record.
 const PlayerCoordLogRate = 50
 
-// SessionLog mirrors TS SessionLog (SessionLog.ts:1-7). One entry per
+// SessionLog mirrors the TS session-log row shape pushed by
+// World.addSessionLog (World.ts:2234-2243 @2e3bcf43). One entry per
 // addSessionLog call; flushed batched per tick by Server.processSessionLogs.
+//
+// rev-254 A3: account_id dropped — the row is keyed by session_uuid
+// only (World.addSessionLog signature lost its account_id parameter in
+// TS 43e02957..2e3bcf43).
 type SessionLog struct {
 	SessionUUID string          // TS session_uuid
 	Timestamp   int64           // TS timestamp (ms since epoch via time.Now().UnixMilli())
@@ -32,7 +37,7 @@ type SessionLog struct {
 // before currentTick++). Mirrors TS World.cycle() session-log block at
 // World.ts:428-442:
 //  1. If currentTick > 0 && currentTick % PlayerCoordLogRate == 0,
-//     push MODERATOR "Server check in" for every player in playerLoop.
+//     push MODERATOR "Server check in" for every player in the players list.
 //  2. If sessionLogs is non-empty, dispatch via loggerBridge then clear.
 //
 // Empty-buffer skip matches TS (World.ts:435 `if (sessionLogs.length > 0)`).
@@ -40,7 +45,7 @@ type SessionLog struct {
 // the SAME tick's batch (matches TS source ordering at World.ts:428-442).
 func (s *Server) processSessionLogs() {
 	if s.currentTick > 0 && s.currentTick%PlayerCoordLogRate == 0 {
-		for p := range s.playerLoop.all() {
+		for p := range s.players.all() {
 			// AddSessionLog reacquires sessionLogsMu; do NOT hold it across
 			// this loop. Arc 18 R1.
 			p.AddSessionLog(LoggerEventTypeModerator, "Server check in")
@@ -56,6 +61,6 @@ func (s *Server) processSessionLogs() {
 		s.loggerBridge.SubmitSessionLogs(logs)
 	}
 
-	// World.ts:443-457: the wealth events go out next.
+	// World.ts:445-459: the wealth events go out next.
 	s.processWealthEvents()
 }

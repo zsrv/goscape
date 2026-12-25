@@ -30,28 +30,23 @@ func isLargeOperand(op Opcode) bool {
 
 // Core language ops (0–99)
 const (
-	OpPushConstantInt    Opcode = 0
-	OpPushVarp           Opcode = 1
-	OpPopVarp            Opcode = 2
-	OpPushConstantString Opcode = 3
-	OpPushVarn           Opcode = 4
-	OpPopVarn            Opcode = 5
-	OpBranch             Opcode = 6
-	OpBranchNot          Opcode = 7
-	OpBranchEquals       Opcode = 8
-	OpBranchLessThan     Opcode = 9
-	OpBranchGreaterThan  Opcode = 10
-	OpPushVars           Opcode = 11
-	OpPopVars            Opcode = 12
-
-	OpReturn Opcode = 21
-	OpGosub  Opcode = 22
-	OpJump   Opcode = 23
-	OpSwitch Opcode = 24
-
-	OpPushVarbit Opcode = 25
-	OpPopVarbit  Opcode = 27
-
+	OpPushConstantInt           Opcode = 0
+	OpPushVarp                  Opcode = 1
+	OpPopVarp                   Opcode = 2
+	OpPushConstantString        Opcode = 3
+	OpPushVarn                  Opcode = 4
+	OpPopVarn                   Opcode = 5
+	OpBranch                    Opcode = 6
+	OpBranchNot                 Opcode = 7
+	OpBranchEquals              Opcode = 8
+	OpBranchLessThan            Opcode = 9
+	OpBranchGreaterThan         Opcode = 10
+	OpPushVars                  Opcode = 11
+	OpPopVars                   Opcode = 12
+	OpReturn                    Opcode = 21
+	OpGosub                     Opcode = 22
+	OpJump                      Opcode = 23
+	OpSwitch                    Opcode = 24
 	OpBranchLessThanOrEquals    Opcode = 31
 	OpBranchGreaterThanOrEquals Opcode = 32
 	OpPushIntLocal              Opcode = 33
@@ -63,13 +58,18 @@ const (
 	OpPopStringDiscard          Opcode = 39
 	OpGosubWithParams           Opcode = 40
 	OpJumpWithParams            Opcode = 41
-
-	OpDefineArray  Opcode = 44
-	OpPushArrayInt Opcode = 45
-	OpPopArrayInt  Opcode = 46
+	OpDefineArray               Opcode = 44
+	OpPushArrayInt              Opcode = 45
+	OpPopArrayInt               Opcode = 46
 )
 
 // Server ops (1000–1999)
+// 2e3bcf43 (254 pin-advance): HUNTALL/HUNTNEXT moved back to the player
+// block (2031–2032); SPLIT_* back to 4513–4517; STRUCT_PARAM back to 4700;
+// NPCCOUNT/ZONECOUNT/LOCCOUNT/OBJCOUNT (1030–1033) deleted; MAP_LIVE
+// restored at 1011; MIDI_LENGTH added at 1022.
+// dee467c8 (274 pin-advance): MAP_LOC inserted at 1013; MAP_MEMBERS..
+// MIDI_LENGTH shift +1 (transcribed from the implicitly-numbered TS enum).
 const (
 	OpCoordX          Opcode = 1000
 	OpCoordY          Opcode = 1001
@@ -84,18 +84,30 @@ const (
 	OpMapIndoors      Opcode = 1010
 	OpMapLive         Opcode = 1011
 	OpMapLocAddUnsafe Opcode = 1012
-	OpMapMembers      Opcode = 1013
-	OpMapMultiway     Opcode = 1014
-	OpMapPlayerCount  Opcode = 1015
-	OpMoveCoord       Opcode = 1016
-	OpPlayerCount     Opcode = 1017
-	OpProjAnimMap     Opcode = 1018
-	OpSeqLength       Opcode = 1019
-	OpSpotAnimMap     Opcode = 1020
-	OpWorldDelay      Opcode = 1021
+	OpMapLoc          Opcode = 1013
+	OpMapMembers      Opcode = 1014
+	OpMapMultiway     Opcode = 1015
+	OpMapPlayerCount  Opcode = 1016
+	OpMoveCoord       Opcode = 1017
+	OpPlayerCount     Opcode = 1018
+	OpProjAnimMap     Opcode = 1019
+	OpSeqLength       Opcode = 1020
+	OpSpotAnimMap     Opcode = 1021
+	OpWorldDelay      Opcode = 1022
+	OpMidiLength      Opcode = 1023
 )
 
 // Player ops (2000–2499)
+// 2e3bcf43 (254 pin-advance): 418→396 enum regen. BAS_* family renamed
+// back (READYANIM/RUNANIM/TURNANIM/WALKANIM{,_B,_L,_R}) and relocated;
+// HINT_PLAYER→HINT_PL (now reads activePlayer2, no uid pop);
+// IF_SETRESUMEBUTTONS→IF_ADDRESUMEBUTTON (appends one com id);
+// LOWMEMORY→LOWMEM; AFK_EVENT back at 2000; HUNTALL/HUNTNEXT rejoin at
+// 2031–2032; BUFFER_FULL/IF_MULTIZONE/PLAYER_FINDALLZONE/PLAYER_FINDNEXT/
+// IF_OPENMAINOVERLAY/LAST_COORD deleted.
+// The numbers are those of the implicitly numbered TS enum @ba0a2ae0. 274
+// has two more names, MINIMAP_TOGGLE and SET_SKILL_LEVEL, so every number
+// after them differs between the two revisions.
 const (
 	OpAfkEvent            Opcode = 2000
 	OpAllowDesign         Opcode = 2001
@@ -144,7 +156,7 @@ const (
 	OpIfSetPlayerHead     Opcode = 2044
 	OpIfSetPosition       Opcode = 2045
 	OpIfSetRecol          Opcode = 2046
-	OpIfSetResumeButtons  Opcode = 2047
+	OpIfAddResumeButton   Opcode = 2047
 	OpIfSetTab            Opcode = 2048
 	OpIfSetTabActive      Opcode = 2049
 	OpIfSetText           Opcode = 2050
@@ -183,56 +195,63 @@ const (
 	OpPPauseButton        Opcode = 2083
 	OpPPreventLogout      Opcode = 2084
 	OpPRun                Opcode = 2085
-	OpPStopAction         Opcode = 2086
-	OpPTeleJump           Opcode = 2087
-	OpPTeleport           Opcode = 2088
-	OpPWalk               Opcode = 2089
-	OpPlayerMember        Opcode = 2090
-	OpProjAnimPl          Opcode = 2091
-	OpQueue               Opcode = 2092
-	OpQueueVarArg         Opcode = 2093
-	OpReadyAnim           Opcode = 2094
-	OpRunAnim             Opcode = 2095
-	OpRunEnergy           Opcode = 2096
-	OpSay                 Opcode = 2097
-	OpSessionLog          Opcode = 2098
-	OpSetGender           Opcode = 2099
-	OpSetIdKit            Opcode = 2100
-	OpSetSkinColour       Opcode = 2101
-	OpSetTimer            Opcode = 2102
-	OpSoftTimer           Opcode = 2103
-	OpSoundSynth          Opcode = 2104
-	OpSpotAnimPl          Opcode = 2105
-	OpStaffModLevel       Opcode = 2106
-	OpStatAdd             Opcode = 2107
-	OpStatAdvance         Opcode = 2108
-	OpStatBase            Opcode = 2109
-	OpStatBoost           Opcode = 2110
-	OpStatDrain           Opcode = 2111
-	OpStatHeal            Opcode = 2112
-	OpStatRandom          Opcode = 2113
-	OpStatSub             Opcode = 2114
-	OpStatTotal           Opcode = 2115
-	OpStat                Opcode = 2116
-	OpStrongQueue         Opcode = 2117
-	OpStrongQueueVarArg   Opcode = 2118
-	OpTurnAnim            Opcode = 2119
-	OpTutClose            Opcode = 2120
-	OpTutFlash            Opcode = 2121
-	OpTutOpen             Opcode = 2122
-	OpUID                 Opcode = 2123
-	OpWalkAnimB           Opcode = 2124
-	OpWalkAnimL           Opcode = 2125
-	OpWalkAnimR           Opcode = 2126
-	OpWalkAnim            Opcode = 2127
-	OpWalkTrigger         Opcode = 2128
-	OpWeakQueue           Opcode = 2129
-	OpWeakQueueVarArg     Opcode = 2130
-	OpWealthEvent         Opcode = 2131
-	OpWeight              Opcode = 2132
+	OpPTempRun            Opcode = 2086 // 8139461a: inserted, shifting P_STOPACTION..WEIGHT
+	OpPStopAction         Opcode = 2087
+	OpPTeleJump           Opcode = 2088
+	OpPTeleport           Opcode = 2089
+	OpPWalk               Opcode = 2090
+	OpPlayerMember        Opcode = 2091
+	OpProjAnimPl          Opcode = 2092
+	OpQueue               Opcode = 2093
+	OpQueueVarArg         Opcode = 2094
+	OpReadyAnim           Opcode = 2095
+	OpRunAnim             Opcode = 2096
+	OpRunEnergy           Opcode = 2097
+	OpSay                 Opcode = 2098
+	OpSessionLog          Opcode = 2099
+	OpSetGender           Opcode = 2100
+	OpSetIdKit            Opcode = 2101
+	OpSetIdkColour        Opcode = 2102
+	OpSetTimer            Opcode = 2103
+	OpSoftTimer           Opcode = 2104
+	OpSoundSynth          Opcode = 2105
+	OpSpotAnimPl          Opcode = 2106
+	OpStaffModLevel       Opcode = 2107
+	OpStatAdd             Opcode = 2108
+	OpStatAdvance         Opcode = 2109
+	OpStatBase            Opcode = 2110
+	OpStatBoost           Opcode = 2111
+	OpStatDrain           Opcode = 2112
+	OpStatHeal            Opcode = 2113
+	OpStatRandom          Opcode = 2114
+	OpStatSub             Opcode = 2115
+	OpStatTotal           Opcode = 2116
+	OpStat                Opcode = 2117
+	OpStrongQueue         Opcode = 2118
+	OpStrongQueueVarArg   Opcode = 2119
+	OpTurnAnim            Opcode = 2120
+	OpTutClose            Opcode = 2121
+	OpTutFlash            Opcode = 2122
+	OpTutOpen             Opcode = 2123
+	OpUID                 Opcode = 2124
+	OpWalkAnimB           Opcode = 2125
+	OpWalkAnimL           Opcode = 2126
+	OpWalkAnimR           Opcode = 2127
+	OpWalkAnim            Opcode = 2128
+	OpWalkTrigger         Opcode = 2129
+	OpWeakQueue           Opcode = 2130
+	OpWeakQueueVarArg     Opcode = 2131
+	OpWealthEvent         Opcode = 2132
+	OpWeight              Opcode = 2133
 )
 
 // NPC ops (2500–2999)
+// 2e3bcf43 (254 pin-advance): NPC_HUNTNEXT deleted (NPC_HUNTALL now feeds
+// the shared npcIterator, consumed by NPC_FINDNEXT); PROJANIM_NPC/
+// SPOTANIM_NPC live at the block tail (2546–2547).
+// dee467c8 (274 pin-advance): NPC_DESTINATION inserted at 2528;
+// NPC_NAME..SPOTANIM_NPC shift +1 (transcribed from the
+// implicitly-numbered TS enum).
 const (
 	OpNpcAdd               Opcode = 2500
 	OpNpcAnim              Opcode = 2501
@@ -262,29 +281,32 @@ const (
 	OpNpcHunt              Opcode = 2525
 	OpNpcHuntAll           Opcode = 2526
 	OpNpcInRange           Opcode = 2527
-	OpNpcName              Opcode = 2528
-	OpNpcParam             Opcode = 2529
-	OpNpcQueue             Opcode = 2530
-	OpNpcRange             Opcode = 2531
-	OpNpcSay               Opcode = 2532
-	OpNpcSetHunt           Opcode = 2533
-	OpNpcSetHuntMode       Opcode = 2534
-	OpNpcSetMode           Opcode = 2535
-	OpNpcSetTimer          Opcode = 2536
-	OpNpcStat              Opcode = 2537
-	OpNpcStatAdd           Opcode = 2538
-	OpNpcStatHeal          Opcode = 2539
-	OpNpcStatSub           Opcode = 2540
-	OpNpcTele              Opcode = 2541
-	OpNpcType              Opcode = 2542
-	OpNpcUID               Opcode = 2543
-	OpNpcWalk              Opcode = 2544
-	OpNpcWalkTrigger       Opcode = 2545
-	OpProjAnimNpc          Opcode = 2546
-	OpSpotAnimNpc          Opcode = 2547
+	OpNpcDestination       Opcode = 2528
+	OpNpcName              Opcode = 2529
+	OpNpcParam             Opcode = 2530
+	OpNpcQueue             Opcode = 2531
+	OpNpcRange             Opcode = 2532
+	OpNpcSay               Opcode = 2533
+	OpNpcSetHunt           Opcode = 2534
+	OpNpcSetHuntMode       Opcode = 2535
+	OpNpcSetMode           Opcode = 2536
+	OpNpcSetTimer          Opcode = 2537
+	OpNpcStat              Opcode = 2538
+	OpNpcStatAdd           Opcode = 2539
+	OpNpcStatHeal          Opcode = 2540
+	OpNpcStatSub           Opcode = 2541
+	OpNpcTele              Opcode = 2542
+	OpNpcType              Opcode = 2543
+	OpNpcUID               Opcode = 2544
+	OpNpcWalk              Opcode = 2545
+	OpNpcWalkTrigger       Opcode = 2546
+	OpProjAnimNpc          Opcode = 2547
+	OpSpotAnimNpc          Opcode = 2548
 )
 
 // Loc ops (3000–3499)
+// 244: LOC_OP does not exist in this range. LC_OP (the loc-config query form)
+// lives at 4104 (OpLcOp). No LOC_OP constant is defined here.
 const (
 	OpLocAdd         Opcode = 3000
 	OpLocAngle       Opcode = 3001
@@ -303,6 +325,8 @@ const (
 )
 
 // Obj ops (3500–4000)
+// OBJ_COUNT (ground-obj stack count) at 3503. The zone-wide OBJCOUNT was
+// deleted upstream at 2e3bcf43 (was OpZoneObjCount=1033 at 43e02957).
 const (
 	OpObjAdd         Opcode = 3500
 	OpObjAddAll      Opcode = 3501
@@ -331,6 +355,7 @@ const (
 )
 
 // Loc config ops (4100–4199)
+// LC_OP stub at 4104 (no TS handler entry).
 const (
 	OpLcCategory  Opcode = 4100
 	OpLcDebugName Opcode = 4101
@@ -407,6 +432,8 @@ const (
 )
 
 // String ops (4500–4599)
+// 2e3bcf43 (254 pin-advance): SPLIT_* ops return from the server block
+// (1022–1026 at 43e02957) to 4513–4517.
 const (
 	OpAppendNum           Opcode = 4500
 	OpAppend              Opcode = 4501
@@ -459,9 +486,13 @@ const (
 	OpCosDeg           Opcode = 4626
 	OpAtan2Deg         Opcode = 4627
 	OpAbs              Opcode = 4628
+	OpDateMinutes      Opcode = 4629
+	OpDateRuneday      Opcode = 4630
 )
 
-// Struct ops (4700–4799)
+// Struct ops (4700)
+// 2e3bcf43 (254 pin-advance): STRUCT_PARAM returns from the server block
+// (1028 at 43e02957) to 4700 (TS handlers/StructOps.ts).
 const (
 	OpStructParam Opcode = 4700
 )
@@ -481,7 +512,10 @@ const (
 	OpDbListAll             Opcode = 7510
 )
 
-// Debug ops (10000–11000)
+// Debug ops (10000–10003 at the 254 pin 2e3bcf43)
+// 2e3bcf43 (254 pin-advance): MAP_PRODUCTION (10001) and the 12 MAP_LAST*
+// stat probes (10002–10013) deleted upstream; ERROR/TIMESPENT/GETTIMESPENT/
+// CONSOLE renumber to 10000–10003.
 const (
 	OpConsole      Opcode = 10000
 	OpError        Opcode = 10001
@@ -527,10 +561,6 @@ func (o Opcode) String() string {
 		return "JUMP"
 	case OpSwitch:
 		return "SWITCH"
-	case OpPushVarbit:
-		return "PUSH_VARBIT"
-	case OpPopVarbit:
-		return "POP_VARBIT"
 	case OpBranchLessThanOrEquals:
 		return "BRANCH_LESS_THAN_OR_EQUALS"
 	case OpBranchGreaterThanOrEquals:
@@ -567,6 +597,10 @@ func (o Opcode) String() string {
 		return "COORDZ"
 	case OpDistance:
 		return "DISTANCE"
+	case OpHuntAll:
+		return "HUNTALL"
+	case OpHuntNext:
+		return "HUNTNEXT"
 	case OpInZone:
 		return "INZONE"
 	case OpLineOfSight:
@@ -575,48 +609,76 @@ func (o Opcode) String() string {
 		return "LINEOFWALK"
 	case OpMapBlocked:
 		return "MAP_BLOCKED"
-	case OpMapClock:
-		return "MAP_CLOCK"
-	case OpMapFindSquare:
-		return "MAP_FINDSQUARE"
 	case OpMapIndoors:
 		return "MAP_INDOORS"
 	case OpMapLive:
 		return "MAP_LIVE"
+	case OpMapClock:
+		return "MAP_CLOCK"
 	case OpMapLocAddUnsafe:
 		return "MAP_LOCADDUNSAFE"
+	case OpMapLoc:
+		return "MAP_LOC"
 	case OpMapMembers:
 		return "MAP_MEMBERS"
-	case OpMapMultiway:
-		return "MAP_MULTIWAY"
 	case OpMapPlayerCount:
 		return "MAP_PLAYERCOUNT"
+	case OpMapFindSquare:
+		return "MAP_FINDSQUARE"
 	case OpMoveCoord:
 		return "MOVECOORD"
 	case OpPlayerCount:
 		return "PLAYERCOUNT"
 	case OpProjAnimMap:
 		return "PROJANIM_MAP"
+	case OpProjAnimNpc:
+		return "PROJANIM_NPC"
+	case OpProjAnimPl:
+		return "PROJANIM_PL"
 	case OpSeqLength:
 		return "SEQLENGTH"
+	case OpSplitGet:
+		return "SPLIT_GET"
+	case OpSplitGetAnim:
+		return "SPLIT_GETANIM"
+	case OpSplitInit:
+		return "SPLIT_INIT"
+	case OpSplitLineCount:
+		return "SPLIT_LINECOUNT"
+	case OpSplitPageCount:
+		return "SPLIT_PAGECOUNT"
 	case OpSpotAnimMap:
 		return "SPOTANIM_MAP"
+	case OpStructParam:
+		return "STRUCT_PARAM"
 	case OpWorldDelay:
 		return "WORLD_DELAY"
-	case OpAfkEvent:
-		return "AFK_EVENT"
+	case OpMidiLength:
+		return "MIDI_LENGTH"
+	case OpMapMultiway:
+		return "MAP_MULTIWAY"
 	case OpAllowDesign:
 		return "ALLOWDESIGN"
 	case OpAnim:
 		return "ANIM"
-	case OpBothHeroPoints:
-		return "BOTH_HEROPOINTS"
+	case OpReadyAnim:
+		return "READYANIM"
+	case OpRunAnim:
+		return "RUNANIM"
+	case OpTurnAnim:
+		return "TURNANIM"
+	case OpWalkAnimB:
+		return "WALKANIM_B"
+	case OpWalkAnim:
+		return "WALKANIM"
+	case OpWalkAnimL:
+		return "WALKANIM_L"
+	case OpWalkAnimR:
+		return "WALKANIM_R"
 	case OpBuildAppearance:
 		return "BUILDAPPEARANCE"
 	case OpBusy:
 		return "BUSY"
-	case OpBusy2:
-		return "BUSY2"
 	case OpCamLookAt:
 		return "CAM_LOOKAT"
 	case OpCamMoveTo:
@@ -631,6 +693,8 @@ func (o Opcode) String() string {
 		return "CLEARSOFTTIMER"
 	case OpClearTimer:
 		return "CLEARTIMER"
+	case OpGetTimer:
+		return "GETTIMER"
 	case OpCoord:
 		return "COORD"
 	case OpDamage:
@@ -639,18 +703,14 @@ func (o Opcode) String() string {
 		return "DISPLAYNAME"
 	case OpFaceSquare:
 		return "FACESQUARE"
-	case OpFindHero:
-		return "FINDHERO"
 	case OpFindUID:
 		return "FINDUID"
 	case OpGender:
 		return "GENDER"
 	case OpGetQueue:
 		return "GETQUEUE"
-	case OpGetTimer:
-		return "GETTIMER"
-	case OpGetWalkTrigger:
-		return "GETWALKTRIGGER"
+	case OpStatAdvance:
+		return "STAT_ADVANCE"
 	case OpHeadIconsGet:
 		return "HEADICONS_GET"
 	case OpHeadIconsSet:
@@ -665,18 +725,18 @@ func (o Opcode) String() string {
 		return "HINT_PL"
 	case OpHintStop:
 		return "HINT_STOP"
-	case OpHuntAll:
-		return "HUNTALL"
-	case OpHuntNext:
-		return "HUNTNEXT"
 	case OpIfClose:
 		return "IF_CLOSE"
+	case OpTutClose:
+		return "TUT_CLOSE"
 	case OpIfOpenChat:
 		return "IF_OPENCHAT"
-	case OpIfOpenMainSide:
-		return "IF_OPENMAIN_SIDE"
+	case OpTutOpen:
+		return "TUT_OPEN"
 	case OpIfOpenMain:
 		return "IF_OPENMAIN"
+	case OpIfOpenMainSide:
+		return "IF_OPENMAIN_SIDE"
 	case OpIfOpenSide:
 		return "IF_OPENSIDE"
 	case OpIfSetAnim:
@@ -697,22 +757,24 @@ func (o Opcode) String() string {
 		return "IF_SETPOSITION"
 	case OpIfSetRecol:
 		return "IF_SETRECOL"
-	case OpIfSetResumeButtons:
-		return "IF_SETRESUMEBUTTONS"
+	case OpIfAddResumeButton:
+		return "IF_ADDRESUMEBUTTON"
 	case OpIfSetTab:
 		return "IF_SETTAB"
 	case OpIfSetTabActive:
 		return "IF_SETTABACTIVE"
+	case OpTutFlash:
+		return "TUT_FLASH"
 	case OpIfSetText:
 		return "IF_SETTEXT"
+	case OpLastLoginInfo:
+		return "LAST_LOGIN_INFO"
 	case OpLastCom:
 		return "LAST_COM"
 	case OpLastInt:
 		return "LAST_INT"
 	case OpLastItem:
 		return "LAST_ITEM"
-	case OpLastLoginInfo:
-		return "LAST_LOGIN_INFO"
 	case OpLastSlot:
 		return "LAST_SLOT"
 	case OpLastTargetSlot:
@@ -723,10 +785,6 @@ func (o Opcode) String() string {
 		return "LAST_USESLOT"
 	case OpLongQueue:
 		return "LONGQUEUE"
-	case OpLongQueueVarArg:
-		return "LONGQUEUE*"
-	case OpLowMem:
-		return "LOWMEM"
 	case OpMes:
 		return "MES"
 	case OpMidiJingle:
@@ -735,14 +793,10 @@ func (o Opcode) String() string {
 		return "MIDI_SONG"
 	case OpName:
 		return "NAME"
-	case OpPAnimProtect:
-		return "P_ANIMPROTECT"
 	case OpPApRange:
 		return "P_APRANGE"
 	case OpPArriveDelay:
 		return "P_ARRIVEDELAY"
-	case OpPClearPendingAction:
-		return "P_CLEARPENDINGACTION"
 	case OpPCountDialog:
 		return "P_COUNTDIALOG"
 	case OpPDelay:
@@ -755,6 +809,8 @@ func (o Opcode) String() string {
 		return "P_LOCMERGE"
 	case OpPLogout:
 		return "P_LOGOUT"
+	case OpPPreventLogout:
+		return "P_PREVENTLOGOUT"
 	case OpPOpHeld:
 		return "P_OPHELD"
 	case OpPOpLoc:
@@ -771,10 +827,6 @@ func (o Opcode) String() string {
 		return "P_OPPLAYERT"
 	case OpPPauseButton:
 		return "P_PAUSEBUTTON"
-	case OpPPreventLogout:
-		return "P_PREVENTLOGOUT"
-	case OpPRun:
-		return "P_RUN"
 	case OpPStopAction:
 		return "P_STOPACTION"
 	case OpPTeleJump:
@@ -783,30 +835,12 @@ func (o Opcode) String() string {
 		return "P_TELEPORT"
 	case OpPWalk:
 		return "P_WALK"
-	case OpPlayerMember:
-		return "PLAYERMEMBER"
-	case OpProjAnimPl:
-		return "PROJANIM_PL"
 	case OpQueue:
 		return "QUEUE"
-	case OpQueueVarArg:
-		return "QUEUE*"
-	case OpReadyAnim:
-		return "READYANIM"
-	case OpRunAnim:
-		return "RUNANIM"
-	case OpRunEnergy:
-		return "RUNENERGY"
 	case OpSay:
 		return "SAY"
-	case OpSessionLog:
-		return "SESSION_LOG"
-	case OpSetGender:
-		return "SETGENDER"
-	case OpSetIdKit:
-		return "SETIDKIT"
-	case OpSetSkinColour:
-		return "SETSKINCOLOUR"
+	case OpWalkTrigger:
+		return "WALKTRIGGER"
 	case OpSetTimer:
 		return "SETTIMER"
 	case OpSoftTimer:
@@ -817,74 +851,86 @@ func (o Opcode) String() string {
 		return "SPOTANIM_PL"
 	case OpStaffModLevel:
 		return "STAFFMODLEVEL"
+	case OpStat:
+		return "STAT"
+	case OpStatTotal:
+		return "STAT_TOTAL"
 	case OpStatAdd:
 		return "STAT_ADD"
-	case OpStatAdvance:
-		return "STAT_ADVANCE"
 	case OpStatBase:
 		return "STAT_BASE"
+	case OpStatHeal:
+		return "STAT_HEAL"
+	case OpStatSub:
+		return "STAT_SUB"
 	case OpStatBoost:
 		return "STAT_BOOST"
 	case OpStatDrain:
 		return "STAT_DRAIN"
-	case OpStatHeal:
-		return "STAT_HEAL"
 	case OpStatRandom:
 		return "STAT_RANDOM"
-	case OpStatSub:
-		return "STAT_SUB"
-	case OpStatTotal:
-		return "STAT_TOTAL"
-	case OpStat:
-		return "STAT"
 	case OpStrongQueue:
 		return "STRONGQUEUE"
-	case OpStrongQueueVarArg:
-		return "STRONGQUEUE*"
-	case OpTurnAnim:
-		return "TURNANIM"
-	case OpTutClose:
-		return "TUT_CLOSE"
-	case OpTutFlash:
-		return "TUT_FLASH"
-	case OpTutOpen:
-		return "TUT_OPEN"
 	case OpUID:
 		return "UID"
-	case OpWalkAnimB:
-		return "WALKANIM_B"
-	case OpWalkAnimL:
-		return "WALKANIM_L"
-	case OpWalkAnimR:
-		return "WALKANIM_R"
-	case OpWalkAnim:
-		return "WALKANIM"
-	case OpWalkTrigger:
-		return "WALKTRIGGER"
 	case OpWeakQueue:
 		return "WEAKQUEUE"
-	case OpWeakQueueVarArg:
-		return "WEAKQUEUE*"
-	case OpWealthEvent:
-		return "WEALTH_EVENT"
+	case OpAfkEvent:
+		return "AFK_EVENT"
+	case OpLowMem:
+		return "LOWMEM"
+	case OpSetIdKit:
+		return "SETIDKIT"
+	case OpPClearPendingAction:
+		return "P_CLEARPENDINGACTION"
+	case OpGetWalkTrigger:
+		return "GETWALKTRIGGER"
+	case OpBusy2:
+		return "BUSY2"
+	case OpFindHero:
+		return "FINDHERO"
+	case OpBothHeroPoints:
+		return "BOTH_HEROPOINTS"
+	case OpSetGender:
+		return "SETGENDER"
+	case OpSetIdkColour:
+		return "SETIDKCOLOUR"
+	case OpPAnimProtect:
+		return "P_ANIMPROTECT"
+	case OpRunEnergy:
+		return "RUNENERGY"
 	case OpWeight:
 		return "WEIGHT"
+	case OpSessionLog:
+		return "SESSION_LOG"
+	case OpWealthEvent:
+		return "WEALTH_EVENT"
+	case OpPRun:
+		return "P_RUN"
+	case OpPTempRun:
+		return "P_TEMPRUN"
+	case OpPlayerMember:
+		return "PLAYERMEMBER"
+	case OpQueueVarArg:
+		return "QUEUE*"
+	case OpLongQueueVarArg:
+		return "LONGQUEUE*"
+	case OpWeakQueueVarArg:
+		return "WEAKQUEUE*"
+	case OpStrongQueueVarArg:
+		return "STRONGQUEUE*"
 	case OpNpcAdd:
 		return "NPC_ADD"
 	case OpNpcAnim:
 		return "NPC_ANIM"
-	case OpNpcArriveDelay:
-		return "NPC_ARRIVEDELAY"
-	case OpNpcAttackRange:
-		return "NPC_ATTACKRANGE"
 	case OpNpcBaseStat:
 		return "NPC_BASESTAT"
 	case OpNpcCategory:
 		return "NPC_CATEGORY"
-	case OpNpcChangeTypeKeepAll:
-		return "NPC_CHANGETYPE_KEEPALL"
 	case OpNpcChangeType:
 		return "NPC_CHANGETYPE"
+	case OpNpcChangeTypeKeepAll:
+		return "NPC_CHANGETYPE_KEEPALL"
 	case OpNpcCoord:
 		return "NPC_COORD"
 	case OpNpcDamage:
@@ -897,34 +943,26 @@ func (o Opcode) String() string {
 		return "NPC_FACESQUARE"
 	case OpNpcFind:
 		return "NPC_FIND"
-	case OpNpcFindAll:
-		return "NPC_FINDALL"
-	case OpNpcFindAllAny:
-		return "NPC_FINDALLANY"
-	case OpNpcFindAllZone:
-		return "NPC_FINDALLZONE"
 	case OpNpcFindCat:
 		return "NPC_FINDCAT"
+	case OpNpcFindAllAny:
+		return "NPC_FINDALLANY"
+	case OpNpcFindAll:
+		return "NPC_FINDALL"
 	case OpNpcFindExact:
 		return "NPC_FINDEXACT"
 	case OpNpcFindHero:
 		return "NPC_FINDHERO"
+	case OpNpcFindAllZone:
+		return "NPC_FINDALLZONE"
 	case OpNpcFindNext:
 		return "NPC_FINDNEXT"
 	case OpNpcFindUID:
 		return "NPC_FINDUID"
 	case OpNpcGetMode:
 		return "NPC_GETMODE"
-	case OpNpcHasOp:
-		return "NPC_HASOP"
 	case OpNpcHeroPoints:
 		return "NPC_HEROPOINTS"
-	case OpNpcHunt:
-		return "NPC_HUNT"
-	case OpNpcHuntAll:
-		return "NPC_HUNTALL"
-	case OpNpcInRange:
-		return "NPC_INRANGE"
 	case OpNpcName:
 		return "NPC_NAME"
 	case OpNpcParam:
@@ -935,12 +973,18 @@ func (o Opcode) String() string {
 		return "NPC_RANGE"
 	case OpNpcSay:
 		return "NPC_SAY"
+	case OpNpcHunt:
+		return "NPC_HUNT"
+	case OpNpcHuntAll:
+		return "NPC_HUNTALL"
 	case OpNpcSetHunt:
 		return "NPC_SETHUNT"
 	case OpNpcSetHuntMode:
 		return "NPC_SETHUNTMODE"
 	case OpNpcSetMode:
 		return "NPC_SETMODE"
+	case OpNpcWalkTrigger:
+		return "NPC_WALKTRIGGER"
 	case OpNpcSetTimer:
 		return "NPC_SETTIMER"
 	case OpNpcStat:
@@ -957,14 +1001,20 @@ func (o Opcode) String() string {
 		return "NPC_TYPE"
 	case OpNpcUID:
 		return "NPC_UID"
-	case OpNpcWalk:
-		return "NPC_WALK"
-	case OpNpcWalkTrigger:
-		return "NPC_WALKTRIGGER"
-	case OpProjAnimNpc:
-		return "PROJANIM_NPC"
 	case OpSpotAnimNpc:
 		return "SPOTANIM_NPC"
+	case OpNpcWalk:
+		return "NPC_WALK"
+	case OpNpcAttackRange:
+		return "NPC_ATTACKRANGE"
+	case OpNpcHasOp:
+		return "NPC_HASOP"
+	case OpNpcArriveDelay:
+		return "NPC_ARRIVEDELAY"
+	case OpNpcInRange:
+		return "NPC_INRANGE"
+	case OpNpcDestination:
+		return "NPC_DESTINATION"
 	case OpLocAdd:
 		return "LOC_ADD"
 	case OpLocAngle:
@@ -997,18 +1047,18 @@ func (o Opcode) String() string {
 		return "OBJ_ADD"
 	case OpObjAddAll:
 		return "OBJ_ADDALL"
-	case OpObjCoord:
-		return "OBJ_COORD"
 	case OpObjCount:
 		return "OBJ_COUNT"
-	case OpObjDel:
-		return "OBJ_DEL"
 	case OpObjFind:
 		return "OBJ_FIND"
 	case OpObjFindAllZone:
 		return "OBJ_FINDALLZONE"
 	case OpObjFindNext:
 		return "OBJ_FINDNEXT"
+	case OpObjCoord:
+		return "OBJ_COORD"
+	case OpObjDel:
+		return "OBJ_DEL"
 	case OpObjName:
 		return "OBJ_NAME"
 	case OpObjParam:
@@ -1075,38 +1125,34 @@ func (o Opcode) String() string {
 		return "OC_TRADEABLE"
 	case OpOcUncert:
 		return "OC_UNCERT"
-	case OpOcWearPos:
-		return "OC_WEARPOS"
 	case OpOcWearPos2:
 		return "OC_WEARPOS2"
 	case OpOcWearPos3:
 		return "OC_WEARPOS3"
+	case OpOcWearPos:
+		return "OC_WEARPOS"
 	case OpOcWeight:
 		return "OC_WEIGHT"
-	case OpBothDropSlot:
-		return "BOTH_DROPSLOT"
-	case OpBothMoveInv:
-		return "BOTH_MOVEINV"
-	case OpInvAdd:
-		return "INV_ADD"
 	case OpInvAllStock:
 		return "INV_ALLSTOCK"
+	case OpInvSize:
+		return "INV_SIZE"
+	case OpInvStockBase:
+		return "INV_STOCKBASE"
+	case OpInvAdd:
+		return "INV_ADD"
 	case OpInvChangeSlot:
 		return "INV_CHANGESLOT"
 	case OpInvClear:
 		return "INV_CLEAR"
-	case OpInvDebugName:
-		return "INV_DEBUGNAME"
 	case OpInvDel:
 		return "INV_DEL"
 	case OpInvDelSlot:
 		return "INV_DELSLOT"
-	case OpInvDropAll:
-		return "INV_DROPALL"
-	case OpInvDropItemDelayed:
-		return "INV_DROPITEM_DELAYED"
 	case OpInvDropItem:
 		return "INV_DROPITEM"
+	case OpInvDropItemDelayed:
+		return "INV_DROPITEM_DELAYED"
 	case OpInvDropSlot:
 		return "INV_DROPSLOT"
 	case OpInvFreeSpace:
@@ -1121,34 +1167,38 @@ func (o Opcode) String() string {
 		return "INV_ITEMSPACE2"
 	case OpInvMoveFromSlot:
 		return "INV_MOVEFROMSLOT"
+	case OpInvMoveToSlot:
+		return "INV_MOVETOSLOT"
+	case OpBothMoveInv:
+		return "BOTH_MOVEINV"
+	case OpInvMoveItem:
+		return "INV_MOVEITEM"
 	case OpInvMoveItemCert:
 		return "INV_MOVEITEM_CERT"
 	case OpInvMoveItemUncert:
 		return "INV_MOVEITEM_UNCERT"
-	case OpInvMoveItem:
-		return "INV_MOVEITEM"
-	case OpInvMoveToSlot:
-		return "INV_MOVETOSLOT"
 	case OpInvSetSlot:
 		return "INV_SETSLOT"
-	case OpInvSize:
-		return "INV_SIZE"
-	case OpInvStockBase:
-		return "INV_STOCKBASE"
-	case OpInvStopTransmit:
-		return "INV_STOPTRANSMIT"
 	case OpInvTotal:
 		return "INV_TOTAL"
 	case OpInvTotalCat:
 		return "INV_TOTALCAT"
-	case OpInvTotalParamStack:
-		return "INV_TOTALPARAM_STACK"
-	case OpInvTotalParam:
-		return "INV_TOTALPARAM"
 	case OpInvTransmit:
 		return "INV_TRANSMIT"
 	case OpInvOtherTransmit:
 		return "INVOTHER_TRANSMIT"
+	case OpInvStopTransmit:
+		return "INV_STOPTRANSMIT"
+	case OpBothDropSlot:
+		return "BOTH_DROPSLOT"
+	case OpInvDropAll:
+		return "INV_DROPALL"
+	case OpInvTotalParam:
+		return "INV_TOTALPARAM"
+	case OpInvTotalParamStack:
+		return "INV_TOTALPARAM_STACK"
+	case OpInvDebugName:
+		return "INV_DEBUGNAME"
 	case OpEnum:
 		return "ENUM"
 	case OpEnumGetOutputCount:
@@ -1179,16 +1229,6 @@ func (o Opcode) String() string {
 		return "STRING_INDEXOF_CHAR"
 	case OpStringIndexOfString:
 		return "STRING_INDEXOF_STRING"
-	case OpSplitGet:
-		return "SPLIT_GET"
-	case OpSplitGetAnim:
-		return "SPLIT_GETANIM"
-	case OpSplitInit:
-		return "SPLIT_INIT"
-	case OpSplitLineCount:
-		return "SPLIT_LINECOUNT"
-	case OpSplitPageCount:
-		return "SPLIT_PAGECOUNT"
 	case OpAdd:
 		return "ADD"
 	case OpSub:
@@ -1247,8 +1287,10 @@ func (o Opcode) String() string {
 		return "ATAN2_DEG"
 	case OpAbs:
 		return "ABS"
-	case OpStructParam:
-		return "STRUCT_PARAM"
+	case OpDateMinutes:
+		return "DATE_MINUTES"
+	case OpDateRuneday:
+		return "DATE_RUNEDAY"
 	case OpDbFindWithCount:
 		return "DB_FIND_WITH_COUNT"
 	case OpDbFindNext:
@@ -1271,14 +1313,14 @@ func (o Opcode) String() string {
 		return "DB_FIND_REFINE"
 	case OpDbListAll:
 		return "DB_LISTALL"
-	case OpConsole:
-		return "CONSOLE"
 	case OpError:
 		return "ERROR"
-	case OpGetTimeSpent:
-		return "GETTIMESPENT"
 	case OpTimeSpent:
 		return "TIMESPENT"
+	case OpGetTimeSpent:
+		return "GETTIMESPENT"
+	case OpConsole:
+		return "CONSOLE"
 	default:
 		return fmt.Sprintf("opcode_%d", uint16(o))
 	}

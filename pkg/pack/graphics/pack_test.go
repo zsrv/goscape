@@ -1,8 +1,11 @@
 package graphics
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/jagfile"
@@ -54,7 +57,7 @@ func TestPack_BytePinned(t *testing.T) {
 		t.Fatalf("write m0.ob2: %v", err)
 	}
 
-	reg := &pack.Registry{SrcDir: src}
+	reg := &pack.Registry{SrcDir: src, Verify: pack.NoVerify()}
 	if _, err := reg.EnsureModel(); err != nil {
 		t.Fatalf("EnsureModel: %v", err)
 	}
@@ -88,6 +91,26 @@ func TestPack_BytePinned(t *testing.T) {
 		if _, err := jag.Read(name); err != nil {
 			t.Errorf("Read %q: %v", name, err)
 		}
+	}
+	if !slices.Equal(jag.FileName, want) {
+		t.Errorf("members %q, want them in the order %q", jag.FileName, want)
+	}
+
+	// The server's part: how long each frame lasts, by its id.
+	delays, err := os.ReadFile(filepath.Join(out, "server", "frame_del.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(delays) != 1 {
+		t.Errorf("frame_del.dat = % x, want one frame", delays)
+	}
+
+	// Under build.verify, which is the zero Verify, the archive has to be the
+	// original one.
+	reg.Verify = pack.DefaultVerify()
+	err = Pack(reg, src, filepath.Join(tmp, "verified"))
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "models checksum mismatch!") {
+		t.Errorf("Pack(build.verify on) = %v, want a checksum mismatch", err)
 	}
 }
 

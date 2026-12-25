@@ -62,9 +62,9 @@ func sendDataLocDone(p *Player, mapX, mapZ int) {
 // DATA_LAND packets followed by exactly one DATA_LAND_DONE. Silent
 // no-op if the mapsquare isn't in cache.Preload().Data.
 //
-// Reads from cache.Preload().Data (data/pack/client/maps/) — NOT
-// gamemap.LandBytes (data/pack/server/maps/). Per TS
-// RebuildGetMapsHandler.ts:44 (PRELOADED.get('m${x}_${z}')). The two
+// Reads from cache.Preload().Data (data/pack/client/maps/), as TS
+// RebuildGetMapsHandler.ts:44 does (PRELOADED.get('m${x}_${z}')), not from
+// data/pack/server/maps/. The two
 // directories hold byte-different files for the same filename: server
 // maps are uncompressed for collision parsing; client maps are
 // pre-compressed/encrypted for over-the-wire delivery and match the

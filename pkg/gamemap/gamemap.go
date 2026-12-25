@@ -29,17 +29,16 @@ type ObjSpawn struct {
 // GameMap holds collision data for the game world.
 type GameMap struct {
 	Pathfinder       *routefinder.PathFinderAPI
-	multimap         map[int]bool      // packed zone coord -> multi combat
-	freemap          map[int]bool      // packed zone coord -> F2P
-	mData            map[uint16][]byte // (mapX<<8)|mapZ -> raw m{x}_{z} bytes (sub-spec 5b)
-	lData            map[uint16][]byte // (mapX<<8)|mapZ -> raw l{x}_{z} bytes (sub-spec 5b)
-	landsByMapSquare map[uint16][]int8 // (mapX<<8)|mapZ -> mapLevels*64*64 land bytes; populated by loadGround, consumed by loadLocs (NAI-96 LINK_BELOW)
-	staticLocs       []*entity.Loc     // parsed static locs with absolute world coords
+	multimap         map[int]bool  // packed zone coord -> multi combat
+	freemap          map[int]bool  // packed zone coord -> F2P
+	staticLocs       []*entity.Loc // parsed static locs with absolute world coords
 	npcSpawns        []NpcSpawn
 	objSpawns        []ObjSpawn
-	members          bool                    // NodeMembers flag — defaults to true (the world.node-members default); set via SetMembers before Init. Mirrors TS GameMap.members / Environment.NODE_MEMBERS. NAI-151.
-	objTypes         *objtype.ObjTypeConfigs // optional; consumed by loadObjs gate. nil-OK preserves t.TempDir() test fixtures with empty caches. NAI-151.
-	locTypes         *objtype.LocTypeConfigs // optional; when set before Init, loadLocs uses lt.Width/lt.Length per LocType (NAI-100). nil-OK preserves t.TempDir() test fixtures.
+	members          bool                               // NodeMembers flag — defaults to true (the world.node-members default); set via SetMembers before Init. Mirrors TS GameMap.members / Environment.node.members. NAI-151.
+	objTypes         *objtype.ObjTypeConfigs            // optional; consumed by loadObjs gate. nil-OK preserves t.TempDir() test fixtures with empty caches. NAI-151.
+	locTypes         *objtype.LocTypeConfigs            // optional; when set before Init, parseLocs uses lt.Width/lt.Length per LocType (NAI-100). nil-OK preserves t.TempDir() test fixtures.
+	bootLocTypes     *objtype.LocTypeConfigs            // the types Init loaded the locs with; see LocTypesOfSquare
+	reloadedLocTypes map[uint16]*objtype.LocTypeConfigs // by square, for the squares a rebuild changed since
 	log              *slog.Logger
 }
 
@@ -49,11 +48,9 @@ func New(log *slog.Logger) *GameMap {
 		Pathfinder:       &pf,
 		multimap:         make(map[int]bool),
 		freemap:          make(map[int]bool),
-		mData:            map[uint16][]byte{},
-		lData:            map[uint16][]byte{},
-		landsByMapSquare: map[uint16][]int8{},
+		reloadedLocTypes: map[uint16]*objtype.LocTypeConfigs{},
 		// A members world unless told otherwise: the same default as the
-		// world.node-members flag and TS Environment.NODE_MEMBERS. The flag
+		// world.node-members flag and TS Environment.node.members. The flag
 		// now also gates CanTravel, so a map that was never told its world
 		// type must not behave like an F2P world with an empty free map
 		// (which would refuse every step).
@@ -62,18 +59,18 @@ func New(log *slog.Logger) *GameMap {
 	}
 }
 
-// SetLocTypes registers the LocType configs used by loadLocs to thread
+// SetLocTypes registers the LocType configs used by parseLocs to thread
 // per-instance Width/Length into static *entity.Loc construction. Must be
 // called BEFORE Init for static-loc footprint correctness; calling later
-// has no effect on already-loaded static locs. nil-OK: when unset,
-// loadLocs falls back to 1×1 (preserves test fixtures with empty caches).
+// has no effect on already-loaded static locs, only on squares that are
+// loaded again (LoadSquare). nil-OK: when unset, parseLocs falls back to 1×1 (preserves test fixtures with empty caches).
 // Mirrors TS GameMap.ts:248-263 where loadLocations consults LocType.get().
 func (gm *GameMap) SetLocTypes(cfgs *objtype.LocTypeConfigs) {
 	gm.locTypes = cfgs
 }
 
 // SetMembers registers the world's NodeMembers flag, used by the map loaders
-// (loadGround/loadLocs/loadNpcs/loadObjs F2P filtering) and by CanTravel.
+// (loadGround/parseLocs/loadNPCs/loadObjs F2P filtering) and by CanTravel.
 // Must be called BEFORE Init for the loaders; calling later has no effect on
 // already-loaded static content. Default true (see New). Mirrors TS
 // GameMap.members. NAI-151.
@@ -118,12 +115,12 @@ func (gm *GameMap) ChangeLocCollision(shape, angle int, blocksRange bool, length
 	layer := loc.LayerOf(loc.Shape(shape))
 	switch layer {
 	case loc.LayerWall:
-		gm.Pathfinder.ChangeWall(x, z, level, angle, shape, blocksRange, false, add)
+		gm.Pathfinder.ChangeWall(x, z, level, angle, shape, blocksRange, add)
 	case loc.LayerGround:
 		if angle == loc.AngleNorth || angle == loc.AngleSouth {
-			gm.Pathfinder.ChangeLoc(x, z, level, length, width, blocksRange, false, add)
+			gm.Pathfinder.ChangeLoc(x, z, level, length, width, blocksRange, add)
 		} else {
-			gm.Pathfinder.ChangeLoc(x, z, level, width, length, blocksRange, false, add)
+			gm.Pathfinder.ChangeLoc(x, z, level, width, length, blocksRange, add)
 		}
 	case loc.LayerGroundDecor:
 		if active == 1 {
@@ -138,9 +135,18 @@ func (gm *GameMap) ChangeNPCCollision(size, x, z, level int, add bool) {
 	gm.Pathfinder.ChangeNPC(x, z, level, size, add)
 }
 
-// ChangePlayerCollision marks or clears a player's occupied tile.
-func (gm *GameMap) ChangePlayerCollision(size, x, z, level int, add bool) {
-	gm.Pathfinder.ChangePlayer(x, z, level, size, add)
+// ChangeBlockCollision marks or clears the hard npc-and-player block an
+// entity writes. Renamed from ChangePlayerCollision by TS 8139461a
+// (GameMap.ts:389-391 @1d25566c) — the flag stops both npcs and players.
+func (gm *GameMap) ChangeBlockCollision(size, x, z, level int, add bool) {
+	gm.Pathfinder.ChangeBlock(x, z, level, size, add)
+}
+
+// ChangePlayerOccCollision marks or clears a player's occupancy, the
+// counterpart of ChangeNPCCollision. New at TS 8139461a
+// (GameMap.ts:399-401 @1d25566c).
+func (gm *GameMap) ChangePlayerOccCollision(size, x, z, level int, add bool) {
+	gm.Pathfinder.ChangePlayerOcc(x, z, level, size, add)
 }
 
 // ChangeRoofCollision marks or clears a roof.
@@ -152,16 +158,17 @@ func (gm *GameMap) ChangeRoofCollision(x, z, level int, add bool) {
 // (offsetX, offsetZ) to an adjacent tile is allowed under the given
 // per-entity collision strategy. offsetX/offsetZ must be in {-1, 0, 1}.
 // size is the entity's tile footprint width (1 for players and 1-tile NPCs).
-// extraFlag is the entity's blockWalkFlag() (e.g. FlagBlockPlayers for
-// players, FlagBlockNPCs for normal NPCs, FlagOpen for blocked NPCs).
+// extraFlag is the entity's blockWalkFlag() (e.g. FlagBlockNpcAndPlayers
+// combined with the occupancy flags for players and normal NPCs, FlagOpen for
+// blocked NPCs).
 // collisionType is the entity's getCollisionStrategy() (TypeNormal,
 // TypeBlocked, TypeIndoors, TypeOutdoors).
 //
 // On a non-members world a step whose DESTINATION tile is outside the
 // free-to-play area is refused before collision is consulted — TS
-// GameMap.ts canTravel (GameMap.ts:406-411 @e1dea19f):
+// GameMap.ts canTravel (GameMap.ts:440-445 @1d25566c):
 //
-//	if (!Environment.NODE_MEMBERS && !World.gameMap.isFreeToPlay(x + offsetX, z + offsetZ)) {
+//	if (!Environment.node.members && !World.gameMap.isFreeToPlay(x + offsetX, z + offsetZ)) {
 //	    return false;
 //	}
 //	return rsmod.canTravel(level, x, z, offsetX, offsetZ, size, extraFlag, collision);
@@ -191,11 +198,18 @@ func (gm *GameMap) Init(cacheDir string) error {
 		gm.log.Warn("failed to load free2play.csv", "err", err)
 	}
 
-	// Enumerate m{X}_{Z} files and load each mapsquare.
+	// Enumerate m{X}_{Z} files and load each mapsquare, in file-name order
+	// (Glob sorts). That is the order Engine-TS's 225 packer walks content/maps
+	// in and GameMap.init reads the maps back in (Maps.ts:239, GameMap.ts:75
+	// @ba0a2ae0; the later revisions follow the ids of the map pack). It is
+	// observable: static npcs are added as each mapsquare loads, so it decides
+	// every static npc's nid, and with it the order npcs are processed in.
 	mMatches, err := filepath.Glob(filepath.Join(mapsDir, "m*_*"))
 	if err != nil {
 		return fmt.Errorf("glob mapsquare files: %w", err)
 	}
+
+	gm.bootLocTypes = gm.locTypes
 
 	loaded := 0
 	for _, mPath := range mMatches {
@@ -214,14 +228,11 @@ func (gm *GameMap) Init(cacheDir string) error {
 			gm.log.Warn("failed to read mapsquare data", "path", mPath, "err", err)
 			continue
 		}
-		key := uint16((sqX << 8) | sqZ)
-		gm.mData[key] = mData
-		gm.loadGround(mData, sqX, sqZ)
+		lands := gm.loadGround(mData, sqX, sqZ, true)
 
 		lPath := filepath.Join(mapsDir, fmt.Sprintf("l%d_%d", sqX, sqZ))
 		if lData, err := os.ReadFile(lPath); err == nil {
-			gm.lData[key] = lData
-			gm.loadLocs(lData, sqX, sqZ)
+			gm.staticLocs = append(gm.staticLocs, gm.parseLocs(lands, lData, sqX, sqZ, gm.locTypes)...)
 		}
 		nPath := filepath.Join(mapsDir, fmt.Sprintf("n%d_%d", sqX, sqZ))
 		if nData, err := os.ReadFile(nPath); err == nil {
@@ -255,27 +266,6 @@ func (gm *GameMap) StaticLocs() []*entity.Loc { return gm.staticLocs }
 // need to seed a synthetic map.
 func (gm *GameMap) AddStaticLoc(loc *entity.Loc) {
 	gm.staticLocs = append(gm.staticLocs, loc)
-}
-
-// LandBytes returns the raw (on-disk) bytes of m{X}_{Z}, or nil if unloaded.
-func (gm *GameMap) LandBytes(mapX, mapZ int) []byte {
-	return gm.mData[uint16((mapX<<8)|mapZ)]
-}
-
-// LocBytes returns the raw (on-disk) bytes of l{X}_{Z}, or nil if unloaded.
-func (gm *GameMap) LocBytes(mapX, mapZ int) []byte {
-	return gm.lData[uint16((mapX<<8)|mapZ)]
-}
-
-// SetLandBytesForTest seeds raw m{mapX}_{mapZ} bytes for tests that want
-// to exercise serving without real cache files.
-func (gm *GameMap) SetLandBytesForTest(mapX, mapZ int, b []byte) {
-	gm.mData[uint16((mapX<<8)|mapZ)] = b
-}
-
-// SetLocBytesForTest seeds raw l{mapX}_{mapZ} bytes for tests.
-func (gm *GameMap) SetLocBytesForTest(mapX, mapZ int, b []byte) {
-	gm.lData[uint16((mapX<<8)|mapZ)] = b
 }
 
 // LoadObjsForTest exposes the unexported loadObjs parser for tests in

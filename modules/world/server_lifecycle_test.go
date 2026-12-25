@@ -2,6 +2,7 @@ package world
 
 import (
 	"net"
+	"path/filepath"
 	"testing"
 )
 
@@ -12,13 +13,20 @@ import (
 // failed init of a LATER module in the dskit DAG never leaks an
 // already-bound socket from this one.
 //
-// Uses the rev-225 reference cache via ref225CacheDir (see
-// testdata_path_test.go) because NewServer performs full cache loading
-// (loc/obj/npc/etc. types, plus encfilter.Load(cfg.CachePath) for
-// wordenc); skips when the reference checkout is unavailable, mirroring
+// Uses the Server225-ref pack (see ref225CacheDir in testdata_path_test.go)
+// because NewServer performs full cache loading (loc/obj/npc/etc. types);
+// skips when the reference checkout is unavailable, mirroring
 // TestNewServer_LoadsWordencFilter in server_wordenc_test.go.
 func TestNewServerDoesNotBind(t *testing.T) {
 	cachePath := ref225CacheDir(t)
+	// cfg.WordEncPath (set below to the world.wordenc-path default) is
+	// resolved by encfilter.Load relative to cwd — switch to the repo root
+	// so the committed data/raw/wordenc jagfile is reachable.
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	t.Chdir(repoRoot)
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -31,6 +39,7 @@ func TestNewServerDoesNotBind(t *testing.T) {
 		TCPListenNetwork: "tcp",
 		TCPListenAddress: "127.0.0.1",
 		TCPListenPort:    lis.Addr().(*net.TCPAddr).Port,
+		WordEncPath:      filepath.Join("data", "raw", "wordenc"), // matches world.wordenc-path default
 	}
 	s, err := NewServer(cfg, nil, nil, discardLogger(), nil)
 	if err != nil {

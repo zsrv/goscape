@@ -39,7 +39,7 @@ func TestTickPhaseOrder_NpcEventQueueBeforeInteractions(t *testing.T) {
 		t.Fatalf("s.processPlayers() call not found in tick.go")
 	}
 	if qIdx > iIdx {
-		t.Errorf("NAI-122: s.processNpcEventQueue() at offset %d must precede s.processPlayers() at offset %d (TS World.ts:354 < World.ts:374)", qIdx, iIdx)
+		t.Errorf("NAI-122: s.processNpcEventQueue() at offset %d must precede s.processPlayers() at offset %d (TS World.ts:356 < World.ts:376)", qIdx, iIdx)
 	}
 }
 
@@ -162,7 +162,7 @@ func TestProcessInfo_TeleAcrossWindow_LocalCoordsInRange(t *testing.T) {
 }
 
 // TestTickPhaseOrder_MatchesTSCycle pins the whole front half of the tick to
-// TS World.cycle (World.ts:338-378 @e1dea19f):
+// TS World.cycle (World.ts:340-380 @1d25566c):
 //
 //	processWorld  (world queue → delayed objs → npc player-hunt)
 //	processClientsIn

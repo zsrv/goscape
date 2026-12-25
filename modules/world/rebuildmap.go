@@ -8,28 +8,22 @@ import (
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 )
 
-// sendRebuildNormal writes a RebuildNormal packet for the player.
-// Mirrors TS RebuildNormalEncoder.ts:10-21: p2(zoneX), p2(zoneZ),
-// per mapsquare: p1(mapX), p1(mapZ), p4(mCRC), p4(lCRC).
-//
-// CRCs are read from cache.Preload().CRC keyed by `m{x}_{z}` / `l{x}_{z}`
-// per TS RebuildNormalEncoder.ts:18-19. Missing keys default to 0
-// (TS `?? 0`).
+// sendRebuildNormal writes a RebuildNormal packet for the player: p2 zoneX, p2
+// zoneZ, and for every mapsquare p1 x, p1 z and the checksums of its land and
+// its loc file, p4 each (RebuildNormalEncoder.ts @ba0a2ae0). The client asks for
+// the files it does not have with REBUILD_GETMAPS. A file that is not in the
+// pack has checksum 0.
 func sendRebuildNormal(p *Player, mapsquares []uint16) {
+	crc := cache.Preload().CRC
 	buf := packet.NewPacket(nil)
 	buf.P2(uint16(p.x >> 3))
 	buf.P2(uint16(p.z >> 3))
-
-	preloadCRC := cache.Preload().CRC
-	for _, msq := range mapsquares {
-		mx := int(msq >> 8)
-		mz := int(msq & 0xff)
-		mCRC := preloadCRC[fmt.Sprintf("m%d_%d", mx, mz)]
-		lCRC := preloadCRC[fmt.Sprintf("l%d_%d", mx, mz)]
-		buf.P1(uint8(mx))
-		buf.P1(uint8(mz))
-		buf.P4(mCRC)
-		buf.P4(lCRC)
+	for _, square := range mapsquares {
+		x, z := square>>8, square&0xff
+		buf.P1(uint8(x))
+		buf.P1(uint8(z))
+		buf.P4(crc[fmt.Sprintf("m%d_%d", x, z)])
+		buf.P4(crc[fmt.Sprintf("l%d_%d", x, z)])
 	}
 	p.writeOut(gameserver.OpRebuildNormal, buf.Bytes())
 }

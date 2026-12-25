@@ -30,8 +30,9 @@ func TestProcessInteractionsRunsPerPlayer(t *testing.T) {
 	p1.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p1.x, p1.z, p1.level = 100, 100, 0
 	p1.SetInteraction(InteractionEngine, npc1, 1, -1)
+	p1.slot = 1
 	s.playersMu.Lock()
-	s.addToLoop(p1)
+	s.players.set(1, p1)
 	s.playersMu.Unlock()
 
 	// Player 2: adjacent to npc2 at slot 2
@@ -45,8 +46,9 @@ func TestProcessInteractionsRunsPerPlayer(t *testing.T) {
 	p2.client.encryptor = io2.New([4]uint32{5, 6, 7, 8})
 	p2.x, p2.z, p2.level = 199, 200, 0
 	p2.SetInteraction(InteractionEngine, npc2, 1, -1)
+	p2.slot = 2
 	s.playersMu.Lock()
-	s.addToLoop(p2)
+	s.players.set(2, p2)
 	s.playersMu.Unlock()
 
 	// Drain both conns before calling processInteractions (avoids net.Pipe deadlock).
@@ -57,6 +59,10 @@ func TestProcessInteractionsRunsPerPlayer(t *testing.T) {
 	// interact runs in the pre-move pass, post-step + auto-clear in the
 	// post-move pass. Both players are already adjacent, so the pre-step OP
 	// fires; no movement pass is needed between for this contact-range case.
+	// A8/ee28c1aa @2e3bcf43: the facing pass runs first (TS World.ts:708
+	// player.setFaceEntity() between processEngineQueue and
+	// processInteraction) — SetInteraction itself no longer writes faceEntity.
+	s.processPlayerFacing()
 	s.processInteractionsPreMove()
 	s.processInteractions()
 
@@ -75,6 +81,8 @@ func TestProcessInteractionsRunsPerPlayer(t *testing.T) {
 	if p2.target != nil {
 		t.Errorf("p2.target: got %v, want nil (auto-clear after contact-fire with npc2)", p2.target)
 	}
+	// Facing was derived by processPlayerFacing while the target was live;
+	// the auto-clear doesn't touch it (next tick's setFaceEntity would).
 	if p1.faceEntity != npc1.nid {
 		t.Errorf("p1.faceEntity: got %d, want %d", p1.faceEntity, npc1.nid)
 	}
@@ -92,8 +100,9 @@ func TestProcessInteractionsNoTargetNoOp(t *testing.T) {
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.x, p.z, p.level = 100, 100, 0
 	// No target set.
+	p.slot = 1
 	s.playersMu.Lock()
-	s.addToLoop(p)
+	s.players.set(1, p)
 	s.playersMu.Unlock()
 
 	drain := drainConn(t, cc)

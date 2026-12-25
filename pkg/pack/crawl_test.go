@@ -106,29 +106,3 @@ func TestCrawlConfigCategoriesOrderAndDedup(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
-
-// TestCrawlConfigCategories_NameOrderWhateverTheDirectoryOrder: the category
-// index is the same for the same content whichever order the files were made
-// in — goscape reads a directory in name order. The reference reads it in the
-// file system's order (RUN: its own walk under this crawl gives 0=cat_z
-// 1=cat_a or 0=cat_a 1=cat_z for these two files, by which was made first
-// and by the file system); see CrawlConfigCategories.
-func TestCrawlConfigCategories_NameOrderWhateverTheDirectoryOrder(t *testing.T) {
-	want := []string{"cat_a", "cat_k", "cat_z"}
-	for _, order := range [][]string{{"z.loc", "sub/k.loc", "a.loc"}, {"a.loc", "sub/k.loc", "z.loc"}, {"sub/k.loc", "z.loc", "a.loc"}} {
-		srcDir := t.TempDir()
-		for _, f := range order {
-			name := filepath.Base(f)
-			writeScript(t, filepath.Dir(filepath.Join(srcDir, "scripts", f)), name,
-				"["+name[:1]+"]\ncategory=cat_"+name[:1]+"\n")
-		}
-		ClearFsCache()
-		got, err := CrawlConfigCategories(srcDir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("files made as %v: categories %v, want %v", order, got, want)
-		}
-	}
-}

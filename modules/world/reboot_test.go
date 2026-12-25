@@ -64,7 +64,8 @@ func TestRebootTimer_SetsShutdownTickAndBroadcasts(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
@@ -92,7 +93,8 @@ func TestRebootTimer_DurationZero(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	s.addToLoop(p)
+	p.slot = 1
+	s.players.set(1, p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
@@ -139,7 +141,7 @@ func TestIsPendingShutdown_AndTicksRemaining(t *testing.T) {
 }
 
 // TestProcessShutdown_LogsOutAndClosesEveryClient pins TS
-// World.processShutdown (World.ts:1199-1204 @e1dea19f): every connected
+// World.processShutdown (World.ts:1208-1214 @1d25566c): every connected
 // client is sent the logout packet and has its socket closed. It does NOT
 // set loggingOut — removing the player is processLogouts' job (next test).
 func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
@@ -148,8 +150,7 @@ func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.slot = 1
-	s.players[1] = p
-	s.addToLoop(p)
+	s.players.set(1, p)
 	drained := drainConn(t, cc)
 
 	s.shutdownTick = s.currentTick
@@ -168,7 +169,7 @@ func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 
 // TestProcessLogouts_ShutdownForcesPastPreventLogout pins TS
 // World.processLogouts' `if (this.shutdown || ...) { player.loggingOut =
-// true; force = true; }` (World.ts:752-755): once the world is shutting down
+// true; force = true; }` (World.ts:743-746): once the world is shutting down
 // a player's preventLogoutUntil no longer protects them.
 func TestProcessLogouts_ShutdownForcesPastPreventLogout(t *testing.T) {
 	p, cc := newTestPlayer(t)
@@ -214,7 +215,7 @@ func TestProcessShutdown_ForceRemoveAfter1024Ticks(t *testing.T) {
 
 	s.processShutdown()
 
-	if s.players[slot] != nil {
+	if s.players.get(slot) != nil {
 		t.Errorf("after 1024-tick processShutdown: s.players[%d] still set, want nil (player not removed)", slot)
 	}
 }
@@ -237,8 +238,8 @@ func TestProcessShutdown_ForceRemoveNotSetBeforeDuration(t *testing.T) {
 
 	s.processShutdown()
 
-	if s.players[slot] != p {
-		t.Errorf("after 1023-tick processShutdown: s.players[%d] = %v, want player still present", slot, s.players[slot])
+	if s.players.get(slot) != p {
+		t.Errorf("after 1023-tick processShutdown: s.players[%d] = %v, want player still present", slot, s.players.get(slot))
 	}
 }
 
@@ -277,8 +278,7 @@ func TestProcessShutdown_AcceleratesTickRateAfterDuration2(t *testing.T) {
 	// doesn't fire before the tickRate=0 line — TS sets tickRate AFTER
 	// the online==0 check, so a zero-player world graceful-exits without
 	// touching tickRate.
-	s.players[1] = &Player{slot: 1}
-	s.playerCount.Store(1) // getTotalPlayers reads the atomic, not a slot scan
+	s.players.set(1, &Player{slot: 1})
 
 	if s.tickRate != defaultTickRate {
 		t.Fatalf("precondition: tickRate=%v, want defaultTickRate (%v)", s.tickRate, defaultTickRate)
@@ -298,7 +298,7 @@ func TestProcessShutdown_LeavesTickRateAloneWithinDuration2(t *testing.T) {
 	s := newTestServer(t)
 	// duration = 2 — boundary; TS uses `>` so this stays at normal rate.
 	s.shutdownTick = -2
-	s.players[1] = &Player{slot: 1}
+	s.players.set(1, &Player{slot: 1})
 
 	s.processShutdown()
 
@@ -319,8 +319,8 @@ func TestProcessShutdown_ForceRemovesStuckPlayerAfter1024(t *testing.T) {
 	p.client.server = s
 	// Register the player in a real slot so removal is observable
 	// (newPlayer leaves slot=-1, which removePlayerInternal's slot guard
-	// would skip). addPlayer assigns a slot, appends to playerLoop, and
-	// occupies s.players[slot].
+	// would skip). addPlayer assigns a slot via nextSlot and
+	// calls s.players.add(slot, key, p).
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
@@ -341,12 +341,12 @@ func TestProcessShutdown_ForceRemovesStuckPlayerAfter1024(t *testing.T) {
 
 	s.processShutdown()
 
-	if s.players[slot] != nil {
+	if s.players.get(slot) != nil {
 		t.Errorf("after 1024-tick processShutdown: s.players[%d] still set, want nil (player not force removed)", slot)
 	}
-	for lp := range s.playerLoop.all() {
+	for lp := range s.players.all() {
 		if lp == p {
-			t.Errorf("after 1024-tick processShutdown: player still in playerLoop, want removed")
+			t.Errorf("after 1024-tick processShutdown: player still in players, want removed")
 		}
 	}
 }

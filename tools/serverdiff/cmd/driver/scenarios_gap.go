@@ -8,6 +8,7 @@ package main
 func init() {
 	scenarios["itest"] = scenarioItest
 	scenarios["trackskip"] = scenarioTrackSkip
+	scenarios["regen"] = scenarioRegen
 	scenarios["newpair"] = scenarioNewPair
 }
 
@@ -36,11 +37,13 @@ func scenarioItest(h *harness) {
 // Input tracking on ticks whose op came with no route. The player stands
 // beside the Weaponsmaster and clicks Attack on EVERY tick from tick 170 to
 // tick 240: beside the npc the client finds no route, so each click is an
-// OPNPC2 alone, and World.processClientsIn leaves the player's iteration by
-// `continue` (World.ts:630-633 @e1dea19f) before it reaches the input
-// tracking (:646). The tracking window that falls due some 200 ticks after
-// the login (between 185 and 215) therefore opens only on the first tick
-// after the clicking stops.
+// OPNPC2 alone. A tracking window falls due some 200 ticks after the login
+// (between 185 and 215), in the middle of the clicking.
+//
+// World.processClientsIn runs the input tracking BEFORE it reads the client's
+// packets (World.ts:623 @ba0a2ae0), so nothing the player sends holds it back
+// and ENABLE_TRACKING goes out on the tick it is due. (Up to e1dea19f it came
+// after them, and an op with no route left the player's iteration first.)
 func scenarioTrackSkip(h *harness) {
 	h.idle(2)
 	a := h.enterReal("A", "difftrskip", 22, 22)
@@ -78,4 +81,33 @@ func scenarioNewPair(h *harness) {
 	h.idle(10)
 	a.say(0, 0, "hello")
 	h.idle(3)
+}
+
+// An npc's regeneration, across its 101st and 201st turns. A new npc regains
+// a level on its first turn and then every regenrate turns (Npc.processRegen;
+// 100 for the Weaponsmaster) — turns 1, 101, 201 of a static npc, which is as
+// old as the world. A player with level-1 attack and strength and 99 defence
+// and hitpoints fights the Weaponsmaster from about tick 20 to tick 230: each
+// hit's NPC_INFO carries the npc's current hitpoints, so a regeneration that
+// came a turn early or late would show as a byte in the hit that straddles it.
+func scenarioRegen(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffregen", 22, 22)
+	h.cheatTick(a, "setstat defence 99")
+	h.cheatTick(a, "setstat hitpoints 99")
+	h.cheatTick(a, "tele 1,50,52,44,56")
+	h.idle(3)
+	target := a.npcOfType("weaponsmaster")
+	h.logf("# target weaponsmaster nid %d at %d,%d", target.nid, target.x, target.z)
+	for tick := 0; h.tick < 235; tick++ {
+		if _, ok := a.npc(target.nid); !ok {
+			h.logf("# target gone from view at tick %d", h.tick)
+			break
+		}
+		if tick%12 == 0 {
+			a.act(func() { a.clickNpc(2, target.nid) })
+		}
+		h.idle(1)
+	}
+	h.idle(6)
 }

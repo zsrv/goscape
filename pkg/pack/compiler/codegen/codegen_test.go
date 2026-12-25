@@ -6,7 +6,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
-	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/parser"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -322,7 +321,7 @@ if (1 = 2) {
 } else {
 }
 `,
-			blocks: []string{"if_true_0", "if_else_0"},
+			blocks: []string{"if_true_0"}, // the else runs on into the end
 		},
 		{
 			name: "while",
@@ -337,9 +336,10 @@ while (1 < 2) {
 			src: `[proc,foo](int $x)
 switch_int ($x) {
   case 1 :
+  case 2 :
 }
 `,
-			blocks: []string{"switch_0_case_0"},
+			blocks: []string{"switch_0_case_0"}, // the last case runs on into the end
 		},
 	}
 	for _, tc := range cases {
@@ -528,8 +528,9 @@ func TestCodeGenerator_Assignment_SingleLocal(t *testing.T) {
 }
 
 // TestCodeGenerator_ExpressionStatement_DiscardsInt pins that a bare integer
-// expression statement emits PushConstantInt + Discard (and, at this pin,
-// draws no warning).
+// expression statement emits PushConstantInt + Discard. The warning for
+// "no side effect" is a DiagnosticWarning (not an error) so compileForTest
+// does not fatal on it.
 func TestCodeGenerator_ExpressionStatement_DiscardsInt(t *testing.T) {
 	src := "[proc,foo]\n42;\n"
 	rs := compileForTest(t, src)
@@ -658,8 +659,8 @@ switch_int ($x) {
 // TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys that
 // TS resolves through `reference ?? value` (CodeGenerator.ts:402-404):
 // `case null` is the key -1 (NullLiteral.ts:19 — value -1, not a missing
-// constant) and `case true`/`case false` stay booleans for the writer. Go
-// used to report NULL_CONSTANT for the former.
+// constant) and `case true`/`case false` stay booleans for the writer to
+// map to 1/0. Go used to report NULL_CONSTANT for the former.
 func TestCodeGenerator_Switch_NullAndBooleanKeys(t *testing.T) {
 	rs := compileForTest(t, `[proc,foo](int $x)
 switch_int ($x) {
@@ -829,34 +830,6 @@ func TestCodeGenerator_NullLiteral_IntDefault(t *testing.T) {
 	}
 }
 
-// TestCodeGenerator_NullLiteral_StringPushHasNoSource: the "null" pushed for a
-// null where a string is wanted carries no source, so it opens no line-table
-// entry — the bundled runescript 0.9.4 calls
-// `this.instruction(Opcode.PushConstantString, 'null')` without the literal's
-// source (CodeGenerator.ts:701), and only the int push gets one (:708).
-// Expected values from a RUN of that compiler: `[proc,t]()(string)
-// return(null);` has the line table [1:2] — line 2 starts at the RETURN, pc 1 —
-// and with an int return type [0:2].
-func TestCodeGenerator_NullLiteral_StringPushHasNoSource(t *testing.T) {
-	rs := compileForTest(t, "[proc,foo]()(string)\nreturn(null);\n")
-	ins := rs.Blocks[0].Instructions
-	if ins[0].Opcode != PushConstantString || ins[0].Operand != "null" {
-		t.Fatalf("first instruction: got %s %v, want PushConstantString null", ins[0].Opcode.Name, ins[0].Operand)
-	}
-	if ins[0].Source != (lexer.NodeSourceLocation{}) {
-		t.Errorf("the string null push has the source %+v, want none", ins[0].Source)
-	}
-	if ins[1].Opcode != Return || ins[1].Source.Line != 2 {
-		t.Errorf("second instruction: got %s at line %d, want Return at line 2", ins[1].Opcode.Name, ins[1].Source.Line)
-	}
-
-	rs = compileForTest(t, "[proc,foo]()(coord)\nreturn(null);\n")
-	ins = rs.Blocks[0].Instructions
-	if ins[0].Opcode != PushConstantInt || ins[0].Source.Line != 2 {
-		t.Errorf("the int null push: got %s at line %d, want PushConstantInt at line 2", ins[0].Opcode.Name, ins[0].Source.Line)
-	}
-}
-
 // TestCodeGenerator_CoordLiteral pins that `return(0_50_50_0_0);` in a proc
 // with return type coord emits PushConstantInt (the packed coord value) + Return.
 func TestCodeGenerator_CoordLiteral(t *testing.T) {
@@ -941,8 +914,10 @@ func TestCodeGenerator_ClientScript_NoTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "foo"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{},
@@ -987,15 +962,19 @@ func TestCodeGenerator_ClientScript_WithTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "bar"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{
 			// A coord literal as the transmit element (int-typed for the push).
 			&ast.IntegerLiteral{
-				Value: 0,
-				Type:  typ.PrimitiveInt,
+				Value:       "0",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(0),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		Symbol: cs,

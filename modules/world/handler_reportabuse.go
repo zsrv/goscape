@@ -7,7 +7,7 @@ import (
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
-// handleReportAbuse handles client opcode 190 (REPORT_ABUSE), payload
+// handleReportAbuse handles client opcode 251 (REPORT_ABUSE), payload
 // 10 bytes: g8 offender, g1 reason, g1 moderatorMute(bool).
 //
 // Mirrors TS ReportAbuseHandler.ts:9-26. Branch order:
@@ -20,10 +20,9 @@ import (
 //  5. MessageGame ack.
 //  6. reportAbuseProtect = true.
 //
-// MACROING/BUG_ABUSE flips offenderPlayer.submitInput = true so the
-// next InputTracking window submits detailed events to the logger
-// bridge. Mirrors TS World.notifyPlayerReport at World.ts:2298-2304.
-// Closes NAI-73's retroactive REPORT_ABUSE polish.
+// MACROING/BUG_ABUSE sets offenderPlayer.submitInput, so that what the
+// offender's client records from now on is kept and handed to the logger
+// bridge. Mirrors TS World.notifyPlayerReport (World.ts:2419 @6a3536c5).
 //
 // Friends bridge propagates via grpcFriendsBridge (bridges.go); wired
 // by NewServer at server.go:277 via defaultFriendsBridge. Login bridge
@@ -41,7 +40,7 @@ func handleReportAbuse(p *Player, payload []byte) (bool, error) {
 	offender := pk.G8()
 	reason := ReportAbuseReason(pk.G1())
 	// TS ReportAbuseDecoder: `buf.gbool()`, and Packet.gbool is
-	// `this.g1() === 1` (Packet.ts:263-265 @e1dea19f) — exactly 1, not
+	// `this.g1() === 1` (Packet.ts:263-265 @1d25566c) — exactly 1, not
 	// "non-zero".
 	moderatorMute := pk.G1() == 1
 
@@ -64,9 +63,9 @@ func handleReportAbuse(p *Player, payload []byte) (bool, error) {
 		s.notifyPlayerMute(p.username, util.FromBase37(offender), time.Now().Add(48*time.Hour))
 	}
 
-	// NAI-73: MACROING/BUG_ABUSE → flip the offender's submitInput so
-	// the next InputTracking window submits detailed events for offline
-	// review. Mirrors TS World.notifyPlayerReport (World.ts:2298-2304).
+	// MACROING/BUG_ABUSE → keep the offender's input recordings for review.
+	// Mirrors TS World.notifyPlayerReport (World.ts:2424 @6a3536c5:
+	// `offenderPlayer.submitInput = true`).
 	if reason == ReportAbuseMacroing || reason == ReportAbuseBugAbuse {
 		if offenderPlayer := s.LookupPlayerByUsername(util.FromBase37(offender)); offenderPlayer != nil {
 			offenderPlayer.submitInput = true

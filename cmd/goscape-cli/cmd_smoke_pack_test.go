@@ -14,6 +14,8 @@ import (
 // adds synth.pack + anim/base/model.pack so audio/graphics stages don't
 // fail their reg.Ensure* lookups. All other stages' src subdirs are
 // absent; per NAI-192-D-NO-SRC-NO-OP, those stages no-op cleanly.
+// rawDir defaults to "data/raw" (the smoke-pack flag default); tests that
+// need wordenc to succeed must call seedWordencRaw separately.
 func seedSmokeFixture(t *testing.T, dir string) {
 	t.Helper()
 	// Configs (PackConfigs inputs).
@@ -37,7 +39,7 @@ func seedSmokeFixture(t *testing.T, dir string) {
 }
 
 // TestRunSmokePack_AllStagesRunBestEffort verifies that against the
-// synthetic fixture, the driver runs all 12 stages (no early return)
+// synthetic fixture, the driver runs all 13 stages (no early return)
 // and returns 0 if all stages succeed.
 func TestRunSmokePack_AllStagesRunBestEffort(t *testing.T) {
 	dir := t.TempDir()
@@ -49,22 +51,23 @@ func TestRunSmokePack_AllStagesRunBestEffort(t *testing.T) {
 
 	var stderr bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, io.Discard, &stderr)
 
 	// We don't pin "all stages pass" — that depends on stage-specific
 	// behavior against a minimal fixture, which is exactly what the
-	// smoke surfaces. We DO pin: the driver ran all 12 stages and exit
+	// smoke surfaces. We DO pin: the driver ran all 13 stages and exit
 	// is 0 or 1 (not panic, not 3).
 	if code != 0 && code != 1 {
 		t.Fatalf("runSmokePack returned %d, want 0 or 1", code)
 	}
 	// Stage-start log for each stage must appear (one per stage).
 	for _, name := range []string{
-		"PackConfigs", "ClientInterface", "RunServerCompiler",
-		"Title", "Media", "Texture", "Wordenc", "Sound", "Graphics", "Midi", "Maps", "Worldmap",
+		"PackConfigs", "ClientInterface", "CompilerSymbols", "RunServerCompiler",
+		"Title", "Media", "Texture", "Wordenc", "Sound", "Graphics", "Midi",
+		"Maps", "Worldmap",
 	} {
 		if !strings.Contains(stderr.String(), name) {
 			t.Errorf("stderr missing stage %q; got:\n%s", name, stderr.String())
@@ -156,8 +159,8 @@ func TestRunSmokePack_TelemetryPopulated(t *testing.T) {
 
 	var stderr bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--log.format", "json",
 	}, io.Discard, &stderr)
@@ -184,8 +187,8 @@ func TestRunSmokePack_SummaryTableShape(t *testing.T) {
 
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, &stdout, io.Discard)
 	if code != 0 && code != 1 {
@@ -193,7 +196,7 @@ func TestRunSmokePack_SummaryTableShape(t *testing.T) {
 	}
 
 	out := stdout.String()
-	for _, want := range []string{"STAGE", "STATUS", "ELAPSED", "FILES", "BYTES", "PackConfigs", "Maps", "Result:"} {
+	for _, want := range []string{"STAGE", "STATUS", "ELAPSED", "FILES", "BYTES", "PackConfigs", "Maps", "Worldmap", "Result:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout missing %q; got:\n%s", want, out)
 		}
@@ -267,8 +270,8 @@ func TestRunSmokePack_OperatorOutDirPreserved(t *testing.T) {
 	}
 
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, io.Discard, io.Discard)
 	if code != 0 && code != 1 {
@@ -282,8 +285,8 @@ func TestRunSmokePack_OperatorOutDirPreserved(t *testing.T) {
 // TestRunSmokePack_StopOnError verifies --stop-on-error causes every
 // stage after the first ERR to render as SKIP. We induce a
 // non-PackConfigs failure by passing a regular file as --datapack-dir,
-// which causes RunServerCompiler (stage 3, after PackConfigs +
-// ClientInterface) to fail when loadConfigs tries to read
+// which causes RunServerCompiler (stage 4, after PackConfigs +
+// ClientInterface + CompilerSymbols) to fail when loadConfigs tries to read
 // <datapack-dir>/server/inv.dat. PackConfigs writes to outDir
 // independently, so it still succeeds — exercising the cascade path
 // distinct from the PackConfigs special-case SKIPs.
@@ -301,8 +304,8 @@ func TestRunSmokePack_StopOnError(t *testing.T) {
 
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--datapack-dir", notADir,
 		"--stop-on-error",
@@ -314,7 +317,7 @@ func TestRunSmokePack_StopOnError(t *testing.T) {
 	// Find the Result line and assert SKIP count > 0. The Result line
 	// has the form "Result: N OK, M ERR, K SKIP ..." where a working
 	// --stop-on-error must produce K >= 1 (every stage after the
-	// RunServerCompiler ERR — 9 downstream stages — should SKIP).
+	// RunServerCompiler ERR — 10 downstream stages at rev-274 — should SKIP).
 	var resultLine string
 	for line := range strings.SplitSeq(out, "\n") {
 		if strings.HasPrefix(line, "Result:") {
@@ -325,7 +328,9 @@ func TestRunSmokePack_StopOnError(t *testing.T) {
 	if resultLine == "" {
 		t.Fatalf("stdout missing Result line; got:\n%s", out)
 	}
-	if strings.Contains(resultLine, "0 SKIP") {
+	// Match the exact zero-count token ", 0 SKIP" so a multi-digit count
+	// (e.g. "10 SKIP") is not mistaken for zero via a bare "0 SKIP" substring.
+	if strings.Contains(resultLine, ", 0 SKIP") {
 		t.Errorf("Result line shows 0 SKIP; --stop-on-error should cascade SKIPs; got: %q\nfull stdout:\n%s", resultLine, out)
 	}
 	// Cross-check: at least one row in the table must be a non-PackConfigs
@@ -361,8 +366,8 @@ func TestRunSmokePack_RefDirMissingReturns3(t *testing.T) {
 
 	var stderr bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", missing,
 	}, io.Discard, &stderr)
@@ -385,8 +390,8 @@ func TestRunSmokePack_RefDirEmpty_DiffColumnAbsent(t *testing.T) {
 	}
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 	}, &stdout, io.Discard)
 	if code != 0 && code != 1 {
@@ -412,8 +417,8 @@ func TestRunSmokePack_RefDir_DiffColumnPresent(t *testing.T) {
 	}
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
 	}, &stdout, io.Discard)
@@ -438,8 +443,8 @@ func TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs(t *testing.T) {
 	}
 	// Run #1: populate refDir.
 	if code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", refDir,
 	}, io.Discard, io.Discard); code != 0 && code != 1 {
 		t.Fatalf("seed run returned %d, want 0 or 1", code)
@@ -451,8 +456,8 @@ func TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs(t *testing.T) {
 	}
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
 	}, &stdout, io.Discard)
@@ -486,8 +491,8 @@ func TestRunSmokePack_RefDir_PerturbedReferenceSurfacesDiff(t *testing.T) {
 		t.Fatalf("mkdir ref: %v", err)
 	}
 	if code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", refDir,
 	}, io.Discard, io.Discard); code != 0 && code != 1 {
 		t.Fatalf("seed run returned %d, want 0 or 1", code)
@@ -524,8 +529,8 @@ func TestRunSmokePack_RefDir_PerturbedReferenceSurfacesDiff(t *testing.T) {
 	}
 	var stdout bytes.Buffer
 	code := runSmokePack([]string{
-		"--verify=false", "--verify-folder=false", // made-up content
 		"--content-dir", dir,
+		"--verify=false", "--verify-folder=false", // made-up content
 		"--out-dir", outDir,
 		"--reference-dir", refDir,
 	}, &stdout, io.Discard)
@@ -604,8 +609,8 @@ func TestRunSmokePack_VerifyFlagsDefaultToEngineTS(t *testing.T) {
 			if !strings.Contains(out, tc.wantErr) {
 				t.Errorf("summary lacks %q:\n%s", tc.wantErr, out)
 			}
-			if !strings.Contains(out, "1 ERR, 11 SKIP") {
-				t.Errorf("want PackConfigs ERR and the 11 later stages SKIP:\n%s", out)
+			if !strings.Contains(out, "1 ERR, 12 SKIP") {
+				t.Errorf("want PackConfigs ERR and the 12 later stages SKIP:\n%s", out)
 			}
 		})
 	}

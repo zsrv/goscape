@@ -71,7 +71,7 @@ func TestRemovePlayerOnTick_NoLoginClient_NoRPC(t *testing.T) {
 
 	s.removePlayerOnTick(p) // must not panic
 	// player slot cleared (removePlayerInternal still runs).
-	if s.players[p.slot] != nil {
+	if s.players.get(p.slot) != nil {
 		t.Error("removePlayerInternal must still run when loginClient is nil")
 	}
 }
@@ -143,4 +143,28 @@ func TestSaveAllOnShutdown_SavesEveryOnlinePlayer(t *testing.T) {
 	}
 	// saveWg must be fully drained (no leaked Add) once the RPCs complete.
 	s.waitForSaveFlush() // returns promptly if drained; bounded otherwise
+}
+
+// TestRemovePlayerInternal_ResetsAppearanceInv pins TS Player.ts:453
+// (rev-244 cleanup): cleanup() sets this.appearanceInv = -1 to clear the
+// transient inv binding so a re-logged-in player always starts fresh.
+// Go analog: removePlayerInternal (the cleanup counterpart in server.go).
+func TestRemovePlayerInternal_ResetsAppearanceInv(t *testing.T) {
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	c.server = s
+	p := newPlayer(c)
+	p.username = "alice"
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	// Bind appearanceInv to a non-sentinel value to prove it is reset.
+	p.appearanceInv = 7
+
+	s.removePlayerInternal(p)
+
+	if p.appearanceInv != -1 {
+		t.Errorf("appearanceInv: got %d, want -1 (cleanup must reset to sentinel per TS Player.ts:453)",
+			p.appearanceInv)
+	}
 }

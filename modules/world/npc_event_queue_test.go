@@ -4,7 +4,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"slices"
 	"testing"
 	"time"
 
@@ -173,112 +172,95 @@ func TestNpcTurnEventsDespawnEnqueuesEvent(t *testing.T) {
 	}
 }
 
-// A new npc's regen interval is zero, not its type's regenrate: Engine-TS
-// leaves the field at its default (Npc.ts:62 @e1dea19f) and loads the rate
-// the first time the npc regenerates, which is its first turn.
-//
-// (This test used to be TestNewNpcSeedsRegenInterval and held NewNpc to
-// seeding the interval from the type, which put every regeneration one turn
-// early: the whole-server comparison's `respawn` scenario showed an Ugthanki
-// one hitpoint up on goscape on tick 99, where Engine-TS healed it on tick
-// 100.)
-func TestNewNpcRegenIntervalStartsAtZero(t *testing.T) {
+// TestNewNpcHoldsTypRegenRate: rev-254 caches the period in n.regenInterval,
+// refreshed from the live type ONLY at each proc (TS Npc.ts:511-518
+// @2e3bcf43, dbfb82be). Verify the NPC holds the type pointer with the
+// expected RegenRate and the interval/clock zero-init (first-turn proc).
+func TestNewNpcHoldsTypRegenRate(t *testing.T) {
 	typ := &objtype.NpcType{
 		ID: 0, DebugName: "test_npc",
 		RegenRate: 7,
 	}
 	n := NewNpc(1, 0, 3094, 3106, 0, typ)
 
-	if n.regenInterval != 0 || n.regenClock != 0 {
-		t.Errorf("new npc: regenInterval %d regenClock %d, want 0 and 0", n.regenInterval, n.regenClock)
-	}
-}
-
-// The expected turns are the output of RUNNING the reference's own
-// Npc.processRegen on a freshly constructed npc with its hitpoints at zero
-// (tools/serverdiff/ts/lift/npcregen.ts, bun 1.2.20, Engine-TS e1dea19f):
-//
-//	ugthanki: regenrate 100; new npc regenInterval 0 regenClock 0;
-//	          hitpoints rise on turns 1, 101, 201, 301; regenInterval now 100
-func TestNpcRegen_FirstTurnThenEveryRegenRate(t *testing.T) {
-	s := newServerForScriptTest(t)
-	typ := &objtype.NpcType{ID: 0, DebugName: "test_npc", RegenRate: 100}
-	n := NewNpc(1, 0, 3094, 3106, 0, typ)
-	n.baseLevels[objtype.NpcStatHitpoints] = 45
-	n.levels[objtype.NpcStatHitpoints] = 0
-
-	var rose []int
-	last := 0
-	for turn := 1; turn <= 302 && len(rose) < 4; turn++ {
-		s.processNpcRegen(n)
-		if hp := int(n.levels[objtype.NpcStatHitpoints]); hp != last {
-			last = hp
-			rose = append(rose, turn)
+	if n.typ == nil || n.typ.RegenRate != 7 {
+		var got int
+		if n.typ != nil {
+			got = n.typ.RegenRate
 		}
+		t.Errorf("n.typ.RegenRate: got %d, want 7", got)
 	}
-	if want := []int{1, 101, 201, 301}; !slices.Equal(rose, want) {
-		t.Errorf("hitpoints rose on turns %v, want %v", rose, want)
-	}
-	if n.regenInterval != 100 {
-		t.Errorf("regenInterval after the first regeneration: %d, want 100", n.regenInterval)
+	if n.regenInterval != 0 || n.regenClock != 0 {
+		t.Errorf("regenInterval/regenClock: got %d/%d, want 0/0 (TS Npc.ts:62-63 zero-init → first-turn proc)", n.regenInterval, n.regenClock)
 	}
 }
 
-func TestProcessNpcRegenIncrementsClock(t *testing.T) {
+// TestProcessNpcRegenFirstCallProcs: rev-254 count-up — clock and interval
+// init 0; first call pre-increments to 1 >= 0, so regen fires immediately.
+// regenClock resets to 0 and regenInterval caches type.regenrate
+// (TS Npc.ts:512-518 @2e3bcf43; supersedes the 244 countdown pin —
+// regenClock no longer resets to regenrate).
+func TestProcessNpcRegenFirstCallProcs(t *testing.T) {
 	s := newServerForScriptTest(t)
 	s.currentTick = 100
 	n := newNpcForLifecycleTest(t)
 	n.server = s
-	n.regenInterval = 100
+	n.typ.RegenRate = 100
 	n.regenClock = 0
 	n.levels[objtype.NpcStatHitpoints], n.baseLevels[objtype.NpcStatHitpoints] = 8, 10
 
 	s.processNpcRegen(n)
 
-	if n.regenClock != 1 {
-		t.Errorf("regenClock: got %d, want 1", n.regenClock)
+	if n.regenClock != 0 {
+		t.Errorf("regenClock: got %d, want 0 (reset to 0 after proc — TS Npc.ts:518)", n.regenClock)
 	}
-	if n.CurHP() != 8 {
-		t.Errorf("curHP: got %d, want 8 (no regen fire yet)", n.CurHP())
+	if n.regenInterval != 100 {
+		t.Errorf("regenInterval: got %d, want 100 (cached from type at proc — TS Npc.ts:517)", n.regenInterval)
+	}
+	if n.CurHP() != 9 {
+		t.Errorf("curHP: got %d, want 9 (first-turn proc fired, 8→9)", n.CurHP())
 	}
 }
 
-func TestProcessNpcRegenFiresAtInterval(t *testing.T) {
+// TestProcessNpcRegenCountUpCadence: rev-254 count-up — RegenRate=3 (ticks).
+// Call 1: ++clock=1 >= interval 0 → fires (HP 5→6, interval=3, clock=0).
+// Calls 2-3: clock 1, 2 < 3 (no fire). Call 4: ++clock=3 >= 3 → fires
+// (HP 6→7). Supersedes TestProcessNpcRegenCountdownCadence's 244 contract.
+func TestProcessNpcRegenCountUpCadence(t *testing.T) {
 	s := newServerForScriptTest(t)
 	s.currentTick = 100
 	n := newNpcForLifecycleTest(t)
 	n.server = s
-	n.regenInterval = 3
+	n.typ.RegenRate = 3
 	n.regenClock = 0
 	n.levels[objtype.NpcStatHitpoints], n.baseLevels[objtype.NpcStatHitpoints] = 5, 10
 
-	// Simulate a type-change that would set RegenRate=99 — the
-	// Vorkath quirk means this new rate only takes effect on the
-	// regen fire, not here. Before the fire, regenInterval is
-	// still 3.
-	n.typ.RegenRate = 99
+	// Call 1: first-turn proc. HP 5→6, interval=3, clock=0.
+	s.processNpcRegen(n)
+	if n.regenClock != 0 || n.regenInterval != 3 {
+		t.Fatalf("after call 1: clock/interval got %d/%d, want 0/3", n.regenClock, n.regenInterval)
+	}
+	if n.CurHP() != 6 {
+		t.Fatalf("curHP after call 1: got %d, want 6 (first-turn proc)", n.CurHP())
+	}
 
-	// 2 ticks: clock goes 0→1→2; no fire yet.
+	// Calls 2-3: clock counts up 1, 2; no fire yet.
 	s.processNpcRegen(n)
 	s.processNpcRegen(n)
 	if n.regenClock != 2 {
-		t.Fatalf("regenClock after 2 ticks: got %d, want 2", n.regenClock)
-	}
-	if n.CurHP() != 5 {
-		t.Fatalf("curHP after 2 ticks: got %d, want 5 (pre-fire)", n.CurHP())
-	}
-
-	// 3rd tick: clock 2→3, fires. Interval reloads to 99; clock
-	// resets to 0; curHP increments 5→6.
-	s.processNpcRegen(n)
-	if n.regenClock != 0 {
-		t.Errorf("regenClock after fire: got %d, want 0 (reset)", n.regenClock)
-	}
-	if n.regenInterval != 99 {
-		t.Errorf("regenInterval after fire: got %d, want 99 (reloaded from typ.RegenRate)", n.regenInterval)
+		t.Fatalf("regenClock after call 3: got %d, want 2", n.regenClock)
 	}
 	if n.CurHP() != 6 {
-		t.Errorf("curHP after fire: got %d, want 6 (incremented toward baseHP=10)", n.CurHP())
+		t.Fatalf("curHP after call 3: got %d, want 6 (no mid-stream proc)", n.CurHP())
+	}
+
+	// Call 4: ++clock=3 >= interval 3 → proc. HP 6→7, clock back to 0.
+	s.processNpcRegen(n)
+	if n.regenClock != 0 {
+		t.Errorf("regenClock after call 4: got %d, want 0", n.regenClock)
+	}
+	if n.CurHP() != 7 {
+		t.Errorf("curHP after call 4: got %d, want 7 (second proc)", n.CurHP())
 	}
 }
 
@@ -287,7 +269,7 @@ func TestProcessNpcRegenClampsAtBaseHP(t *testing.T) {
 	s.currentTick = 100
 	n := newNpcForLifecycleTest(t)
 	n.server = s
-	n.regenInterval = 3
+	n.typ.RegenRate = 3
 	n.regenClock = 0
 	n.levels[objtype.NpcStatHitpoints], n.baseLevels[objtype.NpcStatHitpoints] = 10, 10
 
@@ -305,16 +287,70 @@ func TestProcessNpcRegenDecrementsWhenAboveBase(t *testing.T) {
 	s.currentTick = 100
 	n := newNpcForLifecycleTest(t)
 	n.server = s
-	n.regenInterval = 3
+	n.typ.RegenRate = 3
 	n.regenClock = 0
 	n.levels[objtype.NpcStatHitpoints], n.baseLevels[objtype.NpcStatHitpoints] = 12, 10
 
+	// Call 1: first-turn proc (regenClock 0→-1→0≤0), HP 12→11.
+	// Calls 2-3: countdown 3→2→1 (no proc).
 	for range 3 {
 		s.processNpcRegen(n)
 	}
 
 	if n.CurHP() != 11 {
 		t.Errorf("curHP: got %d, want 11 (decremented toward baseHP=10)", n.CurHP())
+	}
+}
+
+// --- rev-254 regen count-up pins (TS Npc.ts:511-531 @2e3bcf43, dbfb82be) ---
+// These tests encode the 254 contract (superseding the 244 countdown pins
+// that lived here — see npc_regen_interval_test.go for the full quote):
+//   - count-UP clock (pre-increment then >= interval check)
+//   - clock AND interval init 0 → first-turn-alive proc (1 >= 0)
+//   - regenInterval is a cached snapshot refreshed from the type ONLY at
+//     each proc (Vorkath quirk: mid-life type change waits for next regen)
+//   - regenClock resets to 0 (not regenrate) after proc
+//   - regenrate 0 NO LONGER disables (244's `regenrate !== 0` guard is gone)
+
+// TestProcessNpcRegen254SteadyStateCadence: after the first-turn proc
+// (interval=100, clock=0), the next proc happens exactly 100 calls later
+// (call 101 total; level 5→6 at call 1, then 6→7 at call 101).
+func TestProcessNpcRegen254SteadyStateCadence(t *testing.T) {
+	s := newServerForScriptTest(t)
+	n := newNpcForLifecycleTest(t)
+	n.server = s
+	n.typ.RegenRate = 100
+	n.regenClock = 0
+	n.levels[objtype.NpcStatHitpoints] = 5
+	n.baseLevels[objtype.NpcStatHitpoints] = 10
+
+	// Call 1: first-turn proc → level 5→6, interval=100, clock=0.
+	s.processNpcRegen(n)
+	if n.CurHP() != 6 {
+		t.Fatalf("call 1: curHP got %d, want 6", n.CurHP())
+	}
+	if n.regenClock != 0 || n.regenInterval != 100 {
+		t.Fatalf("call 1: clock/interval got %d/%d, want 0/100", n.regenClock, n.regenInterval)
+	}
+
+	// Calls 2..100: clock counts up 1..99; no proc yet.
+	for i := 2; i <= 100; i++ {
+		s.processNpcRegen(n)
+	}
+	if n.CurHP() != 6 {
+		t.Fatalf("after call 100: curHP got %d, want 6 (no mid-stream proc)", n.CurHP())
+	}
+	if n.regenClock != 99 {
+		t.Fatalf("after call 100: regenClock got %d, want 99", n.regenClock)
+	}
+
+	// Call 101: ++clock=100 >= 100 → proc; level 6→7, clock reset to 0.
+	s.processNpcRegen(n)
+	if n.CurHP() != 7 {
+		t.Errorf("call 101: curHP got %d, want 7 (second proc)", n.CurHP())
+	}
+	if n.regenClock != 0 {
+		t.Errorf("call 101: regenClock got %d, want 0", n.regenClock)
 	}
 }
 
@@ -579,7 +615,7 @@ func addPlayerToServer(t *testing.T, s *Server, slot, x, z, level int) *Player {
 		level:  level,
 		active: true,
 	}
-	s.players[slot] = p
+	s.players.set(slot, p)
 	zn := s.zoneMap.Get(level, x, z)
 	p.zoneListElement = zn.EnterPlayer(p, nil)
 	return p
@@ -758,7 +794,12 @@ func newLoggingOutPlayer(t *testing.T, s *Server) *Player {
 }
 
 func playerInLoop(s *Server, p *Player) bool {
-	return slices.Contains(s.playerLoop.appendAll(nil), p)
+	for lp := range s.players.all() {
+		if lp == p {
+			return true
+		}
+	}
+	return false
 }
 
 // TestProcessLogouts_NonDiscardableQueueBlocks pins H5: a logging-out player

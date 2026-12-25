@@ -10,7 +10,7 @@ import (
 
 func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	il := &ast.IntegerLiteral{Value: 5}
+	il := &ast.IntegerLiteral{Value: "5", Radix: ast.RadixDecimal}
 	tc.Visit(il)
 	gotType, _ := il.Type.(typ.Type)
 	if gotType != typ.PrimitiveInt {
@@ -18,42 +18,14 @@ func TestVisitIntegerLiteral_NoHintDefaultsToInt(t *testing.T) {
 	}
 }
 
-// TestVisitIntegerLiteral_IntUnderAnyHint: an integer literal is an int
-// whatever is wanted of it, as in the runescript 0.9.4 this pin bundles
-// (TypeChecking.ts:923-925). This test pinned the later compilers'
-// conversion (1 under a boolean hint is a boolean). RUN on 0.9.4, fixture
-// vectors k-ret2, k-ret3, x-def-boolean-01: `return(1)` from a boolean proc,
-// `return(5)` from a string proc and `def_boolean $v = 1` are each "Type
-// mismatch: 'int' was given but '...' was expected."
-func TestVisitIntegerLiteral_IntUnderAnyHint(t *testing.T) {
-	for _, hint := range []typ.Type{typ.PrimitiveBoolean, typ.PrimitiveString, typ.ScriptVarObj, typ.PrimitiveCoord} {
-		for _, value := range []int32{0, 1, 5} {
-			tc := newBasicCheckingFixture(t)
-			il := &ast.IntegerLiteral{Value: value}
-			il.TypeHint = hint
-			tc.Visit(il)
-			if gotType, _ := il.Type.(typ.Type); gotType != typ.PrimitiveInt {
-				t.Errorf("%d under a %s hint: type %v, want int", value, hint.Representation(), il.Type)
-			}
-			if il.Reference != nil {
-				t.Errorf("%d under a %s hint: resolved to %v, want no symbol lookup", value, hint.Representation(), il.Reference)
-			}
-		}
-	}
-}
-
-// TestVisitBooleanLiteral_BooleanUnderStringHint: a boolean literal is a
-// boolean under a string hint too (TypeChecking.ts:931-933 at 0.9.4; the
-// later compilers make it the string). RUN on 0.9.4, fixture vector
-// x-def-string-14: `def_string $v = true` is "Type mismatch: 'boolean' was
-// given but 'string' was expected."
-func TestVisitBooleanLiteral_BooleanUnderStringHint(t *testing.T) {
+func TestVisitIntegerLiteral_BooleanHint01(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	bl := &ast.BooleanLiteral{Value: true}
-	bl.TypeHint = typ.PrimitiveString
-	tc.Visit(bl)
-	if gotType, _ := bl.Type.(typ.Type); gotType != typ.PrimitiveBoolean {
-		t.Errorf("bl.Type = %v, want PrimitiveBoolean", bl.Type)
+	il := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
+	il.TypeHint = typ.PrimitiveBoolean
+	tc.Visit(il)
+	gotType, _ := il.Type.(typ.Type)
+	if gotType != typ.PrimitiveBoolean {
+		t.Errorf("il.Type = %v, want PrimitiveBoolean", il.Type)
 	}
 }
 
@@ -98,6 +70,23 @@ func TestVisitBooleanLiteral_Enabled(t *testing.T) {
 	}
 }
 
+// A boolean literal is a boolean whatever the hint: TS visitBooleanLiteral
+// tests the literal's own type (unset before the visit), not its hint. RUN
+// against @lostcityrs/runescript 0.9.7 — `def_string $s = true;` is "Type
+// mismatch: 'boolean' was given but 'string' was expected." there
+// (testdata/literals225, k-a05); goscape typed it string.
+func TestVisitBooleanLiteral_StringHintStaysBoolean(t *testing.T) {
+	for _, hint := range []typ.Type{typ.PrimitiveString, typ.PrimitiveInt, typ.PrimitiveBoolean} {
+		tc := newBasicCheckingFixture(t)
+		bl := &ast.BooleanLiteral{Value: true}
+		bl.TypeHint = hint
+		tc.Visit(bl)
+		if gotType, _ := bl.Type.(typ.Type); gotType != typ.PrimitiveBoolean {
+			t.Errorf("hint %s: bl.Type = %v, want PrimitiveBoolean", hint.Representation(), bl.Type)
+		}
+	}
+}
+
 func TestVisitCharacterLiteral(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	cl := &ast.CharacterLiteral{Value: "a"}
@@ -108,13 +97,26 @@ func TestVisitCharacterLiteral(t *testing.T) {
 	}
 }
 
-func TestVisitNullLiteral_DefaultsToInt(t *testing.T) {
+// TestVisitNullLiteral_NoHintIsAmbiguous pins runescript 0.9.7 (RuneScriptTS
+// 257f2e3): a null literal with no type hint is MetaError plus
+// NULL_AMBIGUOUS. This test used to be ..._DefaultsToInt and pinned the 0.9.6
+// behaviour, where it silently became an int.
+func TestVisitNullLiteral_NoHintIsAmbiguous(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	nl := &ast.NullLiteral{}
 	tc.Visit(nl)
 	gotType, _ := nl.Type.(typ.Type)
-	if gotType != typ.PrimitiveInt {
-		t.Errorf("nl.Type = %v, want PrimitiveInt", nl.Type)
+	if gotType != typ.MetaError {
+		t.Errorf("nl.Type = %v, want MetaError", nl.Type)
+	}
+	found := false
+	for _, d := range tc.diagnostics.List() {
+		if strings.Contains(d.Message, "Cannot infer type of 'null' from context.") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected MessageNullAmbiguous; got %v", tc.diagnostics.List())
 	}
 }
 

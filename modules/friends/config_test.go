@@ -12,7 +12,7 @@ func validConfig() Config {
 		Enable:                  true,
 		GRPCListenPort:          2005,
 		WorldPlayerLimit:        2000,
-		NodeProfile:             "main",
+		Profile:                 "main",
 		GracefulShutdownTimeout: defaultGracefulStopBound,
 	}
 }

@@ -1,8 +1,6 @@
 package script
 
 import (
-	"strconv"
-
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
@@ -17,37 +15,37 @@ func varOperandID(s *ScriptState) int {
 // varnType, varpType and varsType answer the type of the var the operand
 // names, or the error TS's validator throws for an id that names none
 // (`check(state.intOperand & 0xffff, VarNpcValid)` and its two siblings,
-// CoreOps.ts:33,49,69,85,258,268 @e1dea19f). A nil Configs — a unit fixture; TS has no such
+// CoreOps.ts @1d25566c). A nil Configs — a unit fixture; TS has no such
 // state — is every id being a valid int var.
-func (s *ScriptState) varnType(id int) (objtype.ScriptVarType, error) {
+func (s *ScriptState) varnType(id int, op string) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
 		return objtype.ScriptVarTypeInt, nil
 	}
 	typ, ok := s.Configs.VarnType(id)
 	if !ok {
-		return typ, errConfigType("Varn", id)
+		return typ, errConfigInput("Varn", id)
 	}
 	return typ, nil
 }
 
-func (s *ScriptState) varpType(id int) (objtype.ScriptVarType, bool, error) {
+func (s *ScriptState) varpType(id int, op string) (objtype.ScriptVarType, bool, error) {
 	if s.Configs == nil {
 		return objtype.ScriptVarTypeInt, false, nil
 	}
 	typ, protect, ok := s.Configs.VarpType(id)
 	if !ok {
-		return typ, false, errConfigType("Varp", id)
+		return typ, false, errConfigInput("Varp", id)
 	}
 	return typ, protect, nil
 }
 
-func (s *ScriptState) varsType(id int) (objtype.ScriptVarType, error) {
+func (s *ScriptState) varsType(id int, op string) (objtype.ScriptVarType, error) {
 	if s.Configs == nil {
 		return objtype.ScriptVarTypeInt, nil
 	}
 	typ, ok := s.Configs.VarsType(id)
 	if !ok {
-		return typ, errConfigType("Vars", id)
+		return typ, errConfigInput("Vars", id)
 	}
 	return typ, nil
 }
@@ -62,21 +60,22 @@ func varSecondary(s *ScriptState) bool {
 	return (s.intOperand()>>16)&0x1 == 1
 }
 
-// errNoVarEntity is the throw of PUSH_VARP / POP_VARP / PUSH_VARN / POP_VARN
-// for an entity that is not bound (CoreOps.ts:29-31, 45-47, 65-67, 81-83
-// @e1dea19f): `No ${secondary ? 'secondary' : 'primary'} active_player.`
-// (or active_npc).
-func errNoVarEntity(secondary bool, entity string) error {
-	which := "primary"
-	class := ErrNoActivePlayer
+// errNoVarPlayer and errNoVarNpc are the var opcodes' own throws for an
+// unbound player / npc — they read state._activePlayer / _activeNpc
+// themselves, not through the getters (CoreOps.ts:30, :46, :66, :78, :97,
+// :113 @1d25566c).
+func errNoVarPlayer(secondary bool) error {
 	if secondary {
-		which = "secondary"
-		class = ErrNoActivePlayer2
+		return throwAs(ErrNoActivePlayer2, "No secondary active_player.")
 	}
-	if entity == "npc" {
-		class = ErrNoActiveNpc
+	return throwAs(ErrNoActivePlayer, "No primary active_player.")
+}
+
+func errNoVarNpc(secondary bool) error {
+	if secondary {
+		return throwAs(ErrNoActiveNpc, "No secondary active_npc.")
 	}
-	return refErr(class, "No "+which+" active_"+entity+".")
+	return throwAs(ErrNoActiveNpc, "No primary active_npc.")
 }
 
 // handlePushVarp reads per-player variable `id` from the active player
@@ -88,10 +87,10 @@ func handlePushVarp(s *ScriptState) error {
 		player = s.Self2
 	}
 	if player == nil {
-		return errNoVarEntity(varSecondary(s), "player")
+		return errNoVarPlayer(varSecondary(s))
 	}
 	id := varOperandID(s)
-	typ, _, err := s.varpType(id)
+	typ, _, err := s.varpType(id, "PUSH_VARP")
 	if err != nil {
 		return err
 	}
@@ -122,22 +121,17 @@ func handlePopVarp(s *ScriptState) error {
 		protectFlag = PtrProtectedActivePlayer2
 	}
 	if player == nil {
-		return errNoVarEntity(secondary, "player")
+		return errNoVarPlayer(secondary)
 	}
 	id := varOperandID(s)
-	typ, protect, err := s.varpType(id)
+	typ, protect, err := s.varpType(id, "POP_VARP")
 	if err != nil {
 		return err
 	}
 	if protect && s.Pointers&protectFlag == 0 {
-		// TS CoreOps.ts:50-52: `%${varpType.debugname} requires protected access`
-		name := strconv.Itoa(id)
-		if named, ok := s.Configs.(interface{ VarpName(id int) (string, bool) }); ok {
-			if n, ok := named.VarpName(id); ok {
-				name = printName(n)
-			}
-		}
-		return refErr(ErrScriptNotProtected, "%"+name+" requires protected access")
+		// `%${varpType.debugname} requires protected access`
+		// (CoreOps.ts:51 @1d25566c)
+		return throwAs(ErrScriptNotProtected, "%%%s requires protected access", s.Configs.VarpName(id))
 	}
 	if typ == objtype.ScriptVarTypeString {
 		player.SetVarpString(id, s.PopString())
@@ -167,7 +161,7 @@ func handlePushVars(s *ScriptState) error {
 		return ErrNoWorld
 	}
 	id := varOperandID(s)
-	typ, err := s.varsType(id)
+	typ, err := s.varsType(id, "PUSH_VARS")
 	if err != nil {
 		return err
 	}
@@ -189,7 +183,7 @@ func handlePopVars(s *ScriptState) error {
 		return ErrNoWorld
 	}
 	id := varOperandID(s)
-	typ, err := s.varsType(id)
+	typ, err := s.varsType(id, "POP_VARS")
 	if err != nil {
 		return err
 	}
@@ -210,10 +204,10 @@ func handlePushVarn(s *ScriptState) error {
 		npc = s.OtherActiveNpc
 	}
 	if npc == nil {
-		return errNoVarEntity(varSecondary(s), "npc")
+		return errNoVarNpc(varSecondary(s))
 	}
 	id := varOperandID(s)
-	typ, err := s.varnType(id)
+	typ, err := s.varnType(id, "PUSH_VARN")
 	if err != nil {
 		return err
 	}
@@ -234,10 +228,10 @@ func handlePopVarn(s *ScriptState) error {
 		npc = s.OtherActiveNpc
 	}
 	if npc == nil {
-		return errNoVarEntity(varSecondary(s), "npc")
+		return errNoVarNpc(varSecondary(s))
 	}
 	id := varOperandID(s)
-	typ, err := s.varnType(id)
+	typ, err := s.varnType(id, "POP_VARN")
 	if err != nil {
 		return err
 	}

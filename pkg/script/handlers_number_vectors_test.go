@@ -2,6 +2,7 @@ package script
 
 import (
 	_ "embed"
+	"math"
 	"testing"
 )
 
@@ -10,11 +11,15 @@ var (
 	numberOpsVectors string
 )
 
-// At this pin the vectors were produced under bun (JavaScriptCore), the
-// runtime Engine-TS e1dea19f runs on. Its Math.pow agrees with Go's math.Pow
-// on every POW row, the five of 2^53 and more included — the rows rev-274,
-// generated under node (V8), has to set aside as "pow-libm". Nothing is set
-// aside here.
 func TestNumberOps_ReferenceVectors(t *testing.T) {
-	replayVectors(t, numberOpsVectors, &vecOptions{rows: 1320})
+	replayVectors(t, numberOpsVectors, &vecOptions{
+		rows: 1322,
+		deviation: func(fx *vecFixture, got, want string) string {
+			if fx.row.op == "POW" && math.Abs(math.Pow(float64(fx.row.ints[0]), float64(fx.row.ints[1]))) >= 1<<53 {
+				return "pow-libm"
+			}
+			return ""
+		},
+		want: map[string]int{"pow-libm": 5},
+	})
 }

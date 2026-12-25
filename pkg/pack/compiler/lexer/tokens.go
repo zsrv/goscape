@@ -65,7 +65,7 @@ const (
 	// Literals (RuneScriptLexer.g4:49-56)
 	INTEGER_LITERAL // -? Digit+
 	HEX_LITERAL     // 0[xX] [0-9a-fA-F]+
-	BIN_LITERAL     // 0[bB] [01]+ — never produced: no such rule in the 0.9.4 grammar (see consumeNumericOrIdentifier)
+	BIN_LITERAL     // 0[bB] [01]+
 	COORD_LITERAL   // 5-group N_N_N_N_N
 	MAPZONE_LITERAL // 3-group N_N_N
 	BOOLEAN_LITERAL // true | false

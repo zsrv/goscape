@@ -27,32 +27,22 @@ func newHandleConnTestServer(t *testing.T) *Server {
 	return s
 }
 
-// panicReadFakeConn panics on first Read — a stand-in for any connection
+// panicReadConn panics on first Read — a stand-in for any connection
 // whose bytes drive the RS2 packet readers into their documented
-// panic-on-underflow behavior (gap-login-wire-1). Write/Close are
-// non-blocking no-ops rather than a real net.Pipe peer: at rev-225 (pre
-// rev-244 B3), handleTCPConn still sends an 8-byte connect-time seed
-// before entering its read loop (TcpServer.ts:24-27), so a net.Pipe conn
-// with a non-draining peer would block forever on that seed write and
-// never reach the Read that panics.
-type panicReadFakeConn struct{}
+// panic-on-underflow behavior (gap-login-wire-1).
+type panicReadConn struct{ net.Conn }
 
-func (panicReadFakeConn) Read([]byte) (int, error)         { panic("malformed login packet") }
-func (panicReadFakeConn) Write(b []byte) (int, error)      { return len(b), nil }
-func (panicReadFakeConn) Close() error                     { return nil }
-func (panicReadFakeConn) LocalAddr() net.Addr              { return dummyAddr{} }
-func (panicReadFakeConn) RemoteAddr() net.Addr             { return dummyAddr{} }
-func (panicReadFakeConn) SetDeadline(time.Time) error      { return nil }
-func (panicReadFakeConn) SetReadDeadline(time.Time) error  { return nil }
-func (panicReadFakeConn) SetWriteDeadline(time.Time) error { return nil }
+func (panicReadConn) Read([]byte) (int, error) { panic("malformed login packet") }
 
 func TestHandleConn_ContainsPanic(t *testing.T) {
 	s := newHandleConnTestServer(t)
+	client, server := net.Pipe()
+	defer client.Close()
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.HandleConn(panicReadFakeConn{}) // pre-fix: panics the test binary
+		s.HandleConn(panicReadConn{server}) // pre-fix: panics the test binary
 	}()
 	select {
 	case <-done:
@@ -97,18 +87,29 @@ func (eofConn) SetReadDeadline(time.Time) error  { return nil }
 func (eofConn) SetWriteDeadline(time.Time) error { return nil }
 
 // TestHandleConn_ShutdownRace exercises the admissionGateMu admission gate:
-// many HandleConn calls race one shutdown transition, all released by a
-// single start channel (no sleeps). The shutdown goroutine mirrors exactly
-// the gate-relevant slice of Server.Shutdown — close(s.quit) under
-// admissionGateMu, then tcpWg.Wait() — because full Shutdown needs a live
-// tcpListener and tick plumbing the minimal test Server lacks. Pre-mutex,
-// this interleaving could Add(1) concurrently with a Wait that had observed
-// a transient zero counter (WaitGroup misuse: possible panic, early Wait
-// return, and a data race under -race). The test asserts no panic, no
-// race, and that Wait completes — i.e. every admitted connection is
-// observed by the Wait.
+// many HandleConn calls race one real s.Shutdown() call, all released by a
+// single start channel (no sleeps). Built on newChattyShutdownTestServer
+// (real listener + serveTCP, server_shutdown_test.go) rather than
+// newHandleConnTestServer's minimal Server, so this drives the genuine
+// Shutdown — close(s.quit) under admissionGateMu, closeLiveConns, tcpWg.Wait,
+// and the rest — instead of a hand-rolled mirror of just its gate-relevant
+// lines. The old mirror pinned only HandleConn's side of the admission
+// protocol: it could not detect a future removal of Shutdown's own
+// admissionGateMu usage (reviewer finding T3-minor, Arc 28 ledger). This
+// test exercises the real Shutdown path end-to-end, closing that
+// structural gap ("never calls the real Shutdown"). NOTE: this harness's
+// tcpWg floor registration (held by serveTCP for the server's lifetime)
+// plus eofConn's immediate-EOF reads mean it does NOT reliably
+// discriminate an admissionGateMu-removal regression in Shutdown at
+// default scheduling — a diagnostic scheduling-delay experiment proved
+// the guarded race is real; see .superpowers/sdd/task-11-report.md
+// (arch-29.11). Pre-mutex, this interleaving could Add(1) concurrently
+// with a Wait that had observed a transient zero counter (WaitGroup
+// misuse: possible panic, early Wait return, and a data race under
+// -race). The test asserts no panic, no race, and that Shutdown
+// completes — i.e. every admitted connection is observed by its tcpWg.Wait.
 func TestHandleConn_ShutdownRace(t *testing.T) {
-	s := newHandleConnTestServer(t)
+	s := newChattyShutdownTestServer(t)
 
 	const conns = 64
 	start := make(chan struct{})
@@ -124,10 +125,7 @@ func TestHandleConn_ShutdownRace(t *testing.T) {
 	go func() {
 		defer close(shutdownDone)
 		<-start
-		s.admissionGateMu.Lock()
-		close(s.quit)
-		s.admissionGateMu.Unlock()
-		s.tcpWg.Wait()
+		s.Shutdown()
 	}()
 
 	close(start)
@@ -135,6 +133,6 @@ func TestHandleConn_ShutdownRace(t *testing.T) {
 	select {
 	case <-shutdownDone:
 	case <-time.After(5 * time.Second):
-		t.Fatal("shutdown-side tcpWg.Wait did not complete")
+		t.Fatal("Shutdown did not complete")
 	}
 }

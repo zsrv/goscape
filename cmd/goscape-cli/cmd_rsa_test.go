@@ -2,15 +2,13 @@ package main
 
 import (
 	"bytes"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/io/protocol"
+	"github.com/zsrv/goscape/pkg/util/pemtoken"
 )
 
 func TestRunRSAInfo_DefaultKey(t *testing.T) {
@@ -66,16 +64,8 @@ func TestRunRSAGen_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read public.pem: %v", err)
 	}
-	block, _ := pem.Decode(pubBytes)
-	if block == nil {
-		t.Fatal("public.pem has no PEM block")
-	}
-	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		t.Fatalf("public.pem not a PKIX key: %v", err)
-	}
-	if _, ok := pub.(*rsa.PublicKey); !ok {
-		t.Error("public.pem is not an RSA public key")
+	if _, err := pemtoken.Token(pubBytes, "host"); err != nil {
+		t.Errorf("public.pem not usable as ondemand pub_pem: %v", err)
 	}
 }
 

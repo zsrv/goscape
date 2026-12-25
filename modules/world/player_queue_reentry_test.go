@@ -12,9 +12,8 @@ import (
 //
 // The expected visit orders in TestLinkListWalk_MatchesTSLinkList are
 // OBSERVATIONS: they were produced by running the real
-// Engine-TS src/datastruct/LinkList.ts + Linkable.ts under a JS runtime (the
-// two files are byte-identical at this pin, e1dea19f, and at the later pin
-// the run was made on), iterating with `for (const node of list.all())` and — like
+// Engine-TS src/datastruct/LinkList.ts + Linkable.ts (pin 1d25566c) under a
+// JS runtime, iterating with `for (const node of list.all())` and — like
 // Player.processQueue — unlinking the current node before running its
 // "script". Each scenario's script appends and/or unlinks other nodes.
 //
@@ -136,8 +135,7 @@ func queueTestPlayer(t *testing.T, run func(s *Server, p *Player, f *script.Scri
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.slot = 1
-	s.players[1] = p
-	s.addToLoop(p)
+	s.players.set(1, p)
 	fired := &[]string{}
 	s.runScriptFn = func(f *script.ScriptFile, _ script.ActivePlayer, _ any, _ script.ServerTriggerType, _ bool, _ []int, _ []string) {
 		*fired = append(*fired, f.Name)
@@ -205,7 +203,7 @@ func TestProcessPlayerQueue_SelfRequeueWithDelay(t *testing.T) {
 }
 
 // TestProcessPlayerQueue_AppendWhileEarlierEntryFires is the "queue speedup"
-// the TS comment calls authentic (Player.ts:872-876): queued while a
+// the TS comment calls authentic (Player.ts:892-896): queued while a
 // NON-last entry runs, the new entry is reached in the same pass.
 func TestProcessPlayerQueue_AppendWhileEarlierEntryFires(t *testing.T) {
 	sfA := &script.ScriptFile{Name: "A"}

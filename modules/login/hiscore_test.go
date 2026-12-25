@@ -124,23 +124,48 @@ func TestUpdateHiscores_StaffSkip(t *testing.T) {
 	}
 }
 
-func TestUpdateHiscores_BannedSkip(t *testing.T) {
+// TestUpdateHiscores_BannedGate pins the 254-pin contract (TS
+// LoginServer.ts:27-29 @2e3bcf43 — the banned gate 245.2 reverted is
+// RE-ADDED):
+//
+//	if (account.banned_until !== null && new Date(account.banned_until) >= new Date()) {
+//	    return;
+//	}
+//
+// Currently-banned accounts are skipped; an EXPIRED ban exports normally.
+func TestUpdateHiscores_BannedGate(t *testing.T) {
 	db := createTestDB(t)
-	id := int(insertTestAccount(t, db, "banned", "pw"))
-	if err := setAccountBanned(t.Context(), db, "banned", time.Now().UTC().Add(24*time.Hour)); err != nil {
-		t.Fatalf("setAccountBanned: %v", err)
-	}
-	acct, _ := accountByUsername(t.Context(), db, "banned", "main")
 
 	var levels [objtype.PlayerStatCount]int
 	for i := range levels {
 		levels[i] = 50
 	}
-	if err := updateHiscores(t.Context(), db, acct, makeSaveWithStats(0, statsForLevels(levels)), "main"); err != nil {
+	xps := statsForLevels(levels)
+
+	// Active ban (24h in the future) → skipped.
+	id := int(insertTestAccount(t, db, "banned", "pw"))
+	if err := setAccountBanned(t.Context(), db, "banned", time.Now().UTC().Add(24*time.Hour)); err != nil {
+		t.Fatalf("setAccountBanned: %v", err)
+	}
+	acct, _ := accountByUsername(t.Context(), db, "banned", "main")
+	if err := updateHiscores(t.Context(), db, acct, makeSaveWithStats(0, xps), "main"); err != nil {
 		t.Fatalf("updateHiscores: %v", err)
 	}
 	if _, _, _, found := queryHiscoreRow(t, db, "hiscore_large", id, 0); found {
-		t.Error("actively-banned account must be excluded from hiscores")
+		t.Error("hiscore_large row present for actively-banned account — 2e3bcf43 skips banned accounts")
+	}
+
+	// Expired ban (24h in the past) → exported normally.
+	id2 := int(insertTestAccount(t, db, "exbanned", "pw"))
+	if err := setAccountBanned(t.Context(), db, "exbanned", time.Now().UTC().Add(-24*time.Hour)); err != nil {
+		t.Fatalf("setAccountBanned: %v", err)
+	}
+	acct2, _ := accountByUsername(t.Context(), db, "exbanned", "main")
+	if err := updateHiscores(t.Context(), db, acct2, makeSaveWithStats(0, xps), "main"); err != nil {
+		t.Fatalf("updateHiscores: %v", err)
+	}
+	if _, _, _, found := queryHiscoreRow(t, db, "hiscore_large", id2, 0); !found {
+		t.Error("hiscore_large row missing for expired-ban account — only ACTIVE bans skip (banned_until >= now)")
 	}
 }
 

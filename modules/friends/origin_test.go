@@ -9,25 +9,27 @@ import (
 )
 
 // TestPrivateMessage_EnvelopeCarriesOrigin pins the two origin fields on the
-// relayed-PM event. The configured profile is deliberately NOT the "main"
-// default, so a site that hard-codes the default instead of reading
-// friends.node_profile fails here. PrivateMessageRequest carries no profile
-// of its own on this revision, and this friends server serves exactly one
-// profile (WorldConnect rejects a world whose profile differs), so the
-// originating world's profile — what the envelope describes — is
-// h.cfg.NodeProfile.
+// relayed-PM event. The request profile is deliberately NOT the "main"
+// default and differs from h.cfg.Profile, because the envelope describes the
+// ORIGINATING world (its world_id is req.WorldId too), and the world sends
+// its own world.node_profile on every PrivateMessageRequest. WorldConnect
+// makes the two equal in production by rejecting a mismatch; reading the
+// request keeps the event correct regardless.
 func TestPrivateMessage_EnvelopeCarriesOrigin(t *testing.T) {
 	cap := &captureEmitter{}
 	telemetry.Set(cap)
 	t.Cleanup(telemetry.Reset)
 
 	h := newTestHandler(t)
-	h.cfg.NodeProfile = "beta"
-	seedAccount(t, h.repo.db, 0xAAAA)
-	seedAccount(t, h.repo.db, 0xBBBB)
+	if h.cfg.Profile == "beta" {
+		t.Fatal("fixture profile must differ from the request profile for this test to mean anything")
+	}
+	seedAccount(t, h.repos.db, 0xAAAA)
+	seedAccount(t, h.repos.db, 0xBBBB)
 
 	if _, err := h.PrivateMessage(t.Context(), &friendspb.PrivateMessageRequest{
 		WorldId:          7,
+		Profile:          "beta",
 		Username37:       0xAAAA,
 		TargetUsername37: 0xBBBB,
 		PmId:             1,
@@ -45,6 +47,6 @@ func TestPrivateMessage_EnvelopeCarriesOrigin(t *testing.T) {
 		t.Errorf("Revision = %d, want %d (revision.Expected)", env.Revision, uint32(revision.Expected))
 	}
 	if env.Profile != "beta" {
-		t.Errorf("Profile = %q, want %q (friends.node_profile)", env.Profile, "beta")
+		t.Errorf("Profile = %q, want %q (the originating world's profile)", env.Profile, "beta")
 	}
 }

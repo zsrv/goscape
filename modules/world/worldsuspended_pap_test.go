@@ -82,7 +82,7 @@ func TestResumeOrFinish_WorldSuspended_ClearsActiveScriptUnblocksCanAccess(t *te
 	p.delayed = false
 	p.modalState = modalStateNone
 
-	s.resumeOrFinish(state, p, state.Pointers&script.PtrProtectedActivePlayer != 0)
+	s.resumeOrFinish(state, p, true)
 
 	// Primary assertion: CanAccess must be true post-WorldSuspended.
 	// Pre-fix this was false (activeScript non-nil + PAP → CanAccess blocked).

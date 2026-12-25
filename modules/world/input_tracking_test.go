@@ -5,419 +5,276 @@ import (
 	"net"
 	"testing"
 
-	io2 "github.com/zsrv/goscape/pkg/io/isaac"
+	isaac "github.com/zsrv/goscape/pkg/io/isaac"
+	"github.com/zsrv/goscape/pkg/io/packet"
+	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/util/random"
 )
 
-// inputTrackingTestSetup wires a Player against a Server with
-// recordingBridges. Returns the tracking entity, player, the
-// client-side test pipe, and the recorder.
+// inputTrackingTestSetup wires a Player with an empty InputTracking against a
+// Server that records its bridge calls, and returns the client's end of the
+// connection as well.
 func inputTrackingTestSetup(t *testing.T) (*InputTracking, *Player, net.Conn, *recordingBridges) {
 	t.Helper()
 	s := newTestServer(t)
-	p, cc := newTestPlayer(t)
+	p, conn := newTestPlayer(t)
 	p.client.server = s
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	p.client.encryptor = isaac.New([4]uint32{1, 2, 3, 4})
 	rec := installRecordingBridges(s)
-	tt := &InputTracking{player: p}
-	return tt, p, cc, rec
+	p.input = &InputTracking{player: p}
+	return p.input, p, conn, rec
 }
 
-// TestInputTrackingIsActiveMatrix pins the 4 corners of IsActive.
-func TestInputTrackingIsActiveMatrix(t *testing.T) {
+func TestInputTrackingIsActive(t *testing.T) {
+	cases := []struct {
+		name    string
+		tick    int
+		waiting bool
+		want    bool
+	}{
+		{"before the session", 99, false, false},
+		{"its first tick", 100, false, true},
+		{"in the middle", 150, false, true},
+		{"its last tick", 200, false, true},
+		{"after it", 201, false, false},
+		{"after it, waiting for the last report", 201, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := &InputTracking{startTrackingAt: 100, endTrackingAt: 200, waitingForRemainingData: tc.waiting}
+			if got := in.IsActive(tc.tick); got != tc.want {
+				t.Errorf("IsActive(%d) = %v, want %v", tc.tick, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestInputTrackingSession walks one player through a whole session: the two
+// packets the server sends and the ticks it sends them on
+// (TS InputTracking.onCycle @6a3536c5).
+func TestInputTrackingSession(t *testing.T) {
+	in, p, conn, _ := inputTrackingTestSetup(t)
+	p.client.server.cfg.NodeDebug = true // no logout for the missing report
+	in.startTrackingAt, in.endTrackingAt = 200, 200+inputTrackingTime
+
+	received := drainConn(t, conn)
+	for tick := range 600 {
+		in.OnCycle(tick)
+		switch tick {
+		case 199:
+			if in.enabled {
+				t.Error("tracking on before its tick")
+			}
+		case 200:
+			if !in.enabled || in.endTrackingAt != 350 {
+				t.Errorf("tick 200: enabled %v, end %d; want true, 350", in.enabled, in.endTrackingAt)
+			}
+		case 350:
+			if in.enabled || !in.waitingForRemainingData || in.endTrackingAt != 350 {
+				t.Errorf("tick 350: enabled %v waiting %v end %d", in.enabled, in.waitingForRemainingData, in.endTrackingAt)
+			}
+			lo, hi := 350+inputTrackingRate-inputTrackingJitterRange, 350+inputTrackingRate+inputTrackingJitterRange
+			if in.startTrackingAt < lo || in.startTrackingAt > hi {
+				t.Errorf("next session at %d, want within [%d, %d]", in.startTrackingAt, lo, hi)
+			}
+			in.startTrackingAt = 10_000 // one session is enough here
+		case 350 + inputTrackingLeeway:
+			if !in.waitingForRemainingData {
+				t.Error("the wait for the last report ended a tick early")
+			}
+		case 350 + inputTrackingLeeway + 1:
+			if in.waitingForRemainingData {
+				t.Error("still waiting for the last report")
+			}
+		}
+	}
+	p.client.flushWrite()
+	got := <-received
+
+	enc := isaac.New([4]uint32{1, 2, 3, 4})
+	want := []byte{
+		byte(uint32(gameserver.OpEnableTracking.Opcode) + enc.GetNext()),
+		byte(uint32(gameserver.OpFinishTracking.Opcode) + enc.GetNext()),
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("sent % x, want % x (ENABLE_TRACKING, FINISH_TRACKING)", got, want)
+	}
+}
+
+func TestInputTrackingSubmitEvents(t *testing.T) {
 	cases := []struct {
 		name        string
-		currentTick int
-		startAt     int
-		endAt       int
-		waiting     bool
-		want        bool
+		seen        bool
+		submit      bool
+		nodeDebug   bool
+		reports     [][]byte
+		want        []byte // submitted to the logger
+		wantIdleOut bool
 	}{
-		{"pre-window", 99, 100, 200, false, false},
-		{"on-start", 100, 100, 200, false, true},
-		{"mid-window", 150, 100, 200, false, true},
-		{"on-end", 200, 100, 200, false, true},
-		{"post-window", 201, 100, 200, false, false},
-		{"post-window-but-waiting", 201, 100, 200, true, true},
-		{"pre-window-but-waiting", 99, 100, 200, true, true},
+		// `recordedBlobs[0]`: the first report only.
+		{name: "wanted", seen: true, submit: true, reports: [][]byte{{1, 2}, {3}}, want: []byte{1, 2}},
+		{name: "not wanted", seen: true, reports: [][]byte{{1}}},
+		{name: "no report", wantIdleOut: true},
+		{name: "no report, debug world", nodeDebug: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt, _, _, _ := inputTrackingTestSetup(t)
-			tt.startTrackingAt = tc.startAt
-			tt.endTrackingAt = tc.endAt
-			tt.waitingForRemainingData = tc.waiting
-			got := tt.IsActive(tc.currentTick)
-			if got != tc.want {
-				t.Errorf("IsActive(%d) startAt=%d endAt=%d waiting=%v: got %v, want %v",
-					tc.currentTick, tc.startAt, tc.endAt, tc.waiting, got, tc.want)
+			in, p, _, rec := inputTrackingTestSetup(t)
+			s := p.client.server
+			s.cfg.NodeDebug = tc.nodeDebug
+			p.submitInput = tc.submit
+			in.hasSeenReport, in.waitingForRemainingData = tc.seen, true
+			for _, r := range tc.reports {
+				in.Record(r)
+			}
+
+			in.submitEvents()
+
+			switch {
+			case tc.want == nil && len(rec.inputTracks) != 0:
+				t.Errorf("submitted %v, want nothing", rec.inputTracks)
+			case tc.want != nil && (len(rec.inputTracks) != 1 || !bytes.Equal(rec.inputTracks[0].buf, tc.want)):
+				t.Errorf("submitted %v, want one recording % x", rec.inputTracks, tc.want)
+			}
+			if p.requestIdleLogout != tc.wantIdleOut {
+				t.Errorf("requestIdleLogout = %v, want %v", p.requestIdleLogout, tc.wantIdleOut)
+			}
+			if logged := len(s.sessionLogs) == 1; logged != tc.wantIdleOut {
+				t.Errorf("session logs: %v", s.sessionLogs)
+			} else if logged && s.sessionLogs[0].Event != "Client did not submit an input tracking report" {
+				t.Errorf("session log: %q", s.sessionLogs[0].Event)
+			}
+			if in.waitingForRemainingData || in.hasSeenReport || in.recordedBlobs != nil || in.recordedBlobsSizeTotal != 0 {
+				t.Errorf("state after the session: %+v, want it cleared", in)
 			}
 		})
 	}
 }
 
-// TestInputTrackingShouldSubmitTrackingDetailsMatrix pins the 2x2 OR
-// of (player.submitInput, cfg.NodeSubmitInput).
-func TestInputTrackingShouldSubmitTrackingDetailsMatrix(t *testing.T) {
-	cases := []struct {
-		name         string
-		playerSubmit bool
-		cfgSubmit    bool
-		want         bool
-	}{
-		{"both-false", false, false, false},
-		{"player-only", true, false, true},
-		{"cfg-only", false, true, true},
-		{"both-true", true, true, true},
+// TestInputTrackingReportedAfterTheLastReport: a player whose input becomes
+// wanted after the client's last report has a report seen and none recorded.
+// TS indexes the empty array, throws and logs the player out; so do we.
+func TestInputTrackingReportedAfterTheLastReport(t *testing.T) {
+	in, p, conn, rec := inputTrackingTestSetup(t)
+	drainConn(t, conn)
+	s := p.client.server
+	p.client.state = ClientStateGame
+	in.hasSeenReport, in.waitingForRemainingData = true, true
+	in.endTrackingAt = 100
+	p.submitInput = true
+
+	func() {
+		defer recoverPlayer(p, "processIn", s.log)
+		p.processIn(100 + inputTrackingLeeway + 1)
+	}()
+
+	if len(rec.inputTracks) != 0 {
+		t.Errorf("submitted %v, want nothing", rec.inputTracks)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tt, p, _, _ := inputTrackingTestSetup(t)
-			p.submitInput = tc.playerSubmit
-			p.client.server.cfg.NodeSubmitInput = tc.cfgSubmit
-			got := tt.ShouldSubmitTrackingDetails()
-			if got != tc.want {
-				t.Errorf("ShouldSubmitTrackingDetails: playerSubmit=%v cfgSubmit=%v: got %v, want %v",
-					tc.playerSubmit, tc.cfgSubmit, got, tc.want)
-			}
-		})
+	if p.client.connected() {
+		t.Error("the player is still connected")
 	}
 }
 
-// TestInputTrackingRecord pins blob accumulation and size totalisation.
-func TestInputTrackingRecord(t *testing.T) {
-	tt, _, _, _ := inputTrackingTestSetup(t)
-	tt.Record([]byte{1, 2, 3})
-	tt.Record([]byte{4, 5})
-	if got, want := len(tt.recordedBlobs), 2; got != want {
-		t.Errorf("recordedBlobs len: got %d, want %d", got, want)
-	}
-	if got, want := tt.recordedBlobsSizeTotal, 5; got != want {
-		t.Errorf("recordedBlobsSizeTotal: got %d, want %d", got, want)
-	}
-	if !bytes.Equal(tt.recordedBlobs[0], []byte{1, 2, 3}) {
-		t.Errorf("recordedBlobs[0]: got %x, want 010203", tt.recordedBlobs[0])
-	}
-}
-
-// TestInputTrackingEnable pins enable's state transitions and the
-// EnableTracking server-packet write.
-func TestInputTrackingEnable(t *testing.T) {
-	tt, p, cc, _ := inputTrackingTestSetup(t)
-	tt.enabled = false
-	tt.startTrackingAt = 1000 // will be overwritten to currentTick
-
-	received := drainConn(t, cc)
-	tt.enable(500)
-	p.client.flushWrite()
-	got := <-received
-
-	if !tt.enabled {
-		t.Error("enabled: must be true after enable()")
-	}
-	if want := 500; tt.startTrackingAt != want {
-		t.Errorf("startTrackingAt: got %d, want %d (currentTick at enable)", tt.startTrackingAt, want)
-	}
-	if want := 500 + inputTrackingTime; tt.endTrackingAt != want {
-		t.Errorf("endTrackingAt: got %d, want %d", tt.endTrackingAt, want)
-	}
-
-	// Verify EnableTracking packet was written. OpEnableTracking has 0 payload
-	// so the wire is a single ISAAC-encrypted byte.
-	if len(got) != 1 {
-		t.Fatalf("client out: got %d bytes, want 1 (EnableTracking opcode)", len(got))
-	}
-	// Decode the ISAAC-encrypted byte against a parallel encryptor seeded
-	// the same way to verify the opcode.
-	parallel := io2.New([4]uint32{1, 2, 3, 4})
-	wantByte := byte((226 + parallel.GetNext()) & 0xff)
-	if got[0] != wantByte {
-		t.Errorf("EnableTracking opcode (encrypted): got %d, want %d", got[0], wantByte)
-	}
-}
-
-// TestInputTrackingEnableIdempotent pins that calling enable() when
-// already enabled is a no-op.
-func TestInputTrackingEnableIdempotent(t *testing.T) {
-	tt, p, cc, _ := inputTrackingTestSetup(t)
-	tt.enabled = true
-	tt.startTrackingAt = 100
-	tt.endTrackingAt = 250
-
-	received := drainConn(t, cc)
-	tt.enable(500)
-	p.client.flushWrite()
-	got := <-received
-
-	if want := 100; tt.startTrackingAt != want {
-		t.Errorf("startTrackingAt should not change: got %d, want %d", tt.startTrackingAt, want)
-	}
-	if len(got) != 0 {
-		t.Errorf("idempotent enable should not write: got %d bytes", len(got))
-	}
-}
-
-// TestInputTrackingDisable pins disable's state transitions and the
-// FinishTracking server-packet write.
-func TestInputTrackingDisable(t *testing.T) {
-	tt, p, cc, _ := inputTrackingTestSetup(t)
-	tt.enabled = true
-	tt.startTrackingAt = 100
-	tt.endTrackingAt = 250
-
-	received := drainConn(t, cc)
-	tt.disable(300)
-	p.client.flushWrite()
-	got := <-received
-
-	if tt.enabled {
-		t.Error("enabled: must be false after disable()")
-	}
-	if !tt.waitingForRemainingData {
-		t.Error("waitingForRemainingData: must be true after disable()")
-	}
-	if want := 300; tt.endTrackingAt != want {
-		t.Errorf("endTrackingAt: got %d, want %d (currentTick at disable)", tt.endTrackingAt, want)
-	}
-	// startTrackingAt rescheduled to a future tick — exact value depends on
-	// jitter, but it must be in [300+inputTrackingRate-15, 300+inputTrackingRate+15].
-	wantMin := 300 + inputTrackingRate - inputTrackingJitterRange
-	wantMax := 300 + inputTrackingRate + inputTrackingJitterRange
-	if tt.startTrackingAt < wantMin || tt.startTrackingAt > wantMax {
-		t.Errorf("startTrackingAt: got %d, want in [%d, %d]", tt.startTrackingAt, wantMin, wantMax)
-	}
-
-	// FinishTracking packet was written (OpFinishTracking = 133, 0-payload = 1 wire byte).
-	if len(got) != 1 {
-		t.Fatalf("client out: got %d bytes, want 1 (FinishTracking opcode)", len(got))
-	}
-}
-
-// TestInputTrackingDisableIdempotent pins that disable() when already
-// disabled is a no-op.
-func TestInputTrackingDisableIdempotent(t *testing.T) {
-	tt, p, cc, _ := inputTrackingTestSetup(t)
-	tt.enabled = false
-
-	received := drainConn(t, cc)
-	tt.disable(300)
-	p.client.flushWrite()
-	got := <-received
-
-	if tt.waitingForRemainingData {
-		t.Error("waitingForRemainingData should not be set on no-op disable")
-	}
-	if len(got) != 0 {
-		t.Errorf("idempotent disable should not write: got %d bytes", len(got))
-	}
-}
-
-// TestInputTrackingSubmitEventsMatrix pins all 4 branches of
-// submitEvents (TS InputTracking.submitEvents at lines 140-158).
-func TestInputTrackingSubmitEventsMatrix(t *testing.T) {
-	cases := []struct {
-		name               string
-		hasSeenReport      bool
-		shouldSubmit       bool
-		nodeDebug          bool
-		blobsBefore        [][]byte
-		wantBridgeCalls    int
-		wantKick           bool
-		wantSubmittedBlob  []byte
-		wantSessionLogPush bool // NAI-74
-	}{
-		{
-			name:               "report+submit→bridge",
-			hasSeenReport:      true,
-			shouldSubmit:       true,
-			nodeDebug:          false,
-			blobsBefore:        [][]byte{{0xAA}, {0xBB}, {0xCC}},
-			wantBridgeCalls:    1,
-			wantKick:           false,
-			wantSubmittedBlob:  []byte{0xAA}, // TS quirk: only blob[0]
-			wantSessionLogPush: false,
-		},
-		{
-			name:               "report+!submit→nothing",
-			hasSeenReport:      true,
-			shouldSubmit:       false,
-			nodeDebug:          false,
-			blobsBefore:        [][]byte{{0xAA}},
-			wantBridgeCalls:    0,
-			wantKick:           false,
-			wantSessionLogPush: false,
-		},
-		{
-			name:               "!report+!debug→kick",
-			hasSeenReport:      false,
-			shouldSubmit:       false,
-			nodeDebug:          false,
-			blobsBefore:        nil,
-			wantBridgeCalls:    0,
-			wantKick:           true,
-			wantSessionLogPush: true, // NAI-74: TS InputTracking.ts:150
-		},
-		{
-			name:               "!report+debug→nothing",
-			hasSeenReport:      false,
-			shouldSubmit:       false,
-			nodeDebug:          true,
-			blobsBefore:        nil,
-			wantBridgeCalls:    0,
-			wantKick:           false,
-			wantSessionLogPush: false,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tt, p, _, rec := inputTrackingTestSetup(t)
-			tt.hasSeenReport = tc.hasSeenReport
-			tt.recordedBlobs = tc.blobsBefore
-			tt.recordedBlobsSizeTotal = 0
-			for _, b := range tc.blobsBefore {
-				tt.recordedBlobsSizeTotal += len(b)
-			}
-			tt.waitingForRemainingData = true
-			p.submitInput = tc.shouldSubmit
-			p.client.server.cfg.NodeSubmitInput = false
-			p.client.server.cfg.NodeDebug = tc.nodeDebug
-			p.requestIdleLogout = false
-
-			tt.submitEvents()
-
-			if got := len(rec.inputTracks); got != tc.wantBridgeCalls {
-				t.Errorf("bridge calls: got %d, want %d", got, tc.wantBridgeCalls)
-			}
-			if tc.wantBridgeCalls > 0 && tc.wantSubmittedBlob != nil {
-				if !bytes.Equal(rec.inputTracks[0].blob, tc.wantSubmittedBlob) {
-					t.Errorf("submitted blob: got %x, want %x", rec.inputTracks[0].blob, tc.wantSubmittedBlob)
-				}
-			}
-			if got := p.requestIdleLogout; got != tc.wantKick {
-				t.Errorf("requestIdleLogout: got %v, want %v", got, tc.wantKick)
-			}
-
-			// NAI-74: NAI-73-D close — kick branch must push one ENGINE
-			// session-log "Client did not submit an input tracking report".
-			if tc.wantSessionLogPush {
-				if got := len(p.client.server.sessionLogs); got != 1 {
-					t.Errorf("sessionLogs: got %d, want 1", got)
-				} else {
-					lg := p.client.server.sessionLogs[0]
-					if lg.EventType != LoggerEventTypeEngine {
-						t.Errorf("EventType: got %d, want ENGINE(%d)", lg.EventType, LoggerEventTypeEngine)
-					}
-					if lg.Event != "Client did not submit an input tracking report" {
-						t.Errorf("Event: got %q, want %q", lg.Event,
-							"Client did not submit an input tracking report")
-					}
-				}
-			} else {
-				if got := len(p.client.server.sessionLogs); got != 0 {
-					t.Errorf("sessionLogs: got %d, want 0", got)
-				}
-			}
-
-			// Reset invariants — every branch must clear state.
-			if tt.waitingForRemainingData {
-				t.Error("waitingForRemainingData: must be false after submitEvents")
-			}
-			if tt.recordedBlobs != nil {
-				t.Errorf("recordedBlobs: must be nil after submitEvents, got %v", tt.recordedBlobs)
-			}
-			if tt.recordedBlobsSizeTotal != 0 {
-				t.Errorf("recordedBlobsSizeTotal: must be 0 after submitEvents, got %d", tt.recordedBlobsSizeTotal)
-			}
-			if tt.hasSeenReport {
-				t.Error("hasSeenReport: must be false after submitEvents")
-			}
-		})
-	}
-}
-
-// TestInputTrackingOnCycleDispatch pins OnCycle's branch dispatch.
-// Each case pins one of: enable, disable, grace-expired-submit, or no-op.
-func TestInputTrackingOnCycleDispatch(t *testing.T) {
-	cases := []struct {
-		name             string
-		startAt          int
-		endAt            int
-		enabled          bool
-		waiting          bool
-		currentTick      int
-		wantEnabled      bool
-		wantWaiting      bool
-		wantClearedBlobs bool
-	}{
-		{"pre-window-noop", 100, 250, false, false, 50, false, false, false},
-		{"on-start-enable", 100, 250, false, false, 100, true, false, false},
-		{"mid-window-noop", 100, 250, true, false, 175, true, false, false},
-		{"on-end-disable", 100, 250, true, false, 250, false, true, false},
-		{"waiting-grace-not-expired", 100, 250, false, true, 250 + inputTrackingRemainingDataUploadLeeway, false, true, false},
-		{"waiting-grace-expired-submit", 100, 250, false, true, 250 + inputTrackingRemainingDataUploadLeeway + 1, false, false, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tt, p, _, _ := inputTrackingTestSetup(t)
-			tt.startTrackingAt = tc.startAt
-			tt.endTrackingAt = tc.endAt
-			tt.enabled = tc.enabled
-			tt.waitingForRemainingData = tc.waiting
-			tt.recordedBlobs = [][]byte{{0xAA}} // populate so we can detect submitEvents reset
-			tt.recordedBlobsSizeTotal = 1
-			p.client.server.cfg.NodeDebug = true // suppress kick
-
-			tt.OnCycle(tc.currentTick)
-
-			if got := tt.enabled; got != tc.wantEnabled {
-				t.Errorf("enabled: got %v, want %v", got, tc.wantEnabled)
-			}
-			if got := tt.waitingForRemainingData; got != tc.wantWaiting {
-				t.Errorf("waitingForRemainingData: got %v, want %v", got, tc.wantWaiting)
-			}
-			cleared := tt.recordedBlobs == nil
-			if cleared != tc.wantClearedBlobs {
-				t.Errorf("recordedBlobs cleared: got %v, want %v", cleared, tc.wantClearedBlobs)
-			}
-		})
-	}
-}
-
-// TestNewInputTracking_UsesTheJitterDrawnAtLogin: the jitter of a player's
-// first tracking schedule is drawn when the Player is built from the login
-// server's answer (newPlayer; TS draws it in the Player constructor,
-// Player.ts:422 / InputTracking.ts:27,44-46 @e1dea19f, which
-// PlayerLoading.load runs between ticks), not when the tick admits the
-// player. Found by running both whole servers with one random stream: on the
-// login tick Engine-TS had taken the number before the tick's npc rolls,
-// goscape after them, and every npc that wandered that tick went a different
-// way.
-func TestNewInputTracking_UsesTheJitterDrawnAtLogin(t *testing.T) {
+// TestInputTrackingJitterIsDrawnAtLogin: TS draws the jitter of the first
+// session when the Player object is built from the login thread's answer,
+// between ticks, and not when the player enters the world on the tick. Seen by
+// RUNNING both servers on one seeded stream (tools/serverdiff, login-new):
+// with the draw in processLogins, after the npcs, every npc of that tick got
+// the next number along.
+func TestInputTrackingJitterIsDrawnAtLogin(t *testing.T) {
 	t.Cleanup(func() { random.SetSource(nil) })
-	next := 0.0
-	random.SetSource(func() float64 { return next })
+	// The stream: 0.5, then zeros.
+	vals := []float64{0.5}
+	i := 0
+	random.SetSource(func() float64 {
+		if i < len(vals) {
+			i++
+			return vals[i-1]
+		}
+		return 0
+	})
+	s := newTestServer(t)
+	c, _ := newTestClient(t)
+	c.server = s
+	c.username = "jitter"
+	before := random.Draws()
+	if err := c.queueLogin(); err != nil {
+		t.Fatal(err)
+	}
+	if got := random.Draws() - before; got != 1 {
+		t.Fatalf("queueLogin took %d numbers from the stream, want 1 (the tracking jitter)", got)
+	}
+	p := c.player
+	if p == nil || !p.hasTrackingJitter {
+		t.Fatal("no tracking jitter recorded on the queued player")
+	}
+	// floor(0.5 * 31) - 15 = 0
+	before = random.Draws()
+	in := NewInputTracking(p, 100)
+	if got := random.Draws() - before; got != 0 {
+		t.Errorf("NewInputTracking took %d numbers, want 0 (it uses the one drawn at login)", got)
+	}
+	if want := 100 + inputTrackingRate; in.startTrackingAt != want || in.endTrackingAt != want+inputTrackingTime {
+		t.Errorf("session [%d, %d], want [%d, %d]", in.startTrackingAt, in.endTrackingAt, want, want+inputTrackingTime)
+	}
+	// A player that did not come through a login draws its own.
+	before = random.Draws()
+	NewInputTracking(&Player{}, 100)
+	if got := random.Draws() - before; got != 1 {
+		t.Errorf("NewInputTracking for a player with no login drew %d numbers, want 1", got)
+	}
+}
 
-	next = 0.999             // offset(15) = floor(0.999 * 31) - 15 = 15
-	p, _ := newTestPlayer(t) // newPlayer, as queueLogin calls it
-	if got := random.Draws(); got != 1 || p.inputJitter == nil || *p.inputJitter != 15 {
-		t.Fatalf("at login: %d draws, jitter %v; want 1 draw and 15", got, p.inputJitter)
+func TestHandleEventTracking(t *testing.T) {
+	report := func(n int) []byte { return bytes.Repeat([]byte{0xAA}, n) }
+	cases := []struct {
+		name     string
+		payload  []byte
+		inactive bool
+		submit   bool
+		total    int // recorded in this session already
+		want     bool
+		wantSeen bool
+		wantKept int
+	}{
+		{name: "empty", payload: nil, submit: true},
+		{name: "too long", payload: report(501), submit: true},
+		{name: "outside a session", payload: report(3), inactive: true, submit: true},
+		{name: "input not wanted", payload: report(3), want: true, wantSeen: true},
+		{name: "kept", payload: report(500), submit: true, want: true, wantSeen: true, wantKept: 1},
+		{name: "session at its limit", payload: report(3), submit: true, total: 50_000, want: true, wantSeen: true, wantKept: 1},
+		{name: "session over its limit", payload: report(3), submit: true, total: 50_001, wantSeen: true},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in, p, _, _ := inputTrackingTestSetup(t)
+			in.endTrackingAt = 1000
+			if tc.inactive {
+				in.startTrackingAt = 1
+			}
+			in.recordedBlobsSizeTotal = tc.total
+			p.submitInput = tc.submit
 
-	next = 0.0 // a draw made now would give -15
-	tr := NewInputTracking(p, 100)
-	if got := random.Draws(); got != 1 {
-		t.Errorf("draws after NewInputTracking: %d, want still 1", got)
+			got, err := handleEventTracking(p, tc.payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want || in.hasSeenReport != tc.wantSeen || len(in.recordedBlobs) != tc.wantKept {
+				t.Errorf("= %v, seen %v, kept %d; want %v, %v, %d",
+					got, in.hasSeenReport, len(in.recordedBlobs), tc.want, tc.wantSeen, tc.wantKept)
+			}
+		})
 	}
-	if want := 100 + inputTrackingRate + 15; tr.startTrackingAt != want {
-		t.Errorf("startTrackingAt = %d, want %d (the jitter drawn at login)", tr.startTrackingAt, want)
-	}
-	if p.inputJitter != nil {
-		t.Error("the login jitter must be used once")
-	}
+}
 
-	// A Player built any other way still draws in the constructor.
-	q := &Player{}
-	if tr := NewInputTracking(q, 100); tr.startTrackingAt != 100+inputTrackingRate-15 || random.Draws() != 2 {
-		t.Errorf("no login jitter: startTrackingAt %d, draws %d; want %d and 2", tr.startTrackingAt, random.Draws(), 100+inputTrackingRate-15)
+// TestInputTrackingRecordCopies: the payload is a view into the read buffer.
+func TestInputTrackingRecordCopies(t *testing.T) {
+	in := &InputTracking{}
+	buf := packet.NewPacket([]byte{1, 2, 3})
+	in.Record(buf.Bytes())
+	buf.Bytes()[0] = 9
+	if !bytes.Equal(in.recordedBlobs[0], []byte{1, 2, 3}) || in.recordedBlobsSizeTotal != 3 {
+		t.Errorf("recorded % x (%d bytes), want 01 02 03", in.recordedBlobs[0], in.recordedBlobsSizeTotal)
 	}
 }

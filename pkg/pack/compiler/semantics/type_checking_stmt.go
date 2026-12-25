@@ -18,7 +18,9 @@
 //   - visitDeclarationStatement    (L380-422)
 //   - visitArrayDeclarationStatement (L423-472)
 //   - visitAssignmentStatement     (L474-495)
-//   - visitExpressionStatement     (0.9.4: TypeChecking.ts:430-433)
+//   - visitExpressionStatement     (L497-505)
+//   - expressionHasSideEffects     (L1290-1345)
+//   - commandHasSideEffects        (L1347-1361)
 package semantics
 
 import (
@@ -135,27 +137,29 @@ func (tc *TypeChecker) visitWhileStatement(ws *ast.WhileStatement) {
 func (tc *TypeChecker) visitEmptyStatement(_ *ast.EmptyStatement) {
 }
 
-// visitSwitchStatement mirrors TypeChecking.visitSwitchStatement of the
-// bundled runescript 0.9.4 (TypeChecking.ts:247-272 at RuneScriptTS 497c0a3):
-// the switch's type is the one ScriptRegistration set — the named type, or
-// `error` where the name is no type (the two diagnostics of the type are
-// that pass's). The condition is hinted with it and matched against it,
-// each case is walked (recording the first default; reporting Duplicate
-// Default for any later one).
-//
-// A switch that never went through ScriptRegistration (a hand-built tree)
-// has no type; it is checked as one of type `error`.
+// visitSwitchStatement mirrors TS visitSwitchStatement (L278-313).
+// Resolves the switch_T type name (stripping "switch_" prefix), checks
+// it's allowed for switching, hints the condition, walks each case
+// (recording the first default; reporting Duplicate Default for any
+// subsequent default-case).
 func (tc *TypeChecker) visitSwitchStatement(sw *ast.SwitchStatement) {
-	t, ok := sw.Type.(typ.Type)
-	if !ok || t == nil {
-		t = typ.MetaError
-		sw.Type = t
+	typeName := strings.TrimPrefix(sw.TypeToken.Text, "switch_")
+	t := tc.typeManager.FindOrNil(typeName, false)
+	if t == nil {
+		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
+	} else if !tc.typeManager.Options(t).AllowSwitch {
+		diagnostics.ReportErrorAt(tc.diagnostics, sw.TypeToken, diagnostics.MessageSwitchInvalidType, t.Representation())
 	}
+	sw.Type = t
 
 	if sw.Condition != nil {
 		setTypeHint(sw.Condition, t)
 		tc.Visit(sw.Condition)
-		tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
+		if t != nil {
+			tc.checkTypeMatch(sw.Condition, t, tc.getSafeType(sw.Condition), true)
+		} else {
+			tc.checkTypeMatchNoType(tc.getSafeType(sw.Condition))
+		}
 	}
 
 	var defaultCase *ast.SwitchCase
@@ -183,9 +187,9 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 		diagnostics.ReportErrorAt(tc.diagnostics, sc, diagnostics.MessageCaseWithoutSwitch)
 		return
 	}
-	switchType, ok := tc.currentSwitch.Type.(typ.Type)
-	if !ok || switchType == nil {
-		switchType = typ.MetaError
+	var switchType typ.Type
+	if t, ok := tc.currentSwitch.Type.(typ.Type); ok {
+		switchType = t
 	}
 	for _, key := range sc.Keys {
 		setTypeHint(key, switchType)
@@ -194,7 +198,11 @@ func (tc *TypeChecker) visitSwitchCase(sc *ast.SwitchCase) {
 			diagnostics.ReportErrorAt(tc.diagnostics, key, diagnostics.MessageSwitchCaseNotConstant)
 			continue
 		}
-		tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
+		if switchType != nil {
+			tc.checkTypeMatch(key, switchType, tc.getSafeType(key), true)
+		} else {
+			tc.checkTypeMatchNoType(getType(key))
+		}
 	}
 	sub := tc.table.CreateSubTable()
 	tc.scoped(sub, func() {
@@ -252,7 +260,7 @@ func (tc *TypeChecker) visitDeclarationStatement(d *ast.DeclarationStatement) {
 	case t == nil:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
 		t = typ.MetaError
-	case t != typ.MetaError && !t.Options().AllowDeclaration:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowDeclaration:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalDeclarationInvalidType, t.Representation())
 	}
 	sym := &symbol.LocalVariableSymbol{Name: name, Type: t}
@@ -289,9 +297,9 @@ func (tc *TypeChecker) visitArrayDeclarationStatement(d *ast.ArrayDeclarationSta
 	case t == nil:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageGenericInvalidType, typeName)
 		t = typ.MetaError
-	case t != typ.MetaError && !t.Options().AllowDeclaration:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowDeclaration:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalDeclarationInvalidType, t.Representation())
-	case t != typ.MetaError && !t.Options().AllowArray:
+	case t != typ.MetaError && !tc.typeManager.Options(t).AllowArray:
 		diagnostics.ReportErrorAt(tc.diagnostics, d.TypeToken, diagnostics.MessageLocalArrayInvalidType, t.Representation())
 	}
 	var wrapped typ.Type
@@ -344,13 +352,96 @@ func (tc *TypeChecker) visitAssignmentStatement(a *ast.AssignmentStatement) {
 	}
 }
 
-// visitExpressionStatement visits the inner expression and nothing more, as
-// TypeChecking.visitExpressionStatement of the bundled @lostcityrs/runescript
-// 0.9.4 does (TypeChecking.ts:430-433 at RuneScriptTS 497c0a3). The warning
-// "Value is discarded." for a statement without side effects came with
-// RuneScriptTS 4c2df97, after 0.9.4, and is not in this pin's compiler: RUN,
-// `[proc,t]()(5);` and a proc of `calc(1 + 1); map_clock; (5); "a";` compile
-// there without a word (fixture vectors n-hdr-04, n-discard).
+// visitExpressionStatement mirrors TS visitExpressionStatement (L497-505).
+// Visits the inner expression; warns when the expression has a non-error
+// type but no side effects.
 func (tc *TypeChecker) visitExpressionStatement(es *ast.ExpressionStatement) {
 	tc.visitNodeOrNull(es.Expression)
+	t := getType(es.Expression)
+	if t == nil || t == typ.MetaError {
+		return
+	}
+	if !tc.expressionHasSideEffects(es.Expression) {
+		diagnostics.ReportAt(tc.diagnostics, es, diagnostics.DiagnosticWarning, diagnostics.MessageExpressionStatementNoSideEffect)
+	}
+}
+
+// expressionHasSideEffects mirrors TS expressionHasSideEffects (L1290-1345)
+// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. Command and
+// identifier-resolving-to-command have side effects iff their return type
+// is unit-like (commandHasSideEffects). Proc/jump/clientscript always have
+// side effects. Compound expressions recurse.
+func (tc *TypeChecker) expressionHasSideEffects(expr ast.Expression) bool {
+	if expr == nil {
+		return false
+	}
+	switch e := expr.(type) {
+	case *ast.CommandCallExpression:
+		return tc.commandHasSideEffects(getType(e))
+	case *ast.ProcCallExpression:
+		return true
+	case *ast.JumpCallExpression:
+		return true
+	case *ast.ClientScriptExpression:
+		return true
+	case *ast.Identifier:
+		ref, ok := e.Reference.(*symbol.ServerScriptSymbol)
+		if !ok || ref == nil {
+			return false
+		}
+		if tc.commandTrigger == nil || ref.Trigger != tc.commandTrigger {
+			return false
+		}
+		t := getType(e)
+		if t == nil {
+			t = ref.Returns
+		}
+		return tc.commandHasSideEffects(t)
+	case *ast.LocalVariableExpression:
+		return tc.expressionHasSideEffects(e.Index)
+	case *ast.ConstantVariableExpression:
+		return tc.expressionHasSideEffects(e.SubExpression)
+	case *ast.ParenthesizedExpression:
+		return tc.expressionHasSideEffects(e.Expression)
+	case *ast.CalcExpression:
+		return tc.expressionHasSideEffects(e.Expression)
+	case *ast.ArithmeticExpression:
+		return tc.expressionHasSideEffects(e.Left) || tc.expressionHasSideEffects(e.Right)
+	case *ast.ConditionExpression:
+		return tc.expressionHasSideEffects(e.Left) || tc.expressionHasSideEffects(e.Right)
+	case *ast.JoinedStringExpression:
+		for _, part := range e.Parts {
+			if esp, ok := part.(*ast.ExpressionStringPart); ok {
+				if tc.expressionHasSideEffects(esp.Expression) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// commandHasSideEffects mirrors TS commandHasSideEffects (L1347-1361)
+// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. A command "has side
+// effects" when its return type is unit-like (MetaUnit, MetaError, nil,
+// or a tuple whose every child is MetaUnit). Non-unit returns mean the
+// value is meaningful and absence of a consumer (statement-position) is
+// suspect.
+func (tc *TypeChecker) commandHasSideEffects(t typ.Type) bool {
+	if t == nil || t == typ.MetaError {
+		return true
+	}
+	if t == typ.MetaUnit {
+		return true
+	}
+	if tup, ok := t.(*typ.TupleType); ok {
+		for _, ch := range tup.Children {
+			if ch != typ.MetaUnit {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }

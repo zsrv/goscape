@@ -28,13 +28,13 @@ import (
 // that closeAll could not have reached.
 func TestGRPCServer_Shutdown_ForcesStopAfterGrace(t *testing.T) {
 	db := createTestDB(t)
-	repo := NewRepository(db, "main")
+	repos := newRepositories(db)
 	log := noopLogger()
 	subs := newSubscriptions(log)
 	worldSubs := newWorldSubscriptions(log)
-	cfg := Config{NodeProfile: "main", WorldPlayerLimit: 100}
+	cfg := Config{Profile: "main", WorldPlayerLimit: 100}
 
-	srv := newGRPCServer(cfg, repo, subs, worldSubs, log)
+	srv := newGRPCServer(cfg, repos, subs, worldSubs, log)
 	srv.grace = 100 * time.Millisecond // keep the test fast; production uses defaultGracefulStopBound
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -52,7 +52,7 @@ func TestGRPCServer_Shutdown_ForcesStopAfterGrace(t *testing.T) {
 	client := friendspb.NewFriendsServiceClient(conn)
 
 	stream, err := client.SubscribeUpdates(context.Background(), &friendspb.SubscribeUpdatesRequest{
-		WorldId: 1, Username37: 42,
+		WorldId: 1, Profile: "main", Username37: 42,
 	})
 	if err != nil {
 		t.Fatalf("SubscribeUpdates: %v", err)
@@ -111,13 +111,13 @@ func TestGRPCServer_Shutdown_ForcesStopAfterGrace(t *testing.T) {
 // grace-window fallback.
 func TestGRPCServer_Shutdown_FastWhenIdle(t *testing.T) {
 	db := createTestDB(t)
-	repo := NewRepository(db, "main")
+	repos := newRepositories(db)
 	log := noopLogger()
 	subs := newSubscriptions(log)
 	worldSubs := newWorldSubscriptions(log)
-	cfg := Config{NodeProfile: "main", WorldPlayerLimit: 100}
+	cfg := Config{Profile: "main", WorldPlayerLimit: 100}
 
-	srv := newGRPCServer(cfg, repo, subs, worldSubs, log)
+	srv := newGRPCServer(cfg, repos, subs, worldSubs, log)
 	srv.grace = 100 * time.Millisecond
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -150,8 +150,8 @@ func TestValidateSkipsPortCheckWhenListenerInjected(t *testing.T) {
 	cfg := Config{
 		Enable:           true,
 		Listener:         bufconn.Listen(64 * 1024),
-		NodeProfile:      "main",
 		WorldPlayerLimit: 2000,
+		Profile:          "main",
 		// GracefulShutdownTimeout must be > 0 per Validate (independent of
 		// the Listener/port-check relaxation this test targets), so it's
 		// set here to isolate the port-check assertion from that rule.

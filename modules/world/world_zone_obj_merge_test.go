@@ -53,7 +53,7 @@ func TestServerAddObj_MergesStackablePublicDrops(t *testing.T) {
 }
 
 // TestServerAddObj_MergeRefreshesDespawnTimer pins TS World.addObj's merge
-// (World.ts:1460-1461 @e1dea19f):
+// (World.ts:1475-1476 @1d25566c):
 //
 //	// Set the lifecycle without all the extra logic surrounding it
 //	existing.lifecycleTick = duration;

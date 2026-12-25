@@ -105,13 +105,9 @@ func TestLoad_MissingFile(t *testing.T) {
 	}
 }
 
-// TestLoad_FilterCases: blank lines, lines with no '=' and the names "null"
-// and "null:null" are skipped; an empty name (line "1=") is kept
-// (tools/pack/Compiler.ts:38-58 @e1dea19f). RUN at this pin through
-// tools/pack/Compiler.ts: with `5=null:null` and `6=foo:bar` in
-// interface.pack, `if_settext(foo:bar, ...)` compiles to PUSH_CONSTANT_INT 6
-// and `if_settext(null:null, ...)` is "'null:null' could not be resolved to a
-// symbol."
+// TestLoad_FilterCases: blank lines, lines with no '=' and the name "null:null"
+// are skipped; an empty name and the name "null" are kept (CompilerTypeInfo.load,
+// Compiler.ts @ba0a2ae0).
 func TestLoad_FilterCases(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mixed.pack")
@@ -125,31 +121,22 @@ func TestLoad_FilterCases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Expected: id 0 → "valid_alpha", id 1 → "" (empty name retained per TS),
-	// ids 2 and 3 skipped (null/null:null sentinels), id 4 → "valid_beta".
-	// "not_an_equals_line" skipped (no '=').
-	wantMap := map[int]string{0: "valid_alpha", 1: "", 4: "valid_beta"}
-	if len(p.Map) != len(wantMap) {
-		t.Fatalf("Map len: got %d (%v), want %d (%v)", len(p.Map), p.Map, len(wantMap), wantMap)
-	}
-	for k, v := range wantMap {
-		if p.Map[k] != v {
-			t.Fatalf("Map[%d]: got %q, want %q", k, p.Map[k], v)
-		}
+	wantMap := map[int]string{0: "valid_alpha", 1: "", 2: "null", 4: "valid_beta"}
+	if !maps.Equal(p.Map, wantMap) {
+		t.Fatalf("Map: got %v, want %v", p.Map, wantMap)
 	}
 	if p.Max != 5 {
-		t.Fatalf("Max: got %d, want 5 (last Add(4, _, true) bumps 1→5)", p.Max)
+		t.Fatalf("Max: got %d, want 5 (last Add(4, _, true) bumps 3→5)", p.Max)
 	}
 }
 
 // TestLoad_IDsGoThroughParseInt: `const [id, name] = line.split('=');
-// pack.add(parseInt(id), name)` (tools/pack/Compiler.ts:49-54 @e1dea19f). The
-// name stops at a second '='; the id is whatever parseInt makes of the text
-// before the first; and with no number in it the entry lands under the key
-// "NaN" without touching max.
+// pack.add(parseInt(id), name)`. The name stops at a second '='; the id is
+// whatever parseInt makes of the text before the first; and with no number in
+// it the entry lands under the key "NaN" without touching max.
 //
-// RUN at this pin (bun), an obj.pack holding these lines and a script naming
-// each obj compiled through tools/pack/Compiler.ts:
+// RUN, one line appended to the reference obj.pack and a script naming the
+// new obj compiled through tools/pack/Compiler.ts:
 //
 //	30010=cand_a=b    oc_name(cand_a)    -> PUSH_CONSTANT_INT 30010
 //	 30012=cand_lead  oc_name(cand_lead) -> PUSH_CONSTANT_INT 30012
@@ -252,19 +239,42 @@ func TestLoadArray_Empty(t *testing.T) {
 	}
 }
 
-// TestLoadRecords_ValueAsKeyFalse pins spec §7.8: with valueAsKey=false,
-// NameMap[key] = lowercase(value); key UNCHANGED.
+// TestLoadRecords_ValueAsKeyFalse pins the RuneScriptKt-26 parity rule for
+// constant loading: with valueAsKey=false, NameMap[key] = value as-is
+// (no lowercasing). RuneScriptKt reads constant.sym which contains raw
+// (case-preserved) values written by CompilerSymbols.ts; lowercasing here
+// would corrupt mixed-case string constants (e.g. "You need..." → "you need...").
+//
+// Updated from prior pin (which mirrored old TS loadRecords value.toLowerCase())
+// as part of the B6 byte-diff fix (Class 1: 72 scripts, same length, wrong case).
 func TestLoadRecords_ValueAsKeyFalse(t *testing.T) {
 	p := LoadRecords(map[string]string{"Foo": "BAR", "Baz": "QUX"}, false)
 
-	if p.NameMap["Foo"] != "bar" || p.NameMap["Baz"] != "qux" {
-		t.Fatalf("NameMap: got %v, want {Foo:bar,Baz:qux}", p.NameMap)
+	// Values MUST be preserved as-is — no lowercasing.
+	if p.NameMap["Foo"] != "BAR" || p.NameMap["Baz"] != "QUX" {
+		t.Fatalf("NameMap: got %v, want {Foo:BAR,Baz:QUX} (values case-preserved, not lowercased)", p.NameMap)
 	}
 	if len(p.Map) != 0 {
 		t.Fatalf("Map: got %v, want empty (LoadRecords writes only NameMap)", p.Map)
 	}
 	if p.Max != -1 {
 		t.Fatalf("Max: got %d, want -1 (LoadRecords doesn't call Add)", p.Max)
+	}
+}
+
+// TestLoadRecords_ValueAsKeyFalse_MixedCaseStringConstant pins that a
+// mixed-case constant value (like "You need...") survives LoadRecords
+// without case alteration. This is the exact Class-1 byte-diff scenario:
+// goscape was emitting "you need..." where the reference expects "You need..."
+// because the source .constant file contains the capitalised form.
+func TestLoadRecords_ValueAsKeyFalse_MixedCaseStringConstant(t *testing.T) {
+	input := map[string]string{
+		"mes_members_feature": "You need to be on a members' server to use this feature.",
+	}
+	p := LoadRecords(input, false)
+	want := "You need to be on a members' server to use this feature."
+	if got := p.NameMap["mes_members_feature"]; got != want {
+		t.Fatalf("NameMap[mes_members_feature] = %q, want %q (case must be preserved)", got, want)
 	}
 }
 
