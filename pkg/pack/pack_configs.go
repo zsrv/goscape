@@ -1147,14 +1147,12 @@ func registerNames(pf *PackFile, names []string) error {
 		if _, ok := pf.Names[name]; ok {
 			continue
 		}
-		pf.Register(pf.Max, name)
-		pf.Max++
+		pf.Add(name)
 		added = true
 	}
 	if !added {
 		return nil
 	}
-	pf.RefreshNames()
 	return pf.Save()
 }
 
@@ -1191,12 +1189,7 @@ func validateConfigPack(srcDir string, pf *PackFile, ext string, transmitted boo
 		}
 	}
 	if len(missing) > 0 {
-		noun := "pack IDs"
-		if len(missing) == 1 {
-			noun = "pack ID"
-		}
-		return verifyErrorf("missing %s %s for %v: you may need to edit %s/pack/%s.pack",
-			pf.Type, noun, missing, pf.SrcDir, pf.Type)
+		return missingIDs(pf, missing)
 	}
 	if configNames == nil {
 		configNames = make(map[string]struct{}, len(names))

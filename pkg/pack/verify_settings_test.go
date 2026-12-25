@@ -146,17 +146,16 @@ func TestCrawlConfigNames_VerifyFolder(t *testing.T) {
 	}
 }
 
-// TestValidateConfigPack_VerifyOffRegistersTransmitted pins the two
-// `!transmitted || (!Environment.build.verify && transmitted)` arms of TS
-// validateConfigPack (tools/pack/PackFile.ts:143-151, :184-186 @1d25566c):
-// with build.verify off a transmitted family is treated like a server-only
-// one — every unknown name gets the next free id, in crawl order, and the
-// index is saved. goscape had only the verify-on behaviour: an error.
+// TestValidateConfigPack_VerifyOffRegistersTransmitted pins the `assign` arm of
+// TS declareConfigs (tools/pack/config/Configs.ts @ fba2f4a3): with
+// build.verify off a transmitted family is treated like a server-only one —
+// every unknown name gets the lowest free id (IdPack.add), in crawl order, and
+// the index is saved.
 func TestValidateConfigPack_VerifyOffRegistersTransmitted(t *testing.T) {
 	srcDir := t.TempDir()
 	writeScript(t, filepath.Join(srcDir, "scripts"), "a.obj",
 		"[coins]\nmodel=c\n\n[bronze_dagger]\nmodel=bd\n\n[cert_coins]\nmodel=cc\n")
-	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "4=coins\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "0=bones\n2=coins\n")
 	ClearFsCache()
 
 	reg := &Registry{SrcDir: srcDir, Verify: Verify{SkipBuild: true, SkipFolder: true}}
@@ -167,14 +166,14 @@ func TestValidateConfigPack_VerifyOffRegistersTransmitted(t *testing.T) {
 	if err := validateConfigPack(srcDir, pf, ".obj", true, nil); err != nil {
 		t.Fatalf("validateConfigPack(build.verify off): %v", err)
 	}
-	if got := pf.GetByName("bronze_dagger"); got != 5 {
-		t.Errorf("bronze_dagger = %d, want 5 (pack.max++)", got)
+	if got := pf.GetByName("bronze_dagger"); got != 1 {
+		t.Errorf("bronze_dagger = %d, want 1", got)
 	}
-	if got := pf.GetByName("cert_coins"); got != 6 {
-		t.Errorf("cert_coins = %d, want 6 (TS registers every crawled name)", got)
+	if got := pf.GetByName("cert_coins"); got != 3 {
+		t.Errorf("cert_coins = %d, want 3 (TS registers every crawled name)", got)
 	}
 	data, _ := os.ReadFile(filepath.Join(srcDir, "pack", "obj.pack"))
-	if want := "4=coins\n5=bronze_dagger\n6=cert_coins\n"; string(data) != want {
+	if want := "0=bones\n1=bronze_dagger\n2=coins\n3=cert_coins\n"; string(data) != want {
 		t.Errorf("obj.pack = %q, want %q", data, want)
 	}
 }
@@ -208,8 +207,8 @@ func TestGenerateConfigPackIndexes_TransmittedUpFront(t *testing.T) {
 
 	srcDir = seed(t)
 	err := PackConfigs(srcDir, t.TempDir(), Verify{SkipFolder: true})
-	if !errors.Is(err, ErrVerify) || !strings.Contains(err.Error(), "missing seq pack ID for [new_seq]") {
-		t.Fatalf("build.verify on: err = %v, want the missing seq pack ID error", err)
+	if !errors.Is(err, ErrVerify) || !strings.Contains(err.Error(), "Missing seq IDs in "+srcDir+"/pack/seq.pack: new_seq") {
+		t.Fatalf("build.verify on: err = %v, want the missing seq IDs error", err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(srcDir, "pack", "seq.pack")); string(data) != "" {
 		t.Errorf("seq.pack = %q, want it untouched under build.verify", data)
@@ -256,17 +255,18 @@ func TestRegistry_InterfacePack(t *testing.T) {
 		}
 	}
 
-	// The id-line checks are not verify settings: they hold with all three off.
+	// Under build.verify an id is asked for; without it one is given
+	// (TestRegistry_InterfaceAssignsIDs).
 	srcDir, file := seed(t, "interfaces/bank.if", "1=bank:com_0\n2=bank:com_1\n")
-	_, err := NewPackRegistry(srcDir, NoVerify()).EnsureInterface()
+	_, err := NewPackRegistry(srcDir, DefaultVerify()).EnsureInterface()
 	want := srcDir + "/pack/interface.pack is missing ID for interface bank from " + file
-	if err == nil || err.Error() != want || errors.Is(err, ErrVerify) {
-		t.Errorf("no interface id: err = %v, want plain %q", err, want)
+	if err == nil || err.Error() != want || !errors.Is(err, ErrVerify) {
+		t.Errorf("no interface id: err = %v, want %q", err, want)
 	}
 	srcDir, file = seed(t, "interfaces/bank.if", "0=bank\n1=bank:com_0\n")
-	_, err = NewPackRegistry(srcDir, NoVerify()).EnsureInterface()
+	_, err = NewPackRegistry(srcDir, DefaultVerify()).EnsureInterface()
 	want = srcDir + "/pack/interface.pack is missing ID for component bank:com_1 from " + file
-	if err == nil || err.Error() != want {
+	if err == nil || err.Error() != want || !errors.Is(err, ErrVerify) {
 		t.Errorf("no component id: err = %v, want %q", err, want)
 	}
 

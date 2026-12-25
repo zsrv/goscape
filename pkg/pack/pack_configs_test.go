@@ -976,7 +976,7 @@ func TestSyncConfigPackNames_DeterministicAcrossRuns(t *testing.T) {
 // into the client cache, so goscape never auto-assigns them — it must say so
 // plainly instead of failing later and obscurely.
 //
-// TS source: tools/pack/PackFile.ts:154-172 (missing loop + throw).
+// TS source: declareConfigs in tools/pack/config/Configs.ts @ fba2f4a3.
 func TestSyncConfigPackNames_MissingTransmittedIsAnError(t *testing.T) {
 	srcDir := t.TempDir()
 	writeScript(t, filepath.Join(srcDir, "scripts"), "a.obj",
@@ -996,10 +996,8 @@ func TestSyncConfigPackNames_MissingTransmittedIsAnError(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error for a transmitted config name with no pack id, got nil")
 	}
-	for _, want := range []string{"obj", "bronze_dagger", "may need to edit"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error should mention %q; got: %v", want, err)
-		}
+	if want := "Missing obj IDs in " + srcDir + "/pack/obj.pack: bronze_dagger"; err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 	// Auto-assignment must NOT have happened for a transmitted pack.
 	if _, ok := pf.NameToID["bronze_dagger"]; ok {
