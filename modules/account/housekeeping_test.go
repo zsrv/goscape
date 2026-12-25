@@ -25,8 +25,9 @@ func seedLiveAndExpired(t *testing.T, db *gamedb.DB, cfg Config, now time.Time) 
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO portal_account (id, email, email_verified, password_hash, status, created_at, updated_at) VALUES (1, 'a@example.com', 1, 'x', 'active', ?, ?)`, now, now)
-	exec(`INSERT INTO portal_account (id, email, email_verified, password_hash, status, created_at, updated_at) VALUES (2, 'b@example.com', 1, 'x', 'active', ?, ?)`, now, now)
+	// The database gives the ids, 1 and 2: PostgreSQL takes no others here.
+	exec(`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at) VALUES ('a@example.com', 1, 'x', 'active', ?, ?)`, now, now)
+	exec(`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at) VALUES ('b@example.com', 1, 'x', 'active', ?, ?)`, now, now)
 	const before, after = -time.Minute, time.Minute
 
 	session := `INSERT INTO portal_session (account_id, token_hash, created_at, expires_at) VALUES (1, ?, ?, ?)`
