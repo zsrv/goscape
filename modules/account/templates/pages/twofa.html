@@ -18,7 +18,7 @@
 <p class="muted">The old ones stop working.</p>
 <form class="stack" method="post" action="/settings/2fa/recovery-codes">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label>Current password <input type="password" name="current" required maxlength="20"></label>
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
   <label>Code from your authenticator <input type="text" name="code" required maxlength="16" autocomplete="one-time-code"></label>
   <button type="submit">Make new recovery codes</button>
 </form>
@@ -26,7 +26,7 @@
 <h2>Turn two-factor login off</h2>
 <form class="stack" method="post" action="/settings/2fa/disable">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label>Current password <input type="password" name="current" required maxlength="20"></label>
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
   <label>Code from your authenticator, or a recovery code <input type="text" name="code" required maxlength="16" autocomplete="one-time-code"></label>
   <button type="submit">Turn it off</button>
 </form>
@@ -38,7 +38,7 @@
 <h2>2. Confirm with a code</h2>
 <form class="stack" method="post" action="/settings/2fa/enable">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label>Current password <input type="password" name="current" required maxlength="20"></label>
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
   <label>Code from your authenticator <input type="text" name="code" required maxlength="16" autocomplete="one-time-code"></label>
   <button type="submit">Turn two-factor login on</button>
 </form>

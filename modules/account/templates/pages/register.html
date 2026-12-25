@@ -4,12 +4,12 @@
 {{if .Data}}<p class="flash error">{{.Data}}</p>{{end}}
 <form class="stack" method="post" action="/register">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label>Email <input type="email" name="email" required maxlength="255"></label>
+  <label>Email <input type="email" name="email" required maxlength="255" autocomplete="username"></label>
   <label>Password
-    <input type="password" name="password" required minlength="8" maxlength="20">
-    <span class="muted">8-20 characters, no spaces — this password is also used at the game login screen, which caps passwords at 20 characters.</span>
+    <input type="password" name="password" required minlength="8" maxlength="20" autocomplete="new-password">
+    <span class="muted">8-20 characters, no spaces — this password is also used at the game login screen, which caps passwords at 20 characters. Common passwords are refused; two or three short unrelated words make a good one.</span>
   </label>
-  <label>Repeat password <input type="password" name="password2" required maxlength="20"></label>
+  <label>Repeat password <input type="password" name="password2" required maxlength="20" autocomplete="new-password"></label>
   <button type="submit">Register</button>
 </form>
 <p>Already have an account? <a href="/login">Log in</a>.</p>
