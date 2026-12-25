@@ -168,6 +168,8 @@ than by forking it.
 
 Website sessions are rows (`portal_session`), listed and ended by their owner under Settings (`modules/account/handlers_sessions.go`). A form names a session by its row id, always together with the account (`DeleteSessionByID`); the token hash never reaches a page. Ending one is deliberately not a `gameSessions.end`: the password has not changed.
 
+A portal table whose rows run out belongs in `DeleteExpired` (`modules/account/housekeeping.go`), which runs at start and hourly. Its condition must be the one the table's readers use, so that deleting a row never changes an answer.
+
 A player's departure is the world's to report, although a login is the login service's:
 `AuthEnvelope.logout` is emitted by `modules/world/logout_event.go` from `removePlayerOnTick`, once per
 stay (a reconnect does not end one), with the time spent in the world and why it ended. The reason is
