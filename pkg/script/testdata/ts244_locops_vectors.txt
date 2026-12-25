@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 9aadcec4 (the
-# rev-244 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -43,7 +43,7 @@
 #tok LOCBIG 54
 #tok LOCCOUNT 3432
 #tok N -1
-#tok PARAMCOUNT 208
+#tok PARAMCOUNT 213
 #tok PINT 1
 #tok PINTDEF 3
 #tok PSTRDEF 0
@@ -405,78 +405,78 @@ LOC_ADD	1	lk		C,LOC2,4,23,0	[]	throw:bad:locangle		[]		An input for a LocAngle w
 LOC_ADD	1	lk		C,LOC2,0,23,0	[]	throw:bad:locshape		[]		An input for a LocShape was out of range. Range should be: 0 to 22. Input was 23.
 LOC_ADD	1	lk		C,LOCBIG,1,10,5	[]	ok		[]	W addLoc(Loc(54,3203,3204,0,10,1),5); al2=Loc(54,3203,3204,0,10,1)	
 LOC_ADD	1	lk		C1,LOC2,2,10,1	[]	ok		[]	W addLoc(Loc(83,3200,3200,1,10,2),1); al2=Loc(83,3200,3200,1,10,2)	
-LOC_ANGLE	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_ANGLE	0	-			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_ANGLE	0	l			[]	ok	0	[]		
-LOC_ANGLE	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANGLE	0	k			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_ANGLE	0	lk			[]	ok	0	[]		
-LOC_ANGLE	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
-LOC_ANGLE	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANGLE	1	-			[]	throw:loc		[]		Attempt to access null active_loc
+LOC_ANGLE	1	l			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_ANGLE	1	k			[]	ok	0	[]		
 LOC_ANGLE	1	lk			[]	ok	0	[]		
-LOC_CATEGORY	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_CATEGORY	0	-			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_CATEGORY	0	l			[]	ok	11	[]		
-LOC_CATEGORY	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CATEGORY	0	k			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_CATEGORY	0	lk			[]	ok	11	[]		
-LOC_CATEGORY	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
-LOC_CATEGORY	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CATEGORY	1	-			[]	throw:loc		[]		Attempt to access null active_loc
+LOC_CATEGORY	1	l			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_CATEGORY	1	k			[]	ok	11	[]		
 LOC_CATEGORY	1	lk			[]	ok	11	[]		
-LOC_COORD	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_COORD	0	-			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_COORD	0	l			[]	ok	52448386	[]		
-LOC_COORD	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_COORD	0	k			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_COORD	0	lk			[]	ok	52448386	[]		
-LOC_COORD	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
-LOC_COORD	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_COORD	1	-			[]	throw:loc		[]		Attempt to access null active_loc
+LOC_COORD	1	l			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_COORD	1	k			[]	ok	52464770	[]		
 LOC_COORD	1	lk			[]	ok	52464770	[]		
-LOC_TYPE	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_TYPE	0	-			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_TYPE	0	l			[]	ok	89	[]		
-LOC_TYPE	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_TYPE	0	k			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_TYPE	0	lk			[]	ok	89	[]		
-LOC_TYPE	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
-LOC_TYPE	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_TYPE	1	-			[]	throw:loc		[]		Attempt to access null active_loc
+LOC_TYPE	1	l			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_TYPE	1	k			[]	ok	89	[]		
 LOC_TYPE	1	lk			[]	ok	89	[]		
-LOC_NAME	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_NAME	0	-			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_NAME	0	l			[]	ok		["Gate"]		
-LOC_NAME	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_NAME	0	k			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_NAME	0	lk			[]	ok		["Gate"]		
-LOC_NAME	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
-LOC_NAME	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_NAME	1	-			[]	throw:loc		[]		Attempt to access null active_loc
+LOC_NAME	1	l			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_NAME	1	k			[]	ok		["Gate"]		
 LOC_NAME	1	lk			[]	ok		["Gate"]		
-LOC_SHAPE	0	-			[]	throw:loc		[]		Required pointer: ActiveLoc, current: 
+LOC_SHAPE	0	-			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_SHAPE	0	l			[]	ok	10	[]		
-LOC_SHAPE	0	k			[]	throw:loc		[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_SHAPE	0	k			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_SHAPE	0	lk			[]	ok	10	[]		
-LOC_SHAPE	1	-			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: 
-LOC_SHAPE	1	l			[]	throw:loc		[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_SHAPE	1	-			[]	throw:loc		[]		Attempt to access null active_loc
+LOC_SHAPE	1	l			[]	throw:loc		[]		Attempt to access null active_loc
 LOC_SHAPE	1	k			[]	ok	10	[]		
 LOC_SHAPE	1	lk			[]	ok	10	[]		
-LOC_ANIM	0	-		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc, current: 
-LOC_ANIM	0	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: 
-LOC_ANIM	0	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: 
-LOC_ANIM	0	-		SEQCOUNT	[]	throw:loc	1077	[]		Required pointer: ActiveLoc, current: 
+LOC_ANIM	0	-		SEQ	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_ANIM	0	-		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	0	-		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	0	-		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
 LOC_ANIM	0	l		SEQ	[]	ok		[]	W animLoc(L1,7)	
 LOC_ANIM	0	l		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
 LOC_ANIM	0	l		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
 LOC_ANIM	0	l		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
-LOC_ANIM	0	k		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_ANIM	0	k		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_ANIM	0	k		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_ANIM	0	k		SEQCOUNT	[]	throw:loc	1077	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_ANIM	0	k		SEQ	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_ANIM	0	k		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	0	k		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	0	k		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
 LOC_ANIM	0	lk		SEQ	[]	ok		[]	W animLoc(L1,7)	
 LOC_ANIM	0	lk		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
 LOC_ANIM	0	lk		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
 LOC_ANIM	0	lk		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
-LOC_ANIM	1	-		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc2, current: 
-LOC_ANIM	1	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: 
-LOC_ANIM	1	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: 
-LOC_ANIM	1	-		SEQCOUNT	[]	throw:loc	1077	[]		Required pointer: ActiveLoc2, current: 
-LOC_ANIM	1	l		SEQ	[]	throw:loc	7	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_ANIM	1	l		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_ANIM	1	l		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_ANIM	1	l		SEQCOUNT	[]	throw:loc	1077	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_ANIM	1	-		SEQ	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_ANIM	1	-		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	1	-		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	1	-		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
+LOC_ANIM	1	l		SEQ	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_ANIM	1	l		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
+LOC_ANIM	1	l		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
+LOC_ANIM	1	l		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
 LOC_ANIM	1	k		SEQ	[]	ok		[]	W animLoc(L2,7)	
 LOC_ANIM	1	k		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
 LOC_ANIM	1	k		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
@@ -485,14 +485,14 @@ LOC_ANIM	1	lk		SEQ	[]	ok		[]	W animLoc(L2,7)
 LOC_ANIM	1	lk		X	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 99999.
 LOC_ANIM	1	lk		N	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was -1.
 LOC_ANIM	1	lk		SEQCOUNT	[]	throw:bad:seq		[]		An input for a Seq type was not valid to use. Input was 1077.
-LOC_CHANGE	0	-		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		LOCCOUNT,100	[]	throw:loc	3432 100	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc, current: 
-LOC_CHANGE	0	-		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc, current: 
+LOC_CHANGE	0	-		LOC2,100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_CHANGE	0	-		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	0	-		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	0	-		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3432.
+LOC_CHANGE	0	-		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	-		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	0	-		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	-		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_CHANGE	0	l		LOC2,100	[]	ok		[]	W changeLoc(L1,83,10,0,100)	
 LOC_CHANGE	0	l		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
 LOC_CHANGE	0	l		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
@@ -501,14 +501,14 @@ LOC_CHANGE	0	l		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was ou
 LOC_CHANGE	0	l		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_CHANGE	0	l		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
 LOC_CHANGE	0	l		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
-LOC_CHANGE	0	k		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		LOCCOUNT,100	[]	throw:loc	3432 100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_CHANGE	0	k		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_CHANGE	0	k		LOC2,100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_CHANGE	0	k		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	0	k		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	0	k		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3432.
+LOC_CHANGE	0	k		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	k		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	0	k		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	0	k		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_CHANGE	0	lk		LOC2,100	[]	ok		[]	W changeLoc(L1,83,10,0,100)	
 LOC_CHANGE	0	lk		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
 LOC_CHANGE	0	lk		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
@@ -517,22 +517,22 @@ LOC_CHANGE	0	lk		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was o
 LOC_CHANGE	0	lk		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_CHANGE	0	lk		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
 LOC_CHANGE	0	lk		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
-LOC_CHANGE	1	-		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		LOCCOUNT,100	[]	throw:loc	3432 100	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	-		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc2, current: 
-LOC_CHANGE	1	l		LOC2,100	[]	throw:loc	83 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		X,100	[]	throw:loc	99999 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		N,100	[]	throw:loc	-1 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		LOCCOUNT,100	[]	throw:loc	3432 100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		LOC2,0	[]	throw:loc	83 0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		LOC2,N	[]	throw:loc	83 -1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		X,0	[]	throw:loc	99999 0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_CHANGE	1	l		X,N	[]	throw:loc	99999 -1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_CHANGE	1	-		LOC2,100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_CHANGE	1	-		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	1	-		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	1	-		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3432.
+LOC_CHANGE	1	-		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	-		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	-		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	-		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	l		LOC2,100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_CHANGE	1	l		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
+LOC_CHANGE	1	l		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
+LOC_CHANGE	1	l		LOCCOUNT,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 3432.
+LOC_CHANGE	1	l		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	l		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_CHANGE	1	l		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_CHANGE	1	l		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_CHANGE	1	k		LOC2,100	[]	ok		[]	W changeLoc(L2,83,10,0,100)	
 LOC_CHANGE	1	k		X,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was 99999.
 LOC_CHANGE	1	k		N,100	[]	throw:bad:loc		[]		An input for a Loc type was not valid to use. Input was -1.
@@ -549,30 +549,30 @@ LOC_CHANGE	1	lk		LOC2,0	[]	throw:bad:duration		[]		An input for a Duration was o
 LOC_CHANGE	1	lk		LOC2,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_CHANGE	1	lk		X,0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
 LOC_CHANGE	1	lk		X,N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
-LOC_DEL	0	-		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc, current: 
-LOC_DEL	0	-		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: 
-LOC_DEL	0	-		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: 
-LOC_DEL	0	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: 
+LOC_DEL	0	-		100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	0	-		1	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	0	-		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	0	-		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_DEL	0	l		100	[]	ok		[]	W removeLoc(L1,100)	
 LOC_DEL	0	l		1	[]	ok		[]	W removeLoc(L1,1)	
 LOC_DEL	0	l		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
 LOC_DEL	0	l		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
-LOC_DEL	0	k		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_DEL	0	k		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_DEL	0	k		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_DEL	0	k		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_DEL	0	k		100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	0	k		1	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	0	k		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	0	k		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_DEL	0	lk		100	[]	ok		[]	W removeLoc(L1,100)	
 LOC_DEL	0	lk		1	[]	ok		[]	W removeLoc(L1,1)	
 LOC_DEL	0	lk		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
 LOC_DEL	0	lk		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
-LOC_DEL	1	-		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc2, current: 
-LOC_DEL	1	-		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: 
-LOC_DEL	1	-		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: 
-LOC_DEL	1	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: 
-LOC_DEL	1	l		100	[]	throw:loc	100	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_DEL	1	l		1	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_DEL	1	l		0	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_DEL	1	l		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_DEL	1	-		100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	1	-		1	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	1	-		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	1	-		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
+LOC_DEL	1	l		100	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	1	l		1	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_DEL	1	l		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
+LOC_DEL	1	l		N	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was -1.
 LOC_DEL	1	k		100	[]	ok		[]	W removeLoc(L2,100)	
 LOC_DEL	1	k		1	[]	ok		[]	W removeLoc(L2,1)	
 LOC_DEL	1	k		0	[]	throw:bad:duration		[]		An input for a Duration was out of range. Range should be: 1 to 2147483647. Input was 0.
@@ -729,51 +729,51 @@ LOC_FINDNEXT	1	lk	zoned		[]	ok	0	[]
 LOC_FINDNEXT	1	-	world zoned tick=101		[]	ok	0	[]		
 LOC_FINDNEXT	1	l	world zoned tick=101		[]	throw:olditer		[]		[LocIterator] tried to use an old iterator. Create a new iterator instead.
 LOC_FINDNEXT	1	lk	world zoned tick=101		[]	throw:olditer		[]		[LocIterator] tried to use an old iterator. Create a new iterator instead.
-LOC_PARAM	0	-		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: 
-LOC_PARAM	0	-		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc, current: 
-LOC_PARAM	0	-		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: 
-LOC_PARAM	0	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: 
-LOC_PARAM	0	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: 
-LOC_PARAM	0	-		PARAMCOUNT	[]	throw:loc	208	[]		Required pointer: ActiveLoc, current: 
+LOC_PARAM	0	-		PINT	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	0	-		PINTDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	0	-		PSTRDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	0	-		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	0	-		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	0	-		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 LOC_PARAM	0	l		PINT	[]	ok	1562	[]		
 LOC_PARAM	0	l		PINTDEF	[]	ok	318	[]		
 LOC_PARAM	0	l		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 LOC_PARAM	0	l		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 LOC_PARAM	0	l		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-LOC_PARAM	0	l		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
-LOC_PARAM	0	k		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_PARAM	0	k		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_PARAM	0	k		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_PARAM	0	k		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_PARAM	0	k		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc, current: ActiveLoc2
-LOC_PARAM	0	k		PARAMCOUNT	[]	throw:loc	208	[]		Required pointer: ActiveLoc, current: ActiveLoc2
+LOC_PARAM	0	l		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
+LOC_PARAM	0	k		PINT	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	0	k		PINTDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	0	k		PSTRDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	0	k		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	0	k		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	0	k		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 LOC_PARAM	0	lk		PINT	[]	ok	1562	[]		
 LOC_PARAM	0	lk		PINTDEF	[]	ok	318	[]		
 LOC_PARAM	0	lk		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 LOC_PARAM	0	lk		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 LOC_PARAM	0	lk		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-LOC_PARAM	0	lk		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
-LOC_PARAM	1	-		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: 
-LOC_PARAM	1	-		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc2, current: 
-LOC_PARAM	1	-		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: 
-LOC_PARAM	1	-		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: 
-LOC_PARAM	1	-		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: 
-LOC_PARAM	1	-		PARAMCOUNT	[]	throw:loc	208	[]		Required pointer: ActiveLoc2, current: 
-LOC_PARAM	1	l		PINT	[]	throw:loc	1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_PARAM	1	l		PINTDEF	[]	throw:loc	3	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_PARAM	1	l		PSTRDEF	[]	throw:loc	0	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_PARAM	1	l		X	[]	throw:loc	99999	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_PARAM	1	l		N	[]	throw:loc	-1	[]		Required pointer: ActiveLoc2, current: ActiveLoc
-LOC_PARAM	1	l		PARAMCOUNT	[]	throw:loc	208	[]		Required pointer: ActiveLoc2, current: ActiveLoc
+LOC_PARAM	0	lk		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
+LOC_PARAM	1	-		PINT	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	1	-		PINTDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	1	-		PSTRDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	1	-		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	1	-		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	1	-		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
+LOC_PARAM	1	l		PINT	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	1	l		PINTDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	1	l		PSTRDEF	[]	throw:loc		[]		Attempt to access null active_loc
+LOC_PARAM	1	l		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
+LOC_PARAM	1	l		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
+LOC_PARAM	1	l		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 LOC_PARAM	1	k		PINT	[]	ok	1562	[]		
 LOC_PARAM	1	k		PINTDEF	[]	ok	318	[]		
 LOC_PARAM	1	k		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 LOC_PARAM	1	k		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 LOC_PARAM	1	k		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-LOC_PARAM	1	k		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+LOC_PARAM	1	k		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 LOC_PARAM	1	lk		PINT	[]	ok	1562	[]		
 LOC_PARAM	1	lk		PINTDEF	[]	ok	318	[]		
 LOC_PARAM	1	lk		PSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 LOC_PARAM	1	lk		X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 LOC_PARAM	1	lk		N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-LOC_PARAM	1	lk		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+LOC_PARAM	1	lk		PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.

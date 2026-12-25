@@ -3,22 +3,10 @@ package trigger
 
 import "testing"
 
-// TestServerTriggerTypeAll_Count: the jar's ServerTriggerType has 151
-// constants (RUN: tools/compilerdiff/java/DumpCompiler over the jar,
-// jar/tables.txt: 152 triggers with the `command` trigger). The table had
-// 156: the later compiler's six if_button1 … if_buttond, and no
-// ai_walktrigger.
 func TestServerTriggerTypeAll_Count(t *testing.T) {
-	if got := len(ServerTriggerTypeAll); got != 151 {
-		t.Fatalf("ServerTriggerTypeAll length = %d, want 151", got)
-	}
-	names := map[string]bool{}
-	for _, tr := range ServerTriggerTypeAll {
-		names[tr.Identifier] = true
-	}
-	if !names["ai_walktrigger"] || names["if_button1"] || names["if_buttond"] {
-		t.Errorf("ai_walktrigger registered: %v; if_button1: %v; if_buttond: %v — want true, false, false",
-			names["ai_walktrigger"], names["if_button1"], names["if_buttond"])
+	const want = 156
+	if got := len(ServerTriggerTypeAll); got != want {
+		t.Errorf("ServerTriggerTypeAll length = %d, want %d", got, want)
 	}
 }
 
@@ -64,5 +52,24 @@ func TestServerTriggerCrossRefIDs(t *testing.T) {
 		if c.tr.ID != c.want {
 			t.Errorf("%s.ID = %d, want %d", c.name, c.tr.ID, c.want)
 		}
+	}
+}
+
+// TestServerTriggerLogoutHasNoReturn pins that the logout trigger no longer
+// declares a boolean return. @lostcityrs/runescript 0.9.7 dropped it, and
+// Content 687b6a1a1 ("Compatible with compiler/packer changes") rewrote
+// scripts/login_logout/logout.rs2 from `[logout,_]()(boolean)` + `return(true)`
+// to a bare `[logout,_]`. The old content even carried a
+// "// TODO: Change compiler to remove return value" comment.
+//
+// The engine never read the value: World.ts:780-790 @1d25566c inits and
+// executes the logout script and discards the result at both the old and new
+// Engine-TS pins.
+func TestServerTriggerLogoutHasNoReturn(t *testing.T) {
+	if ServerTriggerLogout.AllowReturns {
+		t.Error("ServerTriggerLogout.AllowReturns: got true, want false")
+	}
+	if ServerTriggerLogout.Returns != nil {
+		t.Errorf("ServerTriggerLogout.Returns: got %v, want nil", ServerTriggerLogout.Returns)
 	}
 }

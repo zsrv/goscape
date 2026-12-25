@@ -22,11 +22,11 @@ var slotToBodyTable = map[int]int{
 func (p *Player) generateAppearance(objs *objtype.ObjTypeConfigs, invs *objtype.InvTypeConfigs, currentTick int) {
 	buf := packet.NewPacket(nil)
 
-	// TS Player.generateAppearance (Player.ts:1331 @9aadcec4):
+	// TS Player.generateAppearance (Player.ts:1363 @1d25566c):
 	//
 	//	let worn = this.getInventory(this.appearanceInv);
 	//
-	// appearanceInv starts at -1 (Player.ts:397) and is bound only by
+	// appearanceInv starts at -1 (Player.ts:398) and is bound only by
 	// buildAppearance(inv) — the BUILDAPPEARANCE script command, which the
 	// [login] script runs. Until then getInventory(-1) is null and the
 	// player is drawn with body parts only. goscape used to fall back to the

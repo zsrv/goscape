@@ -118,17 +118,15 @@ func TestParseScriptFile_TwoScripts(t *testing.T) {
 	}
 }
 
-// TestParseScriptFile_ScriptNameIsOneIdentifier: a script's name is one
-// identifier; a second word is a syntax error at that word, as in the jar
-// (RUN: testdata/vectors244 r-hdr2-00, `[proc,a\tb]` -> 1:9). The parser
-// used to join the words ("my hud"), as the later TypeScript compiler does.
-func TestParseScriptFile_ScriptNameIsOneIdentifier(t *testing.T) {
+func TestParseScriptFile_ScriptNameMultiIdentifier(t *testing.T) {
 	p, cl := newTestParserCollecting(t, `[label,my hud]`)
-	if sf := p.ParseScriptFile(); sf != nil && len(cl.Errors) == 0 {
-		t.Fatalf("ParseScriptFile() parsed %+v without an error", sf.Scripts[0].Name)
+	sf := p.ParseScriptFile()
+	if sf == nil {
+		t.Fatalf("ParseScriptFile() = nil; errors: %+v", cl.Errors)
 	}
-	if len(cl.Errors) == 0 || cl.Errors[0].Line != 1 || cl.Errors[0].Column != 11 {
-		t.Errorf("errors = %+v, want the first at 1:11", cl.Errors)
+	s := sf.Scripts[0]
+	if s.Name.Text != "my hud" {
+		t.Errorf("Name.Text = %q, want %q", s.Name.Text, "my hud")
 	}
 }
 
@@ -143,65 +141,66 @@ func TestParseScriptFile_HeaderMissingRBrackReportsError(t *testing.T) {
 	}
 }
 
-// TestParseScriptFile_SecondParenthesisIsATypeListOnlyBeforeAType: after the
-// parameter list a `(` opens the return types only when `)` or an IDENTIFIER
-// follows; otherwise it opens the first statement. The positions are the
-// first syntax error of the jar this pin runs, RUN (testdata/vectors244
-// t-intarray-ret, t-null-ret, t-intarray-def, t-intarray-switch): the jar says
-// "missing ';' at 'return'" at 2:1 for the first two — `(intarray)` and
-// `(null)` were expression statements — and "missing ';' at '$'" / "... at
-// '{'" for a TYPE_ARRAY token where a statement keyword was meant.
-func TestParseScriptFile_SecondParenthesisIsATypeListOnlyBeforeAType(t *testing.T) {
+// TestParseScript_ParenthesisAfterHeader: a `(` after a script's header opens
+// a parameter list, a type list, or the first statement, as ANTLR reads the
+// grammar of the bundled runescript 0.9.7 (parseScript). Every row is from a
+// RUN of that compiler over the header followed by `mes("a");` on line 2
+// (fixture vectors n-hdr-*, l-id-ret): what it accepts must parse here with
+// the same numbers of parameters, return types and statements, and where it
+// reports a syntax error the first one must be at the same line and column.
+func TestParseScript_ParenthesisAfterHeader(t *testing.T) {
 	for _, tc := range []struct {
-		src       string
-		line, col int
+		header                      string
+		params, returns, statements int
 	}{
-		{"[proc,t]()(intarray)\nreturn(null);\n", 2, 1},
-		{"[proc,t]()(null)\nreturn(null);\n", 2, 1},
-		{"[proc,t]\ndef_intarray $v = null;\n", 2, 14},
-		{"[proc,t](int $v)\nswitch_intarray ($v) {\n    case default : return;\n}\n", 2, 22},
+		{"()", 0, 0, 1},
+		{"()(int)", 0, 1, 1},
+		{"()(int);", 0, 1, 2}, // a type list, then an empty statement
+		{"(int $i)(int)(5);", 1, 1, 2},
+		{"(foo);", 0, 0, 2}, // no parameter list: the statement `(foo);`
+		{"(foo(1));", 0, 0, 2},
+		{"()(5);", 0, 0, 2}, // no type list: the statement `(5);`
+		{"()(\"a\");", 0, 0, 2},
+		{"()(foo(1));", 0, 0, 2},
+		{"(int $i)(tostring($i));", 1, 0, 2},
+		{"()(~u);", 0, 0, 2},
+		{"()(calc(1));", 0, 0, 2},
+		{"()(null);", 0, 0, 2},
+		{"()($i);", 0, 0, 2},
 	} {
-		p, cl := newTestParserCollecting(t, tc.src)
-		p.ParseScriptFile()
-		if len(cl.Errors) == 0 {
-			t.Errorf("%q: no syntax error", tc.src)
+		p, cl := newTestParserCollecting(t, "[proc,t]"+tc.header+"\nmes(\"a\");\n")
+		sf := p.ParseScriptFile()
+		if len(cl.Errors) != 0 || sf == nil || len(sf.Scripts) != 1 {
+			t.Errorf("%s: errors %+v", tc.header, cl.Errors)
 			continue
 		}
-		if e := cl.Errors[0]; e.Line != tc.line || e.Column != tc.col {
-			t.Errorf("%q: first syntax error at %d:%d (%s), want %d:%d", tc.src, e.Line, e.Column, e.Msg, tc.line, tc.col)
+		s := sf.Scripts[0]
+		if len(s.Parameters) != tc.params || len(s.ReturnTokens) != tc.returns || len(s.Statements) != tc.statements {
+			t.Errorf("%s: %d parameters, %d return types, %d statements; want %d, %d, %d", tc.header,
+				len(s.Parameters), len(s.ReturnTokens), len(s.Statements), tc.params, tc.returns, tc.statements)
 		}
 	}
-	// and a real type list still is one
-	p, cl := newTestParserCollecting(t, "[proc,t]()(int, string)\nreturn(1, \"a\");\n")
-	sf := p.ParseScriptFile()
-	if len(cl.Errors) != 0 || sf == nil || len(sf.Scripts[0].ReturnTokens) != 2 {
-		t.Errorf("`()(int, string)`: errors %+v", cl.Errors)
-	}
-}
-
-// TestParseScriptFile_ANumberIsNoVariableName: after `$`, `%` or `^` an
-// INTEGER_LITERAL is not a name. The positions are the first syntax error of
-// the jar this pin runs, RUN (testdata/vectors244 e-l-tok-29, e-l-id-08,
-// e-l-id-09, e-l-id-param): "no viable alternative at input 'def_int $5'",
-// "... at input '%5'", "mismatched input '5' expecting {...}" — each at the 5.
-func TestParseScriptFile_ANumberIsNoVariableName(t *testing.T) {
 	for _, tc := range []struct {
-		src       string
-		line, col int
+		header       string
+		line, column int
 	}{
-		{"[proc,t]\ndef_int $5 = 5;\n", 2, 10},
-		{"[proc,t]\n%5 = 1;\n", 2, 2},
-		{"[proc,t]\ndef_int $v = ^5;\n", 2, 15},
-		{"[proc,t](int $5)\nmes(\"a\");\n", 1, 15},
+		{"()(0b1)", 2, 1}, // "missing ';' at 'mes'": `(0b1)` is a statement
+		{"(foo)", 2, 1},
+		{"(int)", 2, 1},
+		{"()(5)", 2, 1},
+		{"()(true)", 2, 1},
+		{"()(intarray)", 2, 1},
+		{"(foo(1))", 2, 1},
+		{"(int, int)", 1, 13},
+		{"()(int $i)", 1, 16},
+		{"()(,)", 1, 12},
+		{"()(int, 5)", 1, 17},
+		{"(int $i, 5)", 1, 18},
 	} {
-		p, cl := newTestParserCollecting(t, tc.src)
+		p, cl := newTestParserCollecting(t, "[proc,t]"+tc.header+"\nmes(\"a\");\n")
 		p.ParseScriptFile()
-		if len(cl.Errors) == 0 {
-			t.Errorf("%q: no syntax error", tc.src)
-			continue
-		}
-		if e := cl.Errors[0]; e.Line != tc.line || e.Column != tc.col {
-			t.Errorf("%q: first syntax error at %d:%d (%s), want %d:%d", tc.src, e.Line, e.Column, e.Msg, tc.line, tc.col)
+		if len(cl.Errors) == 0 || cl.Errors[0].Line != tc.line || cl.Errors[0].Column != tc.column {
+			t.Errorf("%s: errors %+v, want the first at %d:%d", tc.header, cl.Errors, tc.line, tc.column)
 		}
 	}
 }

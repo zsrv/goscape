@@ -62,6 +62,17 @@ func TestNewParamType_DefaultAutoDisableTrue(t *testing.T) {
 	}
 }
 
+// TestParamTypeGetType_Midi pins TS ParamType.getType case
+// ScriptVarType.MIDI -> 'midi' (ParamType.ts:120-121 @2e3bcf43, added
+// at the 254 pin).
+func TestParamTypeGetType_Midi(t *testing.T) {
+	pt := NewParamType(0)
+	pt.Type = ScriptVarTypeMidi
+	if got := pt.GetType(); got != "midi" {
+		t.Errorf("GetType(MIDI=77): got %q, want \"midi\" (TS ParamType.ts:120-121 @2e3bcf43)", got)
+	}
+}
+
 // TestNewParamType_DefaultTypeInt pins TS ParamType.ts:61 `type =
 // ScriptVarType.INT`: a param config with no type opcode — what the packer
 // writes for a pack/param.pack line no .param file defines — is an int

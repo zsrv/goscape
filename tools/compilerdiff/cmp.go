@@ -1,293 +1,153 @@
 package main
 
 import (
-	"errors"
+	"cmp"
 	"fmt"
-	"maps"
-	"os"
-	"path/filepath"
-	"reflect"
+	"io"
+	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/zsrv/goscape/tools/compilerdiff/vectors"
+	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
 
-// byLabel indexes results.
-func byLabel(results []vectors.Result) map[string]vectors.Result {
-	m := make(map[string]vectors.Result, len(results))
-	for _, r := range results {
-		m[r.Label] = r
-	}
-	return m
+// A difference is one source the two compilers disagree on.
+type difference struct {
+	class    string
+	ref, got vectors.Vector
 }
 
-// describe prints one side's result in a few lines.
-func describe(side string, r vectors.Result) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "  %s: %s\n", side, r.Verdict)
-	if r.Thrown != "" {
-		fmt.Fprintf(&b, "      %s\n", clip(r.Thrown, 400))
+var (
+	position = regexp.MustCompile(`^(?:[^/:]+\.(?:rs2|macro):)?\d+:\d+: `)
+	quoted   = regexp.MustCompile(`'[^']*'`)
+	number   = regexp.MustCompile(`\d+`)
+)
+
+// shape reduces a diagnostic or a throw's message to its wording: no
+// position, no quoted names, no numbers.
+func shape(line string) string {
+	line = position.ReplaceAllString(line, "")
+	line = quoted.ReplaceAllString(line, "'…'")
+	line = number.ReplaceAllString(line, "N")
+	if len(line) > 110 {
+		line = line[:110] + "…"
 	}
-	for i, d := range r.Diags {
-		if i == 6 {
-			fmt.Fprintf(&b, "      … %d more\n", len(r.Diags)-i)
-			break
+	return line
+}
+
+func first(lines []string) string {
+	if len(lines) == 0 {
+		return "(nothing)"
+	}
+	if strings.HasPrefix(lines[0], "SCRIPT ") {
+		return "(code)"
+	}
+	return shape(lines[0])
+}
+
+// classify names the way got (goscape) differs from ref (the reference), or
+// returns "" where they agree on everything compared (vectors.Comparable).
+func classify(ref, got vectors.Vector) string {
+	switch got.Verdict {
+	case vectors.GoPanic, "hang", "crash", "error":
+		return fmt.Sprintf("GOSCAPE %s (reference: %s): %s", strings.ToUpper(got.Verdict), ref.Verdict, first(got.Out))
+	}
+	switch ref.Verdict {
+	case vectors.Accept, vectors.Reject, vectors.Throw:
+	default:
+		return fmt.Sprintf("REFERENCE %s (goscape: %s): %s", strings.ToUpper(ref.Verdict), got.Verdict, first(ref.Out))
+	}
+	r, g := vectors.Comparable(ref.Verdict, ref.Out), vectors.Comparable(got.Verdict, got.Out)
+	if ref.Verdict != got.Verdict {
+		return fmt.Sprintf("VERDICT reference %s [%s], goscape %s [%s]", ref.Verdict, first(r), got.Verdict, first(g))
+	}
+	if slices.Equal(r, g) {
+		return ""
+	}
+	i := 0
+	for i < len(r) && i < len(g) && r[i] == g[i] {
+		i++
+	}
+	at := func(lines []string) string {
+		if i < len(lines) {
+			return first(lines[i:])
 		}
-		fmt.Fprintf(&b, "      %s\n", clip(d.String(), 300))
+		return "(nothing more)"
 	}
-	for i, s := range r.Scripts {
-		if i == 4 {
-			fmt.Fprintf(&b, "      … %d more\n", len(r.Scripts)-i)
-			break
-		}
-		fmt.Fprintf(&b, "      %s\n", clip(s, 400))
+	kind := "DIAGNOSTIC"
+	switch {
+	case ref.Verdict == vectors.Throw:
+		kind = "THROW TEXT"
+	case at(r) == "(code)" && at(g) == "(code)":
+		return "CODE"
+	case at(r) == at(g):
+		kind = "POSITION"
 	}
-	return b.String()
+	return fmt.Sprintf("%s reference [%s], goscape [%s]", kind, at(r), at(g))
 }
 
-func indent(src string, limit int) string {
-	var b strings.Builder
-	n := 0
-	for line := range strings.Lines(src) {
-		if n++; n > limit {
-			b.WriteString("    > …\n")
-			break
-		}
-		b.WriteString("    > " + strings.TrimRight(line, "\n") + "\n")
+// compare classifies every pair and returns the differences, the number of
+// sources compared and the number left out because the reference itself did
+// not finish on them.
+func compare(ref, got []vectors.Vector) (diffs []difference, compared int, err error) {
+	if len(ref) != len(got) {
+		return nil, 0, fmt.Errorf("%d reference results, %d goscape results", len(ref), len(got))
 	}
-	return b.String()
-}
-
-func sourceText(s vectors.Source) string {
-	if len(s.Files) == 0 {
-		return s.Src
-	}
-	var b strings.Builder
-	for _, f := range s.Files {
-		b.WriteString("---- " + f.Name + "\n" + f.Src)
-	}
-	return b.String()
-}
-
-// compareBatch compares the two sides and returns the differing labels by
-// class.
-func compareBatch(sources []vectors.Source, jar, goscape []vectors.Result, opt vectors.Options) (classes map[string][]string, compared int) {
-	ref, got := byLabel(jar), byLabel(goscape)
-	classes = map[string][]string{}
-	for _, s := range sources {
-		r, okR := ref[s.Label]
-		g, okG := got[s.Label]
-		if !okR || !okG {
-			continue
+	for i := range ref {
+		if ref[i].Label != got[i].Label {
+			return nil, 0, fmt.Errorf("result %d is %s on the reference side and %s on goscape's", i, ref[i].Label, got[i].Label)
 		}
 		compared++
-		if class := vectors.Compare(r, g, opt); class != "" {
-			classes[class] = append(classes[class], s.Label)
+		if class := classify(ref[i], got[i]); class != "" {
+			diffs = append(diffs, difference{class, ref[i], got[i]})
 		}
 	}
-	return classes, compared
+	return diffs, compared, nil
 }
 
-func cmdCmp(args []string) error {
-	c := newCommon("cmp")
-	in := c.fs.String("in", "", "the sources (default <work>/<name>.src.jsonl)")
-	bytes := c.fs.Bool("bytes", true, "also hold script.dat and script.idx to the same bytes")
-	excerpts := c.fs.Bool("excerpts", true, "also compare the source line and caret printed under each diagnostic")
-	verbose := c.fs.Int("v", 3, "sources shown per class")
-	if err := c.parse(args); err != nil {
-		return err
+// report prints the differences by class, most frequent first: the count,
+// the labels (up to maxLabels) and, for the first `examples` sources of a
+// class, the source and what each compiler made of it.
+func report(w io.Writer, diffs []difference, compared, examples, maxLabels int) {
+	classes := map[string][]difference{}
+	for _, d := range diffs {
+		classes[d.class] = append(classes[d.class], d)
 	}
-	return doCmp(c, *in, vectors.Options{Bytes: *bytes, Excerpts: *excerpts}, *verbose)
-}
-
-func doCmp(c *common, in string, opt vectors.Options, verbose int) error {
-	if in == "" {
-		in = c.file("src.jsonl")
+	names := make([]string, 0, len(classes))
+	for name := range classes {
+		names = append(names, name)
 	}
-	sources, err := readSources(in)
-	if err != nil {
-		return err
-	}
-	jar, err := readJSONL[vectors.Result](c.file("jar.jsonl"))
-	if err != nil {
-		return err
-	}
-	goscape, err := readJSONL[vectors.Result](c.file("go.jsonl"))
-	if err != nil {
-		return err
-	}
-	classes, compared := compareBatch(sources, jar, goscape, opt)
-	ref, got := byLabel(jar), byLabel(goscape)
-	src := map[string]vectors.Source{}
-	for _, s := range sources {
-		src[s.Label] = s
-	}
-	var list strings.Builder
-	total := 0
-	for _, class := range slices.Sorted(maps.Keys(classes)) {
-		labels := classes[class]
-		total += len(labels)
-		fmt.Printf("-- %s: %d\n", class, len(labels))
-		for i, l := range labels {
-			fmt.Fprintf(&list, "%s %s\n", l, class)
-			if i < verbose {
-				fmt.Printf("### %s\n%s%s%s", l, indent(sourceText(src[l]), 40), describe("jar", ref[l]), describe("go ", got[l]))
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(classes[b]), len(classes[a])), cmp.Compare(a, b))
+	})
+	fmt.Fprintf(w, "%d sources compared, %d differ, in %d classes\n", compared, len(diffs), len(classes))
+	for _, name := range names {
+		ds := classes[name]
+		labels := make([]string, 0, maxLabels)
+		for _, d := range ds[:min(len(ds), maxLabels)] {
+			labels = append(labels, d.ref.Label)
+		}
+		fmt.Fprintf(w, "\n%5d  %s\n       %s\n", len(ds), name, strings.Join(labels, " "))
+		for _, d := range ds[:min(len(ds), examples)] {
+			fmt.Fprintf(w, "  --- %s\n", d.ref.Label)
+			for line := range strings.Lines(d.ref.Src) {
+				fmt.Fprintf(w, "    > %s", line)
+			}
+			fmt.Fprintf(w, "    reference: %s\n", d.ref.Verdict)
+			for _, line := range d.ref.Out[:min(len(d.ref.Out), 8)] {
+				fmt.Fprintf(w, "      %s\n", clip(line))
+			}
+			fmt.Fprintf(w, "    goscape:   %s\n", d.got.Verdict)
+			for _, line := range d.got.Out[:min(len(d.got.Out), 8)] {
+				fmt.Fprintf(w, "      %s\n", clip(line))
 			}
 		}
 	}
-	if err := os.WriteFile(c.file("diff.txt"), []byte(list.String()), 0o644); err != nil {
-		return err
-	}
-	tally := map[string]int{}
-	for _, r := range jar {
-		tally[r.Verdict]++
-	}
-	fmt.Printf("%s: %d sources compared (jar:", c.name, compared)
-	for _, v := range slices.Sorted(maps.Keys(tally)) {
-		fmt.Printf(" %s %d", v, tally[v])
-	}
-	fmt.Printf("); %d differ\n", total)
-	if total > 0 {
-		return errDiffer
-	}
-	return nil
 }
 
-// cmdConfirm reruns the sources of <name>.diff.txt (or of -labels) on the
-// jar with one fresh JVM each and reports where that is not what the driver
-// said.
-func cmdConfirm(args []string) error {
-	c := newCommon("confirm")
-	in := c.fs.String("in", "", "the sources (default <work>/<name>.src.jsonl)")
-	labels := c.fs.String("labels", "", "the labels to rerun (default <work>/<name>.diff.txt)")
-	if err := c.parse(args); err != nil {
-		return err
+func clip(line string) string {
+	if len(line) > 600 {
+		return line[:600] + "…"
 	}
-	return doConfirm(c, *in, *labels)
-}
-
-func doConfirm(c *common, in, labels string) error {
-	if in == "" {
-		in = c.file("src.jsonl")
-	}
-	if labels == "" {
-		labels = c.file("diff.txt")
-	}
-	sources, err := readSources(in)
-	if err != nil {
-		return err
-	}
-	if sources, err = only(sources, labels); err != nil {
-		return err
-	}
-	driver, err := readJSONL[vectors.Result](c.file("jar.jsonl"))
-	if err != nil {
-		return err
-	}
-	cfg, err := c.runConfig(false)
-	if err != nil {
-		return err
-	}
-	cfg.jvm = jvmFresh
-	fresh, err := runAll(cfg, "jar", sources, nil)
-	if err != nil {
-		return err
-	}
-	if err := writeJSONL(c.file("fresh.jsonl"), fresh); err != nil {
-		return err
-	}
-	was := byLabel(driver)
-	bad := 0
-	for _, f := range fresh {
-		d := was[f.Label]
-		d.Raw, f.Raw = "", ""
-		if !reflect.DeepEqual(d, f) {
-			bad++
-			fmt.Printf("### %s: the driver's result is not a fresh JVM's\n%s%s", f.Label, describe("driver", d), describe("fresh ", f))
-		}
-	}
-	fmt.Printf("%s: %d sources rerun with a fresh JVM each; %d differ from the driver's result\n", c.name, len(fresh), bad)
-	if bad > 0 {
-		return errDiffer
-	}
-	return nil
-}
-
-func cmdShow(args []string) error {
-	c := newCommon("show")
-	in := c.fs.String("in", "", "the sources (default <work>/<name>.src.jsonl)")
-	raw := c.fs.Bool("raw", false, "also print what each compiler printed")
-	if err := c.parse(args); err != nil {
-		return err
-	}
-	if *in == "" {
-		*in = c.file("src.jsonl")
-	}
-	sources, err := readSources(*in)
-	if err != nil {
-		return err
-	}
-	jar, _ := readJSONL[vectors.Result](c.file("jar.jsonl"))
-	goscape, _ := readJSONL[vectors.Result](c.file("go.jsonl"))
-	ref, got := byLabel(jar), byLabel(goscape)
-	for _, s := range sources {
-		if !slices.Contains(c.fs.Args(), s.Label) {
-			continue
-		}
-		fmt.Printf("### %s\n%s%s%s", s.Label, indent(sourceText(s), 200), describe("jar", ref[s.Label]), describe("go ", got[s.Label]))
-		if *raw {
-			fmt.Printf("---- jar printed\n%s\n---- goscape printed\n%s\n", ref[s.Label].Raw, got[s.Label].Raw)
-		}
-	}
-	return nil
-}
-
-// cmdOne runs both compilers over one source — the files named on the command
-// line, t.rs2 first — and prints what each made of it.
-func cmdOne(args []string) error {
-	c := newCommon("one")
-	raw := c.fs.Bool("raw", false, "also print what each compiler printed")
-	if err := c.parse(args); err != nil {
-		return err
-	}
-	src := vectors.Source{Label: "one"}
-	for i, path := range c.fs.Args() {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		name := filepath.Base(path)
-		if i == 0 && len(c.fs.Args()) == 1 {
-			name = "t.rs2"
-		}
-		src.Files = append(src.Files, vectors.File{Name: name, Src: string(b)})
-	}
-	if len(src.Files) == 0 {
-		return errors.New("one: name the .rs2 file(s)")
-	}
-	cfg, err := c.runConfig(true)
-	if err != nil {
-		return err
-	}
-	cfg.workers = 1
-	jar, err := runAll(cfg, "jar", []vectors.Source{src}, nil)
-	if err != nil {
-		return err
-	}
-	goscape, err := runAll(cfg, "go", []vectors.Source{src}, nil)
-	if err != nil {
-		return err
-	}
-	fmt.Print(describe("jar", jar[0]), describe("go ", goscape[0]))
-	if *raw {
-		fmt.Printf("---- jar printed\n%s\n---- goscape printed\n%s\n", jar[0].Raw, goscape[0].Raw)
-	}
-	class := vectors.Compare(jar[0], goscape[0], vectors.Options{Bytes: true, Excerpts: true})
-	if class != "" {
-		fmt.Println("differ:", class)
-		return errDiffer
-	}
-	fmt.Println("the same")
-	return nil
+	return line
 }

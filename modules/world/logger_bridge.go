@@ -1,6 +1,7 @@
 package world
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"time"
@@ -32,16 +33,17 @@ func NewSlogLoggerBridge(parent *slog.Logger, nodeID int, profile string) Logger
 }
 
 // NotifyPlayerReport emits a 'report' record. Mirrors TS
-// World.notifyPlayerReport's loggerThread.postMessage call. rev-244
-// re-shape: keyed by username + world + profile + timestamp instead of
-// the 225 session uuid (LoggerClient.ts:48-67). Proto message shapes
-// stay with the private sibling; this is the dev/debug slog seam only.
+// World.notifyPlayerReport's loggerThread.postMessage call. rev-254 A3
+// re-key: the 'report' message carries session_uuid: player.session
+// instead of the 244-era username (World.ts:2309-2324 @2e3bcf43,
+// LoggerThread.ts:45-51 @2e3bcf43). Proto message shapes stay with the
+// private sibling; this is the dev/debug slog seam only.
 func (b *slogLoggerBridge) NotifyPlayerReport(p *Player, offender, reason string) {
 	b.log.Info("player_report",
 		"type", "report",
 		"world", b.nodeID,
 		"profile", b.profile,
-		"username", p.username,
+		"session_uuid", p.sessionOrHeadless(),
 		"timestamp_ms", time.Now().UnixMilli(),
 		"coord", coordgrid.PackCoord(p.level, p.x, p.z),
 		"offender", offender,
@@ -51,36 +53,22 @@ func (b *slogLoggerBridge) NotifyPlayerReport(p *Player, offender, reason string
 
 // SubmitInputTracking emits an 'input_track' record. Mirrors TS
 // World.submitInputTracking's loggerThread.postMessage call
-// (World.ts:2343-2351). 244 re-shape: username + session_uuid + ALL blobs
-// are emitted (225 sent only recordedBlobs[0]).
+// (World.ts:2436 @6a3536c5):
 //
-// Each blob carries Seq, Data (base64), and Coord — matching the TS
-// InputTrackingBlob shape (InputTrackingBlob.ts:1-11). The blobs are
-// emitted as a JSON-serialisable []any slice for slog structured output.
-// Proto message shapes are owned by B5/private-sibling; this slog seam
-// is adapted for 244 without touching .proto files.
+//	{ type: 'input_track', session_uuid: player.session,
+//	  timestamp: Date.now(), buf: Buffer.from(buf).toString('base64') }
 //
-// rev-244 B5: world/profile stamped per the 244 inputTrack envelope
-// (LoggerClient.ts:76-86). The TS `timestamp` param is not modeled —
-// goscape's seam has no caller-supplied timestamp (the slog record
-// carries its own time); recorded with the B5 logger rows in docs/PORTING.md.
-func (b *slogLoggerBridge) SubmitInputTracking(username, sessionUUID string, blobs []InputTrackingBlob) {
-	blobsAny := make([]any, len(blobs))
-	for i, bl := range blobs {
-		blobsAny[i] = map[string]any{
-			"seq":   bl.Seq,
-			"data":  bl.Data,
-			"coord": bl.Coord,
-		}
-	}
+// The message is assembled here (base64, session, timestamp). NOTE world/profile are
+// NOT stamped — unlike report/session_log/wealth_event, the
+// LoggerClient.inputTrack envelope omits them (LoggerClient.ts:64-79
+// @2e3bcf43). Proto message shapes are owned by B5/private-sibling;
+// this is the dev/debug slog seam only.
+func (b *slogLoggerBridge) SubmitInputTracking(p *Player, buf []byte) {
 	b.log.Info("input_track",
 		"type", "input_track",
-		"world", b.nodeID,
-		"profile", b.profile,
-		"username", username,
-		"session_uuid", sessionUUID,
-		"blob_count", len(blobs),
-		"blobs", blobsAny,
+		"session_uuid", p.sessionOrHeadless(),
+		"timestamp_ms", time.Now().UnixMilli(),
+		"buf", base64.StdEncoding.EncodeToString(buf),
 	)
 }
 
@@ -90,14 +78,14 @@ func (b *slogLoggerBridge) SubmitInputTracking(username, sessionUUID string, blo
 // chosen for grep/filter friendliness — this is a dev/debug sink, not
 // the production LoggerClient WS transport which would JSON-batch.
 //
-// rev-244 B3: account_id emitted alongside session (SessionLog.ts:2,
-// World.ts:2252). Proto shape is unchanged (B5/private-sibling owns
-// message shapes); this is the dev/debug slog seam adaptation only.
+// rev-254 A3: account_id dropped — the row is keyed by session_uuid
+// only (World.addSessionLog @2e3bcf43 World.ts:2234-2243). Proto shape
+// is unchanged (B5/private-sibling owns message shapes); this is the
+// dev/debug slog seam adaptation only.
 func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 	for _, lg := range logs {
 		b.log.Info("session_log",
 			"type", "session_log",
-			"account_id", lg.AccountID,
 			"session", lg.SessionUUID,
 			"timestamp_ms", lg.Timestamp,
 			"coord", lg.Coord,
@@ -107,7 +95,7 @@ func (b *slogLoggerBridge) SubmitSessionLogs(logs []SessionLog) {
 	}
 }
 
-// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @9aadcec4) as the
+// wealthItemJSON is TS WealthEventItem (WealthEvent.ts:1-5 @1d25566c) as the
 // logger serialises it.
 type wealthItemJSON struct {
 	ID    int    `json:"id"`
@@ -125,29 +113,24 @@ func wealthItemsJSON(items []script.WealthItem) string {
 }
 
 // SubmitWealthEvents emits one 'wealth_event' record per event, with the
-// columns TS's logger writes to its wealth_event table (LoggerServer.ts:43-66
-// @9aadcec4): timestamp, coord, event_type, account_id, account_session,
-// account_items (JSON), account_value and, when the event has a
-// counterparty, recipient_id, recipient_session, recipient_items (JSON) and
-// recipient_value. world and profile are stamped as LoggerClient.wealthEvent
-// stamps them (LoggerClient.ts:31-46). All eleven WealthEventType values
-// pass through.
+// columns TS's logger writes to session_wealth (LoggerServer.ts:38-56
+// @1d25566c): session_uuid, timestamp, coord, event_type, account_items
+// (JSON), account_value and, when the event has a counterparty,
+// recipient_session, recipient_items (JSON) and recipient_value. world and
+// profile are stamped as LoggerClient.wealthEvent stamps them
+// (LoggerClient.ts:27-41). All eleven WealthEventType values pass through.
 func (b *slogLoggerBridge) SubmitWealthEvents(events []WealthTransaction) {
 	for _, ev := range events {
 		attrs := []any{
 			"type", "wealth_event",
 			"world", b.nodeID,
 			"profile", b.profile,
+			"session_uuid", ev.SessionUUID,
 			"timestamp_ms", ev.Timestamp,
 			"coord", ev.Coord,
 			"event_type", ev.EventType,
-			"account_id", ev.AccountID,
-			"account_session", ev.AccountSession,
 			"account_items", wealthItemsJSON(ev.AccountItems),
 			"account_value", ev.AccountValue,
-		}
-		if ev.RecipientID != 0 {
-			attrs = append(attrs, "recipient_id", ev.RecipientID)
 		}
 		if ev.RecipientSession != "" {
 			attrs = append(attrs, "recipient_session", ev.RecipientSession)

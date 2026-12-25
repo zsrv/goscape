@@ -209,6 +209,11 @@ func (r *recPlayer) SetRun(a0 int) {
 	r.mockPlayer.SetRun(a0)
 }
 
+func (r *recPlayer) SetTempRun(a0 int) {
+	r.rec.call(r.label, "SetTempRun", false, a0)
+	r.mockPlayer.SetTempRun(a0)
+}
+
 func (r *recPlayer) RunEnergy() int {
 	r.rec.call(r.label, "RunEnergy", true)
 	return r.mockPlayer.RunEnergy()
@@ -334,9 +339,9 @@ func (r *recPlayer) IfSetTabActive(a0 int) {
 	r.mockPlayer.IfSetTabActive(a0)
 }
 
-func (r *recPlayer) SetResumeButtons(a0 int, a1 int, a2 int, a3 int, a4 int) {
-	r.rec.call(r.label, "SetResumeButtons", false, a0, a1, a2, a3, a4)
-	r.mockPlayer.SetResumeButtons(a0, a1, a2, a3, a4)
+func (r *recPlayer) AddResumeButton(a0 int) {
+	r.rec.call(r.label, "AddResumeButton", false, a0)
+	r.mockPlayer.AddResumeButton(a0)
 }
 
 func (r *recPlayer) LastCom() int {
@@ -599,14 +604,14 @@ func (r *recPlayer) LowMemory() bool {
 	return r.mockPlayer.LowMemory()
 }
 
-func (r *recPlayer) PlaySong(a0 string) {
+func (r *recPlayer) PlaySong(a0 int) {
 	r.rec.call(r.label, "PlaySong", false, a0)
 	r.mockPlayer.PlaySong(a0)
 }
 
-func (r *recPlayer) PlayJingle(a0 int, a1 string) {
-	r.rec.call(r.label, "PlayJingle", false, a0, a1)
-	r.mockPlayer.PlayJingle(a0, a1)
+func (r *recPlayer) PlayJingle(a0 int) {
+	r.rec.call(r.label, "PlayJingle", false, a0)
+	r.mockPlayer.PlayJingle(a0)
 }
 
 func (r *recPlayer) PlaySynth(a0 int, a1 int, a2 int) {
@@ -931,6 +936,16 @@ func (r *recNpc) TargetWithinMaxRange() bool {
 	return r.mockNpc.TargetWithinMaxRange()
 }
 
+func (r *recNpc) HasWaypoints() bool {
+	r.rec.call(r.label, "HasWaypoints", true)
+	return r.mockNpc.HasWaypoints()
+}
+
+func (r *recNpc) WaypointDestination() int {
+	r.rec.call(r.label, "WaypointDestination", true)
+	return r.mockNpc.WaypointDestination()
+}
+
 func (r *recNpc) HeroPointsClear() {
 	r.rec.call(r.label, "HeroPointsClear", false)
 	r.mockNpc.HeroPointsClear()
@@ -946,6 +961,11 @@ type recLoc struct {
 func (r *recLoc) LocType() int {
 	r.rec.call(r.label, "LocType", true)
 	return r.mockActiveLoc.LocType()
+}
+
+func (r *recLoc) BaseType() int {
+	r.rec.call(r.label, "BaseType", true)
+	return r.mockActiveLoc.BaseType()
 }
 
 func (r *recLoc) Coords() (int, int, int) {
@@ -1072,9 +1092,9 @@ func (r *recWorld) MapProduction() int {
 	return r.mockWorld.MapProduction()
 }
 
-func (r *recWorld) LastCycleStat(a0 int) int {
-	r.rec.call(r.label, "LastCycleStat", true, a0)
-	return r.mockWorld.LastCycleStat(a0)
+func (r *recWorld) MidiTickLength(a0 int) int {
+	r.rec.call(r.label, "MidiTickLength", true, a0)
+	return r.mockWorld.MidiTickLength(a0)
 }
 
 func (r *recWorld) IsMapBlocked(a0 int, a1 int, a2 int) bool {
@@ -1180,26 +1200,6 @@ func (r *recWorld) NodeID() int {
 func (r *recWorld) NodeProfile() string {
 	r.rec.call(r.label, "NodeProfile", true)
 	return r.mockWorld.NodeProfile()
-}
-
-func (r *recWorld) TotalNpcs() int {
-	r.rec.call(r.label, "TotalNpcs", true)
-	return r.mockWorld.TotalNpcs()
-}
-
-func (r *recWorld) TotalZones() int {
-	r.rec.call(r.label, "TotalZones", true)
-	return r.mockWorld.TotalZones()
-}
-
-func (r *recWorld) TotalLocs() int {
-	r.rec.call(r.label, "TotalLocs", true)
-	return r.mockWorld.TotalLocs()
-}
-
-func (r *recWorld) TotalObjs() int {
-	r.rec.call(r.label, "TotalObjs", true)
-	return r.mockWorld.TotalObjs()
 }
 
 // recNpcLookup logs every NpcLookup call made on it, then lets mockNpcLookup answer.

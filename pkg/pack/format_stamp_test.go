@@ -162,9 +162,8 @@ func TestWriteFormatStampRoundTrips(t *testing.T) {
 	}
 }
 
-// TestFormatStampPathMirrorsTSLayout pins the location. Later Engine-TS pins
-// write data/pack/.stamps/*.txt (FsCache.ts at the rev-274 pin; this pin's
-// FsCache.ts writes no stamps); keeping the same shape
+// TestFormatStampPathMirrorsTSLayout pins the location. TS writes
+// data/pack/.stamps/*.txt (FsCache.ts:165 @1d25566c); keeping the same shape
 // means the two output trees can be diffed side by side without the stamp
 // directory itself showing up as a structural difference.
 func TestFormatStampPathMirrorsTSLayout(t *testing.T) {

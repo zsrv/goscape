@@ -320,19 +320,20 @@ func reportAbuseSetupWithOnlineOffender(t *testing.T, offenderName string) (*Pla
 	offender.client.server = s
 	offender.username = offenderName
 	offender.active = true
-	slot := s.players.next()
+	slot := s.players.nextSlot()
 	if slot == -1 {
 		t.Fatal("reportAbuseSetupWithOnlineOffender: world full")
 	}
-	offender.pid = slot
+	offender.slot = slot
 	s.players.set(slot, offender)
 	return reporter, offender, rec
 }
 
-// TestHandleReportAbuseMacroingFlipsSubmitInput pins that reason=
+// TestHandleReportAbuseMacroingActivatesTracking pins that reason=
 // MACROING(6) on an online offender flips offender.submitInput=true.
-// Mirrors TS World.notifyPlayerReport (World.ts:2298-2304).
-func TestHandleReportAbuseMacroingFlipsSubmitInput(t *testing.T) {
+// Mirrors TS World.notifyPlayerReport (World.ts:2424 @6a3536c5:
+// `offenderPlayer.submitInput = true`).
+func TestHandleReportAbuseMacroingActivatesTracking(t *testing.T) {
 	reporter, offender, _ := reportAbuseSetupWithOnlineOffender(t, "evilbob")
 	if offender.submitInput {
 		t.Fatal("preflight: offender.submitInput should start false")
@@ -347,8 +348,8 @@ func TestHandleReportAbuseMacroingFlipsSubmitInput(t *testing.T) {
 	}
 }
 
-// TestHandleReportAbuseBugAbuseFlipsSubmitInput pins the same for BUG_ABUSE.
-func TestHandleReportAbuseBugAbuseFlipsSubmitInput(t *testing.T) {
+// TestHandleReportAbuseBugAbuseActivatesTracking pins the same for BUG_ABUSE.
+func TestHandleReportAbuseBugAbuseActivatesTracking(t *testing.T) {
 	reporter, offender, _ := reportAbuseSetupWithOnlineOffender(t, "evilbob")
 	payload := reportAbusePayload(util.ToBase37("evilbob"), ReportAbuseBugAbuse, false)
 
@@ -360,9 +361,9 @@ func TestHandleReportAbuseBugAbuseFlipsSubmitInput(t *testing.T) {
 	}
 }
 
-// TestHandleReportAbuseNonMacroingDoesNotFlipSubmitInput pins that
-// other reasons (e.g. OffensiveLanguage=0) do NOT flip submitInput.
-func TestHandleReportAbuseNonMacroingDoesNotFlipSubmitInput(t *testing.T) {
+// TestHandleReportAbuseNonMacroingDoesNotActivateTracking pins that
+// other reasons (e.g. OffensiveLanguage=0) do NOT activate tracking.
+func TestHandleReportAbuseNonMacroingDoesNotActivateTracking(t *testing.T) {
 	reporter, offender, _ := reportAbuseSetupWithOnlineOffender(t, "evilbob")
 	payload := reportAbusePayload(util.ToBase37("evilbob"), ReportAbuseOffensiveLanguage, false)
 
@@ -377,7 +378,7 @@ func TestHandleReportAbuseNonMacroingDoesNotFlipSubmitInput(t *testing.T) {
 // TestHandleReportAbuseMacroingOfflineOffenderNoOp pins that MACROING
 // against an offline offender does not panic and does not affect any
 // other state. (TS getPlayerByUsername returns undefined; the handler
-// silently skips the submitInput flip.)
+// silently skips the input.active flip.)
 func TestHandleReportAbuseMacroingOfflineOffenderNoOp(t *testing.T) {
 	reporter, _ := reportAbuseSetup(t) // no offender added
 	payload := reportAbusePayload(util.ToBase37("ghost"), ReportAbuseMacroing, false)

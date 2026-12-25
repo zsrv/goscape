@@ -11,7 +11,7 @@ import (
 )
 
 // TestOnReconnect_EmitsResyncSequence pins the packets onReconnect writes, in
-// TS's order (Player.onReconnect, Player.ts:522-564 @9aadcec4).
+// TS's order (Player.onReconnect, Player.ts:535-579 @1d25566c).
 func TestOnReconnect_EmitsResyncSequence(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
@@ -28,7 +28,7 @@ func TestOnReconnect_EmitsResyncSequence(t *testing.T) {
 	// (a) RESET_CLIENT_VARCACHE.
 	// (b) No varps in newTestServer, so the varp loop emits nothing.
 	// (c) REBUILD_NORMAL — `this.buildArea.rebuildNormal(true)` writes it
-	//     here (Player.ts:543). This test used to pin its absence: goscape
+	//     here (Player.ts:557). This test used to pin its absence: goscape
 	//     left the rebuild to processInfo.
 	// (d) No shutdown pending, so no UPDATE_REBOOT_TIMER.
 	// (e) closeModal — no modal open, no packet.

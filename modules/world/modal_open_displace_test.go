@@ -8,9 +8,9 @@ import (
 )
 
 // TS Player.openMainModal / openChatModal / openSideModal /
-// openMainModalSide (Player.ts:1935-2021 @9aadcec4) write `new IfClose()`
+// openMainSideModal (Player.ts:1995-2105 @1d25566c) write `new IfClose()`
 // on the spot, once for every modal slot the new modal displaces, and do not
-// touch refreshModalClose (only closeModal sets it, Player.ts:798).
+// touch refreshModalClose (only closeModal sets it, Player.ts:813).
 //
 // goscape raised refreshModalClose instead, so a single IF_CLOSE left at the
 // end of the tick from encodeOut. The stream differed in two ways: where the
@@ -90,7 +90,7 @@ func TestModalOpen_WritesIfCloseInlinePerDisplacedSlot(t *testing.T) {
 }
 
 // TestModalOpen_DisplacementMatchesTS walks TS's four open*Modal methods
-// (Player.ts:1935-2021 @9aadcec4) through every displacement, asserting the
+// (Player.ts:1995-2104 @1d25566c) through every displacement, asserting the
 // slot values TS leaves behind — including the two methods that clear the
 // wrong slot:
 //

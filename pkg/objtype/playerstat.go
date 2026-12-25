@@ -126,7 +126,7 @@ func GetExpByLevel(level int) int {
 	return levelExperience[level-2]
 }
 
-// ExpByLevelJS is TS getExpByLevel (Player.ts:97-99) as JavaScript evaluates
+// ExpByLevelJS is TS getExpByLevel (Player.ts:96-98) as JavaScript evaluates
 // it for any number: `levelExperience[level - 2]` on the 99-element
 // Int32Array, with no bounds of its own. That is the table entry for an
 // integer level from 2 to 100 — 100 included: index 98 is in the array — and

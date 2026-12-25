@@ -17,8 +17,8 @@ package world
 //      payload = 0 bytes (opcode only). client.state→ClientStateOndemand;
 //      reply = 8x00. Subsequent 4-byte frames are routed to s.onDemand.
 //
-//  (d) staffModLevel>=2 → reply byte 19 (World.ts:943-949).
-//      staffModLevel>=1 → 18; else 2.
+//  (d) login OK reply = [2, min(staffModLevel,2), 1] at 254
+//      (TS World.ts:946-950 @43e02957) — the 245.2 18/19 staff fork is gone.
 //
 //  (e) Op-16/18 regression: existing tests keep passing (framing unchanged).
 
@@ -28,8 +28,6 @@ import (
 	"net"
 	"testing"
 	"time"
-
-	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 )
 
 // readAllWithTimeout reads up to n bytes from r; returns what arrived in d or
@@ -208,7 +206,7 @@ func TestOp15ReplyIs8ZerosAndStateTransition(t *testing.T) {
 // TestOp15OnDemandRoutingIntegration pins that after op-15 transitions to
 // ClientStateOndemand, subsequent 4-byte frames are routed to s.onDemand
 // via the *clientODAdapter. Feed one valid urgent request and verify it
-// lands in od.urgent.
+// lands in the client's priority-2 queue (rev-274 per-client model).
 func TestOp15OnDemandRoutingIntegration(t *testing.T) {
 	c, clientConn := newTestClient(t)
 	s := newTestServer(t)
@@ -245,33 +243,37 @@ func TestOp15OnDemandRoutingIntegration(t *testing.T) {
 
 	s.onDemand.mu.Lock()
 	defer s.onDemand.mu.Unlock()
-	if len(s.onDemand.urgent) != 1 {
-		t.Fatalf("urgent queue: got %d entries, want 1", len(s.onDemand.urgent))
+	cq, ok := s.onDemand.clients[adapter.id()]
+	if !ok {
+		t.Fatal("no clientQueue created for the connection")
 	}
-	if s.onDemand.urgent[0].archive != 0 || s.onDemand.urgent[0].file != 1 {
-		t.Errorf("urgent[0]: got archive=%d file=%d, want 0 1", s.onDemand.urgent[0].archive, s.onDemand.urgent[0].file)
+	if len(cq.queues[2]) != 1 {
+		t.Fatalf("priority-2 queue: got %d entries, want 1", len(cq.queues[2]))
+	}
+	if cq.queues[2][0].archive != 0 || cq.queues[2][0].file != 1 {
+		t.Errorf("queues[2][0]: got archive=%d file=%d, want 0 1", cq.queues[2][0].archive, cq.queues[2][0].file)
 	}
 }
 
 // ---------------------------------------------------------------------------
-// (d) staffModLevel — supermod byte 19
+// (d) staffModLevel — which of the three login OK bytes
 // ---------------------------------------------------------------------------
 
 // TestLoginReplyStaffTierMatrix pins the login-accepted reply for all staff
-// tiers. TS World.processLogins (World.ts:943-949 @9aadcec4): a single byte,
-// >=2→19, >=1→18, else→2. The reply is sent by the TICK (processLogins), not
-// by the connection goroutine: queueLogin only queues the player and moves
-// the connection to ClientStateGame.
+// tiers, one byte: 2, 18 from staffModLevel 1, 19 from 2 (World.processLogins,
+// World.ts @aade159f). The reply is sent by the TICK (processLogins), not by
+// the connection goroutine: queueLogin only queues the player and moves the
+// connection to ClientStateGame.
 func TestLoginReplyStaffTierMatrix(t *testing.T) {
 	cases := []struct {
 		staffModLevel int32
-		wantByte      byte
+		want          byte
 		label         string
 	}{
-		{0, loginresp.OpOK.Opcode, "normal(0)→2"},
-		{1, loginresp.OpLoginOKWithRights.Opcode, "mod(1)→18"},
-		{2, loginresp.OpLoginOKSupermod.Opcode, "supermod(2)→19"},
-		{3, loginresp.OpLoginOKSupermod.Opcode, "supermod(3)→19"},
+		{0, 2, "normal"},
+		{1, 18, "mod"},
+		{2, 19, "supermod"},
+		{3, 19, "admin"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.label, func(t *testing.T) {
@@ -280,8 +282,8 @@ func TestLoginReplyStaffTierMatrix(t *testing.T) {
 			c.server = s
 			c.staffModLevel = tc.staffModLevel
 
-			if got := loginReplyViaTick(t, s, c, clientConn); got != tc.wantByte {
-				t.Errorf("got byte %d, want %d", got, tc.wantByte)
+			if got := loginReplyViaTick(t, s, c, clientConn); got != tc.want {
+				t.Errorf("got byte %d, want %d", got, tc.want)
 			}
 			if c.state != ClientStateGame {
 				t.Errorf("state after queueLogin: got %v, want ClientStateGame", c.state)
@@ -292,8 +294,7 @@ func TestLoginReplyStaffTierMatrix(t *testing.T) {
 
 // loginReplyViaTick runs an accepted login the way production does —
 // queueLogin on the connection side, then one processLogins on the tick —
-// and returns the first byte the client receives: at this pin the whole
-// login-accepted reply (World.ts:943-949 @9aadcec4).
+// and returns the first byte the client receives.
 func loginReplyViaTick(t *testing.T, s *Server, c *client, clientConn net.Conn) byte {
 	t.Helper()
 	received := make(chan byte, 1)

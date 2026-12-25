@@ -147,7 +147,7 @@ func TestHandleMoveMinimapClick_WaypointsPreservedAcrossTrailer(t *testing.T) {
 }
 
 // TestHandleMoveMinimapClick_ShorterThanItsTrailer: the 14-byte trailer is
-// not a minimum length. TS MoveClickDecoder.ts:11-27 @9aadcec4 only subtracts
+// not a minimum length. TS MoveClickDecoder.ts:16-27 @1d25566c only subtracts
 // it when counting waypoints —
 //
 //	const waypoints = (length - buf.pos - offset) / 2;
@@ -179,11 +179,7 @@ func TestHandleMoveMinimapClick_ShorterThanItsTrailer(t *testing.T) {
 		{22, [][2]int{start, second}},
 	} {
 		p, _ := newTestPlayer(t)
-		// One tile west of the click: at this pin a one-tile path ON the
-		// player's own tile is stored as no path at all
-		// (MoveClickHandler.ts:24-26 @9aadcec4), which would hide the
-		// decoded path this test is about.
-		p.x, p.z, p.level = 3327, 3329, 0
+		p.x, p.z, p.level = 3328, 3329, 0
 		p.client.server = newTestServer(t)
 		p.client.server.cfg.NodeClientRoutefinder = true
 
@@ -196,7 +192,7 @@ func TestHandleMoveMinimapClick_ShorterThanItsTrailer(t *testing.T) {
 			t.Fatalf("%d bytes: handler returned error: %v", tc.size, err)
 		}
 		if !handled {
-			t.Errorf("%d bytes: handled = false, want true (TS MoveClickHandler.ts:57)", tc.size)
+			t.Errorf("%d bytes: handled = false, want true (TS MoveClickHandler.ts:56)", tc.size)
 		}
 		var want []int
 		for _, c := range tc.path {

@@ -1,9 +1,9 @@
-// Player.openMainModal / openChat / openSideModal / openMainModalSide
-// (Player.ts @9aadcec4), lifted verbatim out of the reference file and run on
+// Player.openMainModal / openChatModal / openSideModal / openMainSideModal
+// (Player.ts @aade159f), lifted verbatim out of the reference file and run on
 // a stub player, to learn how many IF_CLOSE packets each writes — and when —
 // for every combination of modals already open.
 //
-//   cd $SERVERDIFF_WORK/ts && bun run lift/modalopen.ts
+//   cd $SERVERDIFF_WORK/ts && node --import tsx lift/modalopen.ts
 import fs from 'fs';
 
 const src = fs.readFileSync('src/engine/entity/Player.ts', 'utf8');
@@ -17,7 +17,7 @@ function method(name: string): string {
     }
     throw new Error('unterminated ' + name);
 }
-const names = ['openMainModal', 'openChat', 'openSideModal', 'openMainModalSide'];
+const names = ['openMainModal', 'openChatModal', 'openSideModal', 'openMainSideModal'];
 const body = names
     .map(n =>
         method(n)
@@ -32,16 +32,16 @@ const Stub = new Function('ModalState', 'ScriptState', `return class { modalStat
 const setups: Record<string, (p: any) => void> = {
     nothing: () => {},
     main: p => p.openMainModal(10),
-    chat: p => p.openChat(20),
+    chat: p => p.openChatModal(20),
     side: p => p.openSideModal(30),
-    'main+side': p => p.openMainModalSide(10, 30),
-    'chat then side': p => { p.openChat(20); p.openSideModal(30); }
+    'main+side': p => p.openMainSideModal(10, 30),
+    'chat then side': p => { p.openChatModal(20); p.openSideModal(30); }
 };
 const opens: Record<string, (p: any) => void> = {
     openMain: p => p.openMainModal(11),
-    openChat: p => p.openChat(21),
+    openChat: p => p.openChatModal(21),
     openSide: p => p.openSideModal(31),
-    openMainSide: p => p.openMainModalSide(11, 31)
+    openMainSide: p => p.openMainSideModal(11, 31)
 };
 for (const [sname, setup] of Object.entries(setups)) {
     for (const [oname, open] of Object.entries(opens)) {
@@ -50,6 +50,6 @@ for (const [sname, setup] of Object.entries(setups)) {
         p.out = [];
         p.refreshModalClose = false;
         open(p);
-        console.log(`${sname} | ${oname} | IF_CLOSE: ${p.out.length} | refreshModalClose: ${p.refreshModalClose} | state ${p.modalState} main ${p.modalMain} chat ${p.modalChat} side ${p.modalSide}`);
+        console.log(`${sname} | ${oname} | IF_CLOSE written inline: ${p.out.length} | refreshModalClose: ${p.refreshModalClose}`);
     }
 }

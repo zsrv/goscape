@@ -7,7 +7,7 @@ package command
 //
 // TypeCheck:
 //   - Rejects zero arguments.
-//   - Accepts any non-tuple, non-unit type of an int or string base type.
+//   - Accepts any non-tuple, non-unit type (int or string base type).
 //   - Sets expression type to PrimitiveString.
 //
 // GenerateCode:
@@ -40,16 +40,18 @@ const (
 	dumpDiagInvalidSignature = "Type mismatch: '<unit>' was given but 'any...' was expected."
 	// dumpDiagTupleType mirrors TS DIAGNOSTIC_TUPLE_TYPE.
 	dumpDiagTupleType = "Unable to dump multi-value types: %s"
-	// dumpDiagInvalidBaseType and dumpDiagUnitType: the pinned jar's
-	// DIAGNOSTIC_INVALID_BASE_TYPE and DIAGNOSTIC_UNIT_TYPE.
-	dumpDiagInvalidBaseType = "Unable to debug '%s' expressions."
-	dumpDiagUnitType        = "Unable to debug expression with no return value."
+	// dumpDiagUnitType mirrors TS DIAGNOSTIC_UNIT_TYPE.
+	dumpDiagUnitType = "Unable to debug expression with no return value."
 )
 
 // DumpCommandHandler implements DynamicCommandHandler for the `dump` debug command.
 type DumpCommandHandler struct{}
 
 // TypeCheck ports DumpCommandHandler.ts typeCheck verbatim.
+// DumpNoTypeError is the TypeError the reference's dump handler ends the
+// compile with for an argument that has no type, as node words it.
+const DumpNoTypeError = "Cannot read properties of null (reading 'baseType')"
+
 func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	args := ctx.Arguments()
 	if len(args) == 0 {
@@ -62,20 +64,25 @@ func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	for i, arg := range args {
 		ctx.CheckArgument(i, typ.MetaAny, false)
 
+		// TS: `const type = arg.type; if (type instanceof TupleType) … else if
+		// (type.baseType !== INTEGER && type.baseType !== STRING) …`.
 		t := semantics.ExprType(arg)
 		if t == nil {
-			continue
+			// An argument left without a type — a jump inside a proc is
+			// reported ("Unable to jump to labels from within a proc.") and
+			// given none — ends the reference's compile in the TypeError of
+			// reading `.baseType` of null, in node's wording. RUN: fixture
+			// vectors r-dump-40, r-val-pn-dbg-*.
+			panic(DumpNoTypeError)
 		}
-		// The pinned jar (serverscript DumpCommandHandler.typeCheck, READ from
-		// its bytecode; RUN: testdata/vectors244 q-l-dbg-*): a tuple; else a
-		// base type that is neither integer nor string, named; else `unit` —
-		// whose base type, like every MetaType's, is integer.
 		if _, ok := t.(*typ.TupleType); ok {
 			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, fmt.Sprintf(dumpDiagTupleType, t.Representation()))
-		} else if base, ok := t.BaseType(); ok && base != typ.BaseVarInteger && base != typ.BaseVarString {
-			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, fmt.Sprintf(dumpDiagInvalidBaseType, t.Representation()))
-		} else if t == typ.MetaUnit {
-			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType)
+		} else if base, ok := t.BaseType(); !ok || base != typ.BaseVarInteger && base != typ.BaseVarString {
+			// The message has no placeholder for the representation it is
+			// given, and util.format appends an argument it has no place for:
+			// "Unable to debug expression with no return value. long" (RUN:
+			// r-val-ln-long-03).
+			diagnostics.ReportErrorAt(ctx.Diagnostics, arg, dumpDiagUnitType+" %s", t.Representation())
 		}
 	}
 
@@ -102,7 +109,7 @@ func (h *DumpCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 		argString := dumpExprText(arg)
 
 		// Emit the "expr=" prefix string.
-		cgc.Instruction(codegen.PushConstantString, argString+"=", cgc.Expression.Source())
+		cgc.Instruction(codegen.PushConstantString, argString+"=", noSource)
 		parts++
 
 		// Evaluate the expression.
@@ -113,13 +120,13 @@ func (h *DumpCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 		// Separator ", " for non-last args. Mirrors TS L63-L66.
 		if i != len(args)-1 {
-			cgc.Instruction(codegen.PushConstantString, ", ", cgc.Expression.Source())
+			cgc.Instruction(codegen.PushConstantString, ", ", noSource)
 			parts++
 		}
 	}
 
 	// Emit JoinString(parts). Mirrors TS L69.
-	cgc.Instruction(codegen.JoinString, parts, cgc.Expression.Source())
+	cgc.Instruction(codegen.JoinString, parts, noSource)
 
 	return true
 }
@@ -153,7 +160,7 @@ func (h *DumpCommandHandler) typeToString(cgc *codegen.CodeGeneratorContext, t t
 		convName,
 	)
 	if convSym != nil {
-		cgc.Instruction(codegen.Command, convSym, cgc.Expression.Source())
+		cgc.Instruction(codegen.Command, convSym, noSource)
 	}
 }
 
@@ -221,8 +228,15 @@ func dumpExprText(expr ast.Expression) string {
 		// TS: visitStringLiteral — `"value"`
 		return `"` + e.Value + `"`
 	case *ast.IntegerLiteral:
-		// TS: visitLiteral — `String(value)`
-		return fmt.Sprintf("%d", e.Value)
+		// TS ExpressionGenerator.visitIntegerLiteral (runescript 0.9.7,
+		// RuneScriptTS a9c2aad): the literal as written, prefix restored.
+		switch e.Radix {
+		case ast.RadixHexadecimal:
+			return "0x" + e.Value
+		case ast.RadixBinary:
+			return "0b" + e.Value
+		}
+		return e.Value
 	case *ast.CoordLiteral:
 		// TS: visitLiteral — `String(value)`
 		return fmt.Sprintf("%d", e.Value)

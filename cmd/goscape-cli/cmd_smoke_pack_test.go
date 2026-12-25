@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -48,8 +47,10 @@ func seedSmokeFixture(t *testing.T, dir string) {
 }
 
 // TestRunSmokePack_AllStagesRunBestEffort verifies that against the
-// synthetic fixture, the driver runs all 16 stages (no early return)
+// synthetic fixture, the driver runs all 14 stages (no early return)
 // and returns 0 if all stages succeed.
+// rev-274: BuildStamp + OndemandZip stages retired (artifacts removed
+// upstream at dee467c8), dropping the stage count from 16 to 14.
 func TestRunSmokePack_AllStagesRunBestEffort(t *testing.T) {
 	dir := t.TempDir()
 	seedSmokeFixture(t, dir)
@@ -67,7 +68,7 @@ func TestRunSmokePack_AllStagesRunBestEffort(t *testing.T) {
 
 	// We don't pin "all stages pass" — that depends on stage-specific
 	// behavior against a minimal fixture, which is exactly what the
-	// smoke surfaces. We DO pin: the driver ran all 16 stages and exit
+	// smoke surfaces. We DO pin: the driver ran all 14 stages and exit
 	// is 0 or 1 (not panic, not 3).
 	if code != 0 && code != 1 {
 		t.Fatalf("runSmokePack returned %d, want 0 or 1", code)
@@ -76,7 +77,7 @@ func TestRunSmokePack_AllStagesRunBestEffort(t *testing.T) {
 	for _, name := range []string{
 		"PackConfigs", "ClientInterface", "CompilerSymbols", "RunServerCompiler",
 		"Title", "Media", "Texture", "Wordenc", "Sound", "Graphics", "Midi",
-		"Maps", "VersionList", "BuildStamp", "OndemandZip", "Worldmap",
+		"Maps", "VersionList", "Worldmap",
 	} {
 		if !strings.Contains(stderr.String(), name) {
 			t.Errorf("stderr missing stage %q; got:\n%s", name, stderr.String())
@@ -205,7 +206,8 @@ func TestRunSmokePack_SummaryTableShape(t *testing.T) {
 	}
 
 	out := stdout.String()
-	for _, want := range []string{"STAGE", "STATUS", "ELAPSED", "FILES", "BYTES", "PackConfigs", "Maps", "BuildStamp", "OndemandZip", "Result:"} {
+	// rev-274: BuildStamp + OndemandZip rows dropped (artifacts retired upstream).
+	for _, want := range []string{"STAGE", "STATUS", "ELAPSED", "FILES", "BYTES", "PackConfigs", "Maps", "VersionList", "Worldmap", "Result:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout missing %q; got:\n%s", want, out)
 		}
@@ -326,7 +328,7 @@ func TestRunSmokePack_StopOnError(t *testing.T) {
 	// Find the Result line and assert SKIP count > 0. The Result line
 	// has the form "Result: N OK, M ERR, K SKIP ..." where a working
 	// --stop-on-error must produce K >= 1 (every stage after the
-	// RunServerCompiler ERR — 12 downstream stages — should SKIP).
+	// RunServerCompiler ERR — 10 downstream stages at rev-274 — should SKIP).
 	var resultLine string
 	for line := range strings.SplitSeq(out, "\n") {
 		if strings.HasPrefix(line, "Result:") {
@@ -337,7 +339,9 @@ func TestRunSmokePack_StopOnError(t *testing.T) {
 	if resultLine == "" {
 		t.Fatalf("stdout missing Result line; got:\n%s", out)
 	}
-	if strings.Contains(resultLine, "0 SKIP") {
+	// Match the exact zero-count token ", 0 SKIP" so a multi-digit count
+	// (e.g. "10 SKIP") is not mistaken for zero via a bare "0 SKIP" substring.
+	if strings.Contains(resultLine, ", 0 SKIP") {
 		t.Errorf("Result line shows 0 SKIP; --stop-on-error should cascade SKIPs; got: %q\nfull stdout:\n%s", resultLine, out)
 	}
 	// Cross-check: at least one row in the table must be a non-PackConfigs
@@ -487,63 +491,6 @@ func TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs(t *testing.T) {
 	}
 }
 
-// TestRunSmokePack_RefDir_BuildStampIsNotCompared pins that server/build —
-// the pack's wall-clock stamp (unix seconds, TS PackAll.ts
-// `build.p4(Date.now() / 1000)`) — is left out of the reference diff. Two
-// packs of the same tree legitimately differ in it, so
-// TestRunSmokePack_RefDir_IdenticalRunYieldsZeroDiffs used to fail whenever
-// its two runs straddled a second boundary (about 1 run in 50).
-//
-// The reference's stamp is set an hour back, which is what any earlier pack
-// looks like, so this fails deterministically if the file is compared.
-func TestRunSmokePack_RefDir_BuildStampIsNotCompared(t *testing.T) {
-	dir := t.TempDir()
-	seedSmokeFixture(t, dir)
-	refDir := filepath.Join(dir, "ref")
-	if err := os.MkdirAll(refDir, 0o755); err != nil {
-		t.Fatalf("mkdir ref: %v", err)
-	}
-	if code := runSmokePack([]string{
-		"--content-dir", dir,
-		"--out-dir", refDir,
-		"--verify=false", "--verify-folder=false", // made-up content
-	}, io.Discard, io.Discard); code != 0 && code != 1 {
-		t.Fatalf("seed run returned %d, want 0 or 1", code)
-	}
-	stampPath := filepath.Join(refDir, "server", "build")
-	stamp, err := os.ReadFile(stampPath)
-	if err != nil || len(stamp) != 4 {
-		t.Fatalf("reference server/build: %d bytes, err=%v; want the 4-byte stamp", len(stamp), err)
-	}
-	old := binary.BigEndian.Uint32(stamp) - 3600
-	binary.BigEndian.PutUint32(stamp, old)
-	if err := os.WriteFile(stampPath, stamp, 0o644); err != nil {
-		t.Fatalf("rewrite reference stamp: %v", err)
-	}
-
-	outDir := filepath.Join(dir, "out")
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		t.Fatalf("mkdir out: %v", err)
-	}
-	var stdout bytes.Buffer
-	if code := runSmokePack([]string{
-		"--content-dir", dir,
-		"--out-dir", outDir,
-		"--reference-dir", refDir,
-		"--verify=false", "--verify-folder=false", // made-up content
-	}, &stdout, io.Discard); code != 0 && code != 1 {
-		t.Fatalf("compare run returned %d, want 0 or 1", code)
-	}
-	if out := stdout.String(); strings.Contains(out, "Diff details:") || strings.Contains(out, "server/build") {
-		t.Errorf("server/build must not be reported against a reference packed at another time; got:\n%s", out)
-	}
-	// The stamp itself is still written.
-	got, err := os.ReadFile(filepath.Join(outDir, "server", "build"))
-	if err != nil || len(got) != 4 || binary.BigEndian.Uint32(got) <= old {
-		t.Errorf("out server/build = %v (err %v), want a fresh 4-byte stamp", got, err)
-	}
-}
-
 // TestRunSmokePack_RefDir_PerturbedReferenceSurfacesDiff pins that
 // modifying a known-stable output file in the reference tree surfaces a
 // DIFF in the relevant stage.
@@ -673,8 +620,8 @@ func TestRunSmokePack_VerifyFlagsDefaultToEngineTS(t *testing.T) {
 			if !strings.Contains(out, tc.wantErr) {
 				t.Errorf("summary lacks %q:\n%s", tc.wantErr, out)
 			}
-			if !strings.Contains(out, "1 ERR, 15 SKIP") {
-				t.Errorf("want PackConfigs ERR and the 15 later stages SKIP:\n%s", out)
+			if !strings.Contains(out, "1 ERR, 13 SKIP") {
+				t.Errorf("want PackConfigs ERR and the 13 later stages SKIP:\n%s", out)
 			}
 		})
 	}

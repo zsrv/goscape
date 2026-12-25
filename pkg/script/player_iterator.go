@@ -17,19 +17,20 @@ const (
 
 // PlayerIterator is the script-VM iterator state for the player
 // iterator family (HUNTALL only at NAI-35). Lifetime: single-tick.
-// Created by HUNTALL (stored in s.huntIterator); consumed by HUNTNEXT.
+// Created by HUNTALL (stored in the typed s.playerIterator); consumed by
+// HUNTNEXT.
 //
 // Mirrors NpcIterator template (pkg/script/npc_iterator.go) closely:
 // same lazy zone-walking shape, same Stale check, same exhaustion
 // semantics. PlayerLookup.ZonePlayerCursor provides the live per-zone walk.
 //
-// Equivalence note (rev-244 B4): PlayerIterator is the Go equivalent of the
-// PLAYER branch of TS's HuntIterator (ScriptIterators.ts:77-97 at pin
-// 9aadcec4, HuntModeType.PLAYER). Both perform the same descending zone
-// scan, same getAllPlayersSafe(true), same player-as-src LoS argument order.
-// At 244, HUNTALL and NPC_HUNTALL both store into s.huntIterator (TS
-// ScriptState.huntIterator, ScriptState.ts:124), replacing the 225
-// playerIterator field.
+// Equivalence note (254 pin-advance 2e3bcf43): PlayerIterator is the Go
+// equivalent of TS's PlayerHuntAllCommandIterator (ScriptIterators.ts:
+// 174-230 @2e3bcf43 — the same scan the 244-era HuntIterator PLAYER branch
+// performed). Both perform the same descending zone scan, same
+// getAllPlayersSafe(true), same player-as-src LoS argument order. The
+// 244-era untyped shared s.huntIterator is gone — TS restored the typed
+// ScriptState.playerIterator field (ScriptState.ts:124 @2e3bcf43).
 type PlayerIterator struct {
 	mode          PlayerIteratorMode
 	creationTick  int
@@ -53,7 +54,7 @@ type PlayerIterator struct {
 }
 
 // Stale reports whether the iterator was created in a prior tick (strictly
-// greater, ScriptIterators.ts:79). Next applies it only when it has a next
+// greater, ScriptIterators.ts:208). Next applies it only when it has a next
 // valid player in hand; see ErrOldIterator.
 func (it *PlayerIterator) Stale(currentTick int) bool {
 	return currentTick > it.creationTick
@@ -117,8 +118,8 @@ func NewHuntAllPlayerIterator(lookup PlayerLookup, lv LineValidator, tick, level
 
 // Next resumes the scan and returns the next matching player, (nil, false,
 // nil) when there are no more, or ErrOldIterator. now is World.currentTick at
-// this call. Mirrors one next() of TS HuntIterator.generator, PLAYER branch
-// (ScriptIterators.ts:71-97): zones x descending then z descending, each
+// this call. Mirrors one next() of TS PlayerHuntAllCommandIterator.generator
+// (ScriptIterators.ts:201-228): zones x descending then z descending, each
 // zone's players walked live through getAllPlayersSafe(true), the tick check
 // first and the distance / visibility filters after it.
 func (it *PlayerIterator) Next(now int) (ActivePlayer, bool, error) {
@@ -140,7 +141,7 @@ func (it *PlayerIterator) Next(now int) (ActivePlayer, bool, error) {
 		}
 		if it.Stale(now) {
 			it.Close()
-			return nil, false, errOldIterator("HuntIterator")
+			return nil, false, errOldIterator("HuntIterator") // PlayerHuntAllCommandIterator, ScriptIterators.ts:209 @1d25566c
 		}
 		if it.passesFilter(p) {
 			return p, true, nil

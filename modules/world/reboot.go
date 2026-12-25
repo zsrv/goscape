@@ -1,6 +1,9 @@
 package world
 
 import (
+	"math"
+	"time"
+
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 )
@@ -20,6 +23,11 @@ func sendUpdateRebootTimer(p *Player, ticks int) {
 // NAI-182.
 func (s *Server) rebootTimer(duration int) {
 	s.shutdownTick = s.currentTick + duration
+	if duration > 0 {
+		s.log.Info("server shutting down", "seconds", math.Ceil((time.Duration(duration) * defaultTickRate).Seconds()))
+	} else {
+		s.log.Info("server shutting down now")
+	}
 	for p := range s.players.all() {
 		sendUpdateRebootTimer(p, s.shutdownTick-s.currentTick)
 	}
@@ -65,16 +73,16 @@ func (s *Server) shutdownTicksRemaining() int {
 // && s.currentTick >= s.shutdownTick. Mirrors TS World.processShutdown
 // (World.ts:1198-1226). NAI-182.
 func (s *Server) processShutdown() {
-	// (a) TS World.processShutdown (World.ts:1222-1227 @9aadcec4):
+	// (a) TS World.processShutdown (World.ts:1208-1214 @1d25566c):
 	//
-	//	for (const player of this.players) {
+	//	for (const player of this.playerLoop.all()) {
 	//	    if (isClientConnected(player)) { player.logout(); player.client.close(); }
 	//	}
 	//
 	// Every client is logged out and disconnected. Removing the players is
 	// processLogouts' job: its `if (this.shutdown || ...)` arm sets
 	// loggingOut and FORCES the logout past preventLogoutUntil
-	// (World.ts:782-785). goscape used to set loggingOut here instead,
+	// (World.ts:743-746). goscape used to set loggingOut here instead,
 	// without the force — so during a shutdown a player in combat stayed
 	// connected and playing until their combat timer ran out.
 	for p := range s.players.all() {

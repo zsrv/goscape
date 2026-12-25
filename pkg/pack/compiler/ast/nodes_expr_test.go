@@ -16,12 +16,12 @@ func TestParenthesizedExpression_Kind(t *testing.T) {
 }
 
 func TestIntegerLiteral_KindAndValue(t *testing.T) {
-	il := &IntegerLiteral{SrcLoc: loc("<test>", 1, 1, 1, 3), Value: 42}
+	il := &IntegerLiteral{SrcLoc: loc("<test>", 1, 1, 1, 3), Value: "42", Radix: RadixDecimal}
 	if il.Kind() != KindIntegerLiteral {
 		t.Fatalf("Kind = %v", il.Kind())
 	}
-	if il.Value != 42 {
-		t.Fatalf("Value = %d, want 42", il.Value)
+	if il.Value != "42" {
+		t.Fatalf("Value = %q, want 42", il.Value)
 	}
 }
 

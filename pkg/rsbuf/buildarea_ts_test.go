@@ -8,8 +8,8 @@ import (
 )
 
 // The expected values in this file were produced by running Engine-TS's
-// BuildArea (src/network/rsbuf/build.ts in the rev-274 tree, which this pin
-// does not have — see buildarea.go) under bun on the same inputs. TestTSParity covers the same code over whole simulated ticks;
+// BuildArea (src/network/rsbuf/build.ts @9aadcec4) under bun on the same
+// inputs. TestTSParity covers the same code over whole simulated ticks;
 // these are the small, readable cases.
 
 // TestBuildArea_Resize_TS feeds resize the tracked-player count it would

@@ -1,5 +1,5 @@
 {
- "pin": "9aadcec4",
+ "pin": "aade159f",
  "source": "src/engine/entity/NetworkPlayer.ts decodeIn()/read(), run under bun by gen.ts",
  "limits": {
   "client": 20,
@@ -30,7 +30,7 @@
   },
   {
    "op": 8,
-   "name": "IF_PLAYERDESIGN",
+   "name": "IDK_SAVEDESIGN",
    "length": 13,
    "decoder": true,
    "handler": true,
@@ -575,7 +575,7 @@
   },
   {
    "op": 233,
-   "name": "TUTORIAL_CLICKSIDE",
+   "name": "TUT_CLICKSIDE",
    "length": 1,
    "decoder": true,
    "handler": true,

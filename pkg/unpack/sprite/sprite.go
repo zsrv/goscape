@@ -15,11 +15,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/io/jagfile"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/pack"
+	"github.com/zsrv/goscape/pkg/pack/sprites"
+	"github.com/zsrv/goscape/pkg/pixpack"
 	"github.com/zsrv/goscape/pkg/unpack/internal/pix"
 )
 
@@ -47,7 +50,10 @@ type Options struct {
 //	    Pix.unpackFull(media, path.basename(name, path.extname(name)), `${BUILD_SRC_DIR}/sprites`);
 //	}
 func Media(opts Options) error {
-	cache := filestream.New(opts.CacheDir, false, true)
+	cache, err := filestream.New(opts.CacheDir, false, true)
+	if err != nil {
+		return fmt.Errorf("sprite: Media: open cache: %w", err)
+	}
 	defer cache.Close()
 
 	// TS media.ts:11 — cache.read(0, 4)
@@ -74,16 +80,28 @@ func Media(opts Options) error {
 	// The name == "" guard below differs from TS only for a hypothetical
 	// bare-dot member (".dat"): Go's path.Ext(".dat")==".dat" strips to "",
 	// where Node's extname(".dat")=="" keeps it. No real member is bare-dot.
+	//
+	// The frame around the game is one image in the content tree, and the
+	// packer cuts it up (goscape only: upstream has no unpack tools any more).
+	var frame bool
 	for _, fullName := range media.FileName {
 		name := stripExt(fullName)
 		if name == "" {
+			continue
+		}
+		if slices.ContainsFunc(sprites.BackPieces, func(r pixpack.Region) bool { return r.Name == name }) {
+			frame = true
 			continue
 		}
 		if err := pix.UnpackFull(media, spritesDir, name, "", opts.Errorf); err != nil {
 			return fmt.Errorf("sprite: Media: unpack %q: %w", name, err)
 		}
 	}
-
+	if frame {
+		if err := pix.UnpackRegions(media, spritesDir, "back", sprites.BackPieces); err != nil {
+			return fmt.Errorf("sprite: Media: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -100,7 +118,10 @@ func Media(opts Options) error {
 // TexturePack.getById reads pack/texture.pack to map id → name (e.g. 0 → "door").
 // The overrideName controls the output file stem; the jag lookup key is id.toString().
 func Textures(opts Options) error {
-	cache := filestream.New(opts.CacheDir, false, true)
+	cache, err := filestream.New(opts.CacheDir, false, true)
+	if err != nil {
+		return fmt.Errorf("sprite: Textures: open cache: %w", err)
+	}
 	defer cache.Close()
 
 	// TS textures.ts:11 — cache.read(0, 6)
@@ -154,7 +175,10 @@ func Textures(opts Options) error {
 //	const titleImages = ['logo', 'runes', 'titlebox', 'titlebutton'];
 //	for (const name of titleImages) { Pix.unpackFull(title, name, `${BUILD_SRC_DIR}/title`); }
 func Title(opts Options) error {
-	cache := filestream.New(opts.CacheDir, false, true)
+	cache, err := filestream.New(opts.CacheDir, false, true)
+	if err != nil {
+		return fmt.Errorf("sprite: Title: open cache: %w", err)
+	}
 	defer cache.Close()
 
 	// TS title.ts:10 — cache.read(0, 1)

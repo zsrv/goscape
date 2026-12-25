@@ -508,7 +508,7 @@ func TestAlreadyLoaded(t *testing.T) {
 }
 
 // TestRealCacheSmoke is an env-gated smoke test that unpacks every model from
-// the real Rev-244 cache. Skipped when GOSCAPE_REF244_DIR is unset.
+// the real Rev-245.2 cache. Skipped when GOSCAPE_REF244_DIR is unset.
 // TS Model.ts:49-327.
 func TestRealCacheSmoke(t *testing.T) {
 	dir := os.Getenv("GOSCAPE_REF244_DIR")
@@ -517,8 +517,8 @@ func TestRealCacheSmoke(t *testing.T) {
 	}
 
 	packDir := dir + "/data/pack"
-	fs := filestream.New(packDir, false, true)
-	require.NotNil(t, fs, "filestream must open")
+	fs, err := filestream.New(packDir, false, true)
+	require.NoError(t, err, "filestream must open")
 
 	count := fs.Count(1)
 	assert.Greater(t, count, 3000, "expected >3000 models in archive 1")
@@ -534,7 +534,7 @@ func TestRealCacheSmoke(t *testing.T) {
 	}
 	// Guard against silent degradation: a filestream decompress regression
 	// returning nil for every versioned entry used to pass this test (zeroed
-	// metadata is panic-free). The 244 reference cache holds ~3.4k models.
+	// metadata is panic-free). The 244 reference cache holds ~3.5k models.
 	assert.Greater(t, decoded, 3000, "expected >3000 readable models (filestream decompress regression?)")
 
 	// FromID(0) must decode without panic — and actually decode something.

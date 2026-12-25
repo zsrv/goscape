@@ -18,20 +18,19 @@ import (
 // bounded without discarding the queued bytes the drain exists to deliver.
 //
 // Which cap binds depends on the frame size. A stalled game client, whose
-// frames are large, trips the byte cap (1 MiB) first. The OnDemand cycle is
+// frames are large, trips the byte cap (1 MiB) first. The OnDemand pump is
 // the opposite: it emits one ~506-byte cache chunk per send, so 512 slots
 // are exhausted at only ~260 KiB and the SLOT cap is what it would trip.
-// That is why the OnDemand cycle no longer relies on the caps at all — it
+// That is why the OnDemand pump no longer relies on the caps at all — it
 // lost its only backpressure when writes went asynchronous (it used to be
 // throttled by the blocking conn.Write inside clientODAdapter.send), so it
-// now consults Backlogged and defers a backlogged client's requests to a
-// later cycle instead. Backpressure, not the hard cap, governs OnDemand;
-// the caps remain the last-resort bound for a peer that has stopped
-// reading altogether.
+// now consults Backlogged and yields at the soft high-water mark instead.
+// Backpressure, not the hard cap, governs OnDemand; the caps remain the
+// last-resort bound for a peer that has stopped reading altogether.
 //
-// DEVIATION SEC1-D3 (continued): the OnDemand cycle yields at the soft
-// high-water mark and retries on the next 50ms cycle, so a slow downloader
-// is served slowly instead of disconnected.
+// DEVIATION SEC1-D3 (continued): the OnDemand pump yields at the soft
+// high-water mark and retries next pass, so a slow downloader is served
+// slowly instead of disconnected.
 const (
 	maxOutboundQueueSlots = 512
 	maxOutboundQueueBytes = 1 << 20
@@ -78,7 +77,7 @@ const (
 // tick goroutine inside net.Conn.Write (SEC1 M-2).
 //
 // Single producer (whoever owns bufw: the conn goroutine pre-login, the
-// tick goroutine post-login, the OnDemand cycle in state 2 — each already
+// tick goroutine post-login, the OnDemand pump in state 2 — each already
 // serialised by the existing ownership rules), single consumer (the
 // goroutine). Close is safe from any goroutine.
 type outboundWriter struct {
@@ -86,22 +85,8 @@ type outboundWriter struct {
 	writeTimeout time.Duration
 	log          *slog.Logger
 
-	// closeDelay is how long the socket stays open after Close has drained
-	// it: TS TcpClientSocket.close (TcpClientSocket.ts:19-23 @9aadcec4) is
-	//
-	//	this.state = -1;
-	//	setTimeout(() => this.socket.end(), 1000); // give time to acknowledge and receive packets
-	//
-	// so a client that was logged out, or refused at login, sees the
-	// connection end a second after the last byte, not with it. Zero (a
-	// writer built without a Server) closes at once. Abort cuts it short.
-	closeDelay time.Duration
-
 	queue chan []byte
 	done  chan struct{}
-	abort chan struct{}
-	// abortOnce guards abort; Abort is safe from any goroutine.
-	abortOnce sync.Once
 
 	mu     sync.Mutex // guards queued, state, failed
 	queued int
@@ -120,7 +105,6 @@ func newOutboundWriter(conn net.Conn, writeTimeout time.Duration, log *slog.Logg
 		log:          log,
 		queue:        make(chan []byte, maxOutboundQueueSlots),
 		done:         make(chan struct{}),
-		abort:        make(chan struct{}),
 	}
 }
 
@@ -166,7 +150,7 @@ func (o *outboundWriter) Write(p []byte) (int, error) {
 // Backlogged reports whether the queue has passed its soft high-water
 // mark, i.e. whether a producer that can yield should stop feeding it.
 // It is advisory: Write still accepts frames above the mark, right up to
-// the hard cap. Only optional producers consult it (the OnDemand cycle);
+// the hard cap. Only optional producers consult it (the OnDemand pump);
 // the tick goroutine's frames are not optional and are never withheld.
 func (o *outboundWriter) Backlogged() bool {
 	o.mu.Lock()
@@ -210,41 +194,11 @@ func (o *outboundWriter) Close() {
 	if !started {
 		// Nothing was ever written, so there is nothing to drain and no
 		// goroutine that will ever close the socket.
-		if o.closeDelay > 0 {
-			go func() {
-				o.linger()
-				_ = o.conn.Close()
-			}()
-			return
-		}
 		_ = o.conn.Close()
 		return
 	}
 	if o.writeTimeout <= 0 {
 		_ = o.conn.SetWriteDeadline(time.Now().Add(fallbackDrainTimeout))
-	}
-}
-
-// Abort closes the socket now, whatever Close is still waiting for. It is TS
-// TcpClientSocket.terminate (socket.destroy()), which is what the server does
-// when data arrives on a connection it has already closed (TcpServer.ts:26-29
-// @9aadcec4), and what there is left to do when the peer has gone first.
-// Idempotent and safe from any goroutine.
-func (o *outboundWriter) Abort() {
-	o.abortOnce.Do(func() { close(o.abort) })
-	_ = o.conn.Close()
-}
-
-// linger waits out closeDelay, or returns early on Abort.
-func (o *outboundWriter) linger() {
-	if o.closeDelay <= 0 {
-		return
-	}
-	t := time.NewTimer(o.closeDelay)
-	defer t.Stop()
-	select {
-	case <-t.C:
-	case <-o.abort:
 	}
 }
 
@@ -261,9 +215,7 @@ func (o *outboundWriter) run() {
 		// of the single budget drain() applies.
 		select {
 		case <-o.done:
-			if o.drain() {
-				o.linger()
-			}
+			o.drain()
 			return
 		default:
 		}
@@ -274,9 +226,7 @@ func (o *outboundWriter) run() {
 				return
 			}
 		case <-o.done:
-			if o.drain() {
-				o.linger()
-			}
+			o.drain()
 			return
 		}
 	}
@@ -286,10 +236,7 @@ func (o *outboundWriter) run() {
 // deadline, so a logout byte or login rejection flushed immediately
 // before closeConn still reaches the peer without letting a dead peer
 // hold the goroutine for one writeTimeout per frame.
-//
-// It reports whether everything was written: only then is there a peer to
-// keep the socket open for (see closeDelay).
-func (o *outboundWriter) drain() bool {
+func (o *outboundWriter) drain() {
 	// With deadlines disabled the socket already carries the
 	// fallbackDrainTimeout that Close stamped on it; leave it in force
 	// rather than clearing the only bound teardown has.
@@ -301,10 +248,10 @@ func (o *outboundWriter) drain() bool {
 		case buf := <-o.queue:
 			if _, err := o.conn.Write(buf); err != nil {
 				o.discardAll()
-				return false
+				return
 			}
 		default:
-			return true
+			return
 		}
 	}
 }

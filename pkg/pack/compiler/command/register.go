@@ -4,6 +4,7 @@
 package command
 
 import (
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -90,22 +91,26 @@ func RegisterAllDynCommands(
 		register("struct_param", NewParamCommandHandler(typ.ScriptVarStruct))
 	}
 
-	// db_find / db_find_refine / db_getfield — the three the pinned jar's
-	// ServerScriptCompiler.setup registers (READ: javap of the jar, the only
-	// DbFindCommandHandler constructions are under "db_find" and
-	// "db_find_refine", both with withCount=true). They return int; as an
-	// expression statement the code generator discards it (POP_INT_DISCARD).
+	// db_find / db_find_refine / db_find_with_count / db_find_refine_with_count /
+	// db_getfield.
 	//
-	// `db_find_with_count` and `db_find_refine_with_count` have NO handler in
-	// the jar: engine.rs2 declares both without parameters, so they are plain
-	// commands and any argument is "'db_find_with_count' is expected to have
-	// no arguments but has '…'." (RUN: testdata vectors q-l-dbf-00, -02 and
-	// r-dbfc-*). No reference content script calls either.
+	// 254 (RuneScriptTS b8c3388 ServerScriptCompiler.ts:187-190): db_find and
+	// db_find_refine register with withCount=FALSE → MetaType.Unit return →
+	// NO Discard in statement context (DbFindCommandHandler.ts:41). Only the
+	// *_with_count variants return PrimitiveInt. The rev-244 era pinned
+	// withCount=true for all four from the RuneScriptKt-26 lineage
+	// (ClientScriptCompiler.kt L88-89, the B6 Class-2 fix); the 254 reference
+	// script.dat proves the TS compiler is authoritative here — goscape's
+	// extra POP_INT_DISCARD after every statement-context db_find produced
+	// +3 bytes and +1 instruction of branch-offset drift in ~50 scripts
+	// (caught by the T23 full-tree gate).
 	//
 	// Gated on features.DisableDBTables per TS L129-155.
 	if !features.DisableDBTables {
-		register("db_find", NewDbFindCommandHandler(true))
-		register("db_find_refine", NewDbFindCommandHandler(true))
+		register("db_find", NewDbFindCommandHandler(false))
+		register("db_find_refine", NewDbFindCommandHandler(false))
+		register("db_find_with_count", NewDbFindCommandHandler(true))
+		register("db_find_refine_with_count", NewDbFindCommandHandler(true))
 		register("db_getfield", &DbGetFieldCommandHandler{})
 	}
 
@@ -113,3 +118,17 @@ func RegisterAllDynCommands(
 	register("dump", &DumpCommandHandler{})
 	register("script", &ScriptCommandHandler{})
 }
+
+// noSource is the source location of the instructions a handler emits
+// itself — the type string of a queue or timer, db_find's stack type, the
+// pieces of a dump, a placeholder's value. The TS handlers call
+// `context.instruction(opcode, operand)` without the optional source, and
+// the writer's line table (BaseScriptWriter.generateLineNumberTable) only
+// starts an entry at an instruction that has one: such an instruction stays
+// on the line of the one before it, and the command that follows — emitted
+// with the expression's source — is where the line changes back. goscape
+// gave these instructions the expression's source, which moved the entry one
+// instruction up whenever the argument before it came from another line (an
+// argument list over several lines, a constant: its text is parsed as line
+// 1). RUN: fixture vectors g3-01249, r-line-*.
+var noSource lexer.NodeSourceLocation

@@ -9,8 +9,8 @@ import (
 // ZoneCursor is a resumable walk over one zone's entities of one kind. It is
 // what a script iterator holds between two `*_findnext` instructions, so it
 // stands in for the suspended inner generator of a TS ScriptIterator
-// (ScriptIterators.ts:15-33), i.e. for a paused
-// `Zone.getAll{Npcs,Players,Locs,Objs}Safe(true)` (Zone.ts:386-464).
+// (ScriptIterators.ts:16-34), i.e. for a paused
+// `Zone.getAll{Npcs,Players,Locs,Objs}Safe(true)` (Zone.ts:411-489).
 //
 // The contract is the TS one, and all of it is observable from a script,
 // because script code runs between two pulls and can change the zone:
@@ -21,7 +21,7 @@ import (
 //   - Validity (isValid) is tested when an entity is REACHED, not up front: an
 //     entity that stops being valid before the walk gets to it is skipped, one
 //     that becomes valid in time is returned.
-//   - The cursor is the TS LinkList `all(reverse)` cursor
+//   - The cursor is the TS LinkList / DoublyLinkList `all(reverse)` cursor
 //     (LinkList.ts:97-111): while entity E is out with the script, the walk
 //     has already saved E's predecessor P. Removing E changes nothing. Adding
 //     an entity (it goes to the tail) is never seen. Removing P ENDS the walk

@@ -20,7 +20,7 @@ func TestPackObjRoundTrip(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "category.pack"), "0=weapon\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "seq.pack"), "0=idle\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "texture.pack"), "0=metal\n")
-	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:67-73).
+	// texture.pack names must exist on disk (validateImagePack, PackFile.ts:120-126).
 	writeFile(t, filepath.Join(srcDir, "textures", "metal.png"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "param.pack"), "0=damage\n")
 

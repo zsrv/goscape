@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -32,8 +33,8 @@ type PackFile struct {
 	Type      string
 	SrcDir    string
 	Validator Validator
-	// Verify is the TS BUILD_VERIFY* settings this pack is validated and
-	// packed under (TS reads the Environment global; same shape as
+	// Verify is the TS build.verify* settings this pack is validated and
+	// packed under (TS reads the Environment.build global; same shape as
 	// SrcDir). The zero value is the TS default, all on. A Registry sets it
 	// from its own.
 	Verify   Verify
@@ -41,6 +42,8 @@ type PackFile struct {
 	Names    map[string]struct{}
 	NameToID map[string]int
 	Max      int
+
+	free int // no id below it is free
 }
 
 var packLineRE = regexp.MustCompile(`^\d+=`)
@@ -51,7 +54,17 @@ var packLineRE = regexp.MustCompile(`^\d+=`)
 // parentPort (worker → printError, main → printFatalError). Goscape
 // returns the error; callers handle logging policy.
 func NewPackFile(srcDir, packType string, validator Validator) (*PackFile, error) {
-	pf := &PackFile{
+	pf := newEmptyPackFile(srcDir, packType, validator)
+	if err := pf.Reload(); err != nil {
+		return nil, err
+	}
+	return pf, nil
+}
+
+// newEmptyPackFile constructs a PackFile WITHOUT reloading — the four
+// maps are initialised empty and Max stays 0.
+func newEmptyPackFile(srcDir, packType string, validator Validator) *PackFile {
+	return &PackFile{
 		Type:      packType,
 		SrcDir:    srcDir,
 		Validator: validator,
@@ -59,10 +72,6 @@ func NewPackFile(srcDir, packType string, validator Validator) (*PackFile, error
 		Names:     map[string]struct{}{},
 		NameToID:  map[string]int{},
 	}
-	if err := pf.Reload(); err != nil {
-		return nil, err
-	}
-	return pf, nil
 }
 
 // Size returns the number of registered (id, name) entries.
@@ -78,7 +87,7 @@ func (pf *PackFile) Reload() error {
 }
 
 // Load reads an "id=name" file, as TS PackFile.load does
-// (tools/pack/PackFileBase.ts:50-72 @ 9aadcec4):
+// (tools/pack/PackFileBase.ts:56-77 @ 1d25566c):
 //
 //	if (line.length === 0 || !/^\d+=/g.test(line)) continue;
 //	const parts = line.split('=');
@@ -95,6 +104,7 @@ func (pf *PackFile) Reload() error {
 // after which every `for (id = 0; id < max; id++)` over the pack never ends.
 func (pf *PackFile) Load(path string) error {
 	pf.Pack = map[int]string{}
+	pf.free = 0
 	if !FileExists(path) {
 		pf.RefreshNames()
 		return nil
@@ -129,6 +139,7 @@ func (pf *PackFile) Clear() {
 	pf.Names = map[string]struct{}{}
 	pf.NameToID = map[string]int{}
 	pf.Max = 0
+	pf.free = 0
 }
 
 // Register inserts (id, name) into Pack and NameToID. Does NOT touch
@@ -136,6 +147,21 @@ func (pf *PackFile) Clear() {
 func (pf *PackFile) Register(id int, name string) {
 	pf.Pack[id] = name
 	pf.NameToID[name] = id
+}
+
+// Add gives name the lowest id that is not taken and returns it. TS IdPack.add
+// (tools/pack/core/IdPack.ts @ fba2f4a3).
+func (pf *PackFile) Add(name string) int {
+	for {
+		if _, taken := pf.Pack[pf.free]; !taken {
+			break
+		}
+		pf.free++
+	}
+	pf.Register(pf.free, name)
+	pf.Names[name] = struct{}{}
+	pf.Max = max(pf.Max, pf.free+1)
+	return pf.free
 }
 
 // Delete removes the entry at id and calls RefreshNames. No-op if id
@@ -147,6 +173,7 @@ func (pf *PackFile) Delete(id int) {
 	}
 	delete(pf.Pack, id)
 	delete(pf.NameToID, name)
+	pf.free = min(pf.free, id)
 	pf.RefreshNames()
 }
 
@@ -159,6 +186,7 @@ func (pf *PackFile) DeleteByName(name string) {
 	}
 	delete(pf.NameToID, name)
 	delete(pf.Pack, id)
+	pf.free = min(pf.free, id)
 	pf.RefreshNames()
 }
 
@@ -185,6 +213,14 @@ func (pf *PackFile) RefreshNames() {
 // Save writes the registry to <SrcDir>/pack/<Type>.pack, sorted by id
 // ascending, "id=name\n" form with trailing newline. Creates the pack
 // directory recursively if absent.
+//
+// The content mirrors TS PackFileBase.save() exactly:
+// entries.map(([id,name]) => `${id}=${name}`).join('\n') + '\n'.
+// For a NON-empty pack that is "0=a\n1=b\n" (each line newline-terminated);
+// for an EMPTY pack it is a single "\n" (the join yields "" + the trailing
+// '\n').
+//
+// TS source: tools/pack/PackFileBase.ts:120-127 @ dee467c8.
 func (pf *PackFile) Save() error {
 	packDir := filepath.Join(pf.SrcDir, "pack")
 	if err := os.MkdirAll(packDir, 0o755); err != nil {
@@ -203,10 +239,9 @@ func (pf *PackFile) content() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// saveIfChanged is Save for the validators. At this pin TS PackFileBase.save()
-// rewrites the file unconditionally (fs.writeFileSync, PackFileBase.ts); the
-// content is the same either way, and leaving an identical file alone keeps
-// its mtime stable for goscape's own up-to-date checks.
+// saveIfChanged is Save for the validators: TS PackFileBase.save() goes
+// through writeFileIfChanged (FsCache.ts), which leaves an identical file
+// — and its mtime, which the freshness gates read — untouched.
 func (pf *PackFile) saveIfChanged() error {
 	path := filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")
 	if cur, err := os.ReadFile(path); err == nil && string(cur) == pf.content() {
@@ -215,38 +250,81 @@ func (pf *PackFile) saveIfChanged() error {
 	return pf.Save()
 }
 
-// validateFilesPack ports validateFilesPack (tools/pack/PackFile.ts:11-44
-// @9aadcec4): load the pack, and when verify is set require every source
-// file `<name><ext>` under paths to have an id line, then re-save the pack
-// in canonical form. At this pin TS runs the check on every build.
-func validateFilesPack(paths []string, ext string, verify bool) Validator {
+// validateFilesPack loads a pack whose ids belong to source files and gives
+// every file `<name><ext>` under paths that has none the next free id. Under
+// `build.verify` a file without one fails the pack instead. TS
+// declareFileIds (tools/pack/Pipeline.ts @ fba2f4a3); names tells which names
+// a file stands for, nil its own.
+//
+// TS also remembers the files of the pack before and lets a file that takes
+// the place of another keep its id. goscape keeps no such record: a renamed
+// file is a new one. See docs/PORTING.md.
+func validateFilesPack(paths []string, ext string, verify Verify, names func(file string) []string) Validator {
 	return func(pf *PackFile) error {
 		if err := pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")); err != nil {
 			return err
 		}
-		if verify {
-			for _, path := range paths {
-				for _, file := range ListFilesExt(path, ext) {
-					name := sourceBaseName(file, ext)
-					if _, ok := pf.Names[name]; !ok {
-						return fmt.Errorf("%s: %s is missing an ID line, you may need to edit %s/pack/%s.pack",
-							pf.Type, name, pf.SrcDir, pf.Type)
+		var added []string
+		for _, path := range paths {
+			for _, file := range ListFilesExt(path, ext) {
+				list := []string{sourceBaseName(file, ext)}
+				if names != nil {
+					list = names(list[0])
+				}
+				for _, name := range list {
+					if _, ok := pf.Names[name]; !ok && !slices.Contains(added, name) {
+						added = append(added, name)
 					}
 				}
 			}
-			// TS L40-46: the reverse "was not found on your disk" check is
-			// commented out upstream (it would only have warned).
+		}
+		if len(added) > 0 && verify.Build() {
+			return missingIDs(pf, added)
+		}
+		var ids []int
+		for _, name := range added {
+			ids = append(ids, pf.Add(name))
+		}
+		if pf.Type == "synth" && len(ids) > 0 {
+			// the client is sent the sounds in this order
+			order := filepath.Join(pf.SrcDir, "pack", "synth.order")
+			if err := saveOrder(order, append(LoadOrder(order), ids...)); err != nil {
+				return err
+			}
 		}
 		return pf.saveIfChanged()
 	}
 }
 
-// validateImagePack ports validateImagePack (tools/pack/PackFile.ts:46-76
-// @9aadcec4). Files in a `meta` directory need no id line, but their
+// missingIDs is the error for sources that have no id in their .pack file.
+func missingIDs(pf *PackFile, names []string) error {
+	return verifyErrorf("Missing %s IDs in %s/pack/%s.pack: %s", pf.Type, pf.SrcDir, pf.Type, strings.Join(names, ", "))
+}
+
+// mapNames are the two names a mapsquare's file has in map.pack: its land and
+// its scenery.
+func mapNames(file string) []string {
+	if square, ok := strings.CutPrefix(file, "m"); ok {
+		return []string{file, "l" + square}
+	}
+	return nil
+}
+
+func saveOrder(path string, ids []int) error {
+	var out []byte
+	for _, id := range ids {
+		out = strconv.AppendInt(out, int64(id), 10)
+		out = append(out, '\n')
+	}
+	return os.WriteFile(path, out, 0o644)
+}
+
+// validateImagePack ports validateImagePack (tools/pack/PackFile.ts:93-128
+// @ 1d25566c). Files in a `meta` directory need no id line, but their
 // basenames still count as present for the reverse check. That reverse
 // check — every name in the pack file has a file on disk — is the one
-// BUILD_VERIFY_PACK switches (PackFile.ts:67, default true at
-// Environment.ts:107).
+// `build.verifyPack` switches (PackFile.ts:120, default true at
+// WorldConfig.ts:140).
 func validateImagePack(path, ext string, verify Verify) Validator {
 	return func(pf *PackFile) error {
 		if err := pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")); err != nil {
@@ -283,18 +361,33 @@ func validateImagePack(path, ext string, verify Verify) Validator {
 	}
 }
 
-// validateInterfacePack ports validateInterfacePack (tools/pack/PackFile.ts
-// :145-175 @9aadcec4): every .if file under scripts/ needs an id line for
-// the interface (its file name) and one for each `[component]` in it. Under
-// BUILD_VERIFY_FOLDER the file must also sit in a directory named
-// `interfaces`, or one level below one (PackFile.ts:149-155).
-//
-// At this pin TS runs it on every build. The pack is not saved.
+// validateInterfacePack loads interface.pack: every .if file under scripts/
+// needs an id for the interface (its file name) and one for each
+// `[component]` in it. Without `build.verify` those that have none are given
+// the next free ones, and a place in interface.order after the last component
+// of their interface (TS declareInterfaces, tools/pack/interface/Interfaces.ts
+// @ fba2f4a3; without its record of renamed files and components, as for
+// validateFilesPack). Under `build.verifyFolder` the file must also sit in a
+// directory named `interfaces`, or one level below one (validateFile there).
 func validateInterfacePack(verify Verify) Validator {
 	return func(pf *PackFile) error {
-		packFile := filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")
-		if err := pf.Load(packFile); err != nil {
+		if err := pf.Load(filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")); err != nil {
 			return err
+		}
+		orderFile := filepath.Join(pf.SrcDir, "pack", "interface.order")
+		var order []int
+		add := func(inter, name string) {
+			if order == nil {
+				order = LoadOrder(orderFile)
+			}
+			id, at := pf.Add(name), len(order)
+			for i, other := range slices.Backward(order) {
+				if n := pf.GetByID(other); n == inter || strings.HasPrefix(n, inter+":") {
+					at = i + 1
+					break
+				}
+			}
+			order = slices.Insert(order, at, id)
 		}
 		var cbErr error
 		err := LoadDirExtFull(pf.SrcDir+"/scripts", ".if", func(lines []string, file string) {
@@ -311,8 +404,11 @@ func validateInterfacePack(verify Verify) Validator {
 			}
 			inter := sourceBaseName(file, ".if")
 			if _, ok := pf.Names[inter]; !ok {
-				cbErr = fmt.Errorf("%s/pack/interface.pack is missing ID for interface %s from %s", pf.SrcDir, inter, file)
-				return
+				if verify.Build() {
+					cbErr = verifyErrorf("%s/pack/interface.pack is missing ID for interface %s from %s", pf.SrcDir, inter, file)
+					return
+				}
+				add(inter, inter)
 			}
 			for _, line := range lines {
 				if !strings.HasPrefix(line, "[") {
@@ -321,15 +417,21 @@ func validateInterfacePack(verify Verify) Validator {
 				// TS: line.substring(1, line.length - 1).
 				name := inter + ":" + jsSubstring1ToLast(line)
 				if _, ok := pf.Names[name]; !ok {
-					cbErr = fmt.Errorf("%s/pack/interface.pack is missing ID for component %s from %s", pf.SrcDir, name, file)
-					return
+					if verify.Build() {
+						cbErr = verifyErrorf("%s/pack/interface.pack is missing ID for component %s from %s", pf.SrcDir, name, file)
+						return
+					}
+					add(inter, name)
 				}
 			}
 		})
-		if err != nil {
+		if err = cmp.Or(err, cbErr); err != nil || order == nil {
 			return err
 		}
-		return cbErr
+		if err := saveOrder(orderFile, order); err != nil {
+			return err
+		}
+		return pf.saveIfChanged()
 	}
 }
 
@@ -365,10 +467,9 @@ func (pf *PackFile) GetByName(name string) int {
 // absent, unless the name has the "cert_" prefix (those are synthesised
 // by the obj packer and have no source counterpart).
 //
-// TS runs this for EVERY config pack at this pin — the `if (transmitted)`
-// gate of later pins is not there — and only under BUILD_VERIFY
-// (PackFile.ts:117-121 @9aadcec4). The BUILD_VERIFY gate lives in the
-// caller (syncConfigPackNames in pack_configs.go), keeping this function's
+// TS runs this only for transmitted packs and only under `build.verify`
+// (PackFile.ts:176-182 @ 1d25566c). Both gates live in the caller
+// (syncConfigPackNames in pack_configs.go), keeping this function's
 // contract unconditional. The error is an ErrVerify.
 //
 // Error format mirrors TS PackFile.ts:119 @ 9aadcec4:
@@ -383,8 +484,8 @@ func (pf *PackFile) GetByName(name string) int {
 // (the rev-244-era multi-orphan map-order residual); ordering by
 // NameToID restores determinism and the TS report for sorted pack files.
 //
-// TS source: tools/pack/PackFile.ts:117-121 @ 9aadcec4 (rev-244 B6;
-// unchanged at 3c16994c).
+// TS source: tools/pack/PackFile.ts:117-124 @ 2e3bcf43 (orphan loop;
+// rev-244 B6 origin @9aadcec4, transmitted gate restored at rev-254).
 func ValidateConfigPackNames(pf *PackFile, configNames map[string]struct{}, ext string) error {
 	names := make([]string, 0, len(pf.Names))
 	for name := range pf.Names {

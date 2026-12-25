@@ -5,7 +5,7 @@ package codegen
 
 import (
 	"fmt"
-	"strings"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
@@ -87,7 +87,7 @@ func (g *CodeGenerator) visitClientScript(cse *ast.ClientScriptExpression) {
 
 	// Build the per-parameter typecode string.
 	paramList := typ.TupleToList(paramType)
-	var typecodes strings.Builder
+	typecodes := make([]byte, 0, len(paramList)+1)
 	for _, p := range paramList {
 		if p == nil {
 			panic("visitClientScript: nil parameter type in tuple")
@@ -96,9 +96,7 @@ func (g *CodeGenerator) visitClientScript(cse *ast.ClientScriptExpression) {
 		if !ok || c == "" {
 			panic(fmt.Sprintf("visitClientScript: parameter type %v has no type code", p))
 		}
-		// the whole code: one character, two UTF-8 bytes when it is outside
-		// ASCII (dbrow 'Ð'); the writer puts a string out character by character
-		typecodes.WriteString(c)
+		typecodes = append(typecodes, c[0])
 	}
 
 	// 1. Emit the script reference.
@@ -110,12 +108,12 @@ func (g *CodeGenerator) visitClientScript(cse *ast.ClientScriptExpression) {
 	// 3. Transmit list (optional).
 	if len(cse.TransmitList) > 0 {
 		g.visitExpressions(cse.TransmitList)
-		typecodes.WriteByte('Y')
-		g.Instruction(PushConstantInt, len(cse.TransmitList), cse.Source())
+		typecodes = append(typecodes, 'Y')
+		g.Instruction(PushConstantInt, len(cse.TransmitList), lexer.NodeSourceLocation{}) // TS: no source
 	}
 
 	// 4. Emit the final typecode string.
-	g.Instruction(PushConstantString, typecodes.String(), cse.Source())
+	g.Instruction(PushConstantString, string(typecodes), lexer.NodeSourceLocation{}) // TS: no source
 }
 
 // emitDynamicCommand looks up a DynamicCommandHandler by name and dispatches

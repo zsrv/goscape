@@ -119,21 +119,6 @@ func TestRs2CgiTokenGateOn_BadPEM_Serves500(t *testing.T) {
 	}
 }
 
-// TestWsOndemandConfigFieldExists pins the addition of the WsOndemand bool
-// field to WebSocketConfig (mirroring NODE_WS_ONDEMAND at Environment.ts:62,
-// default false). The field must be accessible; this test exercises the zero
-// value (false) and an explicit true assignment.
-func TestWsOndemandConfigFieldExists(t *testing.T) {
-	cfg := WebSocketConfig{WsOndemand: false}
-	if cfg.WsOndemand != false {
-		t.Fatalf("WsOndemand zero value = %v, want false", cfg.WsOndemand)
-	}
-	cfg.WsOndemand = true
-	if !cfg.WsOndemand {
-		t.Fatalf("WsOndemand set to true but reads %v", cfg.WsOndemand)
-	}
-}
-
 // TestWsTokenProtectionConfigFieldDefault pins the default value for the
 // ondemand.websocket-token-protection CLI flag (false, matching TS
 // Environment.ts:21 WEB_SOCKET_TOKEN_PROTECTION default false).
@@ -142,17 +127,6 @@ func TestWsTokenProtectionConfigFieldDefault(t *testing.T) {
 	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("test", flag.ContinueOnError))
 	if cfg.WsTokenProtection != false {
 		t.Fatalf("WsTokenProtection default = %v, want false", cfg.WsTokenProtection)
-	}
-}
-
-// TestWsOndemandConfigFlagDefault pins the default value for the
-// ondemand.websocket-ws-ondemand CLI flag (false, matching TS
-// Environment.ts:62 NODE_WS_ONDEMAND default false).
-func TestWsOndemandConfigFlagDefault(t *testing.T) {
-	var cfg Config
-	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("test", flag.ContinueOnError))
-	if cfg.WebSocket.WsOndemand != false {
-		t.Fatalf("WebSocket.WsOndemand default = %v, want false", cfg.WebSocket.WsOndemand)
 	}
 }
 

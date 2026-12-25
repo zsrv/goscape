@@ -55,7 +55,7 @@ func TestReadTypedConfigs_MissingSeparatorErrors(t *testing.T) {
 		"[npctier]\nno_equals_here\n")
 	ClearFsCache()
 	_, err := ReadTypedConfigs(dir, ".varn", nil, trivialParse, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "missing property separator") {
+	if err == nil || !strings.Contains(err.Error(), ": Missing property separator: ") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -66,7 +66,7 @@ func TestReadTypedConfigs_DuplicateNameErrors(t *testing.T) {
 		"[npctier]\ntype=int\n[npctier]\ntype=string\n")
 	ClearFsCache()
 	_, err := ReadTypedConfigs(dir, ".varn", nil, trivialParse, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "duplicate") {
+	if err == nil || !strings.Contains(err.Error(), ":3: Duplicate config found: npctier") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -77,7 +77,7 @@ func TestReadTypedConfigs_MissingClosingBracketErrors(t *testing.T) {
 		"[npctier\ntype=int\n")
 	ClearFsCache()
 	_, err := ReadTypedConfigs(dir, ".varn", nil, trivialParse, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "missing closing bracket") {
+	if err == nil || !strings.Contains(err.Error(), ": Missing closing bracket: ") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -88,7 +88,7 @@ func TestReadTypedConfigs_EmptyNameErrors(t *testing.T) {
 		"[]\ntype=int\n")
 	ClearFsCache()
 	_, err := ReadTypedConfigs(dir, ".varn", nil, trivialParse, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "empty config name") {
+	if err == nil || !strings.Contains(err.Error(), ": No config name") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestReadTypedConfigs_ParseFnOkFalseInvalidKey(t *testing.T) {
 		return nil, false, nil
 	}
 	_, err := ReadTypedConfigs(dir, ".varn", nil, parseFn, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "invalid property key") {
+	if err == nil || !strings.Contains(err.Error(), ": Invalid property key: ") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -116,7 +116,7 @@ func TestReadTypedConfigs_ParseFnErrorInvalidValue(t *testing.T) {
 		return nil, true, errors.New("rejected")
 	}
 	_, err := ReadTypedConfigs(dir, ".varn", nil, parseFn, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "invalid property value") {
+	if err == nil || !strings.Contains(err.Error(), ": Invalid property value: ") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -127,7 +127,7 @@ func TestReadTypedConfigs_RequiredPropertyMissingErrors(t *testing.T) {
 		"[npctier]\nother=ignored\n")
 	ClearFsCache()
 	_, err := ReadTypedConfigs(dir, ".varn", []string{"type"}, trivialParse, Constants{})
-	if err == nil || !strings.Contains(err.Error(), "missing required property") {
+	if err == nil || !strings.Contains(err.Error(), ":0: Missing required property: ") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -159,7 +159,7 @@ func TestReadTypedConfigs_MissingScriptsDirReturnsEmpty(t *testing.T) {
 
 // TestReadTypedConfigs_PreservesTrailingWhitespace pins that a config value's
 // trailing whitespace survives parsing. TS PackShared.readConfigs
-// (PackShared.ts:141-207 @9aadcec4) reads raw readline output and slices at the
+// (PackShared.ts:217-260 @1d25566c) reads raw readline output and slices at the
 // first '=', so `param=name,value ` keeps its trailing space; config files are
 // never routed through loadFileFull's per-line .trim().
 //

@@ -39,7 +39,7 @@ func TestTickPhaseOrder_NpcEventQueueBeforeInteractions(t *testing.T) {
 		t.Fatalf("s.processPlayers() call not found in tick.go")
 	}
 	if qIdx > iIdx {
-		t.Errorf("NAI-122: s.processNpcEventQueue() at offset %d must precede s.processPlayers() at offset %d (TS World.ts:382 < World.ts:402)", qIdx, iIdx)
+		t.Errorf("NAI-122: s.processNpcEventQueue() at offset %d must precede s.processPlayers() at offset %d (TS World.ts:356 < World.ts:376)", qIdx, iIdx)
 	}
 }
 
@@ -116,7 +116,7 @@ func TestProcessInfo_TeleAcrossWindow_LocalCoordsInRange(t *testing.T) {
 	// origin (2661, 3306). Pre-fix: rsbuf cache holds STALE (3094, 3106).
 	s.processInfo()
 
-	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, 0, int32(p.pid), 0, 0, false)
+	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, 0, int32(p.slot), 0, 0, false)
 	if len(payload) == 0 {
 		t.Fatal("PlayerInfo.Encode returned empty payload")
 	}
@@ -162,7 +162,7 @@ func TestProcessInfo_TeleAcrossWindow_LocalCoordsInRange(t *testing.T) {
 }
 
 // TestTickPhaseOrder_MatchesTSCycle pins the whole front half of the tick to
-// TS World.cycle (World.ts:366-406 @9aadcec4):
+// TS World.cycle (World.ts:340-380 @1d25566c):
 //
 //	processWorld  (world queue → delayed objs → npc player-hunt)
 //	processClientsIn

@@ -1,6 +1,9 @@
 package maps
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // TestPackKey pins (level << 12) | (x << 6) | z encoding from TS
 // map/Pack.js:13-15.
@@ -77,51 +80,44 @@ func TestReadMap_NpcAndObj(t *testing.T) {
 	}
 }
 
-// TestReadMap_NumericTextAsPackJsReadsIt pins how this pin's
-// tools/pack/map/Pack.js (@9aadcec4) turns map-source text into numbers.
-// It is not one rule: tile fields, a loc's shape and angle and an npc id go
-// through Number() (the whole text must be a number, NaN is written as 0);
-// an obj spawn's id and count go through parseInt (the longest numeric
-// prefix); and level, x and z are used as array keys, so only a
-// canonical index is ever read back. The JavaScript values were checked
-// under bun: Number("12 ") = 12, Number("5abc") = NaN, Number("0x10") = 16,
-// Number("") = 0, parseInt("5abc") = 5, and a["07"] / a[" 3"] / a["3x"] set
-// named properties that a 0..63 loop does not visit.
-func TestReadMap_NumericTextAsPackJsReadsIt(t *testing.T) {
-	m := readMap([]string{
+// TestReadMap_CommentLineSkipped pins the '/'-prefixed comment-line
+// skip: a "// comment" line parses identically to its absence, in every
+// section. The pre-restructure TS shape had the explicit skip
+// (map/Pack.js:31-34 @ 43e02957); the restructured parser @ 2e3bcf43
+// dropped it but stays observably equivalent because the resulting
+// negative packKey only feeds JS Int16Array writes, which are silent
+// no-ops at negative indices. Go needs the explicit skip.
+func TestReadMap_CommentLineSkipped(t *testing.T) {
+	clean := []string{
 		"==== MAP ====",
-		"0 1 2: h12  o0x10;5abc f u7",
-		"0 07 2: h99",
-		"0 3x 2: h99",
-		"0 64 2: h99",
-		"4 1 2: h99",
+		"0 5 7: h10 o2;4;1 f8 u3",
 		"==== LOC ====",
-		"0 1 2: 5 0x10 3x",
+		"1 4 4: 100",
 		"==== NPC ====",
-		"0 1 2: 12 ",
-		"0 1 3: 7x",
+		"0 3 3: 9",
 		"==== OBJ ====",
-		"0 1 2: 5abc 12 ",
-	})
-	if len(m.Land) != 1 {
-		t.Fatalf("land tiles: got %d, want 1 (non-canonical or out-of-range coordinates are dropped)", len(m.Land))
+		"0 2 2: 995 50",
 	}
-	// "h12" = 12; the empty token between the two spaces is skipped;
-	// "o0x10;5abc" = overlay 16, shape NaN -> 0; "f" = Number("") = 0; "u7".
-	want := landTile{H: 12, OverlayID: 16, OverlayShape: 0, OverlayRot: -1, Flags: 0, Underlay: 7}
-	if got := m.Land[packKey(0, 1, 2)]; got != want {
-		t.Errorf("tile: got %+v, want %+v", got, want)
+	commented := []string{
+		"// header comment",
+		"==== MAP ====",
+		"// map comment",
+		"0 5 7: h10 o2;4;1 f8 u3",
+		"==== LOC ====",
+		"// loc comment",
+		"1 4 4: 100",
+		"==== NPC ====",
+		"// npc comment",
+		"0 3 3: 9",
+		"==== OBJ ====",
+		"// obj comment",
+		"0 2 2: 995 50",
 	}
-	if got, want := m.Loc[packKey(0, 1, 2)], (locEntry{ID: 5, Shape: 16, Angle: 0}); len(got) != 1 || got[0] != want {
-		t.Errorf("loc: got %+v, want [%+v] (shape and angle Number: 16 and NaN -> 0)", got, want)
-	}
-	if got := m.Npc[packKey(0, 1, 2)]; len(got) != 1 || got[0] != 12 {
-		t.Errorf("npc \"12 \": got %v, want [12]", got)
-	}
-	if got := m.Npc[packKey(0, 1, 3)]; len(got) != 1 || got[0] != 0 {
-		t.Errorf("npc \"7x\": got %v, want [0] (Number gives NaN, written as 0)", got)
-	}
-	if got, want := m.Obj[packKey(0, 1, 2)], (objEntry{ID: 5, Count: 12}); len(got) != 1 || got[0] != want {
-		t.Errorf("obj: got %+v, want [%+v] (parseInt)", got, want)
+
+	got := readMap(commented)
+	want := readMap(clean)
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("readMap with comments = %+v\nwant (identical to no comments) %+v", got, want)
 	}
 }

@@ -677,9 +677,9 @@ func TestAddStaticObjSetsIsActive(t *testing.T) {
 	}
 }
 
-// TestHasEvents: TS `this.events.size !== 0` (Zone.ts:184 @9aadcec4). TS
+// TestHasEvents: TS `this.events.size !== 0` (Zone.ts:208 @1d25566c). TS
 // deletes an entity's queued events from the set when the entity is removed
-// (clearQueuedEvents, Zone.ts:568-576); goscape tombstones them, and a
+// (clearQueuedEvents, Zone.ts:591-599); goscape tombstones them, and a
 // tombstone is not an event.
 func TestHasEvents(t *testing.T) {
 	z := New(0, 0, 0, 0)

@@ -17,10 +17,10 @@ type ObjTypeConfigs struct {
 
 // LoadObjTypes reads and post-processes the obj configs under dir.
 //
-// members is the world's node_members setting (TS Environment.NODE_MEMBERS).
-// It drives the F2P fix-ups TS applies at load (ObjType.ts:59-70 @9aadcec4):
-// on a non-members world every members obj becomes untradeable and loses its
-// ops and autodisable params. It is a parameter rather than something
+// members is the world's node_members setting (TS Environment.node.members).
+// It drives the F2P fix-ups TS applies at load (ObjType.ts:59-74): on a
+// non-members world every members obj becomes untradeable, loses its ops,
+// category and autodisable params. It is a parameter rather than something
 // read from the process environment because the world's setting comes from
 // its config file/flags — goscape used to test os.Getenv("NODE_MEMBERS")
 // here, so a world configured with node_members: false never applied the
@@ -114,12 +114,23 @@ func applyPostDecodeFixups(otc *ObjTypeConfigs, ptc *ParamTypeConfigs, members b
 		}
 
 		if !members && config.Members {
-			// TS ObjType.ts:59-63 @9aadcec4 (`if (!Environment.NODE_MEMBERS &&
-			// config.members)`): null out op/iop entirely (no "Take"/"Drop"
-			// fallback). The category=-1 reset present in rev-225 was removed in 244.
+			// TS ObjType.ts:59-67 (`if (!Environment.node.members &&
+			// config.members)`): members objs on F2P worlds
+			// reset op/iop to the Take/Drop defaults and category to -1:
+			//
+			//	config.tradeable = false;
+			//	config.op = [null, null, 'Take', null, null];
+			//	config.iop = [null, null, null, null, 'Drop'];
+			//	// "Yeah, turns out some of the devs didn't realise that their
+			//	// 'category' triggers would be auto-ignored on F2P."
+			//	config.category = -1;
+			//
+			// (244 nulled op/iop entirely and dropped the category reset;
+			// the 254 pin restores both with the new default arrays.)
 			config.Tradeable = false
-			config.Op = nil
-			config.IOp = nil
+			config.Op = DefaultObjOps()
+			config.IOp = DefaultObjIOps()
+			config.Category = -1
 
 			// TS ObjType.ts:69-73 (244): delete params whose ParamType.autodisable is
 			// true. TS uses ParamType.get(key)?.autodisable — the optional-chain
@@ -143,45 +154,49 @@ func applyPostDecodeFixups(otc *ObjTypeConfigs, ptc *ParamTypeConfigs, members b
 
 type ObjType struct {
 	ConfigType
-	Model            int
-	Name             string
-	Desc             string
-	RecolS           []uint16
-	RecolD           []uint16
-	Zoom2D           int
-	Xan2D            int
-	Yan2D            int
-	Zan2D            int
-	Xof2D            int
-	Yof2D            int
-	Code9            bool
-	Code10           int
-	Stackable        bool
-	Cost             int
-	Members          bool
-	Op               []string
-	IOp              []string
-	ManWear          int
-	ManWear2         int
-	ManWearOffsetY   int
-	WomanWear        int
-	WomanWear2       int
-	WomanWearOffsetY int
-	ManWear3         int
-	WomanWear3       int
-	ManHead          int
-	ManHead2         int
-	WomanHead        int
-	WomanHead2       int
-	CountObj         []uint16
-	CountCo          []uint16
-	CertLink         int
-	CertTemplate     int
-	ResizeX          int
-	ResizeY          int
-	ResizeZ          int
-	Ambient          int8
-	Contrast         int8
+	Model     int
+	Name      string
+	Desc      string
+	RecolS    []uint16
+	RecolD    []uint16
+	Zoom2D    int
+	Xan2D     int
+	Yan2D     int
+	Zan2D     int
+	Xof2D     int
+	Yof2D     int
+	Code9     bool
+	Code10    int
+	Stackable bool
+	Cost      int
+	Members   bool
+	// Op / IOp default to the 254-pin literals (TS ObjType.ts:151-152
+	// @2e3bcf43): op = [null, null, 'Take', null, null] and
+	// iop = [null, null, null, null, 'Drop'] — "" is the Go encoding of
+	// TS null. NewObjType seeds them via DefaultObjOps/DefaultObjIOps.
+	Op              []string
+	IOp             []string
+	ManWear         int
+	ManWear2        int
+	ManWearOffset   int
+	WomanWear       int
+	WomanWear2      int
+	WomanWearOffset int
+	ManWear3        int
+	WomanWear3      int
+	ManHead         int
+	ManHead2        int
+	WomanHead       int
+	WomanHead2      int
+	CountObj        []uint16
+	CountCo         []uint16
+	CertLink        int
+	CertTemplate    int
+	ResizeX         int
+	ResizeY         int
+	ResizeZ         int
+	Ambient         int8
+	Contrast        int8
 
 	// server-side
 	WearPos     int
@@ -248,7 +263,7 @@ func (ot *ObjType) Decode(code uint8, dat *packet2.Packet) error {
 	case 11:
 		ot.Stackable = true
 	case 12:
-		// TS ObjType.ts:206 @9aadcec4: `this.cost = dat.g4s();` — signed.
+		// TS ObjType.ts:206 @1d25566c: `this.cost = dat.g4s();` — signed.
 		ot.Cost = int(int32(dat.G4()))
 	case 13:
 		ot.WearPos = int(dat.G1())
@@ -260,28 +275,31 @@ func (ot *ObjType) Decode(code uint8, dat *packet2.Packet) error {
 		ot.Members = true
 	case 23:
 		ot.ManWear = int(dat.G2())
-		ot.ManWearOffsetY = int(dat.G1B())
+		ot.ManWearOffset = int(dat.G1B())
 	case 24:
 		ot.ManWear2 = int(dat.G2())
 	case 25:
 		ot.WomanWear = int(dat.G2())
-		ot.WomanWearOffsetY = int(dat.G1B())
+		ot.WomanWearOffset = int(dat.G1B())
 	case 26:
 		ot.WomanWear2 = int(dat.G2())
 	case 27:
 		ot.WearPos3 = int(dat.G1())
 	case 30, 31, 32, 33, 34:
-		// TS ObjType.ts:228-231 (244): lazy-init op on first code, then set
-		// slot verbatim (including "hidden" — no coercion). The op-click
-		// handler blocks null/"hidden"; OC_OP/P_OPOBJ report it as present.
+		// TS ObjType.ts:231-232 @2e3bcf43: set slot verbatim (including
+		// "hidden" — no coercion). The 244-era lazy-init is gone — op is
+		// always allocated with the Take/Drop defaults at the field
+		// declaration. The nil-guard is goscape-defensive for zero-value
+		// structs built outside NewObjType (tests); it seeds the same
+		// default array.
 		if ot.Op == nil {
-			ot.Op = make([]string, 5)
+			ot.Op = DefaultObjOps()
 		}
 		ot.Op[code-30] = dat.GJStrLF()
 	case 35, 36, 37, 38, 39:
-		// TS ObjType.ts:233-236 (244): lazy-init iop on first code, then set slot.
+		// TS ObjType.ts:233-234 @2e3bcf43: set slot verbatim; lazy-init gone.
 		if ot.IOp == nil {
-			ot.IOp = make([]string, 5)
+			ot.IOp = DefaultObjIOps()
 		}
 		ot.IOp[code-35] = dat.GJStrLF()
 	case 40:
@@ -383,9 +401,26 @@ func NewObjType(id int) *ObjType {
 		Category:    -1,
 		RespawnRate: 100,  // defaults to 1 minute
 		Tradeable:   true, // TS ObjType.ts:177 class-field default
-		// TS ObjType.ts:147-148 (244): op/iop default null; lazy-inited by decode codes 30-39.
+		// TS ObjType.ts:151-152 @2e3bcf43: op/iop class-field defaults
+		// (Take at index 2 / Drop at index 4); 244's null-until-decoded
+		// posture is gone.
+		Op:     DefaultObjOps(),
+		IOp:    DefaultObjIOps(),
 		Params: make(ParamMap),
 	}
+}
+
+// DefaultObjOps returns a fresh copy of the 254-pin ObjType.op default:
+// TS ObjType.ts:151 @2e3bcf43 `op = [null, null, 'Take', null, null]`
+// ("" encodes TS null).
+func DefaultObjOps() []string {
+	return []string{"", "", "Take", "", ""}
+}
+
+// DefaultObjIOps returns a fresh copy of the 254-pin ObjType.iop default:
+// TS ObjType.ts:152 @2e3bcf43 `iop = [null, null, null, null, 'Drop']`.
+func DefaultObjIOps() []string {
+	return []string{"", "", "", "", "Drop"}
 }
 
 func GetWearPosID(name string) int {

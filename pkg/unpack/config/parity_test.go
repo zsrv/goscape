@@ -2,6 +2,10 @@ package config
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/unpack/unpacktest"
@@ -38,10 +42,14 @@ func TestConfigParity(t *testing.T) {
 		Revision:      "244",
 		Out:           &out,
 		DisplaySrcDir: "../unpack-ref/scratch",
+
+		centrepieceSuffix: "_8",
 	})
 	if err != nil {
 		t.Fatalf("Unpack: %v", err)
 	}
+
+	asUpstreamsTool(t, filepath.Join(scratch, "scripts/_unpack/244"))
 
 	// Build the result for manifest comparison.
 	// Content changed-set: pristine=contentDir (original), post=scratch (after run).
@@ -65,4 +73,48 @@ func TestConfigParity(t *testing.T) {
 	}
 
 	unpacktest.AssertManifest(t, refRoot, "config", r)
+}
+
+// modelLine is a model of a loc.
+var modelLine = regexp.MustCompile(`^model\d*=(.+)$`)
+
+// asUpstreamsTool turns what the packer reads since Engine-TS aade159f back
+// into what upstream's unpack tool wrote at 9aadcec4, where the manifest is
+// from: two keys of a sequence had other names, and the configs named a
+// centrepiece model without the suffix _8 it had at the time. Two shapes in a
+// row with the same name made one line.
+func asUpstreamsTool(t *testing.T, dir string) {
+	t.Helper()
+	rewrite := func(name string, f func([]byte) []byte) {
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, f(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rewrite("all.seq", func(data []byte) []byte {
+		data = bytes.ReplaceAll(data, []byte("\nreachforward="), []byte("\nstretches="))
+		return bytes.ReplaceAll(data, []byte("\nduplicatebehaviour="), []byte("\nduplicatebehavior="))
+	})
+	rewrite("all.loc", func(data []byte) []byte {
+		var out []byte
+		last := ""
+		for line := range strings.Lines(string(data)) {
+			model := modelLine.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
+			if model == nil {
+				last = ""
+			} else {
+				name := strings.TrimSuffix(model[1], "_8")
+				if name == last {
+					continue
+				}
+				last, line = name, strings.TrimSuffix(line, model[1]+"\n")+name+"\n"
+			}
+			out = append(out, line...)
+		}
+		return out
+	})
 }

@@ -82,7 +82,10 @@ func TestPackSound_WritesToCache(t *testing.T) {
 
 	outDir := filepath.Join(tmp, "out")
 	cacheDir := t.TempDir()
-	fs := filestream.New(cacheDir, true, false)
+	fs, err := filestream.New(cacheDir, true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
 	defer fs.Close()
 
 	if err := PackSound(reg, src, outDir, fs); err != nil {
@@ -94,46 +97,44 @@ func TestPackSound_WritesToCache(t *testing.T) {
 	}
 }
 
-// TestPackSound_VerifyRejectsForeignArchive pins TS sound/pack.ts:47-49
-// @9aadcec4:
+// TestPackSound_VerifyRejectsForeignArchive pins TS sound/pack.ts:63-68
+// @1d25566c:
 //
-//	if (Environment.BUILD_VERIFY && !Packet.checkcrc(out.data, 0, out.pos, -1415586973)) {
-//	    throw new Error('.synth checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false');
+//	const packed = fs.readFileSync('data/pack/client/sounds');
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, -855112082)) {
+//	    throw new Error('sounds checksum mismatch!...');
 //	}
-//	jag.write('sounds.dat', out);
-//	jag.save('data/pack/client/sounds');
+//	cache.write(0, 8, packed);
 //
-// Under the TS default (a Registry's zero Verify) sounds data other than the
-// pinned one fails the pack before the archive is saved or reaches the cache;
-// with BUILD_VERIFY off it is written. goscape used to log the mismatch and
-// write it anyway.
+// Under the TS default (a Registry's zero Verify) an archive other than the
+// pinned one fails the pack before it reaches the cache; with build.verify
+// off it is written. goscape used to log the mismatch and write it anyway.
 func TestPackSound_VerifyRejectsForeignArchive(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
 	_ = os.MkdirAll(filepath.Join(src, "synth"), 0o755)
 	_ = os.MkdirAll(filepath.Join(src, "pack"), 0o755)
 	_ = os.WriteFile(filepath.Join(src, "pack", "synth.order"), []byte(""), 0o644)
-	out := filepath.Join(tmp, "out")
 
-	fs := filestream.New(t.TempDir(), true, false)
+	fs, err := filestream.New(t.TempDir(), true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
 	defer fs.Close()
 
 	for _, cache := range []*filestream.FileStream{fs, nil} {
-		err := PackSound(&pack.Registry{SrcDir: src}, src, out, cache)
-		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), ".synth checksum mismatch!") {
-			t.Fatalf("PackSound(BUILD_VERIFY on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+		err = PackSound(&pack.Registry{SrcDir: src}, src, filepath.Join(tmp, "out"), cache)
+		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "sounds checksum mismatch!") {
+			t.Fatalf("PackSound(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
 		}
 	}
 	if fs.Has(0, 8) {
 		t.Error("cache(0,8) was written although verification failed")
 	}
-	if _, err := os.Stat(filepath.Join(out, "client", "sounds")); err == nil {
-		t.Error("client/sounds was saved although verification failed")
-	}
 
 	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
-	if err := PackSound(reg, src, out, fs); err != nil {
-		t.Fatalf("PackSound(BUILD_VERIFY off) = %v, want nil", err)
+	if err := PackSound(reg, src, filepath.Join(tmp, "out"), fs); err != nil {
+		t.Fatalf("PackSound(build.verify off) = %v, want nil", err)
 	}
 	if !fs.Has(0, 8) {
 		t.Error("cache(0,8) missing after an unverified pack")

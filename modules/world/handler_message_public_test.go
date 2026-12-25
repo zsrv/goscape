@@ -81,8 +81,8 @@ func packPublicChatPayload(color, effect byte, message string) []byte {
 // TestHandleMessagePublic_EmitsPublicChatEvent pins that a valid
 // public-chat utterance emits exactly one PublicChatEvent with the
 // (session_uuid, coord, decoded message) tuple TS used to persist to
-// public_chat (World.ts:1620-1628 logPublicChat @9aadcec4). Chat is
-// Kafka-only — documented TS divergence, spec
+// public_chat (World.ts:1567-1574 @2e3bcf43). Chat is Kafka-only —
+// documented TS divergence, spec
 // docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md.
 func TestHandleMessagePublic_EmitsPublicChatEvent(t *testing.T) {
 	p, cap := commonMessagePublicSetup(t)
@@ -99,11 +99,9 @@ func TestHandleMessagePublic_EmitsPublicChatEvent(t *testing.T) {
 		t.Fatalf("PublicChatEvent envelopes: got %d, want 1", len(envs))
 	}
 	got := envs[0].GetPublicChat()
-	// The shared event schema carries session_uuid (populated from
-	// p.session); the branch's audit row was keyed by username, but the
-	// event has no username field.
+	// rev-254 A3: session UUID, not username
 	if got.SessionUuid != "uuid-sess-1" {
-		t.Errorf("SessionUuid: got %q, want uuid-sess-1 (p.session; TS World.ts:1620-1628 @9aadcec4)", got.SessionUuid)
+		t.Errorf("SessionUuid: got %q, want uuid-sess-1 (rev-254 A3 re-key; TS World.ts:1567-1574 @2e3bcf43)", got.SessionUuid)
 	}
 	wantCoord := int32(coordgrid.PackCoord(0, 3210, 3210))
 	if got.Coord != wantCoord {
@@ -117,12 +115,13 @@ func TestHandleMessagePublic_EmitsPublicChatEvent(t *testing.T) {
 	}
 }
 
-// TestPublicChatLog_SessionKeyed pins that the emitted PublicChatEvent
-// carries session_uuid = p.session ('headless' when unassigned), and
-// that an unassigned/headless session STILL emits — TS gates only on
-// logMessage != null (World.ts:677-679); the 225-era session-validity
-// gate stays removed under the Kafka-only event (spec
-// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md).
+// TestPublicChatLog_SessionKeyed pins the rev-254 A3 contract:
+// (1) the emitted PublicChatEvent carries the session UUID (TS
+// World.ts:1567-1574 @2e3bcf43 `session_uuid: player.session`), NOT the
+// username, (2) a player with empty session STILL emits as 'headless'
+// (the only gate is logMessage != null, World.ts:629-631 @2e3bcf43; ""
+// maps to the TS Player.session ctor default 'headless'), (3) a player
+// with "headless" session STILL emits (no session gate).
 func TestPublicChatLog_SessionKeyed(t *testing.T) {
 	t.Run("session_uuid_carried", func(t *testing.T) {
 		p, cap := commonMessagePublicSetup(t)
@@ -136,14 +135,14 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 			t.Fatalf("PublicChatEvent envelopes: got %d, want 1", len(envs))
 		}
 		if got := envs[0].GetPublicChat().SessionUuid; got != "uuid-sess-1" {
-			t.Errorf("SessionUuid: got %q, want uuid-sess-1 (keyed by p.session, event has no username field)", got)
+			t.Errorf("SessionUuid: got %q, want uuid-sess-1 (keyed by session UUID, not username)", got)
 		}
 	})
 
 	t.Run("empty_session_emits_as_headless", func(t *testing.T) {
 		// No session gate: TS only gates on logMessage != null. An
 		// unassigned session ("" in Go) relays as 'headless' (the TS
-		// Player.ts ctor default).
+		// Player.ts:311 ctor default).
 		p, cap := commonMessagePublicSetup(t)
 		p.session = ""
 		payload := packPublicChatPayload(0, 0, "hi")
@@ -152,7 +151,7 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 		}
 		envs := cap.publicChats()
 		if len(envs) != 1 {
-			t.Fatalf("PublicChatEvent envelopes: got %d, want 1 (no session gate, TS World.ts:677-679)", len(envs))
+			t.Fatalf("PublicChatEvent envelopes: got %d, want 1 (no session gate, TS World.ts:629-631 @2e3bcf43)", len(envs))
 		}
 		if got := envs[0].GetPublicChat().SessionUuid; got != "headless" {
 			t.Errorf("SessionUuid: got %q, want headless (TS ctor default)", got)
@@ -172,7 +171,7 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 			t.Fatalf("handleMessagePublic: %v", err)
 		}
 		if got := len(cap.publicChats()); got != 1 {
-			t.Errorf("PublicChatEvent envelopes: got %d, want 1 (no session gate)", got)
+			t.Errorf("PublicChatEvent envelopes: got %d, want 1 (no session gate at 254)", got)
 		}
 	})
 }
@@ -180,9 +179,9 @@ func TestPublicChatLog_SessionKeyed(t *testing.T) {
 // TestHandleMessagePublic_AppliesWordEncFilterToChatBytes pins that
 // handleMessagePublic unpacks the inbound text, filters it via s.wordenc,
 // repacks the filtered text, and that the repacked bytes (not the raw input)
-// end up on p.chatBytes. The emitted event MUST carry the UNFILTERED text
-// (mirrors TS player.logMessage at MessagePublicHandler.ts:32, set BEFORE
-// filtering).
+// end up on p.chatBytes. The emitted PublicChatEvent is asserted to carry
+// the UNFILTERED text (mirrors TS player.logMessage at
+// MessagePublicHandler.ts:32, set BEFORE filtering).
 func TestHandleMessagePublic_AppliesWordEncFilterToChatBytes(t *testing.T) {
 	p, cap := commonMessagePublicSetup(t)
 
@@ -215,7 +214,8 @@ func TestHandleMessagePublic_AppliesWordEncFilterToChatBytes(t *testing.T) {
 		t.Errorf("p.chatBytes:\n  got  %x\n  want %x", p.chatBytes, wantPacked)
 	}
 
-	// The emitted event MUST carry the unfiltered text.
+	// The emitted event MUST carry the unfiltered text (mirrors TS
+	// player.logMessage at MessagePublicHandler.ts:32, set BEFORE filtering).
 	envs := cap.publicChats()
 	if len(envs) != 1 {
 		t.Fatalf("expected 1 PublicChatEvent, got %d", len(envs))

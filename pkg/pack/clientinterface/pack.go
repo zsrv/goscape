@@ -15,10 +15,8 @@ import (
 	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
-// interfaceCRCMagic is the TS interface/PackClient.ts:19 build-verify
-// constant at rev-244 (Engine-TS@9aadcec4): the CRC of the client interface
-// data before it goes into the jagfile.
-const interfaceCRCMagic int32 = 316858560
+// The interfaces' build-verify checksum is pack.InterfaceCRCMagic: it is of the
+// saved file, not of the packet before it is saved.
 
 // component mirrors the TS Component type (PackShared.ts:156-160).
 //
@@ -34,10 +32,10 @@ type component struct {
 // Pack ports tools/pack/interface/PackClient.ts:packClientInterface.
 //
 // Calls packInterface (the workhorse from PackShared.ts:162-597) to
-// produce both client and server Packets, checks the client data against
-// interfaceCRCMagic — with the TS build-verify setting on (reg.Verify) a mismatch fails the
-// pack before anything is saved (PackClient.ts:19-21 @9aadcec4) — and saves
-// both. compressWhole=true matches TS Jagfile.new(true) at PackClient.ts:8.
+// produce both client and server Packets and saves both, then checks the
+// saved client archive against pack.InterfaceCRCMagic: under `build.verify`
+// (reg.Verify) a mismatch fails the pack. compressWhole=true matches TS
+// Jagfile.new(true) at PackClient.ts:8.
 //
 // modelFlags is the shared flags slice allocated by PackAll (TS PackAll.ts:38-40).
 // When a component type 6 writes a model or activemodel, modelFlags[modelId]
@@ -62,25 +60,45 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 	if _, err := os.Stat(scriptsSrc); os.IsNotExist(err) {
 		return nil
 	}
-	// TS PackClient.ts:13-29 (rev-244 9aadcec4): the shouldBuild gate wraps
-	// ONLY the rebuild of the client/server intermediates; cache.write(0, 3, ...)
-	// (TS line 31) is UNCONDITIONAL. PackAll opens the cache with createNew=true,
-	// which TRUNCATES dat+idx every run, so the write must always run — otherwise
-	// a repack into a populated out-dir (where client/interface already exists and
-	// is fresh) leaves the interface archive (idx0 file 3) empty and the OnDemand
-	// /interface route 404s.
-	if pack.ShouldBuild(scriptsSrc, ".if", clientOut) {
+	// TS PackClient.ts:26: rebuild = shouldRebuildInterfacePack(). goscape
+	// watches only the scripts/.if surface (NAI-213-D-NO-SOURCE-OF-TRUTH-
+	// FRESHNESS, above).
+	rebuild := pack.ShouldBuild(scriptsSrc, ".if", clientOut)
+
+	// TS PackClient.ts:28-30: skip ONLY when not rebuilding AND the cache
+	// already holds the interface archive. PackAll opens the FileStream with
+	// createNew=true, which TRUNCATES dat+idx on every run — so on a fresh
+	// cache cache.Has(0,3) is false and we MUST fall through to the
+	// unconditional cache.Write below, re-writing the existing intermediate
+	// into the truncated cache. Dropping this Has() guard (as goscape did)
+	// left interface (idx0 file 3) empty on every repack into a populated
+	// out-dir, which made the OnDemand /interface route 404.
+	if !rebuild && (cache == nil || cache.Has(0, 3)) {
+		return nil
+	}
+
+	// TS PackClient.ts:32-46: regenerate the client/server intermediates only
+	// when the sources are stale. When !rebuild we reuse the existing
+	// data/pack/client/interface (guaranteed present: !rebuild implies
+	// ShouldBuild saw the file on disk).
+	if rebuild {
 		if err := buildInterfaceIntermediates(reg, srcDir, clientOut, serverOut, modelFlags); err != nil {
 			return err
 		}
 	}
 
-	// TS PackClient.ts:31: cache.write(0, 3, fs.readFileSync('data/pack/client/interface'))
+	// Read the file back (built now or before), check its bytes under
+	// build.verify, then write it to the cache in any case, so that a cache
+	// made anew never lacks the archive (tools/pack/interface/Interfaces.ts
+	// packInterfaces @aade159f).
+	data, err := os.ReadFile(clientOut)
+	if err != nil {
+		return fmt.Errorf("Pack: read client/interface: %w", err)
+	}
+	if err := pack.VerifyChecksum(reg.Verify, "interface", data, pack.InterfaceCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(clientOut)
-		if err != nil {
-			return fmt.Errorf("Pack: read client/interface for cache: %w", err)
-		}
 		cache.Write(0, 3, data, 0)
 	}
 	return nil
@@ -88,7 +106,7 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 
 // buildInterfaceIntermediates regenerates the client jagfile
 // (outDir/client/interface) and server config blob (outDir/server/interface.dat)
-// from source. Mirrors the shouldBuild rebuild branch of TS PackClient.ts:13-29.
+// from source. Mirrors the rebuild branch of TS PackClient.ts:32-46.
 func buildInterfaceIntermediates(reg *pack.Registry, srcDir, clientOut, serverOut string, modelFlags []int) error {
 	client, server, err := packInterface(reg, srcDir, modelFlags)
 	if err != nil {
@@ -97,27 +115,21 @@ func buildInterfaceIntermediates(reg *pack.Registry, srcDir, clientOut, serverOu
 	defer client.Release()
 	defer server.Release()
 
-	// TS PackClient.ts:19-21 @9aadcec4: with the build-verify setting on, a
-	// `client` buffer whose CRC is not the pinned one throws
-	// ".if checksum mismatch!" — before jag.save, server.save and the cache
-	// write. goscape used to print the mismatch to stderr and carry on
-	// (NAI-213-D-BUILDVERIFY-INTERFACE-MAY-DIVERGE); content other than the
-	// pinned tree now has to switch build verification off, as in TS.
-	if err := pack.VerifyChecksum(reg.Verify, ".if", client.Data[:client.Length()], interfaceCRCMagic); err != nil {
-		return err
-	}
+	// The interface CRC gate moved to the saved file bytes at the cache-write
+	// site below (TS interface/PackClient.ts:44-48 @1d25566c). It used to run
+	// here against the pre-save client packet with magic 2041671134.
 
-	// TS PackClient.ts:23-24: jag.write('data', client); jag.save('data/pack/client/interface').
+	// TS PackClient.ts:40-42: jag.write('data', client); jag.save('data/pack/client/interface').
 	if err := os.MkdirAll(filepath.Dir(clientOut), 0o755); err != nil {
 		return err
 	}
-	jag := jagfile.NewEmptyJagfile(true) // TS PackClient.ts:11 Jagfile.new(true)
+	jag := jagfile.NewEmptyJagfile(true) // TS PackClient.ts:33 Jagfile.new(true)
 	jag.Write("data", client)
 	if err := jag.Save(clientOut); err != nil {
 		return err
 	}
 
-	// TS PackClient.ts:27: server.save('data/pack/server/interface.dat').
+	// TS PackClient.ts:44: server.save('data/pack/server/interface.dat').
 	if err := os.MkdirAll(filepath.Dir(serverOut), 0o755); err != nil {
 		return err
 	}
@@ -306,7 +318,8 @@ func packInterface(reg *pack.Registry, srcDir string, modelFlags []int) (client,
 				opCount++
 				parts := strings.Split(op, ",")
 				switch parts[0] {
-				case "stat_level", "stat_base_level", "stat_xp", "pushvar", "stat_xp_remaining":
+				case "stat_level", "stat_base_level", "stat_xp", "pushvar",
+					"stat_xp_remaining":
 					opCount += 1
 				case "inv_count", "inv_contains", "testbit":
 					opCount += 2

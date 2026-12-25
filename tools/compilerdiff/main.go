@@ -1,320 +1,317 @@
-// Command compilerdiff compares goscape's RuneScript compiler with the
-// compiler the pinned Engine-TS runs — RuneScriptCompiler.jar — source by
-// source. See README.md.
+// compilerdiff holds goscape's script compiler against the compiler the
+// pinned Engine-TS bundles, source by source. See README.md.
 package main
 
 import (
-	"bufio"
-	"embed"
-	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
-	"github.com/zsrv/goscape/tools/compilerdiff/vectors"
+	"github.com/zsrv/goscape/pkg/pack/compiler/vectors"
 )
 
-//go:embed java/Driver.java atn/parser.atn jar/tables.txt
-var toolFiles embed.FS
-
-// toolFile copies one of the tool's own files into the work directory and
-// returns where it is.
-func toolFile(work string, name ...string) (string, error) {
-	b, err := toolFiles.ReadFile(strings.Join(name, "/"))
-	if err != nil {
-		return "", err
-	}
-	p := filepath.Join(work, name[len(name)-1])
-	return p, os.WriteFile(p, b, 0o644)
-}
-
-func main() {
-	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
-	}
-	var err error
-	switch cmd, args := os.Args[1], os.Args[2:]; cmd {
-	case "gen":
-		err = cmdGen(args)
-	case "run":
-		err = cmdRun(args)
-	case "cmp":
-		err = cmdCmp(args)
-	case "confirm":
-		err = cmdConfirm(args)
-	case "batch":
-		err = cmdBatch(args)
-	case "fixture":
-		err = cmdFixture(args)
-	case "show":
-		err = cmdShow(args)
-	case "one":
-		err = cmdOne(args)
-	case "index":
-		err = cmdIndex(args)
-	default:
-		usage()
-		os.Exit(2)
-	}
-	if errors.Is(err, errDiffer) {
-		os.Exit(1)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "compilerdiff:", err)
-		os.Exit(2)
-	}
+// env is what every subcommand works with.
+type env struct {
+	root     string // the repository
+	ref      string // the reference `engine` directory
+	work     string // the private work directory
+	workers  int
+	progress bool
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `usage: compilerdiff <command> [flags]
+	fmt.Fprint(os.Stderr, `usage: compilerdiff [-work dir] [-workers n] <command> [arguments]
 
-  gen      write a batch of generated sources            (<work>/<name>.src.jsonl)
-  run      run the jar and/or goscape-cli over a batch   (<work>/<name>.jar.jsonl, .go.jsonl)
-  cmp      compare the two sides of a batch              (<work>/<name>.diff.txt)
-  confirm  rerun the differing sources, one fresh JVM each
-  batch    gen, run, cmp and confirm in one go
-  fixture  check that the jar reproduces the committed fixture, or add to it
-  show     print one source of a batch and what each side made of it
-  one      run both sides over the .rs2 files given and print what each made of them
-  index    print the runescript.sym the tool writes for each source of a batch (see ts/index.ts)
+  run [-kind k] [-seed s] [-n count] [-batch b] [-name dir] [-examples e]
+        generate a batch, run both compilers over it, print the differences
+  gen [-kind k] [-seed s] [-n count] -o file
+        write a batch of sources
+  ref [-batch b] <sources> <results>     run the reference compiler
+  go [-cut] <sources> <results>          run goscape's compiler
+  cmp [-examples e] <reference results> <goscape results>
+  fixture [-write] [-all] [-batch b] [-add results -labels regexp]
+        rebuild the committed fixture — the reference compiler over its new
+        sources, or with -all over every source — and compare it with (or,
+        -write, replace) what is committed
+  content [-o dir]
+        compile the whole reference content with goscape; print the hashes
 
-Every command takes -work (or $COMPILERDIFF_WORK) and -name. See README.md.
+The reference is found through `+refEnv+`; the work directory is -work or
+COMPILERDIFF_WORK. See README.md.
 `)
+	os.Exit(2)
 }
 
-// errDiffer is returned by the commands that found a difference.
-var errDiffer = errors.New("differences found")
-
-// common are the flags every command takes.
-type common struct {
-	fs        *flag.FlagSet
-	work      string
-	name      string
-	workers   int
-	jvm       string
-	cli       string
-	constants string
-	fixture   string
-}
-
-func newCommon(cmd string) *common {
-	c := &common{fs: flag.NewFlagSet(cmd, flag.ExitOnError)}
-	c.fs.StringVar(&c.work, "work", os.Getenv("COMPILERDIFF_WORK"), "work directory (default $COMPILERDIFF_WORK)")
-	c.fs.StringVar(&c.name, "name", "batch", "name of the batch: the files are <work>/<name>.*")
-	c.fs.IntVar(&c.workers, "workers", runtime.GOMAXPROCS(0), "compiles run at once")
-	c.fs.StringVar(&c.jvm, "jvm", jvmDriver, "how the jar is run: driver (one JVM per worker) or fresh (one per source)")
-	c.fs.StringVar(&c.cli, "cli", "", "goscape-cli binary (default: built from ./cmd/goscape-cli into the work directory)")
-	c.fs.StringVar(&c.constants, "constants", constantsRef, "the constants both compilers get: ref (the reference content's and the fixture's) or fixture")
-	c.fs.StringVar(&c.fixture, "fixture", defaultFixture, "the committed fixture's directory")
-	return c
-}
-
-func (c *common) parse(args []string) error {
-	_ = c.fs.Parse(args)
-	if c.work == "" {
-		return errors.New("no work directory: give -work or set COMPILERDIFF_WORK")
+func main() {
+	work := flag.String("work", os.Getenv("COMPILERDIFF_WORK"), "private work directory (default $COMPILERDIFF_WORK)")
+	workers := flag.Int("workers", min(runtime.NumCPU(), 24), "processes per compiler")
+	quiet := flag.Bool("q", false, "no progress lines")
+	flag.Usage = usage
+	flag.Parse()
+	if flag.NArg() == 0 {
+		usage()
 	}
-	abs, err := filepath.Abs(c.work)
+	e, err := newEnv(*work, *workers, !*quiet)
+	if err == nil {
+		err = e.command(flag.Arg(0), flag.Args()[1:])
+	}
 	if err != nil {
-		return err
+		fmt.Fprintln(os.Stderr, "compilerdiff:", err)
+		os.Exit(1)
 	}
-	c.work = abs
-	return os.MkdirAll(c.work, 0o755)
 }
 
-func (c *common) file(suffix string) string { return filepath.Join(c.work, c.name+"."+suffix) }
-
-// runConfig opens the reference tree and, for the goscape side, finds or
-// builds goscape-cli.
-func (c *common) runConfig(needCLI bool) (runConfig, error) {
-	ref, err := openRefTree()
-	if err != nil {
-		return runConfig{}, err
+func newEnv(work string, workers int, progress bool) (*env, error) {
+	ref := os.Getenv(refEnv)
+	if ref == "" {
+		return nil, fmt.Errorf("%s is not set: the reference `engine` directory", refEnv)
 	}
-	cfg := runConfig{ref: ref, work: c.work, workers: c.workers, jvm: c.jvm, cli: c.cli, constants: c.constants}
-	if cfg.fixture, err = filepath.Abs(c.fixture); err != nil {
-		return cfg, err
-	}
-	if needCLI && cfg.cli == "" {
-		cfg.cli = filepath.Join(c.work, "goscape-cli")
-		if out, err := exec.Command("go", "build", "-o", cfg.cli, "./cmd/goscape-cli").CombinedOutput(); err != nil {
-			return cfg, fmt.Errorf("go build ./cmd/goscape-cli (run compilerdiff from the module root, or give -cli): %w\n%s", err, out)
-		}
-	} else if needCLI {
-		if cfg.cli, err = filepath.Abs(cfg.cli); err != nil {
-			return cfg, err
-		}
-	}
-	return cfg, nil
-}
-
-// readJSONL reads one JSON value per line.
-func readJSONL[T any](path string) ([]T, error) {
-	f, err := os.Open(path)
+	ref, err := filepath.Abs(ref)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	var out []T
-	dec := json.NewDecoder(bufio.NewReaderSize(f, 1<<20))
+	if work == "" {
+		return nil, fmt.Errorf("no work directory: give -work or set COMPILERDIFF_WORK")
+	}
+	if work, err = filepath.Abs(work); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return nil, err
+	}
+	// the repository: the directory above the working directory that holds
+	// the fixture
+	root, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
 	for {
-		var v T
-		if err := dec.Decode(&v); err == io.EOF {
-			return out, nil
-		} else if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+		if _, err := os.Stat(filepath.Join(root, fixtureDir, "vectors.txt")); err == nil {
+			break
 		}
-		out = append(out, v)
-	}
-}
-
-func writeJSONL[T any](path string, values []T) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	w := bufio.NewWriterSize(f, 1<<20)
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	for _, v := range values {
-		if err := enc.Encode(v); err != nil {
-			return err
+		parent := filepath.Dir(root)
+		if parent == root {
+			return nil, fmt.Errorf("run compilerdiff from inside the repository (no %s above the working directory)", fixtureDir)
 		}
+		root = parent
 	}
-	if err := w.Flush(); err != nil {
-		return err
-	}
-	return f.Close()
+	return &env{root: root, ref: ref, work: work, workers: max(1, workers), progress: progress}, nil
 }
 
-// readSources reads a batch: a .jsonl of sources, or a fixture's vectors.txt.
-func readSources(path string) ([]vectors.Source, error) {
-	if !strings.HasSuffix(path, ".txt") {
-		return readJSONL[vectors.Source](path)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	recs, err := vectors.ReadFixture(string(b))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]vectors.Source, len(recs))
-	for i, r := range recs {
-		out[i] = vectors.Source{Label: r.Label, Src: r.Src}
-	}
-	return out, nil
-}
-
-// only keeps the sources whose label is listed in the file (one per line;
-// what follows the first blank on a line is ignored).
-func only(sources []vectors.Source, labelsFile string) ([]vectors.Source, error) {
-	if labelsFile == "" {
-		return sources, nil
-	}
-	b, err := os.ReadFile(labelsFile)
-	if err != nil {
-		return nil, err
-	}
-	want := map[string]bool{}
-	for line := range strings.SplitSeq(string(b), "\n") {
-		if label, _, _ := strings.Cut(strings.TrimSpace(line), " "); label != "" {
-			want[label] = true
+func (e *env) command(name string, args []string) error {
+	fs := flag.NewFlagSet(name, flag.ExitOnError)
+	switch name {
+	case "go-shard": // a copy of this program run by runGo
+		if len(args) != 6 {
+			return fmt.Errorf("go-shard: internal")
 		}
-	}
-	return slices.DeleteFunc(slices.Clone(sources), func(s vectors.Source) bool { return !want[s.Label] }), nil
-}
+		cut, _ := strconv.ParseBool(args[2])
+		shard, _ := strconv.Atoi(args[3])
+		shards, _ := strconv.Atoi(args[4])
+		from, _ := strconv.Atoi(args[5])
+		return e.goShard(args[0], args[1], cut, shard, shards, from)
 
-func cmdRun(args []string) error {
-	c := newCommon("run")
-	side := c.fs.String("side", "both", "jar, go or both")
-	in := c.fs.String("in", "", "the sources: a .jsonl batch or a fixture's vectors.txt (default <work>/<name>.src.jsonl)")
-	labels := c.fs.String("labels", "", "run only the sources whose label is in this file")
-	if err := c.parse(args); err != nil {
-		return err
-	}
-	return doRun(c, *side, *in, *labels)
-}
-
-func doRun(c *common, side, in, labels string) error {
-	if in == "" {
-		in = c.file("src.jsonl")
-	}
-	sources, err := readSources(in)
-	if err != nil {
-		return err
-	}
-	if sources, err = only(sources, labels); err != nil {
-		return err
-	}
-	cfg, err := c.runConfig(side != "jar")
-	if err != nil {
-		return err
-	}
-	for _, s := range []string{"jar", "go"} {
-		if side != s && side != "both" {
-			continue
+	case "gen":
+		kind := fs.String("kind", "mix", "what to generate: "+strings.Join(kinds(), ", "))
+		seed := fs.Uint64("seed", 1, "seed of the batch")
+		n := fs.Int("n", 1000, "number of sources")
+		out := fs.String("o", "", "file to write")
+		_ = fs.Parse(args)
+		if *out == "" {
+			return fmt.Errorf("gen: -o file")
 		}
-		results, err := runAll(cfg, s, sources, os.Stderr)
+		vs, err := e.generate(*kind, *seed, *n)
 		if err != nil {
 			return err
 		}
-		if err := writeJSONL(c.file(s+".jsonl"), results); err != nil {
+		return os.WriteFile(*out, vectors.Format(vs), 0o644)
+
+	case "run":
+		kind := fs.String("kind", "mix", "what to generate: "+strings.Join(kinds(), ", "))
+		seed := fs.Uint64("seed", 1, "seed of the batch")
+		n := fs.Int("n", 1000, "number of sources")
+		batch := fs.Int("batch", 100, "sources per reference process")
+		name := fs.String("name", "", "directory below the work directory (default <kind>-<seed>)")
+		examples := fs.Int("examples", 1, "sources shown per class")
+		in := fs.String("in", "", "a file of sources to run instead of generating")
+		_ = fs.Parse(args)
+		var vs []vectors.Vector
+		var err error
+		if *in != "" {
+			vs, err = vectors.Read(*in)
+		} else {
+			vs, err = e.generate(*kind, *seed, *n)
+		}
+		if err != nil {
 			return err
 		}
-		tally := map[string]int{}
-		for _, r := range results {
-			tally[r.Verdict]++
+		if *name == "" {
+			*name = fmt.Sprintf("%s-%d", *kind, *seed)
 		}
-		fmt.Printf("%s: %d sources:", s, len(results))
-		for _, v := range slices.Sorted(maps.Keys(tally)) {
-			fmt.Printf(" %s %d", v, tally[v])
+		return e.runBatch(filepath.Join(e.work, *name), vs, *batch, *examples)
+
+	case "ref":
+		batch := fs.Int("batch", 100, "sources per reference process")
+		_ = fs.Parse(args)
+		if fs.NArg() != 2 {
+			return fmt.Errorf("ref: <sources> <results>")
 		}
-		fmt.Println()
+		vs, err := vectors.Read(fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		res, err := e.runRef(vs, *batch)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(fs.Arg(1), vectors.Format(res), 0o644)
+
+	case "go":
+		cut := fs.Bool("cut", false, "compile with the committed fixture's cut of the symbols")
+		_ = fs.Parse(args)
+		if fs.NArg() != 2 {
+			return fmt.Errorf("go: <sources> <results>")
+		}
+		vs, err := vectors.Read(fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		res, err := e.runGo(vs, *cut)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(fs.Arg(1), vectors.Format(res), 0o644)
+
+	case "cmp":
+		examples := fs.Int("examples", 1, "sources shown per class")
+		only := fs.String("only", "", "classes matching this regular expression only")
+		_ = fs.Parse(args)
+		if fs.NArg() != 2 {
+			return fmt.Errorf("cmp: <reference results> <goscape results>")
+		}
+		ref, err := vectors.Read(fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		got, err := vectors.Read(fs.Arg(1))
+		if err != nil {
+			return err
+		}
+		diffs, compared, err := compare(ref, got)
+		if err != nil {
+			return err
+		}
+		if *only != "" {
+			re, err := regexp.Compile(*only)
+			if err != nil {
+				return err
+			}
+			diffs = slices.DeleteFunc(diffs, func(d difference) bool { return !re.MatchString(d.class) })
+		}
+		report(os.Stdout, diffs, compared, *examples, 12)
+		return nil
+
+	case "fixture":
+		write := fs.Bool("write", false, "replace the committed fixture")
+		batch := fs.Int("batch", 100, "sources per reference process (1: a process each)")
+		all := fs.Bool("all", false, "run the reference over every source, not only the new ones")
+		add := fs.String("add", "", "a file of vectors to take new sources from")
+		labels := fs.String("labels", ".", "with -add: the labels to take, a regular expression")
+		_ = fs.Parse(args)
+		return e.fixture(*write, *all, *batch, *add, *labels)
+
+	case "content":
+		out := fs.String("o", filepath.Join(e.work, "content"), "output directory")
+		_ = fs.Parse(args)
+		return e.content(*out)
 	}
+	usage()
 	return nil
 }
 
-// cmdIndex prints, for each source of a batch, the runescript.sym the tool
-// gives the jar — its port of what Engine-TS writes (tsScriptIndex) — as one
-// JSON object per line, {"label", "sym"} or {"label", "err"}. ts/index.ts
-// prints the same from the reference's own code, for comparing the two.
-func cmdIndex(args []string) error {
-	c := newCommon("index")
-	in := c.fs.String("in", "", "the sources (default <work>/<name>.src.jsonl)")
-	if err := c.parse(args); err != nil {
+// runBatch runs both compilers over vs, keeps the sources and both results
+// in dir (sources.txt, ref.txt, go.txt, diff.txt) and prints the differences.
+// A difference found with several sources to a reference process is run
+// again with a process of its own before it counts.
+func (e *env) runBatch(dir string, vs []vectors.Vector, batch, examples int) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if *in == "" {
-		*in = c.file("src.jsonl")
+	if err := os.WriteFile(filepath.Join(dir, "sources.txt"), vectors.Format(vs), 0o644); err != nil {
+		return err
 	}
-	sources, err := readSources(*in)
+	type result struct {
+		vs  []vectors.Vector
+		err error
+	}
+	goDone := make(chan result, 1)
+	go func() {
+		vs, err := e.runGo(vs, false)
+		goDone <- result{vs, err}
+	}()
+	ref, err := e.runRef(vs, batch)
 	if err != nil {
 		return err
 	}
-	type line struct {
-		Label string `json:"label"`
-		Sym   string `json:"sym"`
-		Err   string `json:"err,omitzero"`
+	g := <-goDone
+	if g.err != nil {
+		return g.err
 	}
-	out := make([]line, len(sources))
-	for i, s := range sources {
-		out[i].Label = s.Label
-		_, sym, err := tsScriptIndex(s.SourceFiles())
-		if err != nil {
-			out[i].Err = strings.TrimPrefix(err.Error(), errPackFail.Error()+": ")
+	got := g.vs
+	diffs, compared, err := compare(ref, got)
+	if err != nil {
+		return err
+	}
+	if batch > 1 && len(diffs) > 0 {
+		// again, each differing source in a reference process of its own
+		index := map[string]int{}
+		for i, v := range ref {
+			index[v.Label] = i
 		}
-		out[i].Sym = sym
+		var again []vectors.Vector
+		for _, d := range diffs {
+			again = append(again, vs[index[d.ref.Label]])
+		}
+		fresh, err := e.runRef(again, 1)
+		if err != nil {
+			return err
+		}
+		changed := 0
+		for _, v := range fresh {
+			i := index[v.Label]
+			if v.Verdict != ref[i].Verdict || !slices.Equal(v.Out, ref[i].Out) {
+				changed++
+				fmt.Printf("NOTE %s: the reference answered differently in a process of its own (%s) than in a shared one (%s)\n", v.Label, v.Verdict, ref[i].Verdict)
+			}
+			ref[i] = v
+		}
+		if diffs, compared, err = compare(ref, got); err != nil {
+			return err
+		}
 	}
-	return writeJSONL(c.file("index.jsonl"), out)
+	if err := os.WriteFile(filepath.Join(dir, "ref.txt"), vectors.Format(ref), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.txt"), vectors.Format(got), 0o644); err != nil {
+		return err
+	}
+	var b strings.Builder
+	report(&b, diffs, compared, examples, 12)
+	verdicts := map[string]int{}
+	for _, v := range ref {
+		verdicts[v.Verdict]++
+	}
+	fmt.Fprintf(&b, "\nreference verdicts:")
+	for _, k := range slices.Sorted(mapKeys(verdicts)) {
+		fmt.Fprintf(&b, " %s %d", k, verdicts[k])
+	}
+	b.WriteByte('\n')
+	fmt.Print(b.String())
+	return os.WriteFile(filepath.Join(dir, "diff.txt"), []byte(b.String()), 0o644)
 }

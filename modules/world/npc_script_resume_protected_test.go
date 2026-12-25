@@ -16,14 +16,14 @@ import (
 //
 // Engine-TS (RUN, tools/serverdiff scenario `witch`, both seeds): the player
 // is thrown out of the garden. Npc.executeScript's tail removes
-// ProtectedActivePlayer from the suspended state (Npc.ts:230-237 @9aadcec4);
-// World.ts:742 resumes it with player.executeScript(activeScript, true, true),
-// which adds the pointer again (Player.runScript, protect = true), so the
-// checkedHandler(ProtectedActivePlayer, ...) of the next p_delay passes.
+// ProtectedActivePlayer from the suspended state (Npc.ts:239-242 @1d25566c);
+// World.ts:696 resumes it with player.executeScript(activeScript, true, true),
+// which adds the pointer again (Player.ts:2178-2181) — and no command tests
+// it anyway.
 //
 // goscape resumed the state as the suspension left it, without protected
-// access, and the same pointer check aborted the script at the second
-// p_delay: "P_DELAY: script not protected".
+// access, and its run-time pointer guard (DEVIATION SYNC289-D5) aborted the
+// script at the second p_delay: "P_DELAY: script not protected".
 func TestNpcScriptSuspendedOnPlayerResumesWithProtectedAccess(t *testing.T) {
 	s := newTestServer(t)
 	s.worldVars = worldVarsView{s: s}
@@ -50,7 +50,8 @@ func TestNpcScriptSuspendedOnPlayerResumesWithProtectedAccess(t *testing.T) {
 		IntOperands: []int32{1, 0, 3, 0, int32(dest), 0, 0},
 	}
 	state := s.buildNpcScriptState(sf, npc, p, script.TriggerAiOpPlayer1, nil, nil)
-	state.Pointers |= script.PtrProtectedActivePlayer // a successful p_finduid
+	state.GrantProtected(false) // a successful p_finduid
+	refused := script.GuardRefusals()
 
 	s.resumeOrFinishNpc(state, npc)
 	if state.Execution != script.Suspended || p.activeScript != state {
@@ -82,6 +83,9 @@ func TestNpcScriptSuspendedOnPlayerResumesWithProtectedAccess(t *testing.T) {
 	if p.x != 3210 || p.z != 3215 {
 		t.Errorf("player at %d,%d, want 3210,3215: p_telejump did not run", p.x, p.z)
 	}
+	if n := script.GuardRefusals() - refused; n != 0 {
+		t.Errorf("pointer guard refusals = %d, want 0", n)
+	}
 }
 
 // A dialogue opened by an NPC's script ([ai_opplayer2,gujuo] and the fight
@@ -112,7 +116,7 @@ func TestNpcScriptPausedOnPlayerResumesWithProtectedAccess(t *testing.T) {
 		IntOperands: []int32{0, int32(dest), 0, 0},
 	}
 	state := s.buildNpcScriptState(sf, npc, p, script.TriggerAiOpPlayer2, nil, nil)
-	state.Pointers |= script.PtrProtectedActivePlayer
+	state.GrantProtected(false)
 
 	s.resumeOrFinishNpc(state, npc)
 	if state.Execution != script.PauseButton || p.activeScript != state {

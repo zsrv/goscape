@@ -11,12 +11,15 @@ import (
 
 const (
 	// savMagic / savMaxVersion mirror modules/world SavMagic / SavVersion
-	// (player_load.go:18,22). The login service reads opaque .sav blobs and
+	// (player_load.go). The login service reads opaque .sav blobs and
 	// only needs the header + trailing CRC to validate them, so the minimal
-	// constants are duplicated here to avoid a login→world dependency. Keep
-	// in sync if the world save format bumps.
-	savMagic      = 0x2004
-	savMaxVersion = 6
+	// constants are duplicated here to avoid a login→world dependency.
+	// A stale savMaxVersion SILENTLY DISCARDS every logout/autosave
+	// (persistSave keeps it aside and returns no error) — drift is pinned by
+	// the cross-module test TestSavMaxVersionMatchesWorld.
+	savMagic = 0x2004
+	// 7 since rev-254 A6 (sparse varp encoding, SAV_VERSION 7).
+	savMaxVersion = 7
 
 	// savePlaytimeOffset is the byte offset of the int32 playtime field in a
 	// SAV blob: magic(2)+version(2)+x(2)+z(2)+level(1)+body(7)+colors(5)+
@@ -37,7 +40,9 @@ func verifySave(save []byte) bool {
 		return false
 	}
 	version := uint16(save[2])<<8 | uint16(save[3])
-	if version > savMaxVersion {
+	// Lower bound mirrors the world decoder (player_load.go: version < 1
+	// rejected) — a zeroed-version blob must not pass the login verifier.
+	if version < 1 || version > savMaxVersion {
 		return false
 	}
 	n := len(save)

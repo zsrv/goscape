@@ -18,8 +18,8 @@ type Constants map[string]string
 // LoadConstants walks <srcDir>/scripts recursively for *.constant
 // files, parses `name=value` lines, and returns the aggregated map.
 //
-// This is a literal port of loadConstants (PackShared.ts:264-288 @
-// 9aadcec4), which reads through NameMap.loadDir — 'ascii' decoding,
+// This is a literal port of loadConstants (PackShared.ts:322-350 @
+// 1d25566c), which reads through NameMap.loadDir — 'ascii' decoding,
 // empty lines dropped — and then, per line:
 //   - a line starting with `//` is skipped (no trimming first: an indented
 //     comment or a whitespace-only line is NOT skipped and fails the next

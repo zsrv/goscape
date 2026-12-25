@@ -18,13 +18,14 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/audio"
 	"github.com/zsrv/goscape/pkg/pack/clientinterface"
 	"github.com/zsrv/goscape/pkg/pack/compiler"
+	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
 	"github.com/zsrv/goscape/pkg/pack/graphics"
 	"github.com/zsrv/goscape/pkg/pack/maps"
+	"github.com/zsrv/goscape/pkg/pack/modelflags"
 	"github.com/zsrv/goscape/pkg/pack/sprites"
 	"github.com/zsrv/goscape/pkg/pack/versionlist"
 	"github.com/zsrv/goscape/pkg/pack/wordenc"
 	"github.com/zsrv/goscape/pkg/pack/worldmap"
-	"github.com/zsrv/goscape/pkg/packall"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
@@ -33,8 +34,9 @@ import (
 // Worldmap packer, with per-stage logging and an end-of-run summary table.
 // See docs/superpowers/specs/2026-05-17-smoke-pack-verb-design.md for the
 // design contract. The stages mirror pkg/packall/packall.go; Worldmap is
-// appended last (TS parity keeps it out of PackAll itself but it produces a
-// Jagfile worth byte-pinning against the TS reference).
+// appended last as an explicit re-run stage. (Since 254 the Maps stage
+// already packs the worldmap when maps were rebuilt — TS Pack.js:383-385
+// @ 2e3bcf43; the standalone stage forces a repack for inspection.)
 //
 // Exit codes:
 //
@@ -119,7 +121,11 @@ func runSmokePack(args []string, stdout, stderr io.Writer) int {
 		effectiveDataPack = effectiveOut
 	}
 	runStart := time.Now()
-	results := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, verify(), logger)
+	results, err := runStages(*contentDir, effectiveOut, effectiveDataPack, "data/raw", *refDir, *stopOnError, verify(), logger)
+	if err != nil {
+		fmt.Fprintf(stderr, "smoke-pack: cache setup failed: %v\n", err)
+		return 3
+	}
 	totalElapsed := time.Since(runStart)
 	printSummary(stdout, results, totalElapsed, *refDir != "")
 
@@ -342,13 +348,21 @@ func safeRun(fn func() error) (err error) {
 // verify is the build-verification settings every stage runs under, as in
 // packall.PackAll: with the defaults a stage whose output fails a check is an
 // ERR row, and a PackConfigs failure skips everything after it.
-func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, verify pack.Verify, logger *slog.Logger) []stageResult {
+func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError bool, verify pack.Verify, logger *slog.Logger) ([]stageResult, error) {
 	pack.ClearFsCache()
 
 	// Create the FileStream cache (createNew=true, matching TS PackAll.ts:43).
 	// The cache is shared across all stages that write to it; closed after all
 	// stages complete (including Worldmap which does not use it).
-	cache := filestream.New(outDir, true, false)
+	//
+	// arch-29.7: this is a genuine setup failure, not a per-stage one (every
+	// stage below depends on the same cache), so it is reported the same way
+	// as the other pre-run setup checks in runSmokePack (missing/unreadable
+	// --content-dir, logger init) — an error here, not a stageResult.
+	cache, err := filestream.New(outDir, true, false)
+	if err != nil {
+		return nil, fmt.Errorf("open cache at %s: %w", outDir, err)
+	}
 	defer cache.Close()
 
 	results := make([]stageResult, 0, 16)
@@ -385,11 +399,11 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 		for _, name := range []string{
 			"ClientInterface", "CompilerSymbols", "RunServerCompiler", "Title", "Media", "Texture",
 			"Wordenc", "Sound", "Graphics", "Midi", "Maps",
-			"VersionList", "BuildStamp", "OndemandZip", "Worldmap",
+			"VersionList", "Worldmap",
 		} {
 			results = append(results, stageResult{Name: name, Status: stageSkip})
 		}
-		return results
+		return results, nil
 	}
 	pcDiffs, pcPrev := computeStageDiffs(refDir, outDir, prevSnapshot)
 	prevSnapshot = pcPrev
@@ -400,29 +414,34 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 		name string
 		run  func() error
 	}
+	var references []runescript.Reference
 	rest := []stage{
 		{"ClientInterface", func() error { return clientinterface.Pack(reg, srcDir, outDir, modelFlags, cache) }},
 		{"CompilerSymbols", func() error {
 			symbolsDir := filepath.Join(filepath.Dir(outDir), "symbols")
 			return compiler.WriteCompilerSymbols(srcDir, outDir, symbolsDir)
 		}},
-		{"RunServerCompiler", func() error { return compiler.RunServerCompiler(srcDir, outDir, dataPackDir) }},
-		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache) }},
-		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, cache) }},
+		{"RunServerCompiler", func() (err error) {
+			references, err = compiler.RunServerCompiler(srcDir, outDir, dataPackDir)
+			return err
+		}},
+		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache, verify) }},
+		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, cache, verify) }},
 		{"Texture", func() error { return sprites.PackTexture(reg, srcDir, outDir, cache) }},
-		{"Wordenc", func() error { return wordenc.Pack(rawDir, cache) }},
+		{"Wordenc", func() error { return wordenc.Pack(rawDir, cache, verify) }},
 		{"Sound", func() error { return audio.PackSound(reg, srcDir, outDir, cache) }},
-		{"Graphics", func() error { return graphics.Pack(reg, srcDir, modelFlags, cache, nil) }},
+		{"Graphics", func() error { return graphics.Pack(reg, srcDir, cache) }},
 		{"Midi", func() error { return audio.PackMidi(reg, srcDir, cache) }},
 		{"Maps", func() error {
 			if _, err := reg.EnsureMap(); err != nil {
 				return err
 			}
-			return maps.Pack(srcDir, outDir, reg.Map, cache, modelFlags)
+			return maps.Pack(srcDir, outDir, reg.Map, cache, maps.ChecksFor(reg, rawDir, verify))
 		}},
+		{"ModelFlags", func() error { return modelflags.Collect(outDir, modelFlags, references) }},
 		{"VersionList", func() error { return versionlist.Pack(reg, srcDir, outDir, modelFlags, cache) }},
-		{"BuildStamp", func() error { return packall.WriteServerBuild(outDir) }},
-		{"OndemandZip", func() error { return packall.WriteOndemandZip(outDir, cache) }},
+		// rev-274: BuildStamp (server/build) + OndemandZip (ondemand.zip) stages
+		// retired — TS PackAll.ts (dee467c8) no longer emits either artifact.
 		{"Worldmap", func() error { return worldmap.Pack(srcDir, outDir) }},
 	}
 	for i, st := range rest {
@@ -438,7 +457,7 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 				for _, remaining := range rest[i+1:] {
 					results = append(results, stageResult{Name: remaining.name, Status: stageSkip})
 				}
-				return results
+				return results, nil
 			}
 			continue
 		}
@@ -447,12 +466,8 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 		logger.Info("stage_done", "stage", st.name, "elapsed_ms", elapsed.Milliseconds(), "files", files, "bytes", bytesSum)
 		results = append(results, stageResult{Name: st.name, Status: stageOK, Elapsed: elapsed, OutputFiles: files, OutputBytes: bytesSum, Diffs: diffs})
 	}
-	return results
+	return results, nil
 }
-
-// buildStampRel is the output file that holds the pack time rather than
-// packed content. See computeStageDiffs.
-const buildStampRel = "server/build"
 
 // computeStageDiffs is a no-op when refDir is empty. Otherwise it
 // snapshots outDir, computes the delta against prev, and byte-diffs
@@ -464,15 +479,8 @@ const buildStampRel = "server/build"
 // client cache grows incrementally across all stages, so comparing an
 // intermediate stage snapshot against a completed refDir always produces
 // spurious SIZE diffs. The cache files are effectively the "sum" of all
-// stage writes; final parity is already implied by the ondemand.zip and
-// the per-archive content visible after all stages complete.
-//
-// server/build is excluded too: it is the pack's wall-clock stamp, four
-// bytes of unix seconds (packall.WriteServerBuild; TS PackAll.ts:
-// `build.p4(Date.now() / 1000)`), so it differs from any reference that was
-// not packed within the same second. Reporting it would flag every
-// comparison against a real reference, and made two back-to-back packs of
-// the same tree differ whenever a second ticked over between them.
+// stage writes; final parity is already implied by the per-archive content
+// visible after all stages complete.
 func computeStageDiffs(refDir, outDir string, prev stageSnapshot) ([]fileDiff, stageSnapshot) {
 	if refDir == "" {
 		return nil, nil
@@ -485,9 +493,6 @@ func computeStageDiffs(refDir, outDir string, prev stageSnapshot) ([]fileDiff, s
 		// so per-stage size comparison against a completed refDir is meaningless.
 		base := filepath.Base(rel)
 		if strings.HasPrefix(base, "main_file_cache.") {
-			continue
-		}
-		if rel == buildStampRel {
 			continue
 		}
 		d, err := diffOneFile(filepath.Join(outDir, rel), filepath.Join(refDir, rel))

@@ -16,16 +16,32 @@ type TokenStream struct {
 // NewTokenStream drains the Lexer into a token slice and constructs
 // a TokenStream positioned at index 0.
 func NewTokenStream(l *Lexer) *TokenStream {
-	ts := &TokenStream{}
-	for {
-		t := l.NextToken()
-		ts.tokens = append(ts.tokens, t)
-		if t.Type == EOF {
-			break
-		}
-	}
+	ts, _ := NewTokenStreamLimit(l, 0)
 	return ts
 }
+
+// NewTokenStreamLimit is NewTokenStream for an input that may be at most
+// limit tokens, all channels and EOF counted (0: no limit). An input of
+// more is not read to its end: the stream is what was read, closed by an
+// EOF token where the reading stopped, and ok is false.
+func NewTokenStreamLimit(l *Lexer, limit int) (ts *TokenStream, ok bool) {
+	ts = &TokenStream{}
+	for {
+		t := l.NextToken()
+		if limit > 0 && len(ts.tokens) == limit-1 && t.Type != EOF {
+			t.Type, t.Channel, t.Text, t.Stop = EOF, ChannelDefault, "<EOF>", t.Start-1
+			ts.tokens = append(ts.tokens, t)
+			return ts, false
+		}
+		ts.tokens = append(ts.tokens, t)
+		if t.Type == EOF {
+			return ts, true
+		}
+	}
+}
+
+// Tokens returns every token of the stream, all channels, EOF last.
+func (s *TokenStream) Tokens() []Token { return s.tokens }
 
 // LT returns the k-th token relative to the current default-channel
 // position. k must be non-zero. Positive k looks forward (1 = next
@@ -122,46 +138,4 @@ func (s *TokenStream) prevOnChannel(start, channel int) int {
 		}
 	}
 	return -1
-}
-
-// After returns the default-channel token that follows t (the EOF token when
-// t is the last or the EOF itself). t must be a token of this stream.
-func (s *TokenStream) After(t *Token) *Token {
-	if i := s.nextOnChannel(t.Index+1, ChannelDefault); i < len(s.tokens) {
-		return &s.tokens[i]
-	}
-	return &s.tokens[len(s.tokens)-1]
-}
-
-// Before returns the default-channel token before t, or nil.
-func (s *TokenStream) Before(t *Token) *Token {
-	if i := s.prevOnChannel(t.Index-1, ChannelDefault); i >= 0 {
-		return &s.tokens[i]
-	}
-	return nil
-}
-
-// TokenAt returns the token with the given Index.
-func (s *TokenStream) TokenAt(i int) *Token {
-	return &s.tokens[min(max(i, 0), len(s.tokens)-1)]
-}
-
-// MatchingParen returns the Index of the RPAREN that closes the LPAREN open,
-// or the Index of the last token when there is none.
-func (s *TokenStream) MatchingParen(open *Token) int {
-	depth := 0
-	for i := open.Index; i < len(s.tokens); i++ {
-		if s.tokens[i].Channel != ChannelDefault {
-			continue
-		}
-		switch s.tokens[i].Type {
-		case LPAREN:
-			depth++
-		case RPAREN:
-			if depth--; depth == 0 {
-				return i
-			}
-		}
-	}
-	return len(s.tokens) - 1
 }

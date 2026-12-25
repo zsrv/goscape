@@ -81,13 +81,13 @@ func TestNpcQueueWaypointsReversesInputOrder(t *testing.T) {
 	}
 }
 
-// TestNpcStepOnceFollowsDirectionChangePoints is the Npc-side regression
-// pin for NAI-101. Mirror of TestStepOnceFollowsDirectionChangePoints.
+// TestNpcStepFollowsDirectionChangePoints is the Npc-side regression
+// pin for NAI-101. Mirror of TestStepFollowsDirectionChangePoints.
 //
 // NPC at (3094, 3106). Route N to (3094, 3110), then E to (3097, 3110).
 // Pre-fix Face from (3094, 3106) to dest (3097, 3110) returns NE diagonal,
 // skipping the mid waypoint. Post-fix iterates first_step → mid → dest.
-func TestNpcStepOnceFollowsDirectionChangePoints(t *testing.T) {
+func TestNpcStepFollowsDirectionChangePoints(t *testing.T) {
 	s := newTestServer(t)
 
 	n := newTestNpc(1)
@@ -126,9 +126,9 @@ func movementTestNpc(t *testing.T) (*Server, *Npc) {
 
 // TestNpcUpdateMovement_InstantSpeedDoesNotWalk pins the INSTANT gate.
 // PathingEntity.processMovement returns at once for a STATIONARY or INSTANT
-// speed (PathingEntity.ts:138-140 @9aadcec4); Npc.updateMovement leaves an
-// INSTANT speed alone (Npc.ts:346-348); and only the end-of-tick
-// resetPathingEntity puts the default back (PathingEntity.ts:581).
+// speed (PathingEntity.ts:136-138 @1d25566c); Npc.updateMovement leaves an
+// INSTANT speed alone (Npc.ts:355-357); and only the end-of-tick
+// resetPathingEntity puts the default back (PathingEntity.ts:594).
 //
 // INSTANT is the speed every PathingEntity is constructed with (L38) and the
 // one teleport() sets when the level changes (L315-318). So an npc does not
@@ -191,7 +191,7 @@ func TestNpcUpdateMovement_InstantSpeedDoesNotWalk(t *testing.T) {
 }
 
 // TestNpcUpdateMovement_ReturnsPositionChangedThisTick pins the return value
-// (Npc.ts:365-370 @9aadcec4): `this.lastTickX !== this.x || this.lastTickZ
+// (Npc.ts:374-379 @1d25566c): `this.lastTickX !== this.x || this.lastTickZ
 // !== this.z` — true for an npc that was teleported earlier in the tick and
 // has nowhere to walk, false for one that has not moved.
 func TestNpcUpdateMovement_ReturnsPositionChangedThisTick(t *testing.T) {
@@ -201,18 +201,18 @@ func TestNpcUpdateMovement_ReturnsPositionChangedThisTick(t *testing.T) {
 	}
 
 	s.currentTick = 50
-	n.wanderCounter = 9
+	n.stuckCounter = 9
 	n.Teleport(3096, 3106, 0)
 	if !n.updateMovement(s) {
 		t.Error("no waypoint, teleported this tick: got false, want true")
 	}
-	if n.lastMovement != 51 || n.wanderCounter != 0 {
-		t.Errorf("lastMovement=%d wanderCounter=%d, want 51 and 0", n.lastMovement, n.wanderCounter)
+	if n.lastMovement != 51 || n.stuckCounter != 0 {
+		t.Errorf("lastMovement=%d stuckCounter=%d, want 51 and 0", n.lastMovement, n.stuckCounter)
 	}
 }
 
 // TestNpcUpdateMovement_OneStepPerTick pins `else if (this.walkDir === -1)`
-// (PathingEntity.ts:146 @9aadcec4): once a step has been taken this tick a
+// (PathingEntity.ts:144 @1d25566c): once a step has been taken this tick a
 // further processMovement takes none, and walkDir keeps the direction the
 // npc info block will report. goscape stepped on every call and overwrote
 // walkDir; with no waypoint left, or for a NOMOVE type, it also reset
@@ -254,7 +254,7 @@ func TestNpcUpdateMovement_OneStepPerTick(t *testing.T) {
 	}
 }
 
-// TestNpcUpdateMovement_SpeedGoesBackToWalk pins Npc.ts:346-348 @9aadcec4:
+// TestNpcUpdateMovement_SpeedGoesBackToWalk pins Npc.ts:355-357 @1d25566c:
 // `if (this.moveSpeed !== MoveSpeed.INSTANT) this.moveSpeed =
 // this.defaultMoveSpeed()` — WALK. Whatever non-INSTANT speed an npc was
 // given, it walks: one step, no run step.
@@ -273,8 +273,8 @@ func TestNpcUpdateMovement_SpeedGoesBackToWalk(t *testing.T) {
 	}
 }
 
-// TestNpcProcessMovement_Crawl pins the CRAWL arm (PathingEntity.ts:141-145
-// @9aadcec4): lastCrawl flips on every call and a step is taken on the
+// TestNpcProcessMovement_Crawl pins the CRAWL arm (PathingEntity.ts:139-143
+// @1d25566c): lastCrawl flips on every call and a step is taken on the
 // calls that flip it to true — every other tick.
 func TestNpcProcessMovement_Crawl(t *testing.T) {
 	s, n := movementTestNpc(t)

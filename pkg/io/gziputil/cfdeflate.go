@@ -548,6 +548,7 @@ func deflateSlow(s *deflateState, src []byte, srcOff *int) {
 		trTallyLit(s, s.window[s.strstart-1])
 		s.matchAvail = false
 	}
+	// cf-zlib deflate.c:1735 — s->insert = MIN(s->strstart, MIN_MATCH-1)
 	s.insert = min(s.strstart, actualMin-1)
 	flushBlock(s, true)
 }

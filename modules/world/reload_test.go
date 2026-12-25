@@ -2,10 +2,8 @@ package world
 
 import (
 	"bytes"
-	"encoding/binary"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/cache"
@@ -17,10 +15,10 @@ import (
 )
 
 // ref244CacheDir is defined in testdata_path_test.go — it resolves the
-// Server244-ref reference cache (rev-244 component layout) and skips when
+// Server244-ref reference cache (274 component layout) and skips when
 // the reference checkout is unavailable. The repo's own data/pack is not
-// used here: the git common-dir fallback can resolve a different revision's
-// cache (e.g. 245.2-format) that LoadComponentTypes can no longer decode.
+// used here because it may be a stale pack from another revision that
+// LoadComponentTypes can no longer decode.
 
 func TestReload_FreshLoad_PopulatesAllRegistries(t *testing.T) {
 	s := newTestServerWithCachePath(t, ref244CacheDir(t))
@@ -228,20 +226,55 @@ func makeInvConfigs(n int, scopes map[int]int) []*objtype.InvType {
 	return configs
 }
 
-func TestReload_ScriptCount_NodeDebug_SuccessBroadcast(t *testing.T) {
+// A reload that works is silent, on a debug world too: Engine-TS fba2f4a3 no
+// longer broadcasts "Loaded N scripts.".
+func TestReload_ScriptsLoaded_TellsNobody(t *testing.T) {
 	s := newTestServerWithCachePath(t, ref244CacheDir(t))
 	s.cfg.NodeDebug = true
-	var captured []string
-	s.broadcastMesFunc = func(msg string) { captured = append(captured, msg) }
+	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
-	if len(captured) == 0 {
-		t.Fatal("expected broadcast on NodeDebug=true success path")
+}
+
+// Only the parts a rebuild changed are read again, and the shops start over
+// only if the inv config is one of them (World.ts:212-254 @fba2f4a3).
+func TestReload_OnlyWhatChanged(t *testing.T) {
+	s := newTestServerWithCachePath(t, ref244CacheDir(t))
+	if err := s.Reload(true); err != nil {
+		t.Fatal(err)
 	}
-	last := captured[len(captured)-1]
-	if !strings.HasPrefix(last, "Loaded ") || !strings.HasSuffix(last, " scripts.") {
-		t.Errorf("broadcast: got %q, want \"Loaded N scripts.\"", last)
+	obj, loc, scripts, dbIndex := s.objTypes, s.locTypes, s.scriptProvider.Count(), s.dbTableIndex
+	stock := &inventory.Inventory{}
+	s.invs = map[int]*inventory.Inventory{7: stock}
+
+	if err := s.reload(true, map[string]bool{"obj": true, "script": true}); err != nil {
+		t.Fatal(err)
+	}
+	if s.objTypes == obj {
+		t.Error("obj changed and was not read again")
+	}
+	if s.locTypes != loc || s.dbTableIndex != dbIndex {
+		t.Error("loc or the db index was read again although neither had changed")
+	}
+	if s.invs[7] != stock {
+		t.Error("the shared inventories were cleared although inv had not changed")
+	}
+	if got := s.scriptProvider.Count(); got != scripts {
+		t.Errorf("%d scripts after the reload, %d before", got, scripts)
+	}
+
+	if err := s.reload(true, map[string]bool{"inv": true, "dbrow": true}); err != nil {
+		t.Fatal(err)
+	}
+	if s.invs[7] == stock {
+		t.Error("inv changed and the shared inventories were not cleared")
+	}
+	if s.dbTableIndex == dbIndex {
+		t.Error("dbrow changed and the db index is the old one")
+	}
+	if err := s.reload(false, map[string]bool{"inv": true}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -262,68 +295,6 @@ func TestReload_ScriptCount_NodeDebug_FailureBroadcast_PartialCache(t *testing.T
 	last := captured[len(captured)-1]
 	if last != "There was an issue while reloading scripts." {
 		t.Errorf("broadcast: got %q, want failure message", last)
-	}
-}
-
-// A ::reload onto a pack in which ONE script does not decode loads none of
-// it: ScriptProvider.parse catches the throw, returns -1 and leaves the
-// tables it had (ScriptProvider.ts:79-88 @9aadcec4), and World.reload says
-// "There was an issue while reloading scripts." (World.ts:297-309). goscape
-// used to skip the script, load the other 8,000 and announce "Loaded N
-// scripts.".
-//
-// RUN at the pin, both servers STARTED on such a pack (the 1001st script's
-// trailer length set to 0xffff): the reference prints "Failed to load script
-// 1000, something may have been partially written" and runs with no scripts
-// at all; `login-new`, `relog` and `walk` are then byte-identical on both.
-func TestReload_OneDamagedScript_FailsTheLoadAndKeepsTheOldScripts(t *testing.T) {
-	ref := ref244CacheDir(t)
-	s := newTestServerWithCachePath(t, ref)
-	var captured []string
-	s.broadcastMesFunc = func(msg string) { captured = append(captured, msg) }
-	if err := s.Reload(true); err != nil {
-		t.Fatalf("Reload of the reference pack: %v", err)
-	}
-	loaded := s.scriptProvider.Count()
-	if loaded == 0 {
-		t.Fatal("the reference pack loaded no scripts")
-	}
-	login := s.scriptProvider.GetByTrigger(script.TriggerLogin, -1, -1)
-	if login == nil {
-		t.Fatal("the reference pack has no [login] script")
-	}
-
-	// the same cache with the trailer length of script 1000 overwritten
-	damaged := copyCacheExcept(t, ref)
-	datPath := filepath.Join(damaged, "server", "script.dat")
-	dat, err := os.ReadFile(datPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	idx, err := os.ReadFile(filepath.Join(damaged, "server", "script.idx"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	end := 8
-	for id := range 1001 {
-		end += int(binary.BigEndian.Uint32(idx[4+4*id:]))
-	}
-	dat[end-2], dat[end-1] = 0xFF, 0xFF
-	if err := os.WriteFile(datPath, dat, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	s.cfg.CachePath = damaged
-	captured = nil
-	_ = s.Reload(true)
-	if len(captured) == 0 || captured[len(captured)-1] != "There was an issue while reloading scripts." {
-		t.Errorf("broadcast after reloading a pack with a damaged script: %q", captured)
-	}
-	if got := s.scriptProvider.Count(); got != loaded {
-		t.Errorf("%d scripts held after the failed reload, want the %d of the last good load", got, loaded)
-	}
-	if s.scriptProvider.GetByTrigger(script.TriggerLogin, -1, -1) != login {
-		t.Error("the [login] script is not the one of the last good load")
 	}
 }
 
@@ -396,7 +367,7 @@ func TestReload_ClearInvsTrue_DeletesTempScopeFromPlayer(t *testing.T) {
 	if tempID < 0 {
 		t.Skip("no SCOPE_TEMP inv in real cache")
 	}
-	p := &Player{pid: 1, invs: map[int]*inventory.Inventory{tempID: {}}}
+	p := &Player{slot: 1, invs: map[int]*inventory.Inventory{tempID: {}}}
 	s.players.set(1, p)
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("Reload: %v", err)
@@ -529,8 +500,7 @@ func TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin(t *testing.T) {
 // --- NAI-190 T9: ::reload cheat integration tests ---
 
 // TestHandleClientCheat_Reload_Dispatches pins that the "reload" case in the
-// dev-block fixed-cmd switch calls (*Server).Reload(true) and, when NodeDebug
-// is true, broadcasts the success "Loaded N scripts." message.
+// dev-block fixed-cmd switch reads the whole pack again.
 // TS ClientCheatHandler.ts:149-150.
 func TestHandleClientCheat_Reload_Dispatches(t *testing.T) {
 	p, _ := newTestPlayer(t)
@@ -539,18 +509,14 @@ func TestHandleClientCheat_Reload_Dispatches(t *testing.T) {
 	s.cfg.NodeDebug = true
 	s.cfg.NodeProduction = false
 	p.staffModLevel = 4
-	var captured []string
-	s.broadcastMesFunc = func(msg string) { captured = append(captured, msg) }
+	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
 
 	// dispatchCheat sends 1 ctrlHeld byte + GJStrLF("reload") — no "::" prefix
 	// (the Java client strips it before sending; TS doc L524).
 	dispatchCheat(t, p, "reload")
 
-	if len(captured) == 0 {
-		t.Fatal("::reload did not broadcast (cheat not wired or Reload failed)")
-	}
-	if !strings.HasPrefix(captured[len(captured)-1], "Loaded ") {
-		t.Errorf("expected success broadcast; got %q", captured[len(captured)-1])
+	if s.objTypes == nil || s.scriptProvider.Count() < 1000 {
+		t.Error("::reload did not read the pack")
 	}
 }
 

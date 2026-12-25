@@ -186,14 +186,19 @@ func TestPack_MissingSrcReturnsNil(t *testing.T) {
 	}
 }
 
-// TestPack_RepackWritesArchiveIntoTruncatedCache pins the interface archive
-// (idx0 file 3) into the cache on a repack. PackAll opens the FileStream with
-// createNew=true, which TRUNCATES dat+idx on every run, then calls Pack. On a
-// second pack the intermediate out/client/interface already exists and is fresh,
-// so the ShouldBuild gate says "no rebuild" — but TS PackClient.ts:31 still does
-// cache.write(0,3,...) UNCONDITIONALLY (the gate wraps only the rebuild of the
-// intermediates). Gating the write too (as goscape did) left interface empty on
-// every repack into a populated out-dir, which 404'd the OnDemand /interface route.
+// TestPack_RepackWritesArchiveIntoTruncatedCache reproduces the rev-274
+// stale-cache 404 bug. PackAll opens the FileStream with createNew=true, which
+// TRUNCATES dat+idx on every run, then calls clientinterface.Pack. On a second
+// pack the intermediate data/pack/client/interface already exists and is fresh,
+// so the freshness gate (ShouldBuild) says "no rebuild". TS PackClient.ts:48
+// still writes the archive into the freshly-truncated cache unconditionally and
+// only early-returns when `!rebuild && cache.has(0, 3)`. goscape dropped the
+// `cache.has(0, 3)` guard, so it returned early and left interface (idx0 file 3)
+// empty — the OnDemand /interface route then 404s.
+//
+// The test mirrors two consecutive PackAll runs: createNew=true truncate +
+// ClearFsCache before each Pack. After the second pack the interface archive
+// must still be present.
 func TestPack_RepackWritesArchiveIntoTruncatedCache(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
@@ -232,7 +237,10 @@ func TestPack_RepackWritesArchiveIntoTruncatedCache(t *testing.T) {
 
 	// First PackAll run: fresh (empty) cache, then pack.
 	pack.ClearFsCache()
-	cache1 := filestream.New(out, true, false)
+	cache1, err := filestream.New(out, true, false)
+	if err != nil {
+		t.Fatalf("filestream.New cache1: %v", err)
+	}
 	if err := Pack(reg, src, out, nil, cache1); err != nil {
 		t.Fatalf("first Pack: %v", err)
 	}
@@ -244,9 +252,12 @@ func TestPack_RepackWritesArchiveIntoTruncatedCache(t *testing.T) {
 	}
 
 	// Second PackAll run: createNew=true truncates the cache (so (0,3) is gone),
-	// but out/client/interface already exists and is fresh ⇒ no rebuild.
+	// but out/client/interface already exists and is fresh.
 	pack.ClearFsCache()
-	cache2 := filestream.New(out, true, false)
+	cache2, err := filestream.New(out, true, false)
+	if err != nil {
+		t.Fatalf("filestream.New cache2: %v", err)
+	}
 	defer cache2.Close()
 	if cache2.Has(0, 3) {
 		t.Fatalf("precondition failed: createNew=true should have truncated (0,3)")
@@ -379,14 +390,18 @@ func TestPack_ModelFlagsSet(t *testing.T) {
 	}
 }
 
-// TestPack_VerifyRejectsForeignArchive pins TS interface/PackClient.ts:19-21
-// @9aadcec4: with the build-verify setting on, client interface data whose
-// CRC is not the pinned one throws ".if checksum mismatch!" before jag.save,
-// server.save and the cache write.
+// TestPack_VerifyRejectsForeignArchive pins TS interface/PackClient.ts:44-48
+// @1d25566c:
 //
-// Under the TS default (a Registry's zero Verify) interface data other than
-// the pinned one fails the pack and nothing is written; with verification
-// off it is. goscape used to log the mismatch and write it anyway.
+//	const packed = fs.readFileSync('data/pack/client/interface');
+//	if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, 2074207176)) {
+//	    throw new Error('interface checksum mismatch!...');
+//	}
+//	cache.write(0, 3, packed);
+//
+// Under the TS default (a Registry's zero Verify) an archive other than the
+// pinned one fails the pack before it reaches the cache; with build.verify
+// off it is written. goscape used to log the mismatch and write it anyway.
 func TestPack_VerifyRejectsForeignArchive(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
@@ -412,31 +427,32 @@ func TestPack_VerifyRejectsForeignArchive(t *testing.T) {
 	out := filepath.Join(tmp, "out")
 
 	pack.ClearFsCache()
-	cache := filestream.New(t.TempDir(), true, false)
+	cache, err := filestream.New(t.TempDir(), true, false)
+	if err != nil {
+		t.Fatalf("filestream.New: %v", err)
+	}
 	defer cache.Close()
 
-	// Twice: nothing was saved the first time, so the second pack rebuilds
-	// and is checked again.
-	for range 2 {
-		pack.ClearFsCache()
-		err := Pack(&pack.Registry{SrcDir: src}, src, out, nil, cache)
-		if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), ".if checksum mismatch!") {
-			t.Fatalf("Pack(verification on) = %v, want the TS checksum error as a pack.ErrVerify", err)
-		}
-		if cache.Has(0, 3) {
-			t.Error("cache(0,3) was written although verification failed")
-		}
-		for _, f := range []string{filepath.Join(out, "client", "interface"), filepath.Join(out, "server", "interface.dat")} {
-			if _, statErr := os.Stat(f); statErr == nil {
-				t.Errorf("%s was saved although verification failed", f)
-			}
-		}
+	err = Pack(&pack.Registry{SrcDir: src}, src, out, nil, cache)
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "interface checksum mismatch!") {
+		t.Fatalf("Pack(build.verify on) = %v, want the TS checksum error as a pack.ErrVerify", err)
+	}
+	if cache.Has(0, 3) {
+		t.Error("cache(0,3) was written although verification failed")
+	}
+
+	// The intermediate is on disk and fresh now, so this is TS's !rebuild
+	// path: the check still runs on the file it reads back.
+	pack.ClearFsCache()
+	err = Pack(&pack.Registry{SrcDir: src}, src, out, nil, cache)
+	if !errors.Is(err, pack.ErrVerify) {
+		t.Fatalf("repack of a stale intermediate (build.verify on) = %v, want a pack.ErrVerify", err)
 	}
 
 	pack.ClearFsCache()
 	reg := &pack.Registry{SrcDir: src, Verify: pack.Verify{SkipBuild: true}}
 	if err := Pack(reg, src, out, nil, cache); err != nil {
-		t.Fatalf("Pack(verification off) = %v, want nil", err)
+		t.Fatalf("Pack(build.verify off) = %v, want nil", err)
 	}
 	if !cache.Has(0, 3) {
 		t.Error("cache(0,3) missing after an unverified pack")

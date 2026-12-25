@@ -79,8 +79,8 @@ func TestGenerateAppearancePlatebodyEquipped(t *testing.T) {
 
 // TestGenerateAppearance_UnboundInvDrawsNoEquipment pins TS
 // Player.generateAppearance's `let worn = this.getInventory(
-// this.appearanceInv)` (Player.ts:1331 @9aadcec4) for the default
-// appearanceInv of -1 (Player.ts:397): no inventory, so nothing worn is
+// this.appearanceInv)` (Player.ts:1363 @1d25566c) for the default
+// appearanceInv of -1 (Player.ts:398): no inventory, so nothing worn is
 // drawn — the player shows body parts only until the [login] script binds
 // an inventory with buildappearance. goscape used to fall back to the worn
 // inventory.

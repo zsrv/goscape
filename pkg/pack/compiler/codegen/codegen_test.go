@@ -321,7 +321,7 @@ if (1 = 2) {
 } else {
 }
 `,
-			blocks: []string{"if_true_0", "if_else_0"},
+			blocks: []string{"if_true_0"}, // the else runs on into the end
 		},
 		{
 			name: "while",
@@ -336,9 +336,10 @@ while (1 < 2) {
 			src: `[proc,foo](int $x)
 switch_int ($x) {
   case 1 :
+  case 2 :
 }
 `,
-			blocks: []string{"switch_0_case_0"},
+			blocks: []string{"switch_0_case_0"}, // the last case runs on into the end
 		},
 	}
 	for _, tc := range cases {
@@ -655,12 +656,11 @@ switch_int ($x) {
 	}
 }
 
-// TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys the
-// compiler resolves through resolveConstantValue (RuneScriptKt
-// CodeGenerator: `is Literal<*> -> expression.value`): `case null` is the
-// key -1 (NullLiteral's value, not a missing constant) and `case true` /
-// `case false` stay booleans for the writer. Go used to report
-// NULL_CONSTANT for the former.
+// TestCodeGenerator_Switch_NullAndBooleanKeys pins the literal keys that
+// TS resolves through `reference ?? value` (CodeGenerator.ts:402-404):
+// `case null` is the key -1 (NullLiteral.ts:19 — value -1, not a missing
+// constant) and `case true`/`case false` stay booleans for the writer to
+// map to 1/0. Go used to report NULL_CONSTANT for the former.
 func TestCodeGenerator_Switch_NullAndBooleanKeys(t *testing.T) {
 	rs := compileForTest(t, `[proc,foo](int $x)
 switch_int ($x) {
@@ -914,8 +914,10 @@ func TestCodeGenerator_ClientScript_NoTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "foo"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{},
@@ -960,15 +962,19 @@ func TestCodeGenerator_ClientScript_WithTransmit_HandConstructed(t *testing.T) {
 		Name: &ast.Identifier{Text: "bar"},
 		Arguments: []ast.Expression{
 			&ast.IntegerLiteral{
-				Value: 42,
-				Type:  typ.PrimitiveInt,
+				Value:       "42",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(42),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		TransmitList: []ast.Expression{
 			// A coord literal as the transmit element (int-typed for the push).
 			&ast.IntegerLiteral{
-				Value: 0,
-				Type:  typ.PrimitiveInt,
+				Value:       "0",
+				Radix:       ast.RadixDecimal,
+				NumberValue: int32(0),
+				Type:        typ.PrimitiveInt,
 			},
 		},
 		Symbol: cs,

@@ -112,8 +112,7 @@ func TestProcessPostDecodeActivatesGate(t *testing.T) {
 	p.client.server = &Server{
 		log: discardLogger(),
 		cfg: Config{
-			NodeWalktriggerSetting: WalkTriggerSettingPlayerpacket,
-			NodeClientRoutefinder:  true,
+			NodeClientRoutefinder: true,
 		},
 	}
 	p.x, p.z, p.level = 3200, 3200, 0
@@ -161,7 +160,7 @@ func TestProcessPostDecodeActivatesGate(t *testing.T) {
 }
 
 // TestResolveMovementGate_WeakQueueDoesNotCount pins the queue half of TS
-// Player.updateMovement's gate (Player.ts:662 @9aadcec4):
+// Player.updateMovement's gate (Player.ts:676 @1d25566c):
 //
 //	if (this.moveClickRequest && this.busy() &&
 //	    (this.queue.head() != null || this.engineQueue.head() != null)) return false;

@@ -114,27 +114,6 @@ func TestSessionCloseReason_IdleTimerOpcode(t *testing.T) {
 	wantCloseReason(t, p.client, tp, tapper.CloseReasonTimeout)
 }
 
-// TestSessionCloseReason_InputTrackingNoReport covers the idle logout this
-// revision's windowed InputTracking raises when the client never submits its
-// tracking report (TS InputTracking.ts:150). It is the same class of end as
-// the IDLE_TIMER opcode — the client stopped answering — so it reports a
-// timeout.
-func TestSessionCloseReason_InputTrackingNoReport(t *testing.T) {
-	tt, p, _, _ := inputTrackingTestSetup(t)
-	tp := attachTap(p.client)
-
-	tt.hasSeenReport = false
-	tt.waitingForRemainingData = true
-	p.client.server.cfg.NodeDebug = false
-
-	tt.submitEvents()
-
-	if !p.requestIdleLogout {
-		t.Fatal("preflight: submitEvents did not flag the idle logout")
-	}
-	wantCloseReason(t, p.client, tp, tapper.CloseReasonTimeout)
-}
-
 // TestSessionCloseReason_NoResponseTimeout covers processLogouts' forcing
 // branch: the player stopped answering for timeoutNoResponse ticks.
 func TestSessionCloseReason_NoResponseTimeout(t *testing.T) {
@@ -188,7 +167,7 @@ func TestSessionCloseReason_WorldShutdown(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	go io.Copy(io.Discard, cc)
 	tp := attachTap(p.client)

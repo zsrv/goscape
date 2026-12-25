@@ -61,9 +61,11 @@ func branchMappings(base typ.BaseVarType) map[string]Opcode {
 }
 
 // generateCondition lowers a condition expression into branch/branch-target
-// instructions in `block`. branchTrue/branchFalse are the target labels for
-// the two outcomes. Recursively handles logical-and / logical-or chains.
-// Mirrors TS generateCondition (CodeGenerator.ts L288).
+// instructions in `block`. A condition that holds branches to branchTrue; one
+// that does not falls through to whatever the caller emits next, except in an
+// and-chain, whose failing sides branch to branchFalse when it is known.
+// Recursively handles logical-and / logical-or chains.
+// Mirrors TS generateCondition (CodeGenerator.ts @ runescript 0.9.8).
 //
 // NAI-207-D-COND-NO-ARITH: TS generateCondition has an ArithmeticExpression
 // arm as a fallback for grammars that place '='/'!' under arithmetic. Goscape's
@@ -82,7 +84,7 @@ func (g *CodeGenerator) generateCondition(condition ast.Expression, block *Block
 
 // generateConditionBinary handles the binary/condition cases. Splits out
 // of generateCondition for clarity; the type-switch above dispatches to
-// this helper. Mirrors TS generateCondition L289-L323.
+// this helper.
 func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.Expression, block *Block, branchTrue, branchFalse *Label) {
 	if opText == logicalAnd || opText == logicalOr {
 		// Chained logical: generate a follow-up block for the rhs.
@@ -92,16 +94,26 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 		} else {
 			nextLbl = g.labelGenerator.Generate("condition_and")
 		}
-		trueLbl, falseLbl := branchTrue, branchFalse
-		if opText == logicalOr {
-			falseLbl = nextLbl
-		} else {
+		trueLbl := branchTrue
+		var falseLbl *Label
+		if opText == logicalAnd {
 			trueLbl = nextLbl
+			falseLbl = branchFalse
+			if falseLbl == nil {
+				falseLbl = g.labelGenerator.Generate("condition_and_fail")
+			}
 		}
-		// First recurse on lhs.
+
 		g.generateCondition(left, block, trueLbl, falseLbl)
+		if falseLbl != nil {
+			g.Instruction(Branch, falseLbl, lexer.NodeSourceLocation{})
+		}
+
 		nextBlock := g.bind(g.generateBlockLabel(nextLbl))
 		g.generateCondition(right, nextBlock, branchTrue, branchFalse)
+		if falseLbl != nil && falseLbl != branchFalse {
+			g.bind(g.generateBlockLabel(falseLbl))
+		}
 		return
 	}
 
@@ -113,8 +125,7 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 	}
 	base, ok := leftType.BaseType()
 	if !ok {
-		// the jar formats the type itself here (`%s` of its toString), not its representation
-		diagnostics.ReportErrorAt(g.diagnostics, left, diagnostics.MessageTypeHasNoBaseType, typ.KotlinString(leftType))
+		diagnostics.ReportErrorAt(g.diagnostics, left, diagnostics.MessageTypeHasNoBaseType, leftType.Representation())
 		return
 	}
 	mappings := branchMappings(base)
@@ -133,7 +144,6 @@ func (g *CodeGenerator) generateConditionBinary(opText string, left, right ast.E
 	// source that, while subsumed by prior pushes on the same line in most
 	// cases, is a TS-parity divergence.
 	g.Instruction(branchOp, branchTrue, lexer.NodeSourceLocation{})
-	g.Instruction(Branch, branchFalse, lexer.NodeSourceLocation{})
 	_ = block // present for parity with TS; the active-block contract handles it.
 }
 

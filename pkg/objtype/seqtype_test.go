@@ -35,8 +35,8 @@ func TestNewSeqTypeDefaults(t *testing.T) {
 	if st.PostanimMove != -1 {
 		t.Errorf("PostanimMove: got %d, want -1", st.PostanimMove)
 	}
-	if st.DuplicateBehavior != 0 {
-		t.Errorf("DuplicateBehavior: got %d, want 0", st.DuplicateBehavior)
+	if st.DuplicateBehaviour != 0 {
+		t.Errorf("DuplicateBehavior: got %d, want 0", st.DuplicateBehaviour)
 	}
 	if st.FrameCount != 0 {
 		t.Errorf("FrameCount: got %d, want 0", st.FrameCount)
@@ -44,7 +44,7 @@ func TestNewSeqTypeDefaults(t *testing.T) {
 	if st.Frames != nil || st.IFrames != nil || st.Delay != nil || st.WalkMerge != nil {
 		t.Error("slice fields should be nil by default")
 	}
-	if st.Stretches {
+	if st.Reachforward {
 		t.Error("Stretches: got true, want false")
 	}
 	if st.Duration != 0 {
@@ -183,27 +183,39 @@ func TestSeqTypeDecode_DelayZeroEmptyAnimFrames_UsesDefault(t *testing.T) {
 	}
 }
 
-// cfg-media-1: TS SeqType.decode L105 derefs AnimFrame.instances[frames[i]].delay
-// unconditionally — an OOR frames[i] throws TypeError, aborting the config
-// parse. goscape pre-fix wrapped the deref in bounds guard; post-fix drops the
-// upper-bound guard to match TS for POPULATED registries. The nil-animFrames
-// and empty-Instances guards are preserved (CONFIRMED-EXCEPTION).
-func TestSeqTypeDecode_DelayZeroOutOfRangeFramesIndex_Panics(t *testing.T) {
-	animFrames := &AnimFrameConfigs{
-		Instances: []*AnimFrame{{Delay: 7}}, // length 1
+// TS SeqType.ts:107-109 @1d25566c reads the fallback delay as
+// `AnimFrame.instances[this.frames[i]]?.delay ?? 0`: a frame id with no
+// AnimFrame behind it gives 0, which the next line turns into 1. The seq
+// loads.
+//
+// This test used to be ..._Panics. It pinned an unguarded index that
+// mirrored an older TS, which dereferenced without `?.` and threw.
+func TestSeqTypeDecode_DelayZeroMissingFrame_UsesOne(t *testing.T) {
+	tests := []struct {
+		name      string
+		instances []*AnimFrame
+		frame     uint16
+	}{
+		{"past the end of the frame table", []*AnimFrame{{Delay: 7}}, 999},
+		{"a gap in the frame table", []*AnimFrame{{Delay: 7}, nil, {Delay: 9}}, 1},
 	}
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic on OOR frames[i]=999 against Instances len 1 (TS L105 unguarded must abort parse), got no panic")
-		}
-	}()
-	_, _ = decodeSeq(animFrames, func(p *packet.Packet) {
-		p.P1(1)
-		p.P1(1)
-		p.P2(0x03e7) // frames[0] = 999 (OOR vs Instances len 1)
-		p.P2(0x0000) // iframes[0] = 0
-		p.P2(0x0000) // delay[0] = 0 → triggers L105 fallback → OOR access
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st, err := decodeSeq(&AnimFrameConfigs{Instances: tt.instances}, func(p *packet.Packet) {
+				p.P1(1)
+				p.P1(1)
+				p.P2(tt.frame) // frames[0]
+				p.P2(0x0000)   // iframes[0] = 0
+				p.P2(0x0000)   // delay[0] = 0 → fallback → no such frame
+			})
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if st.Delay[0] != 1 || st.Duration != 1 {
+				t.Errorf("Delay[0]=%d Duration=%d, want 1 and 1", st.Delay[0], st.Duration)
+			}
+		})
+	}
 }
 
 func TestSeqTypeDecode_Loops(t *testing.T) {
@@ -236,7 +248,7 @@ func TestSeqTypeDecode_Stretches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeType: %v", err)
 	}
-	if !st.Stretches {
+	if !st.Reachforward {
 		t.Error("Stretches: got false, want true")
 	}
 }
@@ -308,14 +320,14 @@ func TestSeqTypeDecode_PostanimMove(t *testing.T) {
 }
 
 // TestSeqTypeDecode_DuplicateBehavior verifies code 11 reads g1 into DuplicateBehavior.
-// TS SeqType.ts:143-145: } else if (code === 11) { this.duplicatebehavior = dat.g1(); }
+// TS SeqType.ts:143-145: } else if (code === 11) { this.duplicatebehaviour = dat.g1(); }
 func TestSeqTypeDecode_DuplicateBehavior(t *testing.T) {
 	st, err := decodeSeq(nil, func(p *packet.Packet) { p.P1(11); p.P1(2) })
 	if err != nil {
 		t.Fatalf("DecodeType: %v", err)
 	}
-	if st.DuplicateBehavior != 2 {
-		t.Errorf("DuplicateBehavior: got %d, want 2 (code 11, g1)", st.DuplicateBehavior)
+	if st.DuplicateBehaviour != 2 {
+		t.Errorf("DuplicateBehavior: got %d, want 2 (code 11, g1)", st.DuplicateBehaviour)
 	}
 }
 
@@ -503,23 +515,24 @@ func TestLoadSeqTypes_MissingFile(t *testing.T) {
 }
 
 func TestLoadSeqTypes_FromPack(t *testing.T) {
-	// B6 window closed: use the Server244-ref reference cache which has the
-	// 244-format server/seq.dat and main_file_cache.dat (FileStream) required
-	// for LoadAnimFrames. Falls back to the repo's data/pack for future local
-	// regeneration. Skip when neither is available (CI / bare checkouts).
-	var ref244Pack string
+	// Prefers the repo's data/pack (regenerate with goscape-cli pack); falls
+	// back to the Server244-ref reference cache (the rev-274 branch pin —
+	// never resolve revision-specific caches across branch boundaries), which
+	// has the server/seq.dat and main_file_cache.dat (FileStream) required
+	// for LoadAnimFrames. Skip when neither is available.
+	var refPack string
 	if ref := os.Getenv("GOSCAPE_REF244_DIR"); ref != "" {
-		ref244Pack = filepath.Join(ref, "data", "pack")
+		refPack = filepath.Join(ref, "data", "pack")
 	}
 	cacheDir := filepath.Join("..", "..", "data", "pack")
 	if _, err := os.Stat(filepath.Join(cacheDir, "server", "seq.dat")); err != nil {
-		if ref244Pack == "" {
+		if refPack == "" {
 			t.Skipf("no pack data: %v; GOSCAPE_REF244_DIR not set for reference cache", err)
 		}
-		if _, err2 := os.Stat(filepath.Join(ref244Pack, "server", "seq.dat")); err2 != nil {
+		if _, err2 := os.Stat(filepath.Join(refPack, "server", "seq.dat")); err2 != nil {
 			t.Skipf("no pack data: %v; reference cache also unavailable: %v", err, err2)
 		}
-		cacheDir = ref244Pack
+		cacheDir = refPack
 	}
 	// 244: LoadAnimFrames replaces LoadSeqFrames.
 	animFrames, err := LoadAnimFrames(cacheDir)
@@ -594,5 +607,48 @@ func TestSeqTypeConfigs_ByName_LinearScanWhenConfigNamesEmpty(t *testing.T) {
 	got := c.ByName("scan_me")
 	if got == nil || got.ID != 0 {
 		t.Errorf("ByName(scan_me) with nil ConfigNames = %+v, want non-nil id=0", got)
+	}
+}
+
+// TestSeqTypeReachforwardRename pins the reachforward→reachforward field rename
+// from Engine-TS 8139461a (TS SeqType.ts:79,129 @1d25566c). Opcode 4 is
+// unchanged; only the name moved.
+func TestSeqTypeReachforwardRename(t *testing.T) {
+	st := NewSeqType(0)
+	if st.Reachforward {
+		t.Error("Reachforward default: got true, want false")
+	}
+
+	pkt := packet.NewPacket(nil)
+	pkt.P1(4)
+	pkt.P1(0)
+
+	if err := DecodeType(packet.NewPacket(pkt.Bytes()), st); err != nil {
+		t.Fatalf("DecodeType: %v", err)
+	}
+	if !st.Reachforward {
+		t.Error("Reachforward after opcode 4: got false, want true")
+	}
+}
+
+// TestSeqTypeDuplicateBehaviourRename pins the duplicatebehaviour→
+// duplicatebehaviour rename (TS SeqType.ts:86,143 @1d25566c). Opcode 11 is
+// unchanged.
+func TestSeqTypeDuplicateBehaviourRename(t *testing.T) {
+	st := NewSeqType(0)
+	if st.DuplicateBehaviour != 0 {
+		t.Errorf("DuplicateBehaviour default: got %d, want 0", st.DuplicateBehaviour)
+	}
+
+	pkt := packet.NewPacket(nil)
+	pkt.P1(11)
+	pkt.P1(2)
+	pkt.P1(0)
+
+	if err := DecodeType(packet.NewPacket(pkt.Bytes()), st); err != nil {
+		t.Fatalf("DecodeType: %v", err)
+	}
+	if st.DuplicateBehaviour != 2 {
+		t.Errorf("DuplicateBehaviour: got %d, want 2", st.DuplicateBehaviour)
 	}
 }

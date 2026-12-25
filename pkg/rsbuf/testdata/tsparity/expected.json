@@ -331,8 +331,8 @@
    ]
   },
   {
-   "name": "npc-add-budget-fits",
-   "about": "At this pin the entry that introduces an npc is 35 bits (13-bit id) on the wire and in the budget check. Five npcs wait to be introduced; pos 4969 is the last position at which the fifth still fits.",
+   "name": "npc-add-budgeted-at-35-bits",
+   "about": "At this pin the entry that introduces an npc is 35 bits (13-bit nid), on the wire and in the budget check. With seven entries written the bit position is 8 + 7 * 35 = 253, so an eighth 35-bit entry ends inside byte 36 where a 36-bit one would need byte 37; pos 4953 is the last at which all eight fit.",
    "steps": [
     {
      "op": "addPlayer",
@@ -361,6 +361,21 @@
     {
      "op": "addNpc",
      "nid": 5,
+     "ntype": 1
+    },
+    {
+     "op": "addNpc",
+     "nid": 6,
+     "ntype": 1
+    },
+    {
+     "op": "addNpc",
+     "nid": 7,
+     "ntype": 1
+    },
+    {
+     "op": "addNpc",
+     "nid": 8,
      "ntype": 1
     },
     {
@@ -394,99 +409,34 @@
      "state": {}
     },
     {
-     "op": "npcInfo",
-     "pos": 4969,
-     "pid": 1,
-     "dx": 0,
-     "dz": 0,
-     "rebuild": false,
-     "note": "all five",
-     "want": "0000080100200200200400600400801000801002801003fff080190119018019011901801901190180190119018019011901"
-    },
-    {
-     "op": "tracked",
-     "pid": 1,
-     "want": "players  npcs 1,2,3,4,5"
-    }
-   ]
-  },
-  {
-   "name": "npc-add-budget-stops",
-   "about": "The same five npcs one byte later: at pos 4970 the fifth does not fit and waits for the next tick.",
-   "steps": [
-    {
-     "op": "addPlayer",
-     "pid": 1
-    },
-    {
-     "op": "addNpc",
-     "nid": 1,
-     "ntype": 1
-    },
-    {
-     "op": "addNpc",
-     "nid": 2,
-     "ntype": 1
-    },
-    {
-     "op": "addNpc",
-     "nid": 3,
-     "ntype": 1
-    },
-    {
-     "op": "addNpc",
-     "nid": 4,
-     "ntype": 1
-    },
-    {
-     "op": "addNpc",
-     "nid": 5,
-     "ntype": 1
-    },
-    {
-     "op": "player",
-     "pid": 1,
+     "op": "npc",
+     "nid": 6,
      "state": {}
     },
     {
      "op": "npc",
-     "nid": 1,
+     "nid": 7,
      "state": {}
     },
     {
      "op": "npc",
-     "nid": 2,
-     "state": {}
-    },
-    {
-     "op": "npc",
-     "nid": 3,
-     "state": {}
-    },
-    {
-     "op": "npc",
-     "nid": 4,
-     "state": {}
-    },
-    {
-     "op": "npc",
-     "nid": 5,
+     "nid": 8,
      "state": {}
     },
     {
      "op": "npcInfo",
-     "pos": 4970,
+     "pos": 4953,
      "pid": 1,
      "dx": 0,
      "dz": 0,
      "rebuild": false,
-     "note": "four",
-     "want": "0000080100200200200400600400801000801fff808019011901801901190180190119018019011901"
+     "note": "all eight",
+     "want": "000008010020020020040060040080100080100280100200600200400e00400802000801fff880190119018019011901801901190180190119018019011901801901190180190119018019011901"
     },
     {
      "op": "tracked",
      "pid": 1,
-     "want": "players  npcs 1,2,3,4"
+     "want": "players  npcs 1,2,3,4,5,6,7,8"
     }
    ]
   },

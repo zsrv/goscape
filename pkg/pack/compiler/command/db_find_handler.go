@@ -2,8 +2,8 @@
 package command
 
 // DbFindCommandHandler handles dynamic type-checking and code generation for
-// the `db_find` and `db_find_refine` commands. Mirrors the pinned jar's
-// DbFindCommandHandler.
+// the `db_find` and `db_find_with_count` commands. Mirrors TS
+// DbFindCommandHandler.ts.
 //
 // The handler:
 //  1. Checks arg 0 as a dbcolumn<any> type (the column to search in).
@@ -19,13 +19,12 @@ package command
 import (
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
-	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
 
 // DbFindCommandHandler implements DynamicCommandHandler for `db_find` and
-// `db_find_refine`.
+// `db_find_with_count`.
 type DbFindCommandHandler struct {
 	// withCount determines whether the expression returns an int (true) or unit.
 	// Mirrors TS DbFindCommandHandler.withCount.
@@ -33,7 +32,7 @@ type DbFindCommandHandler struct {
 }
 
 // NewDbFindCommandHandler constructs a DbFindCommandHandler.
-// The pinned jar constructs it with withCount=true for both commands.
+// withCount=true for db_find_with_count, false for db_find.
 func NewDbFindCommandHandler(withCount bool) *DbFindCommandHandler {
 	return &DbFindCommandHandler{withCount: withCount}
 }
@@ -41,12 +40,6 @@ func NewDbFindCommandHandler(withCount bool) *DbFindCommandHandler {
 // dbFindColumnAny is a dbcolumn<any> sentinel for the first argument hint.
 // Mirrors TS `new DbColumnType(MetaType.Any)`.
 var dbFindColumnAny = typ.NewDbColumnType(typ.MetaAny)
-
-// dbFindNothingColumn is what the pinned jar's db_find code generator throws
-// for a column of the type `nothing`.
-const dbFindNothingColumn = "java.lang.ClassCastException: class me.filby.neptune.runescript.compiler.type.MetaType$Nothing cannot be cast to class " +
-	"me.filby.neptune.serverscript.compiler.type.DbColumnType (me.filby.neptune.runescript.compiler.type.MetaType$Nothing and " +
-	"me.filby.neptune.serverscript.compiler.type.DbColumnType are in unnamed module of loader 'app')"
 
 // TypeCheck ports DbFindCommandHandler.ts typeCheck verbatim.
 func (h *DbFindCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
@@ -104,12 +97,8 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	args := cgc.Arguments()
 
-	// Extract the column inner's BaseVarType from arg 0's resolved type. The
-	// jar: `(arguments[0].type as DbColumnType).inner.baseType`
-	// (DbFindCommandHandler.kt:43) — a cast that fails for the one other type
-	// the type check lets through, `nothing`. RUN: `db_find(@l, 1);` in a
-	// label script ends the jar in dbFindNothingColumn (testdata/vectors244
-	// q-l-db0-00, q-l-dbf-*).
+	// Extract the column inner's BaseVarType from arg 0's resolved type.
+	// Should not get to this point unless arg 0 is a dbcolumn.
 	var stackType typ.BaseVarType
 	if len(args) > 0 {
 		if t := semantics.ExprType(args[0]); t != nil {
@@ -117,8 +106,6 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 				if base, ok2 := inner.BaseType(); ok2 {
 					stackType = base
 				}
-			} else if t == typ.MetaNothing {
-				panic(dbFindNothingColumn)
 			}
 		}
 	}
@@ -130,10 +117,7 @@ func (h *DbFindCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 
 	// Emit the stack type as an integer constant. Mirrors TS L57:
 	// context.instruction(Opcode.PushConstantInt, stackType).
-	// pushed with no line of its own, as the vararg handlers' type codes are
-	// (the jar's handler has no lineInstruction before it; RUN:
-	// testdata/vectors244 r-ltab-40, -50 …)
-	cgc.Instruction(codegen.PushConstantInt, int(stackType), lexer.NodeSourceLocation{})
+	cgc.Instruction(codegen.PushConstantInt, int(stackType), noSource)
 
 	// Emit the Command.
 	cgc.Command()

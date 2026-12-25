@@ -7,14 +7,14 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// WealthTransaction is TS WealthTransactionEvent (WealthEvent.ts:19-27
-// @9aadcec4): a wealth event as a script handler raised it, plus who, where
-// and when —
+// WealthTransaction is TS WealthTransactionEvent (WealthEvent.ts:18-25
+// @1d25566c): a wealth event as a script handler raised it, plus where and
+// when —
 //
-//	export type WealthEvent = WealthEventParams & { coord: number; account_id: number; account_session: string; };
+//	export type WealthEvent = WealthEventParams & { coord: number; session_uuid: string; };
 //	export type WealthTransactionEvent = WealthEvent & { timestamp: number; };
 //
-// One row of the logger's wealth_event table (LoggerServer.ts:43-66).
+// One row of the logger's session_wealth table (LoggerServer.ts:38-56).
 type WealthTransaction struct {
 	Timestamp int64 // ms since epoch
 	Coord     int   // CoordGrid.packCoord(level, x, z)
@@ -23,31 +23,30 @@ type WealthTransaction struct {
 
 // filteredWealthEventTypes and groupedWealthEventTypes are TS
 // filteredEventTypes / groupedEventTypes (WealthEventType.ts:15-24
-// @9aadcec4).
+// @1d25566c).
 var (
 	filteredWealthEventTypes = []int{script.WealthEventTypeDrop, script.WealthEventTypePickup}
 	groupedWealthEventTypes  = []int{script.WealthEventTypeDeath, script.WealthEventTypePVP, script.WealthEventTypePartyRoom}
 )
 
-// wealthGroupKey is the key TS builds for a grouped event (World.ts:2277-2283
-// @9aadcec4):
+// wealthGroupKey is the key TS builds for a grouped event (World.ts:2290-2296
+// @1d25566c):
 //
-//	JSON.stringify({ type: event.event_type, id: event.account_id, recipient: event.recipient_id, coord: event.coord, tick: this.currentTick })
+//	JSON.stringify({ type, session, recipient, coord, tick })
 //
-// At this pin the two parties are identified by account id, not by session.
 // recipient is undefined — left out of the JSON — when the event has no
-// counterparty; 0 stands for that here (script.WealthEvent.RecipientID).
+// counterparty; "" stands for that here.
 type wealthGroupKey struct {
 	eventType int
-	id        int64
-	recipient int64
+	session   string
+	recipient string
 	coord     int
 	tick      int
 }
 
-// addWealthEvent is TS World.addWealthEvent (World.ts:2262-2292 @9aadcec4):
+// addWealthEvent is TS World.addWealthEvent (World.ts:2275-2305 @1d25566c):
 //
-//	if (filteredEventTypes.includes(event.event_type) && Math.abs(event.account_value) < Environment.NODE_MINIMUM_WEALTH_VALUE_EVENT) {
+//	if (filteredEventTypes.includes(event.event_type) && Math.abs(event.account_value) < Environment.node.minimumWealthValueEvent) {
 //	    return;
 //	}
 //	const transaction = { timestamp: Date.now(), ...event };
@@ -55,7 +54,7 @@ type wealthGroupKey struct {
 //	    this.wealthTransactions.push(transaction);
 //	    return;
 //	}
-//	const key = JSON.stringify({ type, id, recipient, coord, tick: this.currentTick });
+//	const key = JSON.stringify({ type, session, recipient, coord, tick: this.currentTick });
 //	const entry = this.wealthTransactionGroup.get(key);
 //	if (entry) {
 //	    entry.account_items.push(...event.account_items);
@@ -91,8 +90,8 @@ func (s *Server) addWealthEvent(coord int, evt script.WealthEvent) {
 
 	key := wealthGroupKey{
 		eventType: evt.EventType,
-		id:        evt.AccountID,
-		recipient: evt.RecipientID,
+		session:   evt.SessionUUID,
+		recipient: evt.RecipientSession,
 		coord:     coord,
 		tick:      s.currentTick,
 	}
@@ -112,7 +111,7 @@ func (s *Server) addWealthEvent(coord int, evt script.WealthEvent) {
 }
 
 // processWealthEvents is the wealth half of the block that closes TS
-// World.cycle (World.ts:471-485 @9aadcec4), run right after the session
+// World.cycle (World.ts:445-459 @1d25566c), run right after the session
 // logs are posted:
 //
 //	if (this.wealthTransactionGroup.size > 0) {

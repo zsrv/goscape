@@ -7,17 +7,16 @@ import (
 )
 
 // TestSetCurLevelWrapsLikeUint8Array pins SetCurLevel as an assignment to an
-// element of TS Player.levels, a Uint8Array (Player.ts:295 @9aadcec4): the
-// value is taken modulo 256. The table is what a Uint8Array answers under
-// bun, the pin's runtime.
+// element of TS Player.levels, a Uint8Array (Player.ts:298 @1d25566c): the
+// value is taken modulo 256.
 //
 // STAT_ADD is the one command that can assign a negative level —
 // `player.levels[stat] = Math.min(added, 255)` clamps the top only
-// (PlayerOps.ts:495-513) — and RUN at the pin, stat_add(hitpoints, -5, 0) on
-// a player at level 0 with base 1 leaves a level that is >= the base: the
-// handler goes on to clear the hero points
-// (pkg/script/testdata/ts244_playerops_vectors.txt, STAT_ADD with stats=1:0
-// and 3,-5,0). SetCurLevel used to clamp at 0.
+// (PlayerOps.ts STAT_ADD) — and RUN under node at the pin,
+// stat_add(hitpoints, -5, 0) on a player at level 0 with base 1 leaves a
+// level that is >= the base: the handler goes on to clear the hero points
+// (pkg/script/testdata/ts244_playerops_vectors.txt, STAT_ADD with
+// stats=1:0 and 3,-5,0). SetCurLevel used to clamp at 0.
 func TestSetCurLevelWrapsLikeUint8Array(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	for _, tc := range []struct{ in, want int }{
@@ -32,14 +31,12 @@ func TestSetCurLevelWrapsLikeUint8Array(t *testing.T) {
 }
 
 // TestSetNpcStatWrapsLikeUint16Array is the npc counterpart: TS Npc.levels is
-// a Uint16Array (Npc.ts:50 @9aadcec4), and NPC_STATHEAL / NPC_STATADD clamp
-// the top of what they assign only (NpcOps.ts:251, :452), so
-// npc_statheal(hitpoints, -100, 0) on an npc at level 50 stores 65486. No
-// script command of this pin reads the level back inside the same call, so
-// the vectors show only the assignment (ts244_npcops_vectors.txt,
-// NPC_STATHEAL with stats=60:50 and 3,-100,0: `levels[3]=-50`); the table is
-// what a Uint16Array answers under bun. SetNpcStat used to keep the negative
-// number.
+// a Uint16Array (Npc.ts:50 @1d25566c), and NPC_STATHEAL / NPC_STATADD clamp
+// the top of what they assign only. RUN at the pin, npc_statheal(hitpoints,
+// -100, 0) on an npc at level 50 of 60 leaves a level that is >= the base —
+// the handler goes on to clear the hero points
+// (pkg/script/testdata/ts244_npcops_vectors.txt, NPC_STATHEAL with
+// stats=60:50 and 3,-100,0). SetNpcStat used to keep the negative number.
 func TestSetNpcStatWrapsLikeUint16Array(t *testing.T) {
 	n := NewNpc(1, 7, 3222, 3222, 0, &objtype.NpcType{ConfigType: objtype.ConfigType{ID: 7}})
 	for _, tc := range []struct{ in, want int }{

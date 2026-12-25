@@ -59,6 +59,7 @@ func freeFriendsPort(t *testing.T) int {
 func TestFriends_Running_StopsWithOpenSubscriberStream(t *testing.T) {
 	port := freeFriendsPort(t)
 	cfg := Config{
+		Profile:           "main",
 		GRPCListenAddress: "127.0.0.1",
 		GRPCListenPort:    port,
 		WorldPlayerLimit:  100,

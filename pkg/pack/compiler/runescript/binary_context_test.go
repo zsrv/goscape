@@ -86,7 +86,7 @@ func TestBinaryContext_InstructionString_BmpCharCodeTruncation(t *testing.T) {
 // the BMP is two UTF-16 units in the reference, and writeString takes the low
 // byte of each (`text.charCodeAt(i) & 0xff` for i below text.length). "😀"
 // is U+1F600 = D83D DE00, so 0x3D 0x00 and then the terminator. The bytes are
-// the pinned jar's own: RuneScriptCompiler.jar RUN on `mes("😀");`,
+// the reference's own: @lostcityrs/runescript 0.9.7 RUN on `mes("😀");`,
 // script.dat read back — `00 03 3d 00 00` and then the MES. (The 0x00 in the
 // middle ends the string early for whoever reads the script; that is the
 // reference's output and is reproduced.) goscape wrote one byte, 0x00, for

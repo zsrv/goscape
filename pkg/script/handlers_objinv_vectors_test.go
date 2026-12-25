@@ -2,9 +2,10 @@ package script
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"maps"
-	"slices"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,49 +18,35 @@ import (
 //go:embed testdata/ts244_objinv_vectors.txt
 var objInvVectors string
 
-// objInvVectorRows is the number of calls in the file.
-const objInvVectorRows = 4*395 + 176
-
 // TestObjInvHandlers_ReferenceVectors replays, against every obj and inv
 // command handler, the calls recorded in testdata/ts244_objinv_vectors.txt:
-// the real TS handlers RUN at this pin over a matrix of inputs, with no
-// player, with a player, with protected access, and with both players (the
-// file's header explains the notation).
+// the real TS handlers RUN at the pin (testdata/ts244gen/objinv.mts) over a
+// matrix of inputs, with no player, with a player, with protected access, and
+// with both players, both / only one of them protected (the file's header
+// explains the notation).
 //
-// What it pins is ORDER — which of a handler's pops, validators, early
-// returns, protected-access test and player read comes first — and the TEXT
-// of every throw: a row that threw carries the reference's message, and the
-// Go handler's error must be that message exactly. At this pin
-// (Engine-TS 9aadcec4) the two files differ:
-//
-//   - InvOps.ts wraps every handler from INV_ADD on in
-//     checkedHandler(ActivePlayer, ...), which tests the pointer before the
-//     handler body runs (ScriptPointer.ts:47-56): with no player nothing
-//     else is looked at. Only INV_ALLSTOCK, INV_SIZE, INV_DEBUGNAME and
-//     INV_STOCKBASE are bare and need no player.
-//   - ObjOps.ts wraps nothing: the player is not looked at until the handler
-//     evaluates `state.activePlayer`, whose getter throws on null
-//     (ScriptState.ts:214-220). So the pops, early returns and validators
-//     come first, and a command that returns before it would read the
-//     player does not need one. Likewise `state.activeObj`.
-//
-// Compiled scripts cannot reach the no-player rows: the compiler requires
-// active_player for these commands.
+// What it pins is ORDER and WORDS — the message of every throw, and which of a handler's pops, validators, early
+// returns, protected-access test and player read comes first. At the 274 pin
+// a handler is no longer wrapped in checkedHandler(ActivePlayer, ...):
+// nothing looks at the player until the handler evaluates
+// `state.activePlayer`, whose getter throws on null (ScriptState.ts:185-191
+// @1d25566c). So everything else comes first, and a command that never reads
+// the player — or returns before it would — does not need one. goscape's
+// handlers asked for the player on entry (the order of the 254 and earlier
+// pins, where checkedHandler did), and a few read-only ones never asked at
+// all. Compiled scripts cannot reach the no-player rows: the compiler
+// requires active_player for these commands.
 func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 	const (
 		plainInv, protInv, sharedInv = 0, 94, 1
 		goodObj, dummyObj, memObj    = 114, 79, 3
-		badObj                       = 99999 // no config has it
 		intParam                     = 1
 	)
 	coord := coordgrid.PackCoord(0, 3200, 3200)
 	tok := map[string]int{
-		"P": plainInv, "R": protInv, "S": sharedInv, "X": badObj, "N": -1,
+		"P": plainInv, "R": protInv, "S": sharedInv, "X": 99999, "N": -1,
 		"G": goodObj, "D": dummyObj, "M": memObj, "C": coord, "A": intParam,
 	}
-
-	// the debugnames the reference's messages carry ("#name inv P <name>")
-	names := map[string]string{}
 
 	newConfigs := func() *mockConfigs {
 		mc := &mockConfigs{
@@ -71,87 +58,103 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		for id, size := range map[int]int{plainInv: 40, protInv: 14, sharedInv: 40} {
 			it := objtype.NewInvType(id)
 			it.Size = size
-			it.DebugName = names["inv"+strconv.Itoa(id)]
+			it.DebugName = "inv" + strconv.Itoa(id)
 			mc.invs[id] = it
 		}
 		mc.invs[plainInv].Protect = false
-		mc.invs[protInv].Scope = objtype.InvTypeScopePerm // worn
 		mc.invs[sharedInv].Scope = objtype.InvTypeScopeShared
+		mc.invs[protInv].Scope = objtype.InvTypeScopePerm
 		good := objtype.NewObjType(goodObj)
-		good.Stackable, good.DebugName = true, names["obj"+strconv.Itoa(goodObj)]
+		good.Stackable, good.DebugName = true, "good"
 		dummy := objtype.NewObjType(dummyObj)
-		dummy.DummyItem, dummy.DebugName = 2, names["obj"+strconv.Itoa(dummyObj)]
+		dummy.DummyItem = 2
 		mem := objtype.NewObjType(memObj)
-		mem.Members, mem.DebugName = true, names["obj"+strconv.Itoa(memObj)]
+		mem.Members = true
 		mc.objs[goodObj], mc.objs[dummyObj], mc.objs[memObj] = good, dummy, mem
 		mc.params[intParam] = objtype.NewParamType(intParam)
 		mc.categories[0] = &objtype.CategoryType{}
 		return mc
 	}
 
-	// outcome is "ok[...]" as the file writes it, or the thrown message: a
-	// handler's error text is the reference's message for the condition.
-	outcome := func(err error, s *ScriptState) string {
-		if err != nil {
-			return err.Error()
+	// classify names what a call did the way the generator does (objinv.mts
+	// classOf), from the same message; the message itself is compared too.
+	classes := []struct {
+		re    *regexp.Regexp
+		class string
+	}{
+		{regexp.MustCompile(`null active_player|player is null`), "player"},
+		{regexp.MustCompile(`null active_obj`), "activeobj"},
+		{regexp.MustCompile(`requires protected access`), "protect"},
+		{regexp.MustCompile(`dummyitem in non-dummyinv|attempted to add dummy item`), "dummy"},
+		{regexp.MustCompile(`An input for an? (\w+) type was not valid`), "bad:"},
+		{regexp.MustCompile(`An input for an? (\w+) was out of range`), "bad:"},
+		{regexp.MustCompile(`input number was null`), "null"},
+		{regexp.MustCompile(`[$]count is out of range`), "size"},
+		{regexp.MustCompile(`Invalid (from |to )?slot`), "slot"},
+		{regexp.MustCompile(`[$]slot is empty|Invalid from obj was null`), "empty"},
+		{regexp.MustCompile(`Invalid inventory type`), "noinv"},
+		{regexp.MustCompile(`inv is null`), "invnull"},
+	}
+	classify := func(err error, s *ScriptState) string {
+		if err == nil {
+			var out []string
+			for _, v := range s.IntStack[:s.ISP] {
+				if v == goodObj {
+					out = append(out, "G")
+				} else {
+					out = append(out, strconv.Itoa(v))
+				}
+			}
+			for range s.SSP {
+				out = append(out, "str")
+			}
+			return "ok[" + strings.Join(out, " ") + "]"
 		}
-		var out []string
-		for _, v := range s.IntStack[:s.ISP] {
-			if v == goodObj {
-				out = append(out, "G")
-			} else {
-				out = append(out, strconv.Itoa(v))
+		msg := err.Error()
+		if errors.Is(err, ErrReferenceTypeError) {
+			return "typeerror"
+		}
+		for _, c := range classes {
+			if m := c.re.FindStringSubmatch(msg); m != nil {
+				if c.class == "bad:" {
+					return c.class + strings.ToLower(m[1])
+				}
+				return c.class
 			}
 		}
-		for range s.SSP {
-			out = append(out, "str")
-		}
-		return "ok[" + strings.Join(out, " ") + "]"
+		return "other"
 	}
 
+	names := map[string]string{} // token -> the reference's debugname, which the messages print
 	members := 1
 	mode := ""
-	zoned := -1         // ticks since an OBJ_FINDALLZONE that found one obj; -1: none has run
-	var stock []string  // "INV:SLOT=OBJ*N": what active_player's inventories hold
-	var stock2 []string // the same for active_player2's
-	saveLoss := map[string]int{}
 	ran := 0
+	saveLoss := map[string]int{}
 	for line := range strings.SplitSeq(objInvVectors, "\n") {
 		if m, ok := strings.CutPrefix(line, "# mode "); ok {
-			mode, members, stock, stock2, zoned = m, 1, nil, nil, -1
+			mode, members = m, 1
 			continue
 		}
 		if line == "# world members false" {
 			members = 0
 			continue
 		}
-		if rest, ok := strings.CutPrefix(line, "#name "); ok {
-			f := strings.Fields(rest) // kind, token, debugname
-			names[f[0]+strconv.Itoa(tok[f[1]])] = f[2]
-			continue
-		}
-		if rest, ok := strings.CutPrefix(line, "# zoned "); ok {
-			zoned, _ = strconv.Atoi(rest)
-			continue
-		}
-		if rest, ok := strings.CutPrefix(line, "# stock2 "); ok {
-			stock2 = strings.Fields(rest)
-			continue
-		}
-		if rest, ok := strings.CutPrefix(line, "# stock "); ok {
-			stock = strings.Fields(rest)
+		if t3, ok := strings.CutPrefix(line, "#tok "); ok {
+			// "#tok P 0 trawler_rewardinv": the reference's id and debugname
+			tf := strings.Fields(t3)
+			id, err := strconv.Atoi(tf[1])
+			if err != nil || len(tf) != 3 || tok[tf[0]] != id {
+				t.Fatalf("header %q does not match the fixtures", line)
+			}
+			names[tf[0]] = tf[2]
 			continue
 		}
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "|")
-		if len(f) < 4 || len(f) > 6 {
+		if len(f) != 5 && !(len(f) == 6 && strings.HasPrefix(f[2], "badobj")) {
 			t.Fatalf("bad vector %q", line)
-		}
-		want := f[3]
-		if len(f) > 4 && f[4] != "" { // a throw: the class, then the message
-			want = f[4]
 		}
 		op, ok := ScriptOpcodeMap[f[0]]
 		if !ok {
@@ -166,62 +169,59 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		s.Pointers = 0
 		switch mode {
 		case "none":
-		case "player", "protected", "both", "pair", "first", "second":
+		case "player", "protected", "both", "both-primary", "both-secondary":
 			s.Self = &mockPlayer{uidValue: 1, hash64Value: 1}
 			s.Pointers |= PtrActivePlayer
-			if mode == "protected" || mode == "both" || mode == "first" {
+			if mode == "protected" || mode == "both" || mode == "both-primary" {
 				s.Pointers |= PtrProtectedActivePlayer
 			}
-			if mode != "player" && mode != "protected" {
+			if strings.HasPrefix(mode, "both") {
 				s.Self2 = &mockPlayer{uidValue: 2, hash64Value: 2}
 				s.Pointers |= PtrActivePlayer2
-			}
-			if mode == "both" || mode == "second" {
-				s.Pointers |= PtrProtectedActivePlayer2
+				if mode != "both-primary" {
+					s.Pointers |= PtrProtectedActivePlayer2
+				}
 			}
 		default:
 			t.Fatalf("vector %q outside a mode section", line)
 		}
-		s.Configs = newConfigs()
-		// every player has inventories of their own; the shared one is everybody's
-		shared := inventory.New(sharedInv, 40, inventory.StackAlways)
-		invsOf := func() map[int]*inventory.Inventory {
+		mc := newConfigs()
+		for _, tk := range []string{"P", "R", "S"} {
+			mc.invs[tok[tk]].DebugName = names[tk]
+		}
+		for _, tk := range []string{"G", "D", "M"} {
+			mc.objs[tok[tk]].DebugName = names[tk]
+		}
+		s.Configs = mc
+		self, _ := s.Self.(*mockPlayer)
+		self2, _ := s.Self2.(*mockPlayer)
+		shared := inventory.New(sharedInv, 40, inventory.StackNormal)
+		private := func() map[int]*inventory.Inventory {
 			return map[int]*inventory.Inventory{
-				plainInv:  inventory.New(plainInv, 40, inventory.StackAlways),
+				plainInv:  inventory.New(plainInv, 40, inventory.StackNormal),
 				protInv:   inventory.New(protInv, 14, inventory.StackNormal),
 				sharedInv: shared,
 			}
 		}
-		selfInvs, self2Invs := invsOf(), invsOf()
-		if self, ok := s.Self.(*mockPlayer); ok {
-			self2, _ := s.Self2.(*mockPlayer)
-			s.Inv = &twoPlayerInvLookup{self: self, self2: self2, selfInvs: selfInvs, self2Invs: self2Invs}
-		} else {
-			s.Inv = &mockInvLookup{invs: selfInvs}
-		}
-		fill := func(invs map[int]*inventory.Inventory, stock []string) {
-			for _, st := range stock { // INV:SLOT=OBJ*N
-				var invTok, objTok string
-				var slot, count int
-				st = strings.NewReplacer(":", " ", "=", " ", "*", " ").Replace(st)
-				if _, err := fmt.Sscan(st, &invTok, &slot, &objTok, &count); err != nil {
-					t.Fatalf("bad stock %q: %v", st, err)
-				}
-				invs[tok[invTok]].Set(slot, &inventory.Item{Id: tok[objTok], Count: count})
-			}
-		}
-		fill(selfInvs, stock)
-		fill(self2Invs, stock2)
+		s.Inv = &twoPlayerInvLookup{self: self, self2: self2, selfInvs: private(), self2Invs: private()}
 		w := newMockWorld()
 		w.mapMembers = members
 		s.World = w
-		if zoned >= 0 {
-			ground := &objIterTestWorld{mockWorld: w, zoneObjs: []ActiveObj{&mockActiveObj{objType: goodObj, x: 3200, z: 3200, count: 3, reveal: -1}}}
-			s.objIterator = NewZoneObjIterator(ground, w.tick-zoned, 0, 3200, 3200)
-		}
-		if f[2] == "obj" {
+		switch f[2] {
+		case "-":
+		case "obj":
 			s.ActiveObj = &mockActiveObj{objType: goodObj, x: 3200, z: 3200, level: 0, count: 3, reveal: -1}
 			s.Pointers |= PtrActiveObj
+		case "held":
+			s.Inv.Get(s.Self, plainInv).Set(0, &inventory.Item{Id: goodObj, Count: 3})
+		case "badobj": // an obj of a save older than the pack
+			for _, id := range []int{plainInv, protInv} {
+				s.Inv.Get(s.Self, id).Set(0, &inventory.Item{Id: 99999, Count: 2})
+			}
+		case "badobj2":
+			s.Inv.Get(s.Self2, plainInv).Set(0, &inventory.Item{Id: 99999, Count: 2})
+		default:
+			t.Fatalf("no fixture %q", f[2])
 		}
 		if f[1] != "" {
 			for a := range strings.SplitSeq(f[1], ",") {
@@ -238,150 +238,94 @@ func TestObjInvHandlers_ReferenceVectors(t *testing.T) {
 		}
 		// The handler's own pops have happened by the time it returns; an
 		// ok[] outcome lists what is left.
-		var got string
+		var got, gotMsg string
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
 					got = fmt.Sprintf("PANIC %v", r)
 				}
 			}()
-			got = outcome(handler(s), s)
+			err := handler(s)
+			got = classify(err, s)
+			if err != nil {
+				gotMsg = err.Error()
+			}
 		}()
 		if mode != "none" && strings.HasPrefix(got, "ok[") {
 			got = "ok" // what is pushed depends on what the inventories hold
 		}
-		if got != want {
-			t.Errorf("mode %s: %s(%s) %s: got %s, want %s", mode, f[0], f[1], f[2], got, want)
+		// the class, and the thrown message word for word
+		if got != f[3] || gotMsg != f[4] {
+			t.Errorf("mode %s: %s(%s) %s: got %s %q, want %s %q", mode, f[0], f[1], f[2], got, gotMsg, f[3], f[4])
 		}
 		if len(f) == 6 {
-			hold := holdings(selfInvs[plainInv], selfInvs[protInv], self2Invs[plainInv], self2Invs[protInv], shared)
-			bad := fmt.Sprintf("=%d*", badObj)
+			left, sum := "", 0
+			for _, inv := range []*inventory.Inventory{
+				s.Inv.Get(s.Self, plainInv), s.Inv.Get(s.Self, protInv), s.Inv.Get(s.Self2, plainInv), s.Inv.Get(s.Self2, protInv), shared,
+			} {
+				n := 0
+				for _, it := range inv.Items {
+					if it != nil && it.Id == 99999 {
+						n += it.Count
+					}
+				}
+				left, sum = left+","+strconv.Itoa(n), sum+n
+			}
+			left = left[1:]
+			had := map[string]int{"badobj": 4, "badobj2": 2}[f[2]]
 			switch {
-			case hold == f[5]:
-			case strings.HasPrefix(want, "undefined is not") && withoutObj(hold, badObj) == withoutObj(f[5], badObj) &&
-				strings.Count(hold, bad) == strings.Count(f[5], bad)+1:
+			case left == f[5]:
+			case f[3] == "typeerror" && sum == had:
 				saveLoss[f[0]]++
 			default:
-				t.Errorf("mode %s: %s(%s) %s: the inventories hold %q, want %q", mode, f[0], f[1], f[2], hold, f[5])
+				t.Errorf("mode %s: %s(%s) %s: obj 99999 left: got %s, want %s", mode, f[0], f[1], f[2], left, f[5])
 			}
 		}
 		ran++
 	}
-	// DEVIATION (save loss), see handleInvDropSlot: the reference has taken an
-	// obj the content no longer has out of its slot before the script dies;
-	// goscape leaves it there. These are the rows where the inventories
-	// differ, each by exactly that obj.
-	if want := map[string]int{"INV_DROPSLOT": 3, "BOTH_DROPSLOT": 3, "INV_DROPALL": 2, "BOTH_MOVEINV": 4, "INV_MOVEFROMSLOT": 3}; !maps.Equal(saveLoss, want) {
-		t.Errorf("rows that differ by the kept obj: %v, want %v", saveLoss, want)
+	// DELIBERATE DIFFERENCE (save loss): in these rows TS has taken the obj out
+	// of its slot when it fails, and it is gone; goscape fails the same way and
+	// leaves it, all of it and only once.
+	if want := map[string]int{"INV_DROPSLOT": 1, "BOTH_DROPSLOT": 1, "INV_DROPALL": 1, "INV_MOVEFROMSLOT": 2, "BOTH_MOVEINV": 2}; !maps.Equal(saveLoss, want) {
+		t.Errorf("save-loss rows %v, want %v", saveLoss, want)
 	}
-	if ran != objInvVectorRows {
-		t.Errorf("replayed %d vectors, want %d", ran, objInvVectorRows)
+	if ran != 6*401+28 {
+		t.Errorf("replayed %d vectors, want %d", ran, 6*401+28)
 	}
 }
 
-// holdings renders what inventories hold the way the vectors' last field
-// does: "slot=obj*count ..." each, ";" between them.
-func holdings(invs ...*inventory.Inventory) string {
-	out := make([]string, len(invs))
-	for i, inv := range invs {
-		var slots []string
-		for slot, it := range inv.Items {
-			if it != nil {
-				slots = append(slots, fmt.Sprintf("%d=%d*%d", slot, it.Id, it.Count))
-			}
+// TestInvMoveFromSlot_UnknownObjNeverStack: an obj the pack does not have, moved
+// into an inv that never stacks and fills up: part of it arrives, and TS fails
+// on the rest, which is gone from both invs by then (InvOps.ts:340-341). DEVIATION
+// (save loss): here the rest is back in its slot — nothing is lost or doubled.
+func TestInvMoveFromSlot_UnknownObjNeverStack(t *testing.T) {
+	const from, to, unknown = 10, 11, 99999
+	mc := &mockConfigs{invs: map[int]*objtype.InvType{}, objs: map[int]*objtype.ObjType{}}
+	for _, id := range []int{from, to} {
+		mc.invs[id] = objtype.NewInvType(id)
+		mc.invs[id].Protect = false
+	}
+	src, dst := inventory.New(from, 4, inventory.StackNormal), inventory.New(to, 2, inventory.StackNever)
+	src.Set(1, &inventory.Item{Id: unknown, Count: 5})
+	s := newTestState(minimalScript(OpInvMoveFromSlot))
+	s.Self = &mockPlayer{uidValue: 1}
+	s.Pointers = PtrActivePlayer | PtrProtectedActivePlayer
+	s.Configs = mc
+	s.World = newMockWorld()
+	s.Inv = &mockInvLookup{invs: map[int]*inventory.Inventory{from: src, to: dst}}
+	for _, v := range []int{from, to, 1} {
+		s.PushInt(v)
+	}
+	if err := handleInvMoveFromSlot(s); !errors.Is(err, ErrReferenceTypeError) {
+		t.Fatalf("got %v, want a TypeError", err)
+	}
+	arrived := 0
+	for _, it := range dst.Items {
+		if it != nil {
+			arrived += it.Count
 		}
-		out[i] = strings.Join(slots, " ")
 	}
-	return strings.Join(out, ";")
-}
-
-// withoutObj is a holdings string without the slots that hold obj.
-func withoutObj(holdings string, obj int) string {
-	invs := strings.Split(holdings, ";")
-	for i, inv := range invs {
-		invs[i] = strings.Join(slices.DeleteFunc(strings.Fields(inv), func(slot string) bool {
-			return strings.Contains(slot, "="+strconv.Itoa(obj)+"*")
-		}), " ")
-	}
-	return strings.Join(invs, ";")
-}
-
-// TestInvCommands_ObjWithoutConfigIsKept pins DEVIATION (save loss) end to
-// end: an obj the content no longer has, in the middle of an inventory,
-// stops the command with the reference's error and is still in its slot —
-// once — while the objs in front of it are where the command put them and
-// the ones behind it have not moved. What goscape adds to the world is
-// counted too: nothing is both kept and dropped.
-func TestInvCommands_ObjWithoutConfigIsKept(t *testing.T) {
-	const temp, perm, coord = 1, 2, 3200<<14 | 3200
-	const good, gone, last = 114, 99999, 115
-	for _, tc := range []struct {
-		op      Opcode
-		args    []int
-		inv     int
-		err     string
-		from    string // the player's inventory afterwards
-		to      string // the other inventory
-		dropped []int
-	}{
-		{OpInvDropSlot, []int{temp, coord, 1, 100}, temp, "objType.stackable", "0=114*5 1=99999*2 2=115*1", "", nil},
-		{OpInvDropSlot, []int{perm, coord, 1, 100}, perm, "objType.debugname", "0=114*5 1=99999*2 2=115*1", "", nil},
-		{OpBothDropSlot, []int{temp, coord, 1, 100}, temp, "objType.tradeable", "0=114*5 1=99999*2 2=115*1", "", nil},
-		{OpBothDropSlot, []int{perm, coord, 1, 100}, perm, "objType.debugname", "0=114*5 1=99999*2 2=115*1", "", nil},
-		{OpInvDropAll, []int{temp, coord, 100}, temp, "objType.tradeable", "1=99999*2 2=115*1", "", []int{good}},
-		{OpInvDropAll, []int{perm, coord, 100}, perm, "objType.debugname", "1=99999*2 2=115*1", "", []int{good}},
-		{OpInvMoveFromSlot, []int{temp, perm, 1}, temp, "type.stackable", "0=114*5 1=99999*2 2=115*1", "", nil},
-		{OpBothMoveInv, []int{temp, temp}, temp, "type.id", "1=99999*2 2=115*1", "0=114*5", nil},
-		{OpBothMoveInv, []int{perm, temp}, perm, "type.id", "1=99999*2 2=115*1", "0=114*5", nil},
-	} {
-		t.Run(fmt.Sprintf("%s(%v)", tc.op, tc.args), func(t *testing.T) {
-			mc := &mockConfigs{objs: map[int]*objtype.ObjType{}, invs: map[int]*objtype.InvType{}}
-			for id, stackable := range map[int]bool{good: true, last: false} {
-				ot := objtype.NewObjType(id)
-				ot.Stackable, ot.Tradeable = stackable, true
-				mc.objs[id] = ot
-			}
-			mc.invs[temp], mc.invs[perm] = objtype.NewInvType(temp), objtype.NewInvType(perm)
-			mc.invs[temp].Scope, mc.invs[perm].Scope = objtype.InvTypeScopeTemp, objtype.InvTypeScopePerm
-
-			self, self2 := &mockPlayer{uidValue: 1, hash64Value: 1}, &mockPlayer{uidValue: 2, hash64Value: 2}
-			invs := func() map[int]*inventory.Inventory {
-				return map[int]*inventory.Inventory{temp: inventory.New(temp, 28, inventory.StackNormal), perm: inventory.New(perm, 28, inventory.StackNormal)}
-			}
-			lookup := &twoPlayerInvLookup{self: self, self2: self2, selfInvs: invs(), self2Invs: invs()}
-			from := lookup.selfInvs[tc.inv]
-			from.Set(0, &inventory.Item{Id: good, Count: 5})
-			from.Set(1, &inventory.Item{Id: gone, Count: 2})
-			from.Set(2, &inventory.Item{Id: last, Count: 1})
-			to := lookup.self2Invs[temp]
-			if tc.op == OpInvMoveFromSlot {
-				to = lookup.selfInvs[perm]
-			}
-
-			world := &fakeWorldAddObj{mockWorld: newMockWorld()}
-			s := newTestState(minimalScript(tc.op))
-			s.Configs, s.Inv, s.World, s.Self, s.Self2 = mc, lookup, world, self, self2
-			s.Pointers = PtrActivePlayer | PtrActivePlayer2 | PtrProtectedActivePlayer | PtrProtectedActivePlayer2
-			for _, v := range tc.args {
-				s.PushInt(v)
-			}
-			err := handlers[tc.op](s)
-			if want := "undefined is not an object (evaluating '" + tc.err + "')"; err == nil || err.Error() != want {
-				t.Errorf("err = %v, want %q", err, want)
-			}
-			if got := holdings(from); got != tc.from {
-				t.Errorf("the inventory holds %q, want %q", got, tc.from)
-			}
-			if got := holdings(to); got != tc.to {
-				t.Errorf("the other inventory holds %q, want %q", got, tc.to)
-			}
-			var dropped []int
-			for _, c := range world.addedCalls {
-				dropped = append(dropped, c.typeID)
-			}
-			if !slices.Equal(dropped, tc.dropped) {
-				t.Errorf("dropped %v, want %v", dropped, tc.dropped)
-			}
-		})
+	if left := src.Get(1); arrived != 2 || left == nil || left.Id != unknown || left.Count != 3 {
+		t.Errorf("%d arrived, %+v left; want 2 and 3", arrived, left)
 	}
 }

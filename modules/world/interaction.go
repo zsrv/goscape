@@ -74,22 +74,20 @@ func (p *Player) unsetMapFlag() {
 // PathingEntity.ts:520) so the lookup-side != -1 override check in
 // resolveTriggerTypeId behaves identically to TS !== -1.
 //
-// faceEntity dispatch mirrors TS PathingEntity.setInteraction
-// (PathingEntity.ts:530-541) and the in-codebase Npc.SetInteraction
-// template (npc_interaction.go:651-666). NAI-41 closed
-// NAI-40-D-PLAYER-NO-FACEENTITY-ON-OPCLICK and the pre-existing
-// *Player→*Npc contact-time-write divergence by moving the faceEntity
-// write here from processInteraction's contact branch.
+// faceEntity is NOT written here — ee28c1aa @2e3bcf43 removed the
+// Player/Npc faceEntity arms from setInteraction; facing is derived
+// per-tick from the target by setFaceEntity() (face_entity.go). (The
+// NAI-41 contact-time→SetInteraction-time migration is superseded by
+// that per-tick derivation.)
 //
-// TS PathingEntity.ts:528 — focus() is called on every SetInteraction with
-// the target's fine coord. The four (kind × target-shape) wire-write cases:
-//   - Npc/Player target (any kind): instant=false — faceAngle written only.
-//   - Loc/Obj target + InteractionEngine: instant=true — faceAngle + faceSquare
-//     written, MaskFaceCoord ORed. Mirrors (*Npc).SetInteraction at
-//     modules/world/npc_interaction.go:657-666.
-//   - Loc/Obj target + InteractionScript: instant=false — faceAngle only.
+// e31a8719 @4c95f87e: SetInteraction no longer calls focus() at all —
+// facing only changes during the entity's own turn (reorientEntity() for
+// a pathing target, reorient() for loc/obj target). For a Loc/Obj target,
+// targetX/targetZ are still cached here (TS PathingEntity.ts:549-552)
+// for reorient() to consume once the player stops moving. Mirrors
+// (*Npc).SetInteraction at modules/world/npc_interaction.go.
 func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int) bool {
-	// TS PathingEntity.setInteraction (PathingEntity.ts:513-516 @9aadcec4):
+	// TS PathingEntity.setInteraction (PathingEntity.ts:534-537 @1d25566c):
 	//
 	//	if (!target.isValid(this instanceof Player ? this.hash64 : undefined)) {
 	//	    return false;
@@ -155,41 +153,24 @@ func (p *Player) SetInteraction(kind InteractionKind, target entity, op, com int
 	p.apRange = 10
 	p.apRangeCalled = false
 
-	// TS PathingEntity.ts:528 — focus on the target's fine coord.
-	// instant=true ⇔ NonPathingEntity (Loc/Obj) clicked via the engine
-	// (kind == InteractionEngine). Any other combination passes
-	// instant=false: faceAngle still written, but faceSquare/mask are
-	// not. Mirrors (*Npc).SetInteraction at modules/world/npc_interaction.go:657-666.
-	tx, tz, _ := target.Coords()
-	tw, tl := targetWidthLength(target)
-	fx := coordgrid.Fine(tx, tw)
-	fz := coordgrid.Fine(tz, tl)
-	isNonPathing := false
+	// Upstream #100 (@dee467c8) deleted the f0ccbe8a SCRIPT-interaction
+	// allowRepath set-site (TS PathingEntity.ts:533-536) along with the whole
+	// AllowRepath mechanism — the "I can't reach that!" fix.
+
+	// Setting an interaction no longer focus()es here — facing only
+	// changes during the entity's own turn (reorientEntity() for a
+	// pathing target, reorient() for loc/obj; both from processPlayers /
+	// Npc.turn). For non-pathing targets we still record targetX/Z for
+	// reorient() to consume. TS PathingEntity.ts @4c95f87e
+	// (setInteraction, e31a8719). Mirrors (*Npc).SetInteraction at
+	// modules/world/npc_interaction.go.
+	// (Consumer is (*Player).reorient at modules/world/movement.go, NAI-66.)
 	switch target.(type) {
 	case *entitypkg.Loc, *entitypkg.Obj:
-		isNonPathing = true
-	}
-	p.focus(fx, fz, isNonPathing && kind == InteractionEngine)
-
-	switch t := target.(type) {
-	case *Player:
-		pid := t.pid + 32768
-		if p.faceEntity != pid {
-			p.faceEntity = pid
-			p.masks |= p.entitymask
-		}
-	case *Npc:
-		if p.faceEntity != t.nid {
-			p.faceEntity = t.nid
-			p.masks |= p.entitymask
-		}
-	default:
-		// Loc/Obj target — cache fine-coord for reorient consumption.
-		// TS PathingEntity.ts:542-545. Closes
-		// NAI-41-D-PLAYER-NO-LOCOBJ-TARGETXZ in NAI-66 (consumer is
-		// (*Player).reorient at modules/world/movement.go).
-		p.targetX = fx
-		p.targetZ = fz
+		tx, tz, _ := target.Coords()
+		tw, tl := targetWidthLength(target)
+		p.targetX = coordgrid.Fine(tx, tw)
+		p.targetZ = coordgrid.Fine(tz, tl)
 	}
 	return true
 }
@@ -245,7 +226,7 @@ func (p *Player) targetIsValid(target entity) bool {
 	case nil:
 		return false
 	case *Npc:
-		// TS Npc.isValid (Npc.ts:371-376): !delayed && isActive.
+		// TS Npc.isValid (Npc.ts:370-375): !delayed && isActive.
 		return !t.dead && !t.delayed
 	case *entitypkg.Obj:
 		// TS Obj.isValid(hash64) (Obj.ts:52-62): private-reveal + count.
@@ -318,8 +299,8 @@ type interactTickState struct {
 	apTriggerPresent bool
 }
 
-// processInteraction is TS Player.processInteraction (Player.ts:1213-1281
-// @9aadcec4), movement included:
+// processInteraction is TS Player.processInteraction (Player.ts:1247-1313
+// @1d25566c), movement included:
 //
 //	pre-step interact
 //	if (!interacted) {
@@ -377,7 +358,7 @@ func (p *Player) processInteractionPreMove() {
 	}
 	s := p.client.server
 	// NOTE: there is deliberately no `if p.target == nil { return }` here.
-	// TS Player.processInteraction (Player.ts:1213-1281 @9aadcec4) runs its
+	// TS Player.processInteraction (Player.ts:1247-1313 @1d25566c) runs its
 	// `if (!interacted) { ... }` block for EVERY player every tick, target or
 	// not: pathToPathingTarget() (a no-op without a pathing target), then
 	//
@@ -388,10 +369,9 @@ func (p *Player) processInteractionPreMove() {
 	// a player who was simply WALKING — the freeze/stun/bind scripts set
 	// `walktrigger(frozen)` and rely on [walktrigger,frozen] to stop the
 	// player — never fired until their next click: a frozen player carried
-	// on to their destination. With node_walktrigger_setting set to
-	// PLAYERMOVEMENT, plain walking never fired walktriggers at all: in that
-	// mode TS fires them neither at click time (MoveClickHandler.ts:51-53)
-	// nor in the post-decode setup (World.ts:665-670), only here.
+	// on to their destination. With node_client_routefinder off, plain
+	// walking never fired walktriggers at all (TS MoveClickHandler does not
+	// fire them at click time in that mode).
 	hadTarget := p.target != nil
 	p.interactTick.hadTarget = hadTarget
 	// interaction-7: the goscape-only `delayed && currentTick<delayedUntil`
@@ -448,7 +428,12 @@ func (p *Player) processInteractionPreMove() {
 			p.interactTick.active = false
 			return
 		}
-		if !followOp {
+		// TS Player.ts:1266-1268 (f0ccbe8a): the pre-step walktrigger fires
+		// only under NODE_CLIENT_ROUTEFINDER (&& !followOp). Non-routefinder
+		// servers still fire walktriggers via the unconditional
+		// hasWaypoints+canAccess call in the post-step head below (TS
+		// L1279-1281).
+		if s.cfg.NodeClientRoutefinder && !followOp {
 			p.processWalktrigger()
 		}
 		p.interactCallSlot = 0
@@ -499,7 +484,10 @@ func (p *Player) processInteractionPostMove() {
 		if p.target != nil && p.CanAccess() && !followOp {
 			p.interactCallSlot = 1
 			interacted = p.tryInteract(p.stepsTaken == 0)
-			if !interacted && !p.hasWaypoints() && p.stepsTaken == 0 {
+			// TS Player.ts:1293-1297 (f0ccbe8a adds !apRangeCalled): an AP
+			// script that called p_aprange this tick keeps the interaction
+			// alive instead of terminating with "I can't reach that!".
+			if !interacted && !p.apRangeCalled && !p.hasWaypoints() && p.stepsTaken == 0 {
 				p.MessageGame("I can't reach that!")
 				p.ClearInteraction()
 			}
@@ -516,7 +504,7 @@ func (p *Player) processInteractionPostMove() {
 		p.ClearInteraction()
 	}
 
-	// Tail mapflag clear (TS Player.ts:1278-1280). When the player has
+	// Tail mapflag clear (TS Player.ts:1310-1312). When the player has
 	// consumed at least one step this tick and no waypoints remain, clear
 	// the client's pending map-click indicator. Like the rest of the tail it
 	// applies to target-less players too: this is what removes the flag when
@@ -564,9 +552,29 @@ func (p *Player) processWalktrigger() {
 	if sf == nil {
 		return
 	}
-	// TS: `this.runScript(script, true)` (Player.ts:1081 @9aadcec4) —
+	// TS: `this.runScript(script, true)` (Player.ts:1114 @1d25566c) —
 	// runScript, NOT executeScript. See runScriptDiscardingSuspend.
 	s.runScriptDiscardingSuspend(sf, p, script.TriggerWalkTrigger)
+}
+
+// targetIsUseWith reports whether the interaction uses an inventory item on
+// its target: TS targetOp === APPLAYERU, APNPCU, APLOCU or APOBJU.
+func (p *Player) targetIsUseWith() bool {
+	switch p.targetOp {
+	case targetOpPlayerU, targetOpNpcU, targetOpLocU, targetOpObjU:
+		return true
+	}
+	return false
+}
+
+// hasLastUseItem is `this.getInventory(InvType.INV)?.hasAt(this.lastUseSlot,
+// this.lastUseItem)`: false as well for a player who has no main inventory.
+func (p *Player) hasLastUseItem(s *Server) bool {
+	if s.invTypes == nil {
+		return false
+	}
+	inv := p.invs[s.invTypes.Inv]
+	return inv != nil && inv.HasAt(p.lastUseSlot, p.lastUseItem)
 }
 
 // tryInteract is the contact/approach-distance dispatch unifying the
@@ -618,6 +626,15 @@ func (p *Player) tryInteract(allowOpScenery bool) bool {
 
 	opTrigger := getOpTrigger(p, srv)
 	apTrigger := getApTrigger(p, srv)
+
+	// TS Player.tryInteract (Player.ts:1167-1173 @fba2f4a3): the item being
+	// used on the target has to be where it was when the player clicked. It
+	// may have left the slot while they walked over.
+	if p.targetIsUseWith() && !p.hasLastUseItem(srv) {
+		p.ClearInteraction()
+		recordTryInteractBranch(p, 0)
+		return false
+	}
 
 	tx, tz, _ := p.target.Coords()
 	tw, tl := approachTargetSize(p.target)
@@ -950,7 +967,7 @@ func inOperableDistanceCheb(px, pz, tx, tz int) bool {
 // too close before the AP could fire.
 func inApproachDistance(px, pz, tx, tz, tw, tl, apRange int, isPathingTarget bool) bool {
 	// No early-out on the range: TS is `CoordGrid.distanceTo(this, target) <=
-	// range && isApproached(...)` (PathingEntity.ts:408 @9aadcec4). A range
+	// range && isApproached(...)` (PathingEntity.ts:435 @1d25566c). A range
 	// of 0 is satisfied at distance 0 — standing on a loc's footprint or an
 	// obj's tile — and a negative range by nothing. goscape returned false
 	// for every range <= 0.
@@ -984,7 +1001,7 @@ func (p *Player) approachHasLineOfSight(tx, tz, tw, tl int) bool {
 		return true
 	}
 	return p.client.server.gamemap.Pathfinder.LineValidator.HasLineOfSight(
-		p.level, p.x, p.z, tx, tz, p.Width(), tw, tl, collision.FlagBlockPlayers)
+		p.level, p.x, p.z, tx, tz, p.Width(), tw, tl, collision.FlagBlockNpcAndPlayers)
 }
 
 // approachTargetSize returns the target's tile footprint for approach-distance
@@ -1027,92 +1044,116 @@ func effectiveApRange(p *Player) int {
 	return p.apRange
 }
 
-// pathToPathingTarget mirrors TS Player.pathToPathingTarget
-// (Engine-TS/src/engine/entity/Player.ts:1034-1055). Called once per tick
-// from processInteraction's post-step branch when !interacted (TS L1228-1229).
+// pathToPathingTarget mirrors TS Player.pathToPathingTarget at the rev-254
+// pin (Engine-TS/src/engine/entity/Player.ts:1055-1085, rewritten by
+// f0ccbe8a). Called once per tick from processInteraction's post-step branch
+// when !interacted (TS L1275-1276).
 //
 // Dispatch:
-//   - Loc/Obj target: no-op (TS L1035-1037). In TS, Loc/Obj targets get
+//   - Loc/Obj (or nil) target: no-op (TS L1056-1058). Loc/Obj targets get
 //     their initial path from MoveClick/scripts; tickloop never repaths.
-//     NAI-98 retired the legacy goscape `!p.repathed` once-per-interaction
-//     gate that pre-emptively ran pathToTarget for these targets;
-//     post-NAI-98 the arm matches TS exactly. If a downstream Loc/Obj
-//     smoke surfaces a residual, revisit.
-//   - PathingEntity + isLastOrNoWaypoint + followOp (APPLAYER3/OPPLAYER3):
-//     queueWaypoint to target's followX/followZ (TS L1039-1042).
-//     Player-on-player chase fast-path. TS declares followX/Z on the
-//     PathingEntity base class (PathingEntity.ts:51-52); goscape
-//     declares them on *Player only — sufficient because isFollowOp's
-//     *Player type assertion (goscape defensive; TS skips this check,
-//     relying on APPLAYER3/OPPLAYER3 targetOp identity at Player.ts:1205)
-//     means *Npc targets cannot reach this arm in either engine.
-//   - !canAccess: no-op (TS L1044-1046). Gated on full p.CanAccess() —
-//     delayed + modal-Main/Chat + protectedScriptActive (player_script.go:390).
-//   - NODE_CLIENT_ROUTEFINDER + intersects: queueWaypoints via
-//     FindNaivePath (TS L1048-1051). Mirrors the same shortcut at
-//     pathToTarget Smart/PathingEntity arm (interaction.go:638-644).
-//   - PathingEntity + isLastOrNoWaypoint (no followOp, no intersects):
-//     pathToTarget (TS L1052-1054).
-//
-// isLastOrNoWaypoint mirrors TS PathingEntity.isLastOrNoWaypoint
-// (PathingEntity.ts:374-376): true when the player has consumed all but
-// the final waypoint or has none queued.
-//
-// Retires the goscape divergent `!p.repathed` once-per-interaction gate
-// at interaction.go:236-239 (pre-NAI-98). The `repathed` field stays
-// declared + reset in SetInteraction/ClearInteraction as TS-vestigial
-// (TS PathingEntity.ts:64 declares it + Player.ts:459 resets it but
-// nothing reads it).
+//   - isLastWaypoint + followOp (APPLAYER3/OPPLAYER3): queueWaypoint to
+//     target's followX/followZ (TS L1060-1063). Player-on-player chase
+//     fast-path. TS declares followX/Z on the PathingEntity base class;
+//     goscape declares them on *Player only — sufficient because isFollowOp's
+//     *Player type assertion means *Npc targets cannot reach this arm in
+//     either engine.
+//   - !canAccess: no-op (TS L1065-1067).
+//   - NAIVE strategy (TS L1067-1079 @dee467c8 — players are NAIVE whenever
+//     NODE_CLIENT_ROUTEFINDER is on, per the ctor): under-target →
+//     randomWalk; else isLastWaypoint → naivePathToTarget (upstream #100
+//     deleted the allowRepath==BEFOREDEST precondition, the
+//     "I can't reach that!" fix). The pre-rev-254 routefinder+intersects
+//     FindNaivePath shortcut is retired by this branch.
+//   - SMART (or other) strategy + isLastWaypoint: pathToTarget (TS L1082-1084).
 func (p *Player) pathToPathingTarget() {
-	if p.target == nil {
+	t, ok := p.target.(pathingEntity)
+	if !ok {
+		// nil or Loc/Obj target — TS L1056-1058 no-op.
 		return
 	}
-	if _, ok := p.target.(pathingEntity); !ok {
-		// Loc/Obj target — TS no-op.
-		return
-	}
-	if p.isLastOrNoWaypoint() && isFollowOp(p) {
+	if p.isLastWaypoint() && isFollowOp(p) {
 		// Player-on-player chase: queue waypoint to target's last-step coord.
-		// followOp implies target is *Player (per isFollowOp at :145-151);
-		// goscape's *Player has followX/followZ (player.go:104).
-		if t, ok := p.target.(*Player); ok {
-			p.queueWaypoint(t.followX, t.followZ)
+		// followOp implies target is *Player (per isFollowOp);
+		// goscape's *Player has followX/followZ.
+		if tp, ok := p.target.(*Player); ok {
+			p.queueWaypoint(tp.followX, tp.followZ)
 		}
 		return
 	}
 	if !p.CanAccess() {
-		// canAccess gate (TS L1044-1046). Mirrors TS canAccess
-		// (Player.ts:805-812: !protect && !busy(); busy includes
-		// !containsModalInterface). NAI-170.
+		// canAccess gate (TS L1065-1067). NAI-170.
 		return
 	}
-	if p.client == nil || p.client.server == nil {
-		return
-	}
-	srv := p.client.server
-	tx, tz, _ := p.target.Coords()
-	if t, ok := p.target.(pathingEntity); ok {
-		tw, tl := t.Width(), t.Length()
-		if srv.cfg.NodeClientRoutefinder && coordgrid.Intersects(p.x, p.z, p.Width(), p.Length(), tx, tz, tw, tl) {
-			pf := srv.pathfinder()
-			if pf == nil {
-				p.queueWaypoint(tx, tz)
-				return
-			}
-			route := pf.FindNaivePath(p.level, p.x, p.z, tx, tz, p.Width(), p.Length(), tw, tl, 0, collision.TypeNormal)
-			p.queueWaypoints(routeToPacked(route))
+
+	// Different mechanics for naive and smart paths (TS L1069-1084).
+	if p.moveStrategy == MoveStrategyNaive {
+		tx, tz, _ := t.Coords()
+		underTarget := coordgrid.Intersects(p.x, p.z, p.Width(), p.Length(), tx, tz, t.Width(), t.Length())
+		if underTarget {
+			p.randomWalk()
 			return
 		}
-	}
-	if p.isLastOrNoWaypoint() {
+
+		if p.isLastWaypoint() {
+			p.naivePathToTarget()
+		}
+	} else if p.isLastWaypoint() {
 		p.pathToTarget()
 	}
 }
 
-// isLastOrNoWaypoint mirrors TS PathingEntity.isLastOrNoWaypoint
-// (PathingEntity.ts:374-376): true when the player has consumed all but
-// the final waypoint or has none queued.
-func (p *Player) isLastOrNoWaypoint() bool {
+// naivePathToTarget is the Player override of the naive chase repath —
+// TS Player.naivePathToTarget (Player.ts:1087-1103, added by f0ccbe8a).
+// Distinct from the Npc/base form: only repaths when there is no waypoint
+// or the queued destination has drifted more than 1 tile from the target.
+func (p *Player) naivePathToTarget() {
+	if p.target == nil {
+		return
+	}
+	angle := 0
+	if loc, ok := p.target.(*entitypkg.Loc); ok {
+		angle = loc.Angle()
+	}
+
+	// TS L1096 reads waypoints[0] (the stored final destination) before the
+	// gate; the waypointIndex==-1 short-circuit below protects the stale read.
+	wp := coordgrid.UnpackCoord(p.waypoints[0])
+	tx, tz, _ := p.target.Coords()
+
+	// If no waypoint, or waypoint is further than 1 tile from target, set
+	// new dest (TS L1098-1102).
+	if p.waypointIndex == -1 || absInt(tx-wp.X) > 1 || absInt(tz-wp.Z) > 1 {
+		if p.client == nil || p.client.server == nil {
+			return
+		}
+		pf := p.client.server.pathfinder()
+		tw, tl := approachTargetSize(p.target)
+		if pf == nil {
+			// (goscape defensive; TS skips this check)
+			p.queueWaypoint(tx, tz)
+			return
+		}
+		// NOTE: TS passes the Loc angle in findNaivePath's extraFlag
+		// parameter slot (Player.ts:1100) — mirrored verbatim.
+		route := pf.FindNaivePath(p.level, p.x, p.z, tx, tz, p.Width(), p.Length(), tw, tl, angle, collision.TypeNormal)
+		p.queueWaypoints(routeToPacked(route))
+	}
+}
+
+// absInt is a plain int absolute value (Math.abs in the TS sites above).
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// isLastWaypoint mirrors TS PathingEntity.isLastWaypoint
+// (PathingEntity.ts:396-398; renamed from isLastOrNoWaypoint by f0ccbe8a):
+// true when the player has consumed all but the final waypoint or has none
+// queued.
+func (p *Player) isLastWaypoint() bool {
 	return p.waypointIndex <= 0
 }
 
@@ -1178,23 +1219,19 @@ func (p *Player) pathToTargetSmart() {
 
 	case pathingEntity:
 		// *Player or *Npc target. Mirrors TS PathingEntity.pathToTarget
-		// PathingEntity branch (PathingEntity.ts:464-468). When NODE_CLIENT_-
-		// ROUTEFINDER is enabled and player+target bboxes intersect, shortcut
-		// to FindNaivePath; else use the full FindPathToEntity search with
-		// the entity-target shape sentinel (=-2 inside the wrapper).
+		// PathingEntity branch at the rev-254 pin (PathingEntity.ts:463-464).
+		// f0ccbe8a removed the NODE_CLIENT_ROUTEFINDER+intersects
+		// FindNaivePath shortcut — the SMART arm is now a plain
+		// FindPathToEntity (naive players never reach this arm; their
+		// chase repath lives in pathToPathingTarget's NAIVE branch).
 		if pf == nil {
 			// (goscape defensive; TS skips this check)
 			p.queueWaypoint(tx, tz)
 			return
 		}
 		tw, tl := t.Width(), t.Length()
-		if srv.cfg.NodeClientRoutefinder && coordgrid.Intersects(p.x, p.z, p.Width(), p.Length(), tx, tz, tw, tl) {
-			route := pf.FindNaivePath(p.level, p.x, p.z, tx, tz, p.Width(), p.Length(), tw, tl, 0, collision.TypeNormal)
-			p.queueWaypoints(routeToPacked(route))
-		} else {
-			route := pf.FindPathToEntity(p.level, p.x, p.z, tx, tz, p.Width(), tw, tl)
-			p.queueWaypoints(routeToPacked(route))
-		}
+		route := pf.FindPathToEntity(p.level, p.x, p.z, tx, tz, p.Width(), tw, tl)
+		p.queueWaypoints(routeToPacked(route))
 
 	case *entitypkg.Obj:
 		// TS PathingEntity.pathToTarget Obj arm (PathingEntity.ts:469-475).
@@ -1225,10 +1262,11 @@ func (p *Player) pathToTargetSmart() {
 	}
 }
 
-// pathToTargetNaive — NAIVE strategy. PathingEntity targets use
-// FindNaivePath with the entity's blockWalkFlag/collisionStrategy;
-// non-PathingEntity targets queue a single waypoint at the target tile.
-// Mirrors TS PathingEntity.pathToTarget NAIVE arm (PathingEntity.ts:477-493).
+// pathToTargetNaive — NAIVE strategy. PathingEntity targets dispatch to
+// naivePathToTarget (f0ccbe8a — was a direct FindNaivePath with the entity's
+// blockWalkFlag/collisionStrategy); non-PathingEntity targets queue a single
+// waypoint at the target tile. Mirrors TS PathingEntity.pathToTarget NAIVE
+// arm at the rev-254 pin (PathingEntity.ts:473-489).
 // Cross-reference: modules/world/npc_interaction.go pathToTargetNaive.
 func (p *Player) pathToTargetNaive() {
 	cs := p.getCollisionStrategy()
@@ -1244,17 +1282,12 @@ func (p *Player) pathToTargetNaive() {
 		return
 	}
 
-	tx, tz, _ := p.target.Coords()
-	if t, ok := p.target.(pathingEntity); ok {
-		pf := p.client.server.pathfinder()
-		if pf == nil {
-			// (goscape defensive; TS skips this check)
-			p.queueWaypoint(tx, tz)
-			return
-		}
-		route := pf.FindNaivePath(p.level, p.x, p.z, tx, tz, p.Width(), p.Length(), t.Width(), t.Length(), extraFlag, *cs)
-		p.queueWaypoints(routeToPacked(route))
+	if _, ok := p.target.(pathingEntity); ok {
+		// TS PathingEntity.ts:485-486 — Player inherits its own override
+		// (Player.ts:1087), which adds the waypoint-drift gate.
+		p.naivePathToTarget()
 	} else {
+		tx, tz, _ := p.target.Coords()
 		p.queueWaypoint(tx, tz)
 	}
 }

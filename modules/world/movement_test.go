@@ -106,55 +106,32 @@ func TestResolveMovementNoPathClearsDirections(t *testing.T) {
 	}
 }
 
-func TestPathToMoveClickSmartTrustClient(t *testing.T) {
+// TestQueueWaypointsEmptyInputClearsPath pins the post-#100 contract
+// (TS @dee467c8, PathingEntity.ts:253-268): queueWaypoint AND queueWaypoints
+// only set the path — the AllowRepath mechanism that f0ccbe8a added (and the
+// setAllowRepath(BEFOREDEST) tails) was DELETED upstream (#100 — the
+// "I can't reach that!" fix). Empty input still clears the path (index -1).
+//
+// Replaces the retired TestQueueWaypointsSetsAllowRepath — there is no longer
+// any allowRepath field, setter, or click-own-tile NONE arm to assert.
+func TestQueueWaypointsEmptyInputClearsPath(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.x, p.z, p.level = 3094, 3106, 0
-	p.moveStrategy = MoveStrategySmart
 
-	packed := []int{packTestCoord(0, 3100, 3110)}
-	p.pathToMoveClick(packed, false)
-
+	p.queueWaypoint(3100, 3110)
 	if p.waypointIndex != 0 {
-		t.Errorf("waypointIndex: got %d, want 0", p.waypointIndex)
+		t.Errorf("queueWaypoint waypointIndex: got %d, want 0", p.waypointIndex)
 	}
-	if p.waypoints[0] != packed[0] {
-		t.Error("waypoints[0] should equal input")
+
+	p.queueWaypoints([]int{packTestCoord(0, 3100, 3110)})
+	if p.waypointIndex != 0 {
+		t.Errorf("queueWaypoints waypointIndex: got %d, want 0", p.waypointIndex)
 	}
-}
 
-func TestPathToMoveClickNaiveTakesLastCoord(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.x, p.z, p.level = 3094, 3106, 0
-	p.moveStrategy = MoveStrategyNaive
-
-	packed := []int{packTestCoord(0, 3100, 3110), packTestCoord(0, 3105, 3115)}
-	p.pathToMoveClick(packed, false)
-
-	gotX := (p.waypoints[0] >> 14) & 0x3FFF
-	gotZ := p.waypoints[0] & 0x3FFF
-	if gotX != 3105 || gotZ != 3115 {
-		t.Errorf("NAIVE should take input[-1]: got (%d,%d), want (3105,3115)", gotX, gotZ)
-	}
-}
-
-// TestPathToMoveClick_FlyQueuesEndCoord pins TS PathingEntity.pathToMoveClick
-// L408-420: any moveStrategy other than SMART (including FLY) takes the
-// "queueWaypoint(last-coord)" branch. ::fly was the first runtime path
-// that put MoveStrategyFly on a live Player (NAI-184 T3); the goscape
-// switch in movement.go only had explicit Smart/Naive cases, dropping
-// the player's clicks silently. NAI-184 T3 fix.
-func TestPathToMoveClick_FlyQueuesEndCoord(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.x, p.z, p.level = 3094, 3106, 0
-	p.moveStrategy = MoveStrategyFly
-
-	packed := []int{packTestCoord(0, 3100, 3110), packTestCoord(0, 3105, 3115)}
-	p.pathToMoveClick(packed, false)
-
-	gotX := (p.waypoints[0] >> 14) & 0x3FFF
-	gotZ := p.waypoints[0] & 0x3FFF
-	if gotX != 3105 || gotZ != 3115 {
-		t.Errorf("FLY should take input[-1]: got (%d,%d), want (3105,3115)", gotX, gotZ)
+	// Empty input: clears the path (index stays -1).
+	p.queueWaypoints(nil)
+	if p.waypointIndex != -1 {
+		t.Errorf("queueWaypoints(nil) waypointIndex: got %d, want -1", p.waypointIndex)
 	}
 }
 
@@ -183,7 +160,7 @@ func TestMoveGameClickAdvancesPlayer(t *testing.T) {
 	p.processIn(0)
 
 	if p.waypointIndex < 0 {
-		t.Fatal("pathToMoveClick should have queued a waypoint")
+		t.Fatal("move click should have queued a waypoint")
 	}
 
 	p.resolveMovement()
@@ -205,9 +182,8 @@ func TestPlayerStepCrossZoneRefreshSubscription(t *testing.T) {
 	}
 	// Queue a step east into zone (400, 400).
 	p.queueWaypoint(3200, 3200)
-	dir, status := p.stepOnce()
-	if status != stepMoved {
-		t.Fatalf("stepOnce status: got %v (dir=%d), want stepMoved", status, dir)
+	if dir := p.validateAndAdvanceStep(); dir == -1 {
+		t.Fatal("validateAndAdvanceStep: got -1, want a step direction")
 	}
 	prevZ := s.zoneMap.Get(0, 3199, 3200)
 	newZ := s.zoneMap.Get(0, 3200, 3200)
@@ -221,7 +197,7 @@ func TestPlayerStepCrossZoneRefreshSubscription(t *testing.T) {
 
 // TestResetMasks_RecordsMovementBookkeeping pins where TS keeps the per-tick
 // movement bookkeeping: PathingEntity.resetPathingEntity, at tick END
-// (PathingEntity.ts:580-589 @9aadcec4) —
+// (PathingEntity.ts:593-602 @1d25566c) —
 //
 //	this.walkDir = -1; this.runDir = -1;
 //	this.lastTickX = this.x; this.lastTickZ = this.z; this.lastLevel = this.level;
@@ -284,8 +260,8 @@ func TestPlayerStepIntraZoneNoSubscriptionChange(t *testing.T) {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	p.queueWaypoint(3201, 3201)
-	if _, status := p.stepOnce(); status != stepMoved {
-		t.Fatalf("stepOnce status: got %v, want stepMoved", status)
+	if dir := p.validateAndAdvanceStep(); dir == -1 {
+		t.Fatal("validateAndAdvanceStep: got -1, want a step direction")
 	}
 	z := s.zoneMap.Get(0, 3200, 3200)
 	if z.PlayersCount() != 1 {
@@ -403,7 +379,7 @@ func TestQueueWaypointsTruncatesFarEntries(t *testing.T) {
 	}
 }
 
-// TestStepOnceFollowsDirectionChangePoints is the regression pin for the
+// TestStepFollowsDirectionChangePoints is the regression pin for the
 // NAI-101 root cause. Pre-fix, with packed=[first_step, mid, dest] stored
 // natural-order, stepOnce reads waypoints[n-1] = dest and uses Face to head
 // straight at dest, ignoring the routed mid waypoint. Post-fix, reversed
@@ -415,7 +391,7 @@ func TestQueueWaypointsTruncatesFarEntries(t *testing.T) {
 // DirectionNortheast (heads NE diagonally), bypassing the routed N→E shape.
 // Post-fix Face from (3094, 3106) to first_step (3094, 3107) returns
 // DirectionNorth (correct first step).
-func TestStepOnceFollowsDirectionChangePoints(t *testing.T) {
+func TestStepFollowsDirectionChangePoints(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.x, p.z, p.level = 3094, 3106, 0
 	p.moveSpeed = MoveSpeedWalk
@@ -433,13 +409,14 @@ func TestStepOnceFollowsDirectionChangePoints(t *testing.T) {
 	}
 }
 
-// TestPlayerStepOnce_PlumbsBlockWalkFlag pins NAI-176 D4. TS Player.blockWalkFlag
-// (Player.ts:706-708) is unconditional FlagBlockPlayers. Goscape pre-NAI-176
-// passed extraFlag=0 to gamemap.CanTravel (movement.go:144), so a tile carrying
-// only FlagBlockPlayers (e.g., one occupied by another player or a BlockWalkAll
-// NPC) was traversable by the moving player. Post-fix: the same tile should
-// block the step (status = stepBlocked).
-func TestPlayerStepOnce_PlumbsBlockWalkFlag(t *testing.T) {
+// TestPlayerStep_PlumbsBlockWalkFlag pins NAI-176 D4. TS Player.blockWalkFlag
+// (Player.ts:706-708) is unconditional FlagBlockNpcAndPlayers, so a tile carrying
+// only FlagBlockNpcAndPlayers (e.g., one occupied by another player or a BlockWalkAll
+// NPC) blocks the step. rev-254 (f0ccbe8a): a fully-blocked attempt makes
+// validateAndAdvanceStep return -1 with the waypoint queue PRESERVED and the
+// position unchanged (takeStep yields delta (0,0); the waypoint-reached check
+// doesn't fire because the dest wasn't reached).
+func TestPlayerStep_PlumbsBlockWalkFlag(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	c, _ := newTestClient(t)
@@ -450,19 +427,19 @@ func TestPlayerStepOnce_PlumbsBlockWalkFlag(t *testing.T) {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	// Allocate start + dest tiles so FlagMap defaults to FlagOpen (otherwise
-	// FlagNull degenerate-blocks). Plant FlagBlockPlayers on the dest.
+	// FlagNull degenerate-blocks). Plant FlagBlockNpcAndPlayers on the dest.
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
-	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockPlayers)
+	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockNpcAndPlayers)
 	p.queueWaypoint(3201, 3200)
 
 	wantWaypointIndex := p.waypointIndex
-	dir, status := p.stepOnce()
+	dir := p.validateAndAdvanceStep()
 
-	if status != stepBlocked {
-		t.Fatalf("player step over FlagBlockPlayers tile: got status=%v dir=%d, want stepBlocked", status, dir)
+	if dir != -1 {
+		t.Fatalf("player step over FlagBlockNpcAndPlayers tile: got dir=%d, want -1 (blocked)", dir)
 	}
 	if p.waypointIndex != wantWaypointIndex {
-		t.Fatalf("waypointIndex after stepBlocked: got %d, want %d (D2: must NOT clear)",
+		t.Fatalf("waypointIndex after blocked step: got %d, want %d (must NOT clear)",
 			p.waypointIndex, wantWaypointIndex)
 	}
 	if p.x != 3200 || p.z != 3200 {
@@ -470,9 +447,39 @@ func TestPlayerStepOnce_PlumbsBlockWalkFlag(t *testing.T) {
 	}
 }
 
-// TestPlayerStepOnce_AxisFallback_XOnly pins NAI-176 D4 + D1 for Player.
+// TestPlayerBlockedStep_ReanchorsLastStep pins the rev-254 A7 contract:
+// refreshZonePresence runs on EVERY attempt with a waypoint — even fully
+// blocked — and lastStepX/Z is written inside it (TS PathingEntity.ts:
+// 178-179, 226-227 @2e3bcf43: "Refresh zone presence if we had a
+// waypoint, even if we didn't move"). A blocked step therefore re-anchors
+// lastStep to the pre-step (= current) coords.
+func TestPlayerBlockedStep_ReanchorsLastStep(t *testing.T) {
+	s := newTestServer(t)
+	s.gamemap = gamemap.New(discardLogger())
+	c, _ := newTestClient(t)
+	p := newPlayer(c)
+	p.client.server = s
+	p.x, p.z, p.level = 3200, 3200, 0
+	if err := s.addPlayer(p); err != nil {
+		t.Fatalf("addPlayer: %v", err)
+	}
+	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
+	s.gamemap.Pathfinder.Flags.Add(3201, 3200, 0, collision.FlagBlockNpcAndPlayers)
+	p.queueWaypoint(3201, 3200)
+	p.lastStepX, p.lastStepZ = -999, -999
+
+	if dir := p.validateAndAdvanceStep(); dir != -1 {
+		t.Fatalf("expected blocked step, got dir=%d", dir)
+	}
+	if p.lastStepX != 3200 || p.lastStepZ != 3200 {
+		t.Fatalf("lastStep after blocked step: got (%d,%d), want (3200,3200) — refresh runs even when blocked",
+			p.lastStepX, p.lastStepZ)
+	}
+}
+
+// TestPlayerStep_AxisFallback_XOnly pins NAI-176 D4 + D1 for Player.
 // Direct diagonal blocked, X-only open → step east.
-func TestPlayerStepOnce_AxisFallback_XOnly(t *testing.T) {
+func TestPlayerStep_AxisFallback_XOnly(t *testing.T) {
 	s := newTestServer(t)
 	s.gamemap = gamemap.New(discardLogger())
 	c, _ := newTestClient(t)
@@ -492,11 +499,8 @@ func TestPlayerStepOnce_AxisFallback_XOnly(t *testing.T) {
 	s.gamemap.Pathfinder.Flags.Add(3201, 3201, 0, collision.FlagBlockWalk)
 	p.queueWaypoint(3205, 3205)
 
-	dir, status := p.stepOnce()
+	dir := p.validateAndAdvanceStep()
 
-	if status != stepMoved {
-		t.Fatalf("axis-fallback X: got status=%v, want stepMoved", status)
-	}
 	if dir != int(coordgrid.DirectionEast) {
 		t.Fatalf("axis-fallback X: dir=%d, want East (%d)", dir, coordgrid.DirectionEast)
 	}
@@ -505,31 +509,11 @@ func TestPlayerStepOnce_AxisFallback_XOnly(t *testing.T) {
 	}
 }
 
-// TestPlayerValidateAndAdvanceStep_NoMoveRestrict_ReturnsBlocked pins
-// the wrapper's response to MoveRestrictNoMove: stepDone via cs==nil,
-// wrapper decrements then sees waypointIndex<0 and returns (-1, false).
-// waypointIndex transitions 0 → -1 (legitimate decrement, not a clear).
-func TestPlayerValidateAndAdvanceStep_NoMoveRestrict_ReturnsBlocked(t *testing.T) {
-	s := newTestServer(t)
-	c, _ := newTestClient(t)
-	p := newPlayer(c)
-	p.client.server = s
-	p.x, p.z, p.level = 3200, 3200, 0
-	p.moveRestrict = MoveRestrictNoMove
-	if err := s.addPlayer(p); err != nil {
-		t.Fatalf("addPlayer: %v", err)
-	}
-	p.queueWaypoint(3201, 3200)
-
-	dir, advanced := p.validateAndAdvanceStep()
-
-	if advanced {
-		t.Fatalf("NoMove: got advanced=true (dir=%d), want false", dir)
-	}
-	if p.x != 3200 || p.z != 3200 {
-		t.Fatalf("NoMove: position changed to (%d,%d), want (3200,3200)", p.x, p.z)
-	}
-}
+// (TestPlayerValidateAndAdvanceStep_NoMoveRestrict_ReturnsBlocked retired by
+// 2787f1fb: moveRestrict left PathingEntity and players are unconditionally
+// NORMAL, so the nomove waypoint-clear branch can never fire for a player.
+// The branch is pinned on the NPC side by
+// TestNpcValidateAndAdvanceStep_NoMoveType_ClearsWaypoints.)
 
 // TestValidateDistanceWalked pins M3: a player whose net displacement from its
 // start-of-tick position (lastTickX/Z) exceeds 2 tiles is flagged jump=true so
@@ -572,8 +556,8 @@ func TestProcessValidateDistanceWalked_ExactMoveGate(t *testing.T) {
 	exact.lastTickX, exact.lastTickZ, exact.lastLevel = 3200, 3194, 0 // 6 tiles
 	exact.masks |= MaskExactMove
 
-	s.players.set(moved.pid, moved)
-	s.players.set(exact.pid, exact)
+	s.players.set(moved.slot, moved)
+	s.players.set(exact.slot, exact)
 	s.processValidateDistanceWalked()
 
 	if !moved.jump {
@@ -584,23 +568,22 @@ func TestProcessValidateDistanceWalked_ExactMoveGate(t *testing.T) {
 	}
 }
 
-// TestExactMove_MovesPlayerToEndTile pins TS Player.exactMove
-// (Player.ts:2023-2039 @9aadcec4): after the exact-move fields and the
-// EXACT_MOVE mask are set, the player is put on the END tile with
-// lastStep = (x - 1, z) and tele = true. goscape's ExactMove used to leave
-// the coordinate alone. It is a plain coordinate write at this pin, so the
-// level is untouched.
-func TestExactMove_MovesPlayerToEndTile(t *testing.T) {
+// TestExactMove_TeleportsToEndThenSetsMask pins the rev-274 exactMove
+// ordering (TS Player.exactMove @dee467c8): the player teleports to the
+// END tile FIRST (true tile becomes the end before the mask fields are
+// set), then the exact-move fields + EXACT_MOVE mask are stamped. The old
+// goscape ExactMove never updated the player's coord at all; the new port
+// calls Teleport(eX, eZ, level) at the top.
+func TestExactMove_TeleportsToEndThenSetsMask(t *testing.T) {
 	s := newTestServer(t)
 	c, _ := newTestClient(t)
 	p := newPlayer(c)
 	p.client.server = s
-	p.x, p.z, p.level = 3200, 3300, 1
+	p.x, p.z, p.level = 3200, 3300, 0
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	p.masks = 0
-	p.tele = false
 
 	const sX, sZ = 3200, 3300
 	const eX, eZ = 3205, 3308
@@ -608,18 +591,19 @@ func TestExactMove_MovesPlayerToEndTile(t *testing.T) {
 
 	p.ExactMove(sX, sZ, eX, eZ, begin, finish, dir)
 
-	if p.x != eX || p.z != eZ || p.level != 1 {
-		t.Errorf("player coord after ExactMove: got (%d,%d,%d), want END (%d,%d,1)", p.x, p.z, p.level, eX, eZ)
-	}
-	if p.lastStepX != eX-1 || p.lastStepZ != eZ {
-		t.Errorf("lastStep: got (%d,%d), want (%d,%d)", p.lastStepX, p.lastStepZ, eX-1, eZ)
+	// Player's true tile must be the END after the call (teleport-first).
+	if p.x != eX || p.z != eZ {
+		t.Errorf("player coord after ExactMove: got (%d,%d), want END (%d,%d)", p.x, p.z, eX, eZ)
 	}
 	if !p.tele {
-		t.Error("tele flag: got false, want true")
+		t.Error("tele flag: got false, want true (teleport-first sets it)")
 	}
-	if p.exactStartX != sX || p.exactStartZ != sZ || p.exactEndX != eX || p.exactEndZ != eZ {
-		t.Errorf("exact start/end: got (%d,%d)->(%d,%d), want (%d,%d)->(%d,%d)",
-			p.exactStartX, p.exactStartZ, p.exactEndX, p.exactEndZ, sX, sZ, eX, eZ)
+	// Mask fields still carry start/end/cycle/direction.
+	if p.exactStartX != sX || p.exactStartZ != sZ {
+		t.Errorf("exact start: got (%d,%d), want (%d,%d)", p.exactStartX, p.exactStartZ, sX, sZ)
+	}
+	if p.exactEndX != eX || p.exactEndZ != eZ {
+		t.Errorf("exact end: got (%d,%d), want (%d,%d)", p.exactEndX, p.exactEndZ, eX, eZ)
 	}
 	if p.exactBegin != begin || p.exactFinish != finish || p.exactDir != dir {
 		t.Errorf("exact cycle/dir: got (begin=%d,finish=%d,dir=%d), want (%d,%d,%d)",

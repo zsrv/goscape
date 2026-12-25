@@ -2,6 +2,7 @@ package pack
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -75,8 +76,8 @@ func packDbRowConfigs(
 		name := pf.GetByID(id)
 		if cfg, ok := configs[name]; ok {
 			// Pass 1: find the table line and resolve to *DbTableType. TS
-			// DbRowConfig.ts:93-99 @9aadcec4 keeps looping, so with several
-			// table= lines the last one wins.
+			// DbRowConfig.ts:93-99 keeps looping, so with several table=
+			// lines the last one wins.
 			tableID := -1
 			for _, line := range cfg {
 				if line.Key == "table" {
@@ -100,6 +101,16 @@ func packDbRowConfigs(
 				parts := parseCsv(line.Value.(string))
 				column := parts[0]
 				values := parts[1:]
+				// 2e3bcf43 (upstream 2dc4a811): data lines naming a column
+				// that does not exist on the table now ERROR instead of
+				// being silently dropped. TS DbRowConfig.ts:120-122:
+				//
+				//	if (typeof column === 'undefined' || table.columnNames.indexOf(column) === -1) {
+				//	    throw packStepError(debugname, `Data invalid in row, double-check the column exists: data=${value}`);
+				//	}
+				if !slices.Contains(table.ColumnNames, column) {
+					return nil, packStepError(name, "Data invalid in row, double-check the column exists: data=%s", line.Value.(string))
+				}
 				data = append(data, dbRowDataField{column: column, values: values})
 			}
 
@@ -135,15 +146,14 @@ func packDbRowConfigs(
 
 					pd.P1(uint8(len(fields)))
 					for _, field := range fields {
-						// TS DbRowConfig.ts:151-165 @9aadcec4 walks the values
-						// the line gives, not the column's types: a line with
-						// fewer values than types writes a short tuple without
+						// TS DbRowConfig.ts:155-169 walks the values the line
+						// gives, not the column's types: a line with fewer
+						// values than types writes a short tuple without
 						// complaint, and a value beyond the last type is
 						// looked up with an undefined type — which fails,
 						// except for the literal "null", which
 						// lookupParamValue answers with -1 before it looks at
-						// the type. Go walked the types and indexed past the
-						// end of a short line.
+						// the type.
 						for k, raw := range field.values {
 							invalid := packStepError(name, "Data invalid in row, double-check the reference exists: data=%s,%s",
 								field.column, strings.Join(field.values, ","))

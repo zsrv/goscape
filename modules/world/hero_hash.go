@@ -3,12 +3,12 @@ package world
 import "github.com/zsrv/goscape/pkg/script"
 
 // Hash64 implements script.ActivePlayer: TS Player.hash64, the base-37
-// encoding of the username (PlayerLoading.ts:32 @9aadcec4) — goscape's
+// encoding of the username (PlayerLoading.ts:30 @1d25566c) — goscape's
 // username37. It identifies the account, not the session: unlike UID it
 // does not contain the slot.
 func (p *Player) Hash64() int { return int(p.username37) }
 
-// LookupPlayerByHash64 is TS World.getPlayerByHash64 (World.ts:1721-1728 @9aadcec4):
+// LookupPlayerByHash64 is TS World.getPlayerByHash64 (World.ts @1d25566c):
 // the in-world player with that hash64, or nil. Used by FINDHERO and
 // NPC_FINDHERO to turn a hero-point ledger entry back into a player.
 func (s *Server) LookupPlayerByHash64(hash64 int) script.ActivePlayer {

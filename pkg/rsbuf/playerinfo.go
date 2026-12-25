@@ -6,8 +6,11 @@ import (
 )
 
 // PlayerInfo encodes PLAYER_INFO payloads. One instance per *Buf; its two
-// scratch buffers are reset and reused by every Encode call. A port of TS
-// PlayerInfoEncoder (rsbuf/info.ts:12-267 in the rev-274 tree; see doc.go).
+// scratch buffers are reset and reused by every Encode call. At this pin that
+// is PlayerInfo in the rsbuf crate (info.rs:13-412 on its 244 branch); the
+// code was ported from the crate's later in-tree TypeScript form,
+// PlayerInfoEncoder (rsbuf/info.ts:12-267 at the rev-274 pin) — see the note
+// in buildarea.go.
 type PlayerInfo struct {
 	// buf is the bit-packed half of the packet: the observer's own
 	// movement, one entry per tracked player, then the newly visible
@@ -42,7 +45,7 @@ const (
 // (info.ts:21-49).
 //
 // pos is the write position of the client's output buffer when the packet
-// is built (NetworkPlayer.ts:314 passes `this.client.out.pos`): the budget
+// is built (NetworkPlayer.ts:297 passes `this.client.out.pos`): the budget
 // starts that many bytes down. dx and dz are how far the observer moved on
 // each axis since the last tick and rebuild says it changed level; an
 // observer that jumped further than it can see, or changed level, starts

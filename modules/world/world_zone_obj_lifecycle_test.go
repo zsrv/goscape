@@ -241,7 +241,7 @@ func TestWorldVarsViewAddObj_PublicReceiverLeavesRevealNegOne(t *testing.T) {
 //
 // Both are set when the queue adds the obj to the world, as in TS: the
 // request carries receiver64 (ObjDelayedRequest.ts:8) and World.addObj
-// writes obj.receiver64 / obj.reveal (World.ts:598, 1508-1516 @9aadcec4).
+// writes obj.receiver64 / obj.reveal (World.ts:571, 1486-1493 @1d25566c).
 // The queued obj is a fresh `new Obj(...)` until then. This test used to
 // expect Reveal on the queued obj, where goscape set it early.
 func TestWorldVarsViewEnqueueObjDelayed_ReceiverTargetedSetsReveal100(t *testing.T) {

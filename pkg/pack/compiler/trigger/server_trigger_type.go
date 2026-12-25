@@ -939,8 +939,8 @@ var (
 	ServerTriggerIfButton = &TriggerType{
 		ID:          147,
 		Identifier:  "if_button",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastCom),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastCom),
 	}
 
 	ServerTriggerIfClose = &TriggerType{
@@ -953,89 +953,84 @@ var (
 	ServerTriggerInvButton1 = &TriggerType{
 		ID:          149,
 		Identifier:  "inv_button1",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
-	// if_button1 … if_button5 and if_buttond are the later TypeScript
-	// compiler's. The jar has no such trigger (jar/tables.txt), nor has
-	// Engine-TS at this pin (ServerTriggerType.ts @9aadcec4): they are not in
-	// ServerTriggerTypeAll, and `[if_button1,x:y]` is "'if_button1' is not a
-	// valid trigger type." as in the jar (RUN: testdata/vectors244 r-trg-*).
 	ServerTriggerIfButton1 = &TriggerType{
 		ID:          149,
 		Identifier:  "if_button1",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton2 = &TriggerType{
 		ID:          150,
 		Identifier:  "inv_button2",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton2 = &TriggerType{
 		ID:          150,
 		Identifier:  "if_button2",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton3 = &TriggerType{
 		ID:          151,
 		Identifier:  "inv_button3",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton3 = &TriggerType{
 		ID:          151,
 		Identifier:  "if_button3",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton4 = &TriggerType{
 		ID:          152,
 		Identifier:  "inv_button4",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton4 = &TriggerType{
 		ID:          152,
 		Identifier:  "if_button4",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButton5 = &TriggerType{
 		ID:          153,
 		Identifier:  "inv_button5",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastItem, pointer.LastSlot),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerIfButton5 = &TriggerType{
 		ID:          153,
 		Identifier:  "if_button5",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastItem, pointer.LastSlot),
 	}
 
 	ServerTriggerInvButtonD = &TriggerType{
 		ID:          154,
 		Identifier:  "inv_buttond",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
-		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
 	}
 
 	ServerTriggerIfButtonD = &TriggerType{
 		ID:          154,
 		Identifier:  "if_buttond",
-		SubjectMode: NewModeType(typ.ScriptVarComponent, true, true),
+		SubjectMode: NewModeType(typ.ScriptVarComponent, false, false),
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.LastSlot, pointer.LastTargetSlot),
 	}
 
@@ -1046,18 +1041,6 @@ var (
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer),
 	}
 
-	// ai_walktrigger: in the jar's ServerTriggerType (RUN: java/DumpCompiler
-	// over the jar, tools/compilerdiff/jar/tables.txt — id 156, any name as
-	// subject, active_npc) and in Engine-TS's (ServerTriggerType.ts:150
-	// @9aadcec4, AI_WALKTRIGGER = 156). goscape's table lacked it: a script
-	// `[ai_walktrigger,x]` was "'ai_walktrigger' is not a valid trigger type."
-	ServerTriggerAIWalkTrigger = &TriggerType{
-		ID:          156,
-		Identifier:  "ai_walktrigger",
-		SubjectMode: ModeName,
-		Pointers:    pointer.NewPointerSet(pointer.ActiveNpc),
-	}
-
 	ServerTriggerLogin = &TriggerType{
 		ID:          157,
 		Identifier:  "login",
@@ -1065,13 +1048,16 @@ var (
 		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer),
 	}
 
+	// ServerTriggerLogout takes no return value. @lostcityrs/runescript 0.9.7
+	// dropped the boolean return that 0.9.6 required; Content 687b6a1a1
+	// rewrote logout.rs2 from `[logout,_]()(boolean)` + `return(true)` to a
+	// bare `[logout,_]` to match. The engine never read it — World.ts:780-790
+	// @1d25566c executes the script and discards the result.
 	ServerTriggerLogout = &TriggerType{
-		ID:           158,
-		Identifier:   "logout",
-		SubjectMode:  ModeNone,
-		AllowReturns: true,
-		Returns:      typ.PrimitiveBoolean,
-		Pointers:     pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer),
+		ID:          158,
+		Identifier:  "logout",
+		SubjectMode: ModeNone,
+		Pointers:    pointer.NewPointerSet(pointer.ActivePlayer, pointer.PActivePlayer),
 	}
 
 	ServerTriggerTutorial = &TriggerType{
@@ -1168,13 +1154,13 @@ var ServerTriggerTypeAll = []*TriggerType{
 	ServerTriggerSoftTimer, ServerTriggerTimer, ServerTriggerAiTimer,
 	ServerTriggerOpHeld1, ServerTriggerOpHeld2, ServerTriggerOpHeld3, ServerTriggerOpHeld4, ServerTriggerOpHeld5, ServerTriggerOpHeldU, ServerTriggerOpHeldT,
 	ServerTriggerIfButton, ServerTriggerIfClose,
-	ServerTriggerInvButton1,
-	ServerTriggerInvButton2,
-	ServerTriggerInvButton3,
-	ServerTriggerInvButton4,
-	ServerTriggerInvButton5,
-	ServerTriggerInvButtonD,
-	ServerTriggerWalkTrigger, ServerTriggerAIWalkTrigger, ServerTriggerLogin, ServerTriggerLogout, ServerTriggerTutorial,
+	ServerTriggerInvButton1, ServerTriggerIfButton1,
+	ServerTriggerInvButton2, ServerTriggerIfButton2,
+	ServerTriggerInvButton3, ServerTriggerIfButton3,
+	ServerTriggerInvButton4, ServerTriggerIfButton4,
+	ServerTriggerInvButton5, ServerTriggerIfButton5,
+	ServerTriggerInvButtonD, ServerTriggerIfButtonD,
+	ServerTriggerWalkTrigger, ServerTriggerLogin, ServerTriggerLogout, ServerTriggerTutorial,
 	ServerTriggerAdvanceStat, ServerTriggerMapZone, ServerTriggerMapZoneExit,
 	ServerTriggerZone, ServerTriggerZoneExit, ServerTriggerChangeStat,
 	ServerTriggerAiSpawn, ServerTriggerAiDespawn,

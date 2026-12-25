@@ -5,7 +5,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/gamemap"
-	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/telemetry"
@@ -128,28 +127,16 @@ func TestTilePositionEnvelopeCarriesOrigin(t *testing.T) {
 }
 
 // TestMouseMoveEnvelopeCarriesOrigin covers handler_event_tracking.go, the
-// EVENT_TRACKING (opcode 217) site that emits the MouseMoveEvent envelope on
-// this revision. The gates mirror TestHandleEventTrackingHappyPathRecords: an
-// active tracking window, submitInput on, and room under the per-session
-// byte cap — the emit sits past all three, inside the handler's existing
-// guard chain.
+// module's only PlayerInputEnvelope site.
 func TestMouseMoveEnvelopeCarriesOrigin(t *testing.T) {
 	s, cap := newOriginServer(t)
 	p, _ := newTestPlayer(t)
 	p.client.server = s
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	installRecordingBridges(s)
-	p.input = &InputTracking{player: p}
-	p.input.startTrackingAt = 0
-	p.input.endTrackingAt = 1000
+	p.input = &InputTracking{player: p, endTrackingAt: 1000}
 	p.submitInput = true
-	s.cfg.NodeLimitBytesPerTrackingSession = 50000
 
 	if _, err := handleEventTracking(p, []byte{0x01, 0x02}); err != nil {
 		t.Fatalf("handleEventTracking: %v", err)
-	}
-	if got := len(p.input.recordedBlobs); got != 1 {
-		t.Fatalf("recordedBlobs: got %d, want 1 (the emit site sits past Record)", got)
 	}
 	envs := cap.snapshotPlayerInput()
 	if len(envs) != 1 {

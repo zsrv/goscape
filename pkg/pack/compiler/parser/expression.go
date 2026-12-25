@@ -1,8 +1,8 @@
 package parser
 
 import (
+	"fmt"
 	"strconv"
-	"strings"
 	"unicode/utf16"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -14,38 +14,24 @@ import (
 // precedence-climber land in T9; T8 covers literals, variables, and
 // bare-identifier subset plus joined-string-collapse.
 func (p *Parser) parseExpression() ast.Expression {
-	// A token of the grammar's `identifier` rule that is also a literal — a
-	// hex number, a coord, true / false, null — names a command where a call
-	// follows it: `expression` tries `call` before `literal`, and nothing but
-	// a call can put a `(` after one of these. RUN (testdata/vectors244
-	// r-idcall-*): `0x10(1);` is "'0x10' cannot be resolved to a command.",
-	// `0_50_50_1_1*()(1)` a star call. goscape read the literal and reported
-	// the `(` as a syntax error.
-	switch p.ts.LA(1) {
-	case lexer.HEX_LITERAL, lexer.COORD_LITERAL, lexer.BOOLEAN_LITERAL, lexer.NULL_LITERAL:
-		call := p.ts.LA(2) == lexer.LPAREN
-		if !call && p.ts.LA(2) == lexer.MUL && p.ts.LA(3) == lexer.LPAREN {
-			p.speculate(func() {
-				p.ts.Consume() // the name
-				call = p.starCallAhead()
-			})
+	// `call : identifier LPAREN … | identifier MUL LPAREN … RPAREN LPAREN …`,
+	// and a hex, boolean, null or coord literal is an identifier too: with an
+	// argument list behind it, it is the name of a command (`true(1)` is
+	// "'true' cannot be resolved to a command." in the reference, RUN).
+	if isIdentifierStart(p.ts.LA(1)) && (p.ts.LA(2) == lexer.LPAREN || p.ts.LA(2) == lexer.MUL && p.starCallAt(p.ts.LT(2))) {
+		name := p.parseIdentifier()
+		if name == nil {
+			return nil
 		}
-		if call {
-			name := p.parseIdentifier()
-			if name == nil {
-				return nil
-			}
-			if p.ts.LA(1) == lexer.LPAREN {
-				return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
-			}
-			p.ts.Consume() // MUL
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
+		star := p.ts.LA(1) == lexer.MUL
+		if star {
+			p.ts.Consume()
 		}
-		p.afterLiteralName = p.ts.LT(2).Index // see followsLiteralName
+		return exprOrNil(p.parseCommandCallTail(name, star))
 	}
 	switch p.ts.LA(1) {
 	// Literals
-	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL:
+	case lexer.INTEGER_LITERAL, lexer.HEX_LITERAL, lexer.BIN_LITERAL:
 		return exprOrNil(p.parseIntegerLiteral())
 	case lexer.COORD_LITERAL:
 		return exprOrNil(p.parseCoordLiteral())
@@ -86,13 +72,6 @@ func (p *Parser) parseExpression() ast.Expression {
 		if name == nil {
 			return nil
 		}
-		if p.ts.LA(1) == lexer.LPAREN {
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, false))
-		}
-		if p.ts.LA(1) == lexer.MUL && p.ts.LA(2) == lexer.LPAREN && p.starCallAhead() {
-			p.ts.Consume() // MUL
-			return exprOrNil(p.parseCommandCallTail(name /*star=*/, true))
-		}
 		return name
 	}
 
@@ -100,75 +79,25 @@ func (p *Parser) parseExpression() ast.Expression {
 	return nil
 }
 
-// starCallAhead reports whether the `*(` at LA(1), LA(2), after a name, begins
-// the two argument lists of a star command or is the multiplication sign after
-// an identifier.
+// starCallAt reports whether the MUL token tok is the `*` of a star
+// command's call,
 //
-// The jar this pin runs parses with ANTLR on (the ATN of its generated
-// RuneScriptParser, dumped)
+//	identifier MUL LPAREN expressionList? RPAREN LPAREN expressionList? RPAREN
 //
-//	expression : parenthesis | calc | call | … | identifier ;
-//	call       : identifier '*' '(' expressionList? ')' '(' expressionList? ')'
-//	           | identifier '(' expressionList? ')' | … ;
-//	arithmetic : '(' arithmetic ')' | expression | arithmetic op arithmetic ;
-//
-// and at the name ANTLR has two readings — a call, or an identifier followed
-// by whatever may follow an expression anywhere, which for `*` is the rest of
-// an arithmetic — and reads on until one of them cannot go on:
-//
-//   - the call goes on through `* ( expressionList? ) (`;
-//   - the identifier goes on through `* ( arithmetic )`.
-//
-// It takes the star command when the identifier reading fails first — a `,`
-// or nothing between the parentheses, or the `(` of the second list — and
-// the identifier when the call fails first or both fail at one token. Then
-// the `*` is the operator inside calc and a syntax error anywhere else.
-//
-// RUN against the jar (testdata/vectors244 n-star-*, o-star-*):
-//
-//	foo*(1);                  "mismatched input '*' expecting ';'" at the `*`
-//	calc(foo*(1))             the type checker's "Operator '*' cannot be applied to 'proc', 'int'."
-//	foo*(1 2)(3);             at the `*` again: both readings fail at the `2`
-//	foo*(1,)(3);              a star command, refused at the `)` after the comma
-//	calc(foo*(1, 2))          a star command, "missing '(' at ')'" where the second list should be
-//
-// goscape committed to the star command at `*(` and reported the missing
-// second list, at the token after the first.
-func (p *Parser) starCallAhead() bool {
-	at := p.ts.Index()
-	if star, ok := p.starAhead[at]; ok {
-		return star
-	}
-	// the call: `* ( expressionList? ) (`
-	callFail := p.speculate(func() {
-		p.ts.Consume() // MUL
-		p.ts.Consume() // LPAREN
-		// the first list may be empty: `name*()(…)`
-		if p.ts.LA(1) != lexer.RPAREN && p.parseExpressionList() == nil {
-			return
+// rather than a multiplication sign after a name: the answer the reference's
+// parser comes to, worked out for the whole file by tagStarCalls.
+func (p *Parser) starCallAt(tok *lexer.Token) bool {
+	if p.starCalls == nil {
+		p.starCalls = map[int]bool{}
+		seen, types := p.seenTokens()
+		tagged, _ := tagStarCalls(types)
+		for i, t := range tagged {
+			if t == starCall {
+				p.starCalls[seen[i].Index] = true
+			}
 		}
-		if _, ok := p.consumeIf(lexer.RPAREN); !ok {
-			p.reportError(p.ts.LT(1), "expected RPAREN to close command args but found %s", p.ts.LA(1))
-			return
-		}
-		if p.ts.LA(1) != lexer.LPAREN {
-			p.reportError(p.ts.LT(1), "expected LPAREN after `*` for star command but found %s", p.ts.LA(1))
-		}
-	})
-	star := callFail < 0
-	if !star {
-		// the identifier: `* ( arithmetic )`
-		arithFail := p.speculate(func() {
-			p.ts.Consume() // MUL
-			p.parseArithmeticAtom()
-		})
-		star = arithFail >= 0 && arithFail < callFail
 	}
-	if p.starAhead == nil {
-		p.starAhead = map[int]bool{}
-	}
-	p.starAhead[at] = star
-	return star
+	return p.starCalls[tok.Index]
 }
 
 // parseCommandCallTail parses the LPAREN expressionList? RPAREN (one or
@@ -179,24 +108,9 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 		p.reportError(p.ts.LT(1), "expected LPAREN after command name but found %s", p.ts.LA(1))
 		return nil
 	}
-	// The jar's tree builder reads a star call's SECOND list first: of two
-	// literals it cannot read, one in each list, the second list's is the
-	// one it throws on. RUN (testdata/vectors244 r-starthrow-*):
-	// `foo*(2147483648)(99999999999)` ends in NumberFormatException: For
-	// input string: "99999999999".
-	thrownBefore := p.builderThrow
 	args := p.parseExpressionList()
 	if args == nil {
 		return nil
-	}
-	thrownInFirst := p.builderThrow
-	if star && thrownBefore == nil {
-		p.builderThrow = nil
-		defer func() {
-			if p.builderThrow == nil {
-				p.builderThrow = thrownInFirst
-			}
-		}()
 	}
 	rparen1, ok := p.consumeIf(lexer.RPAREN)
 	if !ok {
@@ -220,17 +134,6 @@ func (p *Parser) parseCommandCallTail(name *ast.Identifier, star bool) *ast.Comm
 			return nil
 		}
 		endTok = rparen2
-		// The jar's tree builder takes the two lists by their index among
-		// the lists PRESENT in the parse tree (`expressionList(0)`,
-		// `expressionList(1)`), and an empty `()` has no list: after an
-		// empty first pair the second pair's list is list 0 — the call's
-		// arguments — and there is no second list. RUN (testdata/vectors244
-		// r-star2-*): `mes*()("a")` compiles to mes("a"), `add*()(1, 2)` to
-		// add(1, 2), and `queue*()(q, 1)` is the queue with no arguments for
-		// the queued script. goscape kept the lists by their parentheses.
-		if len(args) == 0 && len(args2) > 0 {
-			args, args2 = args2, args
-		}
 	}
 	startLoc := name.SrcLoc
 	return &ast.CommandCallExpression{
@@ -340,11 +243,7 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 		p.reportError(p.ts.LT(1), "expected LPAREN after calc but found %s", p.ts.LA(1))
 		return nil
 	}
-	// the calc's own parentheses are no open question: operators inside
-	// them say nothing about a `(` group around the calc
-	p.groups = append(p.groups, groupCalc)
 	arith := p.parseArithmetic()
-	p.groups = p.groups[:len(p.groups)-1]
 	if arith == nil {
 		return nil
 	}
@@ -359,132 +258,60 @@ func (p *Parser) parseCalcExpression() *ast.CalcExpression {
 	}
 }
 
-// NumberFormatException is the java.lang.NumberFormatException the compiler
-// this pin runs dies with on a number it cannot read. The jar's AstBuilder
-// converts a literal with Kotlin's String.toInt / toLong(16) and catches
-// nothing (RuneScriptKt AstBuilder.visitIntegerLiteral / visitCoordLiteral;
-// RUN: `return(2147483648);` ends the jar with
-//
-//	Exception in thread "main" java.lang.NumberFormatException: For input string: "2147483648"
-//	    at ...AstBuilder.visitIntegerLiteral(AstBuilder.kt:309)
-//
-// and exit status 1, no diagnostic printed — not even the ones other sources
-// would have had). The parser panics with it once the source is parsed (see
-// Parser.astBuilder: the jar builds its tree only for a source without a
-// syntax error); ServerScriptCompiler.Run returns the panic as an
-// *InternalError, so the compile fails the same way: with this text and
-// without a source position.
-type NumberFormatException struct {
-	Input string // the text handed to Integer.parseInt / Long.parseLong
-	Radix int
-}
-
-// Error is the JVM's line for the exception: class name, then the message
-// NumberFormatException.forInputString builds (the radix is named unless it
-// is 10).
-func (e *NumberFormatException) Error() string {
-	msg := `java.lang.NumberFormatException: For input string: "` + e.Input + `"`
-	if e.Radix != 10 {
-		msg += " under radix " + strconv.Itoa(e.Radix)
-	}
-	return msg
-}
-
-// IllegalStateException is a java.lang.IllegalStateException of the jar's
-// AstBuilder — Kotlin's error(message) — as NumberFormatException above is
-// its java.lang.NumberFormatException.
-type IllegalStateException struct {
-	Message string
-}
-
-// Error is the JVM's line for the exception: class name, then the message.
-func (e *IllegalStateException) Error() string {
-	return "java.lang.IllegalStateException: " + e.Message
-}
-
-// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL.
+// parseIntegerLiteral handles INTEGER_LITERAL / HEX_LITERAL / BIN_LITERAL.
+// Mirrors TS AstBuilder.visitIntegerLiteral / visitHexLiteral /
+// visitBinLiteral (AstBuilder.ts:297-307 @ runescript 0.9.7): the literal is
+// kept as text plus radix, `0x` / `0b` stripped. Its value — and whether it
+// fits its type — is decided by type checking, so a literal of any length
+// parses.
 func (p *Parser) parseIntegerLiteral() *ast.IntegerLiteral {
 	tok := p.consume()
-	lit := &ast.IntegerLiteral{SrcLoc: tok.Source}
-	p.astBuilder(func() { lit.Value = decodeIntegerLiteralText(tok.Type, tok.Text) })
-	return lit
-}
-
-// decodeIntegerLiteralText converts a lexer integer-literal token's text into
-// an int32 the way the jar's AstBuilder.visitIntegerLiteral does:
-//
-//	if (text.length > 1 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
-//	    return IntegerLiteral(ctx.location, text.substring(2).toLong(16).toInt())
-//	return IntegerLiteral(ctx.location, text.toInt())
-//
-// A decimal literal is Integer.parseInt of the whole text: outside the int
-// range it throws. A hex literal is Long.parseLong of the digits, cut to its
-// low 32 bits: `0xffffffff` is -1, `0x100000000` is 0 and only a value past
-// 0x7fffffffffffffff throws. All RUN (testdata/vectors244 p-int-*, y-big-*).
-// It panics with a *NumberFormatException where the jar throws one.
-func decodeIntegerLiteralText(tt lexer.TokenType, text string) int32 {
-	if tt == lexer.HEX_LITERAL {
-		n, err := strconv.ParseInt(text[2:], 16, 64)
-		if err != nil {
-			panic(&NumberFormatException{Input: text[2:], Radix: 16})
-		}
-		return int32(n)
+	switch tok.Type {
+	case lexer.HEX_LITERAL:
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixHexadecimal}
+	case lexer.BIN_LITERAL:
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text[2:], Radix: ast.RadixBinary}
+	default: // INTEGER_LITERAL
+		return &ast.IntegerLiteral{SrcLoc: tok.Source, Value: tok.Text, Radix: ast.RadixDecimal}
 	}
-	return javaParseInt(text)
 }
 
-// javaParseInt is Integer.parseInt(text) for a run of digits with an optional
-// leading '-': the value, or the jar's NumberFormatException as a panic.
-func javaParseInt(text string) int32 {
-	n, err := strconv.ParseInt(text, 10, 32)
-	if err != nil {
-		panic(&NumberFormatException{Input: text, Radix: 10})
-	}
-	return int32(n)
-}
-
-// parseCoordLiteral handles COORD_LITERAL as the jar's
-// AstBuilder.visitCoordLiteral does:
-//
-//	val parts = text.split('_').map { it.toInt() }
-//	val x = parts[1] shl 6 or parts[3] and 0x3FFF
-//	val z = parts[2] shl 6 or parts[4] and 0x3FFF
-//	val y = parts[0] and 0x3
-//	val packed = z or (x shl 14) or (y shl 28)
-//
-// `shl`, `or` and `and` are Kotlin infix functions: one precedence, applied
-// left to right, so the mask covers the whole of x and z —
-// ((parts[1] shl 6) or parts[3]) and 0x3FFF — and a map square past 255 loses
-// its high bits. The TypeScript compiler of the later pins wrote the same
-// line with `<<`, `|` and `&`, where `&` binds first and only the local part
-// is masked; goscape had that form. RUN: `0_256_256_63_63` is 1032255 in the
-// jar (goscape wrote 269467711) and `9_999_999_99_99` 511244771
-// (testdata/vectors244 n-norm-28, -29). A part outside the int range is the
-// NumberFormatException of its own text (n-norm-32).
+// parseCoordLiteral handles COORD_LITERAL. Bit-packs per TS
+// AstBuilder.visitCoordLiteral lines 306-316.
 func (p *Parser) parseCoordLiteral() *ast.CoordLiteral {
 	tok := p.consume()
-	var parts []int32
-	if !p.astBuilder(func() { parts = splitCoordParts(tok.Text) }) {
-		return &ast.CoordLiteral{SrcLoc: tok.Source}
+	parts, err := splitCoordParts(tok.Text)
+	if err != nil {
+		p.reportError(&tok, "invalid coord literal %q: %v", tok.Text, err)
+		return nil
 	}
 	if len(parts) != 5 {
 		p.reportError(&tok, "coord literal %q must have 5 underscore-separated parts", tok.Text)
 		return nil
 	}
-	x := ((parts[1] << 6) | parts[3]) & 0x3fff
-	z := ((parts[2] << 6) | parts[4]) & 0x3fff
+	x := (parts[1] << 6) | (parts[3] & 0x3fff)
+	z := (parts[2] << 6) | (parts[4] & 0x3fff)
 	y := parts[0] & 0x3
-	packed := z | (x << 14) | (y << 28)
+	packed := int32(z | (x << 14) | (y << 28))
 	return &ast.CoordLiteral{SrcLoc: tok.Source, Value: packed}
 }
 
 // splitCoordParts splits "A_B_C_D_E" into [A, B, C, D, E] as ints.
-func splitCoordParts(text string) []int32 {
-	var out []int32
-	for seg := range strings.SplitSeq(text, "_") {
-		out = append(out, javaParseInt(seg))
+func splitCoordParts(text string) ([]int32, error) {
+	out := []int32{}
+	start := 0
+	for i := 0; i <= len(text); i++ {
+		if i == len(text) || text[i] == '_' {
+			seg := text[start:i]
+			n, err := strconv.ParseInt(seg, 10, 32)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, int32(n))
+			start = i + 1
+		}
 	}
-	return out
+	return out, nil
 }
 
 // parseBooleanLiteral handles BOOLEAN_LITERAL.
@@ -498,37 +325,39 @@ func (p *Parser) parseBooleanLiteral() *ast.BooleanLiteral {
 func (p *Parser) parseCharacterLiteral() *ast.CharacterLiteral {
 	tok := p.consume()
 	if len(tok.Text) < 2 {
-		p.reportLexical(&tok, "invalid character literal %q: too short", tok.Text)
+		p.reportError(&tok, "invalid character literal %q: too short", tok.Text)
 		return nil
 	}
 	inner := tok.Text[1 : len(tok.Text)-1]
 	cleaned, err := unescapeStringPart(inner)
 	if err != nil {
-		p.reportLexical(&tok, "invalid character literal %q: %v", tok.Text, err)
+		p.reportError(&tok, "invalid character literal %q: %v", tok.Text, err)
 		return nil
 	}
 	runes := []rune(cleaned)
 	if len(runes) != 1 {
 		// a token the lexer already reported (no closing quote, or nothing
-		// between the quotes); the jar's lexer makes no token of it
-		p.reportLexical(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
+		// between the quotes); the reference's lexer makes no token of it
+		p.reportError(&tok, "invalid character literal %q: cleaned text %q is not exactly 1 char", tok.Text, cleaned)
 		return nil
 	}
-	// The jar's AstBuilder.visitCharacterLiteral throws unless the cleaned
-	// text is one char — one UTF-16 unit, which a character outside the BMP
-	// is not, though the lexer takes it for a char literal (it reads code
-	// points). RUN (testdata/vectors244 n-chr-03, o-chr-10): `def_char $c =
-	// '😀';` and `'𐀀'` end the compile in
+	// AstBuilder.visitCharacterLiteral in the bundled runescript 0.9.7:
+	// `if (cleaned.length !== 1) throw Error(`invalid character literal:
+	// text=${text}, cleaned=${cleaned}`)`. The length is in UTF-16 units, so
+	// the one character the lexer lets through that fails here is one outside
+	// the BMP (RUN: `def_char $c = '😀';` ends the compile in that throw).
 	//
-	//	java.lang.IllegalStateException: invalid character literal: text='😀', cleaned=😀
-	//
-	// while U+FFFF compiles (65535). As every throw of the tree builder, it
-	// waits for the end of the parse (see astBuilder).
-	p.astBuilder(func() {
-		if utf16.RuneLen(runes[0]) != 1 {
-			panic(&IllegalStateException{Message: "invalid character literal: text=" + tok.Text + ", cleaned=" + cleaned})
-		}
-	})
+	// The throw is the tree builder's, and the reference builds a file's tree
+	// only when its parser reported no syntax error (ScriptParser.invokeParser:
+	// `if (parser.numberOfSyntaxErrors > 0) return null`): beside a parser
+	// syntax error anywhere in the file the literal is never looked at and
+	// the file is rejected for the syntax error; beside a lexer error alone
+	// the tree is built and the throw stands. So it is only noted here
+	// (BuilderThrow); the parse phase raises it when the file has no parser
+	// syntax error. goscape used to panic on the spot.
+	if utf16.RuneLen(runes[0]) != 1 && p.builderThrow == "" {
+		p.builderThrow = fmt.Sprintf("invalid character literal: text=%s, cleaned=%s", tok.Text, cleaned)
+	}
 	return &ast.CharacterLiteral{SrcLoc: tok.Source, Value: cleaned}
 }
 
@@ -671,11 +500,7 @@ func (e errUnsupportedEscape) Error() string {
 func (p *Parser) parseLocalVariableOrArray() *ast.LocalVariableExpression {
 	startTok := p.ts.LT(1)
 	p.ts.Consume() // DOLLAR
-	// a local or an array: undecided at the name, as a declaration is (RUN
-	// testdata/vectors244 r-hashord-*: `mes($ $y #` reports the `#` first)
-	p.deciding++
 	name := p.parseAdvancedIdentifier()
-	p.deciding--
 	if name == nil {
 		return nil
 	}

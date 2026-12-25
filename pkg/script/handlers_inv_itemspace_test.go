@@ -8,7 +8,7 @@ import (
 )
 
 // TestInvItemSpace2_TSVectors pins INV_ITEMSPACE2 to TS Player.invItemSpace
-// (Player.ts:1585-1607) as called from InvOps.ts:307-320. The want column is
+// (Player.ts:1624-1646) as called from InvOps.ts:306-319. The want column is
 // `player.invItemSpace(inv, obj, count, size) | 0` evaluated under bun, with
 // Inventory.ts and the Player inventory methods sliced verbatim from the pin,
 // against the 28-slot "main" inventory: `filled` slots hold one sword each
@@ -78,8 +78,8 @@ func TestInvItemSpace2_TSVectors(t *testing.T) {
 				t.Errorf("INV_ITEMSPACE2: got %d, want %d", got, c.want)
 			}
 
-			// INV_ITEMSPACE is the same call compared with 0 (InvOps.ts:303),
-			// behind a size range check (InvOps.ts:299-301).
+			// INV_ITEMSPACE is the same call compared with 0 (InvOps.ts:302),
+			// behind a size range check (InvOps.ts:298-300).
 			st, err = execInvOp(OpInvItemSpace, []int{testInvMain, c.obj, c.count, c.size}, build(), mc, nil)
 			if c.size < 0 || c.size > 28 {
 				if err == nil {
@@ -102,7 +102,7 @@ func TestInvItemSpace2_TSVectors(t *testing.T) {
 }
 
 // TestInvItemSpace2_CountZeroShortCircuits: both ops push 0 for count 0
-// before any validator runs (InvOps.ts:290-293, 309-312) — an unregistered
+// before any validator runs (InvOps.ts:289-292, 309-312) — an unregistered
 // inv and obj are not reported.
 func TestInvItemSpace2_CountZeroShortCircuits(t *testing.T) {
 	for _, op := range []Opcode{OpInvItemSpace, OpInvItemSpace2} {

@@ -4,14 +4,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 	util "github.com/zsrv/goscape/pkg/util/jstring"
-
 	"github.com/zsrv/goscape/pkg/zone"
 )
 
@@ -129,6 +127,16 @@ func nai128CacheFixture(t *testing.T) (*Server, string) {
 // TestNAI128_RatLootCascade is the Stage-1 binding probe for NAI-128.
 // See docs/superpowers/specs/2026-05-08-nai-128-rat-loot-cascade-investigation-design.md.
 func TestNAI128_RatLootCascade(t *testing.T) {
+	// rev-274 T21: this test executes script bytecode from the rev-274
+	// reference cache (ref244CacheDir → Server244-ref) through the VM. The
+	// cache is packed with the rev-274 opcode numbering, so its script.dat
+	// bytecode matches the rev-274 dispatch table. (The deferral at T6 was
+	// for the now-resolved 254-cache-vs-274-enum mismatch: the rev-274
+	// ScriptOpcode enum inserts 4 ops mid-enum — MAP_LOC, MINIMAP_TOGGLE,
+	// SET_SKILL_LEVEL, NPC_DESTINATION — shifting every implicitly-numbered
+	// opcode after each insertion point, so 254-compiled bytecode was being
+	// reinterpreted by the 274 dispatch table. Repinning to the 274 cache
+	// closes the gap; mirrors the rev-254 A17 cache-convergence precedent.)
 	s, skip := nai128CacheFixture(t)
 	if skip != "" {
 		t.Skipf("cache unavailable: %s", skip)
@@ -154,12 +162,12 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	rat := NewNpc(1, ratTypeID, 3094, 3106, 0, ratType)
 	rat.server = s
 
-	// Spawn a player adjacent to the rat.
+	// Spawn a player adjacent to the rat. It needs a name: the rat's hero
+	// points are kept by hash64, the base-37 username (NpcOps.ts:494
+	// @1d25566c), and a nameless player's 0 is not a usable key.
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 	p.x, p.z, p.level = 3094, 3107, 0
-	// Hero points are keyed by the account hash (username37), as in TS; give
-	// the fixture player one so the ledger entry is not the empty key.
 	p.username = "ratkiller"
 	p.username37 = util.ToBase37(p.username)
 
@@ -180,7 +188,7 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	// Register the player with the server before crediting heroPoints.
-	// addPlayer assigns p.pid, p.uid=composeUID(username37, slot), and
+	// addPlayer assigns p.slot, p.uid=composeUID(username37, slot), and
 	// adds to s.players with active=true. Required so
 	// downstream NPC_FINDHERO -> LookupPlayerByHash64 resolves the
 	// player at T5 (controller pre-flight: tut_giant_rat.rs2:6 gates
@@ -196,9 +204,9 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	//
 	// The component loggers are derived from the base logger once
 	// (initChildLoggers), so replacing s.log alone leaves s.logScript on the
-	// old one. The G4 queuefire probe and the "NPC script error"
+	// old one. The G4 queuefire probe and the "npc script execute error"
 	// warning are both written to s.logScript - they moved there in the
-	// logging sweep (cd135b86) and this test was not re-pointed, so from then
+	// logging sweep (95fe57c0) and this test was not re-pointed, so from then
 	// on it could see neither.
 	rec := &capturingHandler{}
 	s.log = slog.New(rec)
@@ -206,9 +214,9 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 
 	// Simulate the state player_melee_attack would leave: rat ledger
 	// credited with the player's hash64 (TS `npc.heroPoints.addHero(
-	// state.activePlayer.hash64, ...)`, NpcOps.ts:428 @9aadcec4), and
-	// ai_queue2 enqueued with the damage value. Per spec §4 plan-vs-spec
-	// divergence note, this bypasses the RNG-bound hit-roll branch.
+	// state.activePlayer.hash64, ...)`, NpcOps.ts:494), and ai_queue2
+	// enqueued with the damage value. Per spec §4 plan-vs-spec divergence
+	// note, this bypasses the RNG-bound hit-roll branch.
 	const damage = 5
 	rat.heroPoints.AddHero(p.Hash64(), damage)
 	rat.EnqueueScriptForTrigger(script.TriggerAiQueue2, 0, damage)
@@ -242,23 +250,62 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	t.Run("AiQueueCascade", func(t *testing.T) {
-		// The first processNpcQueue call fires ai_queue2, which runs
-		// npc_default_damage and calls NPC_QUEUE(3,0,0); the new entry lands
-		// at the end of n.queue with Delay=0.
+		// The cascade takes two npc turns, as it does in TS.
+		//
+		// Turn 1: ai_queue2 fires and runs ~npc_default_damage, which
+		// takes the rat to 0 hp and does npc_queue(3, 0, 0). That request
+		// is NOT run in the same pass: TS Npc.processQueue walks
+		// `this.queue.all()` (Npc.ts:561-582 @1d25566c), and LinkList.all
+		// has already taken its cursor past the entry it is yielding
+		// (LinkList.ts:46-54, 97-111) - past the only entry, that is the
+		// end of the list, and a request added behind it is not seen.
+		//
+		// Checked by running the TS: Linkable, LinkList, NpcQueueRequest and
+		// Npc.enqueueScript / processQueue lifted verbatim, with a queue
+		// holding ai_queue2 alone, gave
+		//
+		//	turn 1: fired [ai_queue2], pending [q3(delay=0)]
+		//	turn 2: fired [ai_queue3], pending []
+		//
+		// (With another request queued behind ai_queue2 the same run fires
+		// all three in turn 1 - the "speedup quirk".) This sub-test used to
+		// expect both in one processNpcQueue call, which is what goscape did
+		// until its queues got the cursor semantics (7d6eed3c).
 		s.processNpcQueue(rat)
-		// ai_queue3 is queued by the ai_queue2 script while ai_queue2 is the
-		// LAST entry being visited, so TS's LinkList cursor does not reach
-		// it in that pass (Npc.processQueue, Npc.ts:550 @9aadcec4; see
-		// linkListWalk): it fires on the npc's next turn. Run that pass.
+
+		// Cascade link 1: NPC_DAMAGE (called inside ~npc_default_damage)
+		// must have decremented HP to 0.
+		if hp := rat.levels[objtype.NpcStatHitpoints]; hp != 0 {
+			t.Errorf("rat HP after one processNpcQueue = %d; want 0 (binding candidate B/C: NPC_DAMAGE handler bug or [ai_queue2,_] not dispatching)", hp)
+		}
+		// Cascade link 2: ai_queue3 is queued, with the delay it was given,
+		// and has not run.
+		if len(rat.queue) != 1 || rat.queue[0].Trigger != script.TriggerAiQueue3 || rat.queue[0].Delay != 0 {
+			t.Errorf("rat.queue after turn 1: want exactly [ai_queue3 delay=0]")
+			for i, req := range rat.queue {
+				t.Logf("  rat.queue[%d]: Trigger=%v Delay=%d LastInt=%d", i, req.Trigger, req.Delay, req.LastInt)
+			}
+		}
+		if rat.activeScript != nil {
+			t.Errorf("turn 1 left a suspended script (%q): ai_queue3 must not have started", rat.activeScript.Script.Name)
+		}
+
+		// Turn 2: ai_queue3 fires. It gosubs into [proc,npc_death], which
+		// suspends (NPC_ARRIVEDELAY, then NPC_DELAY) with delayedUntil set
+		// on the NPC; n.turn() resumes it when currentTick>=delayedUntil.
 		s.currentTick++
-		s.processNpcQueue(rat)
-		// Drive multi-tick to completion: ai_queue3 gosubs into
-		// [proc,npc_death] which contains NPC_ARRIVEDELAY (PC 4) and
-		// NPC_DELAY (PC 30). Both suspend the script with delayedUntil
-		// set on the NPC. n.turn() resumes when currentTick>=delayedUntil.
-		// Without this loop, the cascade halts at NPC_ARRIVEDELAY before
-		// reaching NPC_FINDHERO and the obj_add calls in ai_queue3.
-		// Bound: 16 ticks (worst-case 2 suspends × ~8 ticks each).
+		rat.turn(s)
+		if len(rat.queue) != 0 {
+			t.Errorf("rat.queue len after turn 2 = %d; want 0 (ai_queue3 fires on the turn after it was queued)", len(rat.queue))
+			for i, req := range rat.queue {
+				t.Logf("  rat.queue[%d]: Trigger=%v Delay=%d LastInt=%d", i, req.Trigger, req.Delay, req.LastInt)
+			}
+		}
+
+		// Drive the suspended death script to completion. Without this the
+		// cascade halts at NPC_ARRIVEDELAY before reaching NPC_FINDHERO and
+		// the obj_add in ai_queue3. Bound: 16 ticks (worst-case 2 suspends ×
+		// ~8 ticks each).
 		for tick := 0; tick < 16 && rat.activeScript != nil; tick++ {
 			s.currentTick++
 			rat.turn(s)
@@ -266,23 +313,6 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 		if rat.activeScript != nil {
 			t.Errorf("cascade did not complete within 16 ticks; activeScript still suspended at PC=%d Script=%q",
 				rat.activeScript.PC, rat.activeScript.Script.Name)
-		}
-
-		// Cascade link 1: NPC_DAMAGE (called inside ~npc_default_damage)
-		// must have decremented HP to 0.
-		if hp := rat.levels[objtype.NpcStatHitpoints]; hp != 0 {
-			t.Errorf("rat HP after one processNpcQueue = %d; want 0 (binding candidate B/C: NPC_DAMAGE handler bug or [ai_queue2,_] not dispatching)", hp)
-		}
-
-		// Cascade link 2: queue must be drained. If ai_queue3 enqueued
-		// but didn't fire (phase-collapse hypothesis wrong), the queue
-		// will still contain the ai_queue3 entry. If ai_queue2 didn't
-		// dispatch at all, we'd have hit the HP assertion above.
-		if remaining := len(rat.queue); remaining != 0 {
-			t.Errorf("rat.queue len after cascade = %d; want 0 (binding candidate D-or-tick-order: ai_queue3 enqueued but not fired in same call)", remaining)
-			for i, req := range rat.queue {
-				t.Logf("  rat.queue[%d]: Trigger=%v Delay=%d LastInt=%d", i, req.Trigger, req.Delay, req.LastInt)
-			}
 		}
 	})
 
@@ -299,14 +329,13 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			t.Logf("ai_queue3 script resolved: %q", sf.Name)
 		}
 
-		// Recorder readout: any warn-level "NPC script error - ..." /
-		// "Player script error - ..." record (Server.logScriptError)
-		// identifies a script.Execute error during cascade. The err
+		// Recorder readout: any warn-level "npc script execute error"
+		// frames identify a script.Execute error during cascade. The err
 		// attr names the failing opcode.
 		records := rec.snapshot()
 		var execErrors []slog.Record
 		for _, r := range records {
-			if r.Level == slog.LevelWarn && strings.Contains(r.Message, "script error") {
+			if r.Level == slog.LevelWarn && r.Message == "npc script execute error" {
 				execErrors = append(execErrors, r)
 			}
 		}
@@ -372,8 +401,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 		}
 
 		// G4 — processNpcQueue per-fire gateway. Both ai_queue2 and
-		// ai_queue3 should fire during the cascade per spec §4.4
-		// phase-collapse. Assert one queuefire record each by sf.Name
+		// ai_queue3 fire during the cascade (on consecutive turns; see
+		// AiQueueCascade). Assert one queuefire record each by sf.Name
 		// shape (rat-specific scripts).
 		var queueFireRecs []slog.Record
 		var sawAi2Fire, sawAi3Fire bool
@@ -427,16 +456,17 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			}
 		}
 
-		// G6 — worldVarsView.AddObj gateway. ai_queue3's two obj_add
-		// calls fire one record each (death_drop + raw_rat_meat).
+		// G6 — worldVarsView.AddObj gateway. 274 content: ai_queue3 has a
+		// single obj_add (death_drop) — the 245.2-era raw_rat_meat add was
+		// removed upstream (tut_giant_rat.rs2:4-7 in Server244-ref).
 		var addObjRecs []slog.Record
 		for _, r := range records {
 			if r.Message == "nai128.obj.add" {
 				addObjRecs = append(addObjRecs, r)
 			}
 		}
-		if len(addObjRecs) < 2 {
-			t.Errorf("G6: expected at least 2 %q records during cascade (death_drop + raw_rat_meat); got %d",
+		if len(addObjRecs) < 1 {
+			t.Errorf("G6: expected at least 1 %q record during cascade (death_drop); got %d",
 				"nai128.obj.add", len(addObjRecs))
 		}
 
@@ -461,11 +491,13 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 	})
 
 	t.Run("GroundObjs", func(t *testing.T) {
-		// Look up expected obj IDs.
-		ratMeatID, ok := s.objTypes.ConfigNames["raw_rat_meat"]
-		if !ok {
-			t.Fatalf("obj type 'raw_rat_meat' not in ConfigNames; binding candidate: ObjType cache gap")
-		}
+		// 274 content (Server244-ref): the [ai_queue3,newbiegiantrat]
+		// script drops ONLY obj_add(npc_coord, npc_param(death_drop), ...)
+		// — the 245.2-era second obj_add(npc_coord, raw_rat_meat, ...) was
+		// removed upstream (tut_giant_rat.rs2:4-7). Expectation re-pinned
+		// from 2 ground objs to 1 when the cache fixture moved to the
+		// rev-254 reference cache (addendum Task A1); carried to the rev-274
+		// reference cache at Task T21 (unchanged — 274 content matches).
 
 		// Resolve the death_drop param ID, then read it off the rat type.
 		// Pre-flight: NpcType.Params is map[uint32]any (paramtype.go:10);
@@ -495,9 +527,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			t.Fatal("zoneMap.Get returned nil for rat coord")
 		}
 
-		// Assert exactly the two obj_adds from [ai_queue3,newbiegiantrat]:
+		// Assert exactly the single obj_add from [ai_queue3,newbiegiantrat]:
 		// obj_add(npc_coord, npc_param(death_drop), 1, ^lootdrop_duration)
-		// obj_add(npc_coord, raw_rat_meat,          1, ^lootdrop_duration)
 		// Filter by rat coord (the zone may contain other test obj state).
 		var atRat []int
 		for _, o := range z.Objs {
@@ -505,8 +536,8 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 				atRat = append(atRat, o.Type)
 			}
 		}
-		if len(atRat) != 2 {
-			t.Errorf("ground obj count at rat coord = %d; want 2 (binding candidate E: OBJ_ADD not registering OR npc_findhero=false skipping the if-block)", len(atRat))
+		if len(atRat) != 1 {
+			t.Errorf("ground obj count at rat coord = %d; want 1 (binding candidate E: OBJ_ADD not registering OR npc_findhero=false skipping the if-block)", len(atRat))
 			t.Logf("  observed types at rat coord: %v", atRat)
 			t.Logf("  zone.Objs full: %d entries", len(z.Objs))
 			for i, o := range z.Objs {
@@ -516,27 +547,21 @@ func TestNAI128_RatLootCascade(t *testing.T) {
 			return
 		}
 
-		// Specific-match dispatch verification (spec §6 R3 mitigation):
-		// raw_rat_meat is in the [ai_queue3,newbiegiantrat] specific match
-		// but NOT in [ai_queue3,_] / [proc,npc_default_death]. Its presence
-		// pins specific-trigger dispatch.
-		hasMeat := false
+		// The death_drop obj pins both npc_findhero=true (the obj_add sits
+		// inside the if-block) and OBJ_ADD registration. The 245.2-era
+		// raw_rat_meat specific-match probe is gone with the content change;
+		// specific-trigger dispatch stays pinned by the G4 queuefire records
+		// in CascadeDispatchTrace.
 		hasDrop := false
 		for _, typ := range atRat {
-			if typ == ratMeatID {
-				hasMeat = true
-			}
 			if typ == dropObjID {
 				hasDrop = true
 			}
 		}
-		if !hasMeat {
-			t.Errorf("raw_rat_meat (id=%d) not among ground objs at rat coord; binding candidate: [ai_queue3,newbiegiantrat] specific-match did not dispatch (fell through to [ai_queue3,_] generic)", ratMeatID)
-		}
 		if !hasDrop {
 			t.Errorf("death_drop (id=%d) not among ground objs at rat coord; binding candidate D: npc_param(death_drop) returned a value but obj_add for it did not register", dropObjID)
 		}
-		t.Logf("ground objs at rat coord: %v (expected death_drop=%d + raw_rat_meat=%d)", atRat, dropObjID, ratMeatID)
+		t.Logf("ground objs at rat coord: %v (expected death_drop=%d)", atRat, dropObjID)
 	})
 }
 

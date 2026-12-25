@@ -17,7 +17,7 @@ func newZoneTestPlayer(t *testing.T, s *Server, slot, x, z, level int) (*Player,
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{uint32(slot), 2, 3, 4})
-	p.pid = slot
+	p.slot = slot
 	p.x, p.z, p.level = x, z, level
 	p.originX, p.originZ = x, z
 	// rebuildScenery resets state and records the origin mapsquares (13×13
@@ -167,7 +167,7 @@ func TestWriteFullFollowsSkipsThisTickTransitions(t *testing.T) {
 func TestPartialFollowsFiltersByReceiverID(t *testing.T) {
 	s := newZoneTestServer(t)
 	// Player at slot 7. The receiver of a zone event is a hash64 (TS
-	// `event.receiver64 !== player.hash64`, Zone.ts:189 @9aadcec4).
+	// `event.receiver64 !== player.hash64`, Zone.ts:214 @1d25566c).
 	p, cc := newZoneTestPlayer(t, s, 7, 3094, 3106, 0)
 	p.username37 = 1001
 	p.uid = composeUID(p.username37, 7)
@@ -255,7 +255,7 @@ func TestPartialFollowsHidesPrivateDropFromNonOwnerByHash64(t *testing.T) {
 	got := <-received
 	// The UpdateZonePartialFollows header (opcode + 2 bytes) and nothing
 	// behind it: TS writes the header whenever the zone has an event this
-	// tick, before filtering by receiver (Zone.ts:184-187 @9aadcec4). This
+	// tick, before filtering by receiver (Zone.ts:208-211 @1d25566c). This
 	// test used to expect no bytes at all.
 	if len(got) != 3 {
 		t.Errorf("non-owner must receive the bare header (3 bytes); got %d (%v)", len(got), got)
@@ -329,7 +329,7 @@ func TestFullFollowsHidesPrivateDropFromNonOwnerInReplay(t *testing.T) {
 // schedules LifecycleTick > current; RemoveLoc sets IsActive=false AND removes
 // the loc from z.Locs, so no Despawn+!IsActive state is reachable in production).
 // Wire shape: FullFollows header (3) + LocAddChange (5) = 8 bytes. Loc replay
-// carries no PartialFollows wrapper (TS Zone.ts:149-162 @9aadcec4); this test
+// carries no PartialFollows wrapper (TS Zone.ts:174-187 @1d25566c); this test
 // used to expect one.
 func TestWriteFullFollows_DespawnActiveLoc_EmitsLocAddChange(t *testing.T) {
 	s := newZoneTestServer(t)

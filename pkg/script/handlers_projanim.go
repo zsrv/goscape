@@ -1,7 +1,5 @@
 package script
 
-import "fmt"
-
 // handleProjAnimMap (PROJANIM_MAP, opcode 1018) queues a tile→tile
 // projectile event broadcast to all players in the source zone.
 // Mirrors TS Engine-TS/src/engine/script/handlers/ServerOps.ts:202-210.
@@ -32,6 +30,8 @@ func handleProjAnimMap(s *ScriptState) error {
 		return err
 	}
 
+	// The heights are in units of four at this revision (ServerOps.ts
+	// @aade159f); later ones take them as they are.
 	s.World.MapProjAnim(srcLevel, srcX, srcZ, dstX, dstZ, 0,
 		spotanim, srcHeight*4, dstHeight*4, delay, duration, peak, arc)
 	return nil
@@ -64,7 +64,7 @@ func handleProjAnimNpc(s *ScriptState) error {
 	slot := npcUid & 0xffff
 	npc := s.World.LookupNpcBySlot(slot)
 	if npc == nil {
-		return fmt.Errorf("attempted to use invalid npc uid: %d", npcUid)
+		return throwf("attempted to use invalid npc uid: %d", npcUid)
 	}
 
 	s.World.MapProjAnim(srcLevel, srcX, srcZ, npc.NpcX(), npc.NpcZ(),
@@ -76,7 +76,7 @@ func handleProjAnimNpc(s *ScriptState) error {
 // handleProjAnimPl (PROJANIM_PL, opcode 1020) queues a tile→player
 // projectile event with the player encoded as receiver via
 // -player.Slot()-1 (Slot() returns the pid since the B3 rename, so this
-// is TS's `-player.pid - 1`). Mirrors TS ServerOps.ts:320-332.
+// is TS's `-player.slot - 1` at the 254 pin). Mirrors TS ServerOps.ts:320-332.
 func handleProjAnimPl(s *ScriptState) error {
 	arc := s.PopInt()
 	peak := s.PopInt()
@@ -98,7 +98,7 @@ func handleProjAnimPl(s *ScriptState) error {
 
 	pl := s.World.LookupPlayerByUID(uid)
 	if pl == nil {
-		return fmt.Errorf("attempted to use invalid player uid: %d", uid)
+		return throwf("attempted to use invalid player uid: %d", uid)
 	}
 
 	s.World.MapProjAnim(srcLevel, srcX, srcZ, pl.X(), pl.Z(),

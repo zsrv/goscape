@@ -2,7 +2,7 @@ package pack
 
 import (
 	"bytes"
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -256,16 +256,20 @@ func TestPackObjConfigs_Yof2d(t *testing.T) {
 	}
 }
 
-func TestPackObjConfigs_Code9True(t *testing.T) {
-	objPack := objOneSlotPack("x")
-	configs := map[string][]ConfigLine{"x": {{Key: "code9", Value: true}}}
-	_, client, err := packObjConfigs(configs, objPack, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []byte{0x00, 0x01, 0x09, 0x00}
-	if !bytes.Equal(client.Dat.Data, want) {
-		t.Fatalf("got % x, want % x", client.Dat.Data, want)
+// TestPackObjConfigs_Code9 pins client opcode 9.
+func TestPackObjConfigs_Code9(t *testing.T) {
+	for value, want := range map[bool][]byte{
+		true:  {0x00, 0x01, 0x09, 0x00},
+		false: {0x00, 0x01, 0x00},
+	} {
+		configs := map[string][]ConfigLine{"x": {{Key: "code9", Value: value}}}
+		_, client, err := packObjConfigs(configs, objOneSlotPack("x"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(client.Dat.Data, want) {
+			t.Errorf("code9=%v: got % x, want % x", value, client.Dat.Data, want)
+		}
 	}
 }
 
@@ -760,9 +764,10 @@ func TestPackObjConfigs_ParamString(t *testing.T) {
 //     config. Client emits opcodes 97 (p2(0)) and 98 (p2(3)). Server
 //     emits ONLY 250 + pjstr — cert names never reverse-lookup
 //     themselves (TS guard: `!isCert`).
-//   - id=2 "shield": NON-cert with an empty config block and no
-//     "cert_shield". Server emits ONLY 250 + pjstr; client is empty.
-//   - id=3 "template_for_cert": NON-cert with an empty config and no
+//   - id=2 "shield": NON-cert with NO config block (configs map miss).
+//     TS's `if (config)` skips the entire trailer block, including
+//     reverse-lookup. Server emits ONLY 250 + pjstr; client is empty.
+//   - id=3 "template_for_cert": NON-cert with no config and no
 //     "cert_template_for_cert". Same shape as id=2.
 //
 // TS source: tools/pack/config/ObjConfig.ts:209-218 (replacement) and
@@ -778,11 +783,8 @@ func TestPackObjConfigs_CertUncertPairing(t *testing.T) {
 	configs := map[string][]ConfigLine{
 		"sword": {{Key: "members", Value: true}},
 		// "cert_sword" intentionally omitted: replacement runs regardless.
-		// "shield" and "template_for_cert" are defined but empty. (They
-		// used to be omitted altogether; at this pin TS throws on an id
-		// with no config - see TestPackObjConfigs_PackLineWithoutConfig.)
-		"shield":            {},
-		"template_for_cert": {},
+		// "shield" and "template_for_cert" omitted: tests the "no config →
+		// no reverse-lookup, no trailers" arm.
 	}
 
 	server, client, err := packObjConfigs(configs, objPack, nil)
@@ -838,45 +840,17 @@ func TestPackObjConfigs_CertUncertPairing(t *testing.T) {
 	}
 }
 
-// TestPackObjConfigs_PackLineWithoutConfig pins the unguarded lookup in the
-// obj packer at this pin (ObjConfig.ts:222-227 @9aadcec4):
-//
-//	config = configs.get(debugname)!;
-//	...
-//	for (let j = 0; j < config.length; j++) {
-//
-// An id in obj.pack that no .obj config defines makes TS throw "undefined is
-// not an object (evaluating 'config.length')" and the pack exits 1 - observed
-// by running the 245.2 pin's packer, whose loop is the same text, with
-// BUILD_VERIFY=false on reference content plus one extra obj.pack line.
-// goscape packed an empty entry and exited 0.
-// A gap in the ids is the same case: getById gives ” (PackFileBase.ts:129-131),
-// which no config is named.
-func TestPackObjConfigs_PackLineWithoutConfig(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		pack map[int]string
-		want string
-	}{
-		{"orphan line", map[int]string{0: "sword", 1: "zz_ghost"}, `obj 1 ("zz_ghost")`},
-		{"gap in the ids", map[int]string{0: "sword", 2: "shield"}, `obj 1 ("")`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			configs := map[string][]ConfigLine{"sword": {}, "shield": {}}
-			_, _, err := packObjConfigs(configs, newTestPF("obj", tc.pack), nil)
-			if err == nil {
-				t.Fatal("packObjConfigs succeeded; TS throws on an id with no config")
-			}
-			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "config.length") {
-				t.Errorf("error %q: want it to name %s and quote the TS error", err, tc.want)
-			}
-		})
+func TestPackObjConfigs_DebugnameEmpty(t *testing.T) {
+	// Empty debugname slot → no opcode 250, just Next() terminator.
+	objPack := newTestPF("obj", map[int]string{0: ""})
+	configs := map[string][]ConfigLine{}
+	server, _, err := packObjConfigs(configs, objPack, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// A cert_ name needs no config of its own: TS synthesises one.
-	pf := newTestPF("obj", map[int]string{0: "sword", 1: "cert_sword", 2: "template_for_cert"})
-	if _, _, err := packObjConfigs(map[string][]ConfigLine{"sword": {}, "template_for_cert": {}}, pf, nil); err != nil {
-		t.Errorf("cert_ name without a config: %v", err)
+	want := []byte{0x00, 0x01, 0x00}
+	if !bytes.Equal(server.Dat.Data, want) {
+		t.Fatalf("got % x, want % x", server.Dat.Data, want)
 	}
 }
 
@@ -1007,6 +981,27 @@ func TestPackObjConfigs_ModelFlags_NonMembers(t *testing.T) {
 	// worn id=4 → non-members worn → 0x08
 	if modelFlags[4] != 0x08 {
 		t.Errorf("modelFlags[4] = 0x%02X, want 0x08", modelFlags[4])
+	}
+}
+
+// TestPackObjConfigs_ModelFlags_Untradeable: an untradeable obj's model goes
+// with the members' ones, its worn models do not, and of several models the
+// last is the obj's (codecs/obj.ts:321-324 @fba2f4a3).
+func TestPackObjConfigs_ModelFlags_Untradeable(t *testing.T) {
+	configs := map[string][]ConfigLine{
+		"book": {
+			{Key: "model", Value: 2},
+			{Key: "model", Value: 3},
+			{Key: "manwear", Value: objManWomanWearPair{Model: 4, Offset: 0}},
+			{Key: "tradeable", Value: false},
+		},
+	}
+	modelFlags := make([]int, 5)
+	if _, _, err := packObjConfigs(configs, objOneSlotPack("book"), modelFlags); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{0, 0, 0, 0x40, 0x08}; !slices.Equal(modelFlags, want) {
+		t.Errorf("modelFlags = %#x, want %#x", modelFlags, want)
 	}
 }
 

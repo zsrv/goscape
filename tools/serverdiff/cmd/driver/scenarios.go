@@ -28,11 +28,13 @@ var scenarios = map[string]func(h *harness){
 	"debugproc":      scenarioDebugproc,
 	"regen":          scenarioRegen,
 	"ontile":         scenarioOnTile,
+	"trackskip":      scenarioTrackSkip,
 	"witch":          scenarioWitch,
 	"itest":          scenarioItest,
-	"trackskip":      scenarioTrackSkip,
 	"scripterr":      scenarioScriptErr,
+	"newpair":        scenarioNewPair,
 	"probe-error":    scenarioProbeError,
+	"probe-errors":   scenarioProbeErrors,
 }
 
 // idle runs n ticks. Before each, every in-game connection sends what its
@@ -473,7 +475,7 @@ func scenarioCombat(h *harness) {
 		h.idle(1)
 	}
 	if !dead {
-		panic("the target was not killed in 200 ticks")
+		panic("the rat was not killed in 200 ticks")
 	}
 	h.logf("# target gone from view; last seen at %d,%d", diedAt[0], diedAt[1])
 	h.idle(2)
@@ -578,7 +580,7 @@ func scenarioLimits(h *harness) {
 	burst("::getcoord (user event, handled)", 7, "CLIENT_CHEAT", append([]byte("getcoord"), 10), 0)
 	burst("::nosuchcheat (user event, handler refuses)", 6, "CLIENT_CHEAT", append([]byte("nosuchcheat"), 10), 3)
 	burst("IF_BUTTON on a component that is not open (refused)", 6, "IF_BUTTON", p2(h.names.id("interface", "bank_main:inv")), 3)
-	// REVISION-SPECIFIC: the packet table of 9aadcec4. IDLE_TIMER is its one
+	// REVISION-SPECIFIC: the packet table of aade159f. IDLE_TIMER is its one
 	// CLIENT_EVENT packet with a decoder (the handler does nothing on a debug
 	// world), EVENT_TRACKING its one RESTRICTED_EVENT packet (limit 2 a
 	// tick), and NO_TIMEOUT / ANTICHEAT_* have no decoder at all.
@@ -598,7 +600,7 @@ func scenarioLimits(h *harness) {
 	burst("INV_BUTTON1 on a component that is not open (refused)", 6, "INV_BUTTON1", cat(axe, p2(0), p2(h.names.id("interface", "bank_main:inv"))), 3)
 	burst("OPLOC1 on a loc that is not there (refused)", 6, "OPLOC1", cat(p2(3222), p2(3222), p2(1)), 3)
 	burst("RESUME_PAUSEBUTTON with nothing paused", 6, "RESUME_PAUSEBUTTON", p2(0), 3)
-	burst("IF_PLAYERDESIGN with the design interface closed", 6, "IF_PLAYERDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0}, 3)
+	burst("IDK_SAVEDESIGN with the design interface closed", 6, "IDK_SAVEDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0}, 3)
 	burst("IF_BUTTON refused, past the client-event limit", 22, "IF_BUTTON", p2(h.names.id("interface", "bank_main:inv")), 2)
 	// a mix: 19 client events, 4 user events, 3 more client events, 2 user events
 	h.logf("# burst: 19 idle-timer, 4 getcoord, 3 idle-timer, 2 getcoord")

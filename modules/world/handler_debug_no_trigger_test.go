@@ -34,20 +34,20 @@ func captureMessages(t *testing.T, p *Player) func() []string {
 }
 
 // TestHandlers_DebugNoTriggerMessage pins the `else if
-// (Environment.NODE_DEBUG)` arm of six TS packet handlers: when no script
+// (Environment.node.debug)` arm of six TS packet handlers: when no script
 // answers the input, a debug world tells the player which trigger is
 // missing —
 //
-//	player.messageGame(`No trigger for [if_button,${com.comName}]`);                           IfButtonHandler.ts:33
-//	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${com.comName}]`);   InvButtonHandler.ts:60
-//	player.messageGame(`No trigger for [inv_buttond,${com.comName}]`);                         InvButtonDHandler.ts:46
-//	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${type.debugname}]`); OpHeldHandler.ts:77
-//	player.messageGame(`No trigger for [opheldt,${spellCom.comName}]`);                        OpHeldTHandler.ts:58
-//	player.messageGame(`No trigger for [opheldu,${objType.debugname}]`);                       OpHeldUHandler.ts:106
+//	player.messageGame(`No trigger for [if_button,${com.comName}]`);                           IfButtonHandler.ts:36
+//	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${com.comName}]`);   InvButtonHandler.ts:57
+//	player.messageGame(`No trigger for [inv_buttond,${com.comName}]`);                         InvButtonDHandler.ts:54
+//	player.messageGame(`No trigger for [${ServerTriggerType.toString(trigger)},${obj.debugname}]`); OpHeldHandler.ts:70
+//	player.messageGame(`No trigger for [opheldt,${spellCom.comName}]`);                        OpHeldTHandler.ts:66
+//	player.messageGame(`No trigger for [opheldu,${objType.debugname}]`);                       OpHeldUHandler.ts:121
 //
-// (@9aadcec4) — and any other world says nothing. OPHELDT and OPHELDU follow
+// (@1d25566c) — and any other world says nothing. OPHELDT and OPHELDU follow
 // it with their unconditional "Nothing interesting happens.". goscape had
-// the default-op one (Player.ts:1105) and none of these six.
+// the default-op one (Player.ts:1139) and none of these six.
 func TestHandlers_DebugNoTriggerMessage(t *testing.T) {
 	cases := []struct {
 		name string

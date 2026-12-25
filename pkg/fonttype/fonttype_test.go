@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// ref244PackDir resolves the rev-244 reference cache pack dir from
+// ref244PackDir resolves the rev-254 reference cache pack dir from
 // GOSCAPE_REF244_DIR, or "" when unset/unavailable. The repo's own data/pack
 // is revision-specific generated output shared across worktrees; pinning to the
 // per-branch reference cache avoids the cross-revision-cache hazard.

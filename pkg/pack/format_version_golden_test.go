@@ -14,11 +14,11 @@ import (
 //
 // It exists to make FormatVersion enforceable instead of aspirational. A
 // format version is only as good as someone remembering to bump it, and that
-// is exactly the discipline that failed on rev-274: the config opcodes moved
-// in an engine sync, the per-family byte tests correctly failed and were
-// updated, and nothing connected that to "the cached outputs are now wrong".
-// This closes the loop — CI names the constant instead of relying on memory.
-const packFormatGolden = "8a34d8213bb4741c8e6dc31a67e4a0760909bd20713d3472785dc10baa8641ec"
+// is exactly the discipline that failed during the rev-274 sync: the config
+// opcodes moved, the per-family byte tests correctly failed and were updated,
+// and nothing connected that to "the cached outputs are now wrong". This
+// closes the loop — CI names the constant instead of relying on memory.
+const packFormatGolden = "178aaa4f94dd0e6365405de214962c1285f5bfe27394f4a12fecc2d0da255a0a"
 
 // TestPackFormatVersionGolden hashes the encoded output of one deterministic
 // config per family. Any change to a packed byte moves the hash.
@@ -33,14 +33,8 @@ const packFormatGolden = "8a34d8213bb4741c8e6dc31a67e4a0760909bd20713d3472785dc1
 //
 // Coverage is deliberately narrow — one small config per family, exercising
 // the opcode-emission path rather than breadth of content. Breadth is what the
-// per-family tests and the byte-parity gate against the reference server are
-// for; this test only has to notice that SOMETHING moved.
-//
-// The families chosen are the ones the rev-274 sync actually broke, minus the
-// fields that do not exist at this pin: no check_invcat (server opcode 18
-// arrives with the 289 sync) and no reachforward/duplicatebehaviour on seq.
-// The point is not which fields are covered but that a moved byte is noticed,
-// so any stable set works.
+// per-family tests and the byte-parity gate against Server244-ref are for;
+// this test only has to notice that SOMETHING moved.
 func TestPackFormatVersionGolden(t *testing.T) {
 	h := sha256.New()
 
@@ -49,7 +43,22 @@ func TestPackFormatVersionGolden(t *testing.T) {
 		h.Write(data)
 	}
 
-	// --- hunt: exercises the extracheck_var opcode window.
+	// --- hunt: exercises check_invcat (opcode 18) and the renumbered
+	// extracheck_var window (19-21), both moved by the rev-274 sync.
+	{
+		pf := buildHuntPF("g_hunt")
+		cfgs := map[string][]ConfigLine{
+			"g_hunt": {
+				{Key: "type", Value: objtype.HuntModePlayer},
+				{Key: "check_invcat", Value: huntCheckInvCat{inv: 1, category: 2, condition: ">", val: 3}},
+			},
+		}
+		pd, err := packHuntConfigs(cfgs, pf, nil)
+		if err != nil {
+			t.Fatalf("hunt: %v", err)
+		}
+		add("hunt", pd.Dat.Data)
+	}
 	{
 		pf := buildHuntPF("g_hunt_var")
 		cfgs := map[string][]ConfigLine{
@@ -65,7 +74,7 @@ func TestPackFormatVersionGolden(t *testing.T) {
 		add("hunt_extracheck", pd.Dat.Data)
 	}
 
-	// --- npc: exercises wanderrange/maxrange and the category index.
+	// --- npc: exercises wanderrange/maxrange, which moved 200/201 -> 26/27.
 	{
 		npcPack := npcOneSlotPack("g_npc")
 		cfgs := map[string][]ConfigLine{
@@ -83,11 +92,12 @@ func TestPackFormatVersionGolden(t *testing.T) {
 		add("npc_client", client.Dat.Data)
 	}
 
-	// --- seq: exercises the animation opcode path.
+	// --- seq: exercises the reachforward / duplicatebehaviour renames.
 	{
 		cfgs := map[string][]ConfigLine{
 			"g_seq": {
-				{Key: "loops", Value: 5},
+				{Key: "reachforward", Value: true},
+				{Key: "duplicatebehaviour", Value: 2},
 				{Key: "priority", Value: 4},
 			},
 		}

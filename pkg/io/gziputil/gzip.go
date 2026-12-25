@@ -10,11 +10,13 @@ import (
 
 // CompressGz mirrors TS compressGz (GZip.ts:3-18). Byte 9 of the gzip
 // header (OS) is zeroed for deterministic output.
-// Implemented via CompressCFGz — the bit-exact cf-zlib deflate port —
-// so output is byte-identical to the reference corpus produced by
-// bun 1.2.20 node:zlib.gzipSync (Cloudflare zlib fork, commit 886098f3).
+//
+// Implemented via CompressSZGz, the bit-exact port of stock zlib 1.3.1 level 6,
+// which is what node's gzipSync runs: upstream packs under node since 6a3536c5,
+// under bun before (whose zlib is Cloudflare's fork, CompressCFGz here; nothing
+// but its own tests calls that one any more).
 func CompressGz(src []byte, off, length int) []byte {
-	return CompressCFGz(src, off, length)
+	return CompressSZGz(src, off, length)
 }
 
 // DecompressGz mirrors TS decompressGz (GZip.ts:20-31). Returns nil on error.

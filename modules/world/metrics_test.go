@@ -100,13 +100,13 @@ func sums(t *testing.T, ms map[string]metricdata.Metrics, name, key string) map[
 }
 
 // One cycle's statistics become the metrics TS pushes at the end of
-// World.cycle (World.ts:502-519 @9aadcec4): the two populations, the whole
+// World.cycle (World.ts:476-493 @1d25566c): the two populations, the whole
 // cycle, each phase, the two byte counts.
 func TestWorldMetrics_RecordCycle(t *testing.T) {
 	f := newMetricsFixture(t)
-	var stats [numWorldStats]int
+	var stats [numWorldStats]uint16
 	for i := range stats {
-		stats[i] = 10 * (i + 1) // cycle 10, world 20, ... bandwidth out 120
+		stats[i] = uint16(10 * (i + 1)) // cycle 10, world 20, ... bandwidth out 120
 	}
 	f.m.recordCycle(&stats, 7, 42)
 	ms := f.collect(t)
@@ -172,7 +172,7 @@ func TestWorldMetrics_ScriptWindow(t *testing.T) {
 	f.m.recordScript(d, 50*us, 2)
 	f.m.recordScript(nil, 999*us, 999) // a state with no script: ignored
 
-	var stats [numWorldStats]int
+	var stats [numWorldStats]uint16
 	f.m.recordCycle(&stats, 0, 0)
 	if got := sums(t, f.collect(t), metricScriptDuration, attrScriptName); len(got) != 0 {
 		t.Fatalf("script costs reported before the window ended: %v", got)
@@ -266,7 +266,7 @@ func TestExecuteScript_RecordsScriptCost(t *testing.T) {
 }
 
 // The world times the login server's answer to a player login, as TS's login
-// worker does (LoginThread.ts:59-61), whether it answers or fails.
+// worker does (LoginThread.ts:45-47), whether it answers or fails.
 func TestCallPlayerLoginRPC_RecordsLoginDuration(t *testing.T) {
 	fake := newFakeLoginClient()
 	fake.playerLoginResp = &loginpb.PlayerLoginResponse{Result: loginpb.LoginResult_LOGIN_RESULT_OK}
@@ -309,7 +309,7 @@ func TestInitMetrics_NeedsAMeter(t *testing.T) {
 }
 
 // The tick loop records every cycle it finishes: the place TS pushes its
-// stats from (World.ts:502-519).
+// stats from (World.ts:476-493).
 func TestTickLoop_RecordsEachCycle(t *testing.T) {
 	s := newTestServer(t)
 	f := newMetricsFixture(t)

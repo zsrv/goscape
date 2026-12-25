@@ -17,8 +17,6 @@ package command
 //  5. Sets the expression type to T (or MetaError if unknown/unresolvable).
 
 import (
-	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
-	"github.com/zsrv/goscape/pkg/pack/compiler/diagnostics"
 	"github.com/zsrv/goscape/pkg/pack/compiler/semantics"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -74,24 +72,22 @@ func (h *DbGetFieldCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext)
 		return
 	}
 
-	// A column whose type is no dbcolumn — a `nothing`, which every type
-	// takes, so the check above lets it through, or an `error` — has no type
-	// to give the call: the jar (serverscript DbGetFieldCommandHandler
-	// .typeCheck, READ from its bytecode) reports it on the column, or on the
-	// call when there is none. RUN: `db_getfield(db_findnext, @l, 0)` and
-	// `db_getfield(db_findnext, $nosuch, 0)` (testdata/vectors244 q-l-db3-*).
-	if columnReturnType == nil {
-		var at ast.Node = ctx.Expression()
-		if columnExpr != nil {
-			at = columnExpr
-		}
-		diagnostics.ReportErrorAt(ctx.Diagnostics, at, "Unable to extract type from argument.")
+	// If columnExpr was nil (out of bounds), report an error.
+	if columnExpr == nil {
 		ctx.SetType(typ.MetaError)
 		return
 	}
 
-	// Set the return type to the column's inner type.
-	ctx.SetType(columnReturnType)
+	// Set the return type to the column's inner type. A column argument
+	// that is no dbcolumn — a name that resolves to nothing or to something
+	// else — has none, and TS assigns that nothing (`context.expression.type
+	// = columnReturnType`, undefined): the expression is left without a
+	// type, which the type checker then reports as "Internal compiler error:
+	// Custom command handler did not assign return type." at the command.
+	// goscape used to set the error type here and report nothing more.
+	if columnReturnType != nil {
+		ctx.SetType(columnReturnType)
+	}
 }
 
 // GenerateCode returns false — cohort A: codegen falls back to the default

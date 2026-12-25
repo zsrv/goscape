@@ -53,9 +53,10 @@ type Configs interface {
 	// VarSharedValid, `input >= 0 && input < count`) before it uses the type.
 	VarpType(id int) (typ objtype.ScriptVarType, protect bool, ok bool)
 
-	// VarpName is the debug name of a player var ("" for an id that names
-	// none): the reference names the var in its protected-access error,
-	// `%${varpType.debugname} requires protected access` (CoreOps.ts:51).
+	// VarpName returns the debugname of player-var id ("" when there is no
+	// such var): POP_VARP names the var it may not write,
+	// `%${varpType.debugname} requires protected access` (CoreOps.ts:51
+	// @1d25566c).
 	VarpName(id int) string
 
 	// VarnType returns the type for an NPC-var id. Out-of-range or
@@ -70,7 +71,7 @@ type Configs interface {
 	VarsType(id int) (typ objtype.ScriptVarType, ok bool)
 
 	// ObjByName resolves an ObjType by debugname. Used by WEALTH_EVENT
-	// (opcode 2128) to mirror TS ObjType.getByName. Returns nil when the
+	// (opcode 2129) to mirror TS ObjType.getByName. Returns nil when the
 	// name is unknown. NAI-162 B2.
 	ObjByName(name string) *objtype.ObjType
 

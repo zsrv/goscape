@@ -62,7 +62,7 @@ func TestE2E_DisablingAnAccountEmptiesTheWorldOfIt(t *testing.T) {
 	}
 	friendsPort := freePort(t)
 	friendsSvc, err := friends.New(friends.Config{
-		GRPCListenAddress: "127.0.0.1", GRPCListenPort: friendsPort,
+		Profile: "main", GRPCListenAddress: "127.0.0.1", GRPCListenPort: friendsPort,
 		WorldPlayerLimit: 100, Enable: true, GracefulShutdownTimeout: 5 * time.Second, InternalToken: secret,
 	}, dbCfg, log)
 	if err != nil {

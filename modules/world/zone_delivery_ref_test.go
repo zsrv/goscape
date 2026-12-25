@@ -22,7 +22,7 @@ import (
 func (w *zoneWatcher) zoneStream(t *testing.T) []string {
 	t.Helper()
 	_ = w.client.bufw.Flush()
-	pkts := decodeGameStream(t, w.out.Bytes(), [4]uint32{uint32(w.pid), 2, 3, 4})
+	pkts := decodeGameStream(t, w.out.Bytes(), [4]uint32{uint32(w.slot), 2, 3, 4})
 	zoneOf := func(b []byte) string {
 		return fmt.Sprintf("%d,%d", (coordgrid.ZoneOrigin(w.originX)+int(b[0]))>>3, (coordgrid.ZoneOrigin(w.originZ)+int(b[1]))>>3)
 	}
@@ -56,7 +56,7 @@ func (w *zoneWatcher) zoneStream(t *testing.T) []string {
 // loc changed, added, animated or removed, a map animation — or is someone
 // else's private drop. TS Zone.writePartialFollows writes its
 // UPDATE_ZONE_PARTIAL_FOLLOWS header whenever the zone has ANY event this
-// tick (Zone.ts:183-194 @9aadcec4), so every watcher gets a bare PARTIAL
+// tick (Zone.ts:207-218 @1d25566c), so every watcher gets a bare PARTIAL
 // behind the ENCLOSED buffer.
 //
 // The expected lines are the output of the TS itself, RUN at this pin (bun): the
@@ -167,7 +167,7 @@ func TestUpdateZones_TicksWhoseOnlyEventIsEnclosed(t *testing.T) {
 // TestUpdateZones_ActiveZoneOrder: the order in which a player's active zones
 // are delivered. TS iterates buildArea.activeZones — a Set, so in the order
 // BuildArea.rebuildZones added them (BuildArea.ts:31-55, NetworkPlayer.ts:
-// 321-342 @9aadcec4): x ascending, z ascending inside each x, clipped to the
+// 294-313 @1d25566c): x ascending, z ascending inside each x, clipped to the
 // build area. Only zones not yet loaded get a FULL.
 //
 // Each `set` (x,z of every active zone, in Set order) and `full` (the zones

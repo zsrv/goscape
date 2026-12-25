@@ -9,9 +9,9 @@ import (
 
 // TestRebuildZones_ActiveZoneOrderIsInsertionOrder pins the order in which
 // a player's active zones are delivered: TS iterates a Set
-// (NetworkPlayer.updateZones, NetworkPlayer.ts:333 @9aadcec4), i.e. the
+// (NetworkPlayer.updateZones, NetworkPlayer.ts:306 @1d25566c), i.e. the
 // order BuildArea.rebuildZones added them — x ascending, then z ascending
-// (BuildArea.ts:31-55 @9aadcec4).
+// (BuildArea.ts:31-55).
 func TestRebuildZones_ActiveZoneOrderIsInsertionOrder(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.x, p.z, p.level = 3200, 3200, 0

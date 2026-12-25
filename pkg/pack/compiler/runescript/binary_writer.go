@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
@@ -34,40 +33,22 @@ type BinaryScriptWriter struct {
 
 	// SourceRoots are the absolute directories the compiler walked for
 	// scripts. Each script's recorded source name is made relative to the
-	// first root containing it, so packing the same sources twice agrees
-	// byte for byte no matter where the tree was checked out — otherwise a
-	// clone into `mktemp -d` gives every build a different pack digest.
-	//
-	// Deviation from Engine-TS, which records the literal path it was given.
-	// A writer with no roots (every sink that builds its own
-	// BinaryScriptWriter) keeps the TS behaviour.
+	// first root containing it, so the output does not depend on where the
+	// tree is checked out. TS ScriptCompiler.write (runescript 0.9.8).
 	SourceRoots []string
 
+	// References are the configs the scripts written so far use as values:
+	// every config symbol a script pushes, except to compare something with.
+	References map[Reference]struct{}
+
 	ctx *BinaryScriptWriterContext // set per Write() call
-
-	// err is the first error met while writing the current script (see
-	// resolveSwitchKey); Write returns it instead of emitting the script.
-	err error
 }
 
-// UnsupportedSwitchKeyError is what the compiler this pin runs,
-// RuneScriptKt 26, throws for a switch case key its binary writer has no
-// encoding for — in practice a boolean, from `case true :` / `case false :`
-// in a switch_boolean. Its BinaryScriptWriter.findCaseKeyValue
-// (BinaryScriptWriter.kt:185) ends in `else -> error(key)`, so the jar dies
-// with
-//
-//	Exception in thread "main" java.lang.IllegalStateException: true
-//
-// and exits 1 (run against the reference jar: the message is the key's text,
-// "true" or "false", whichever case is written first). Error reproduces
-// that message.
-type UnsupportedSwitchKeyError struct {
-	Key any
-}
-
-func (e *UnsupportedSwitchKeyError) Error() string {
-	return fmt.Sprintf("java.lang.IllegalStateException: %v", e.Key)
+// A Reference is a config that a script uses as a value: its type, as the
+// language names it ("npc", "loc"), and its id. TS ScriptReference.
+type Reference struct {
+	Type string
+	ID   int
 }
 
 // Compile-time check that BinaryScriptWriter satisfies OpcodeWriter.
@@ -75,42 +56,44 @@ var _ writer.OpcodeWriter = (*BinaryScriptWriter)(nil)
 
 // NewBinaryScriptWriter constructs a writer bound to idp + output.
 func NewBinaryScriptWriter(idp writer.IdProvider, output BinaryOutput) *BinaryScriptWriter {
-	return &BinaryScriptWriter{IdProvider: idp, Output: output}
+	return &BinaryScriptWriter{IdProvider: idp, Output: output, References: map[Reference]struct{}{}}
 }
 
 // Write is the public entry-point: compute the lookup key, drive the
 // dispatch through writer.WriteScript, then call Finish + emit via Output.
-//
-// It returns an error, and emits nothing for the script, when the script
-// cannot be encoded: the one such case is an UnsupportedSwitchKeyError. The
-// caller stops there, as the jar's exception stops its write loop.
-func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) (err error) {
+func (b *BinaryScriptWriter) Write(script *codegen.RuneScript) {
+	b.collectReferences(script)
 	b.ctx = NewBinaryScriptWriterContext(script, b.generateLookupKey(script))
 	b.ctx.SourceName = relativeSourceName(b.SourceRoots, script.SourceName)
-	b.err = nil
-	// The jar throws at the first instruction it cannot write. A switch key
-	// without an encoding is recorded here (b.err) and the script written
-	// on, so a later instruction that throws — a jump to a label without an
-	// id — must not get ahead of it: RUN (tools/compilerdiff), a label with
-	// `switch_boolean … case false :` and then `@l` for a label that has no
-	// id ends in "java.lang.IllegalStateException: false".
-	defer func() {
-		if r := recover(); r != nil {
-			if b.err == nil {
-				panic(r)
-			}
-			err = fmt.Errorf("%s (%s): %w", script.FullName, b.ctx.SourceName, b.err)
-		}
-	}()
 	writer.WriteScript(b, b.ctx.BaseContext, script)
-	if b.err != nil {
-		return fmt.Errorf("%s (%s): %w", script.FullName, b.ctx.SourceName, b.err)
-	}
 	data := b.ctx.Finish()
 	if b.Output != nil {
 		b.Output.OutputScript(script, data)
 	}
-	return nil
+}
+
+func (b *BinaryScriptWriter) collectReferences(script *codegen.RuneScript) {
+	for _, block := range script.Blocks {
+		for i, ins := range block.Instructions {
+			if ins.Opcode != codegen.PushConstantSymbol {
+				continue
+			}
+			sym, ok := ins.Operand.(*symbol.BasicSymbol)
+			if !ok {
+				continue
+			}
+			if _, isType := typ.IsMetaWrapping(sym.Type); isType {
+				continue
+			}
+			if i+1 < len(block.Instructions) {
+				switch block.Instructions[i+1].Opcode {
+				case codegen.BranchEquals, codegen.BranchNot, codegen.ObjBranchEquals, codegen.ObjBranchNot:
+					continue
+				}
+			}
+			b.References[Reference{sym.Type.Representation(), b.IdProvider.Get(sym)}] = struct{}{}
+		}
+	}
 }
 
 // relativeSourceName returns sourceName relative to the first root that
@@ -145,10 +128,12 @@ func (b *BinaryScriptWriter) WritePushConstantString(value string) {
 	b.ctx.InstructionString(writer.OpPushConstantString, value)
 }
 
+// WritePushConstantLong: the server writer has no long constant. The panic
+// carries the reference's text (writePushConstantLong in the bundled
+// runescript 0.9.7: `throw Error("Not supported.")`) and reaches the caller
+// as an *InternalError. NAI-209-D-PUSHLONG-PANIC.
 func (b *BinaryScriptWriter) WritePushConstantLong(int64) {
-	// NAI-209-D-PUSHLONG-PANIC. The jar's server writer: `error("Not
-	// supported.")`; RUN: `[proc,t]()(long) return(null);`.
-	panic("java.lang.IllegalStateException: Not supported.")
+	panic("Not supported.")
 }
 
 // WritePushConstantSymbol handles three arms (TS L103-120):
@@ -162,16 +147,15 @@ func (b *BinaryScriptWriter) WritePushConstantSymbol(sym symbol.Symbol) {
 		id = int32(writer.GetVariableId(b.ctx.Script.Locals, s))
 	case *symbol.BasicSymbol:
 		if inner, ok := typ.IsMetaWrapping(s.Type); ok {
-			if thrown := typ.CodeGetterThrow(inner); thrown != "" {
-				panic(thrown) // `enum(queue, string, ...)`: the jar's MetaType code getter throws
+			// writePushConstantSymbol in the bundled runescript 0.9.7:
+			// `type.inner.code.charCodeAt(0)`,
+			// else the throw below — its text is the reference's, typo and
+			// "[object Object]" (a type without a code prints as that) included.
+			code, hasCode := typ.JSCharCode(inner)
+			if !hasCode {
+				panic("Type has chno code: [object Object].")
 			}
-			code, hasCode := inner.Code()
-			if !hasCode || code == "" {
-				// the jar: error(type). RUN: `enum(int, varp, ...)` ends it with
-				// "java.lang.IllegalStateException: VarPlayerType(inner=...)"
-				panic("java.lang.IllegalStateException: " + typ.KotlinString(inner))
-			}
-			id = typeCharCode(code)
+			id = int32(code)
 		} else {
 			id = int32(b.IdProvider.Get(sym))
 		}
@@ -200,27 +184,23 @@ func localVarOpcode(s *symbol.LocalVariableSymbol, push bool) *writer.ServerScri
 		}
 		return writer.OpPopArrayInt
 	}
-	// A type without a base type (a game-variable wrapper, `varp $v`) has no
-	// local opcode either — the jar's `when (symbol.type.baseType)` falls to
-	// its `else -> error(symbol)`.
-	if bt, ok := s.Type.BaseType(); ok {
-		switch bt {
-		case typ.BaseVarString:
-			if push {
-				return writer.OpPushStringLocal
-			}
-			return writer.OpPopStringLocal
-		case typ.BaseVarInteger:
-			if push {
-				return writer.OpPushIntLocal
-			}
-			return writer.OpPopIntLocal
+	bt, _ := s.Type.BaseType()
+	switch bt {
+	case typ.BaseVarString:
+		if push {
+			return writer.OpPushStringLocal
 		}
+		return writer.OpPopStringLocal
+	case typ.BaseVarInteger:
+		if push {
+			return writer.OpPushIntLocal
+		}
+		return writer.OpPopIntLocal
 	}
-	// RUN: `[proc,t](long $l)(long) return($l);` ends the jar with
-	// "java.lang.IllegalStateException: LocalVariableSymbol(name=l, type=LONG)"
-	// — error(symbol), the symbol a Kotlin data class.
-	panic(fmt.Sprintf("java.lang.IllegalStateException: LocalVariableSymbol(name=%s, type=%s)", strings.TrimPrefix(s.Name, "$"), typ.KotlinString(s.Type)))
+	// writePushLocalVar / writePopLocalVar in the bundled runescript 0.9.7:
+	// `throw Error(`Unsupported local variable type: ${symbol.type}.`)`, where
+	// the type object prints as "[object Object]" (RUN: a long local).
+	panic("Unsupported local variable type: [object Object].")
 }
 
 func (b *BinaryScriptWriter) WritePushVar(s *symbol.BasicSymbol, dot bool) {
@@ -266,7 +246,14 @@ func varOpcode(s *symbol.BasicSymbol, push bool) *writer.ServerScriptOpcode {
 		}
 		return writer.OpPopVars
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported variable type %v", s.Type))
+	// writePushVar / writePopVar in the bundled runescript 0.9.7 throw
+	// "Unsupported variable type: ${symbol.type}." and, popping, "Unsupported
+	// variable typ: ..." (sic). No source reaches either: a game variable
+	// symbol always has one of the four types (text by reading, not run).
+	if push {
+		panic("Unsupported variable type: [object Object].")
+	}
+	panic("Unsupported variable typ: [object Object].")
 }
 
 func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {
@@ -275,12 +262,13 @@ func (b *BinaryScriptWriter) WriteDefineArray(s *symbol.LocalVariableSymbol) {
 	if !ok {
 		panic(fmt.Sprintf("BinaryScriptWriter: WriteDefineArray on non-ArrayType %v", s.Type))
 	}
-	code, hasCode := arr.Inner().Code()
-	if !hasCode || code == "" {
-		// RUN: `def_varp $a(5);` — the jar's `error("Type has no char code: $type")`
-		panic("java.lang.IllegalStateException: Type has no char code: " + typ.KotlinString(arr))
+	// writeDefineArray in the bundled runescript 0.9.7:
+	// `arrayType.inner.code.charCodeAt(0)`.
+	code, hasCode := typ.JSCharCode(arr.Inner())
+	if !hasCode {
+		panic("Type has no char code: [object Object].")
 	}
-	operand := int32(id<<16) | typeCharCode(code)
+	operand := int32((id << 16) | code)
 	b.ctx.Instruction(writer.OpDefineArray, operand)
 }
 
@@ -302,47 +290,35 @@ func (b *BinaryScriptWriter) WriteSwitch(table *codegen.SwitchTable) {
 	})
 }
 
-// resolveSwitchKey ports BinaryScriptWriter.findCaseKeyValue. Numeric keys
-// flow through; symbol keys are mapped via IdProvider.
-//
-// A boolean key has no encoding in the compiler this pin runs (see
-// UnsupportedSwitchKeyError). It is recorded as the script's error — the
-// first one wins, as the first one is what the jar throws on — and Write
-// reports it; the 0 returned here is never emitted. It used to fall through
-// to the panic below, which took the packer down instead of failing the
-// build.
+// resolveSwitchKey ports TS BinaryScriptWriter.findCaseKeyValue (L239-249).
+// Numeric keys flow through, boolean keys become 1/0, symbol keys are
+// mapped via IdProvider.
 func (b *BinaryScriptWriter) resolveSwitchKey(key any) int32 {
 	switch v := key.(type) {
 	case int:
 		return int32(v)
 	case int32:
 		return v
-	case symbol.Symbol:
-		return int32(b.IdProvider.Get(v))
-	case bool, string:
-		// a boolean literal's key is the boolean, a character literal's its
-		// one-character string: `error(key)` in the jar, the message the key's
-		// text ("true", "a")
-		if b.err == nil {
-			b.err = &UnsupportedSwitchKeyError{Key: v}
+	case bool:
+		// TS L243-245: `typeof key === 'boolean'` → key ? 1 : 0.
+		if v {
+			return 1
 		}
 		return 0
+	case symbol.Symbol:
+		return int32(b.IdProvider.Get(v))
 	}
-	panic(fmt.Sprintf("BinaryScriptWriter: unsupported switch key %T", key))
+	// Anything else goes to TS `this.idProvider.get(key)`, which has no
+	// entry for it and throws out of the compile (recovered by
+	// ServerScriptCompiler.Run): RUN against the bundled 0.9.7, `case 'a' :`
+	// in a switch_char is "Unable to find id for 'a'.".
+	panic(fmt.Sprintf("Unable to find id for '%v'.", key))
 }
 
 func (b *BinaryScriptWriter) WriteBranch(opcode codegen.Opcode, label *codegen.Label) {
 	op, ok := branchOpcode(opcode)
 	if !ok {
-		// the jar's server writer: `else -> error(opcode)` (BinaryScriptWriter.kt:
-		// 197). An Opcode is a plain object, so the message is its class and
-		// identity hash, `…codegen.Opcode$ObjBranchEquals@4cfbaf4`; the hash
-		// differs from run to run and is written `@*`, as typ.KotlinString
-		// writes MetaType$Any's. RUN: `if ("a" = @l)` and `if ("a" ! @l)` in a
-		// label script (testdata/vectors244 q-ln-cond-13, q-ln-objbr-*) — a
-		// string against a `nothing` is the one comparison of strings the type
-		// checker lets through.
-		panic("java.lang.IllegalStateException: me.filby.neptune.runescript.compiler.codegen.Opcode$" + opcode.Name + "@*")
+		panic(fmt.Sprintf("BinaryScriptWriter: unsupported branch opcode %s", opcode.Name))
 	}
 	jumpLocation, ok := b.ctx.JumpTable[label]
 	if !ok {
@@ -410,7 +386,7 @@ func (b *BinaryScriptWriter) WriteJump(sym symbol.Symbol) {
 func (b *BinaryScriptWriter) WriteCommand(sym symbol.Symbol) {
 	op := b.IdProvider.Get(sym)
 	if op == -1 {
-		panic(fmt.Sprintf("BinaryScriptWriter: missing opcode id for command %q", sym.SymbolName()))
+		panic("Missing opcode id for command " + sym.SymbolName())
 	}
 	secondary := 0
 	if strings.HasPrefix(sym.SymbolName(), ".") {
@@ -513,19 +489,4 @@ func (b *BinaryScriptWriter) resolveSubjectId(subject symbol.Symbol) int32 {
 		}
 	}
 	return int32(b.IdProvider.Get(subject))
-}
-
-// typeCharCode is the number a type's one-character code is written as: the
-// character's code point, as the pinned compiler's `code.code` (Kotlin Char to
-// Int; `charCodeAt(0)` in the later TypeScript compilers). Eight codes are
-// outside ASCII — mapelement 'µ', hitmark '×', dbrow 'Ð', movespeed 'Ý',
-// dbtable 'Ø', stringvector '¸', mesanim 'Á', verifyobj '®' (and long 'Ï') —
-// and a Go string holds those as two UTF-8 bytes: goscape took code[0], the
-// lead byte, and wrote 194 or 195 for every one of them. RUN (the jar,
-// testdata/vectors244 t-<type>-arr): `def_dbrow $a(5);` defines array 0 with
-// operand 208, `def_mesanim $a(5);` 193, `def_mapelement $a(5);` 181; goscape
-// wrote 195, 195, 194.
-func typeCharCode(code string) int32 {
-	r, _ := utf8.DecodeRuneInString(code)
-	return int32(r)
 }

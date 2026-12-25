@@ -59,17 +59,14 @@ func (m *metaWrapping) Options() TypeOptions          { return m.options }
 func (m *metaWrapping) AsTypeRef()                    {}
 func (m *metaWrapping) Inner() Type                   { return m.inner }
 
-// NewMetaWrapping returns the MetaType.Type(inner) shape. Its representation
-// is always "type<inner>": the jar this pin runs builds it in the constructor
-// of me.filby.neptune.runescript.compiler.type.MetaType$Type as
-// "type<${inner.representation}>" (bytecode: one string concatenation, no
-// branch on the inner type), so the wrapper of `any` prints as "type<any>".
-// The later TypeScript compilers print that one as "type", and so did
-// goscape. RUN (testdata/vectors244 n-enum-nokey): `enum(foo, obj,
-// cocktail_guide_title)` is "Type mismatch: 'error,type<obj>,enum' was given
-// but 'type<any>,type<obj>,enum,any' was expected.".
+// NewMetaWrapping returns the MetaType.Type(inner) shape.
+// When inner == MetaAny, rep = "type"; otherwise rep = "type<inner>".
+// Mirrors TS MetaType.ts L80-87.
 func NewMetaWrapping(inner Type) Type {
-	rep := "type<" + inner.Representation() + ">"
+	rep := "type"
+	if inner != MetaAny {
+		rep = "type<" + inner.Representation() + ">"
+	}
 	mb := newMetaBase("type")
 	mb.rep = rep
 	return &metaWrapping{metaBase: mb, inner: inner}

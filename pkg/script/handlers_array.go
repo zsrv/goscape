@@ -1,9 +1,7 @@
 package script
 
-import "errors"
-
 // The three array opcodes are not implemented by the reference at this pin
-// (CoreOps.ts:232-242 @9aadcec4):
+// (CoreOps.ts:263-273 @1d25566c):
 //
 //	[ScriptOpcode.DEFINE_ARRAY]: () => { throw new Error('unimplemented'); },
 //	[ScriptOpcode.PUSH_ARRAY_INT]: () => { throw new Error('unimplemented'); },
@@ -12,15 +10,7 @@ import "errors"
 // A script that declares an array aborts on its first array instruction,
 // with nothing popped. goscape used to run them (five int arrays per script,
 // out-of-range reads answering 0), which no revision of the engine does.
-var errUnimplemented = errors.New("unimplemented")
-
-// GOSUB / GOSUB_WITH_PARAMS past 50 frames (CoreOps.ts:195-197, 206-208).
-var errStackOverflow = errors.New("stack overflow")
-
-// A GOSUB or JUMP to an id no script has: `throw new Error(`+"`unable to find proc ${proc}`"+`)`
-// where proc is what ScriptProvider.get answered — undefined
-// (CoreOps.ts:198-201, 209-212, 217-220, 225-228).
-var errNoProc = errors.New("unable to find proc undefined")
+var errUnimplemented error = &RefError{Text: "unimplemented", Class: ErrUnimplemented}
 
 func handleDefineArray(*ScriptState) error  { return errUnimplemented }
 func handlePushArrayInt(*ScriptState) error { return errUnimplemented }

@@ -32,7 +32,7 @@ func TestGRPCServer_Shutdown_ForcesStopAfterGrace(t *testing.T) {
 	log := noopLogger()
 	subs := newSubscriptions(log)
 	worldSubs := newWorldSubscriptions(log)
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{Profile: "main", WorldPlayerLimit: 100}
 
 	srv := newGRPCServer(cfg, repos, subs, worldSubs, log)
 	srv.grace = 100 * time.Millisecond // keep the test fast; production uses defaultGracefulStopBound
@@ -115,7 +115,7 @@ func TestGRPCServer_Shutdown_FastWhenIdle(t *testing.T) {
 	log := noopLogger()
 	subs := newSubscriptions(log)
 	worldSubs := newWorldSubscriptions(log)
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{Profile: "main", WorldPlayerLimit: 100}
 
 	srv := newGRPCServer(cfg, repos, subs, worldSubs, log)
 	srv.grace = 100 * time.Millisecond
@@ -151,6 +151,7 @@ func TestValidateSkipsPortCheckWhenListenerInjected(t *testing.T) {
 		Enable:           true,
 		Listener:         bufconn.Listen(64 * 1024),
 		WorldPlayerLimit: 2000,
+		Profile:          "main",
 		// GracefulShutdownTimeout must be > 0 per Validate (independent of
 		// the Listener/port-check relaxation this test targets), so it's
 		// set here to isolate the port-check assertion from that rule.

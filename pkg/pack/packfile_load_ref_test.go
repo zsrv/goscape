@@ -29,11 +29,10 @@ func describePack(pf *PackFile) string {
 }
 
 // TestPackFileLoad_ReferenceVectors: what TS PackFile.load makes of each kind
-// of line (tools/pack/PackFileBase.ts:50-72 @ 9aadcec4). Every `want` is the
-// state of a TS PackFile after load() was RUN on that file content at this
-// pin under bun (names and name->id pairs listed in sorted order here), or
-// the message it threw. (At this pin loadFile drops every '\r', so a lone
-// CR joins two lines: "0=a\r1=b" is the one entry 0="a1".)
+// of line (tools/pack/PackFileBase.ts:56-77 @ 1d25566c). Every `want` is the
+// state of a TS PackFile after load() was RUN on that file content at the pin
+// (names and name->id pairs listed in sorted order here), or the message it
+// threw.
 //
 // goscape took everything after the first '=' as the name: "1=b=c" was
 // "b=c" and "0=a=" was "a=" where TS has "b" and "a", and "1==d" / "0=="
@@ -54,7 +53,7 @@ func TestPackFileLoad_ReferenceVectors(t *testing.T) {
 		{"spaces kept", "0=a \n1= b\n2=c d\n", `max=3 pack{0="a " 1=" b" 2="c d"} names[" b","a ","c d"] nameToId{" b"->1 "a "->0 "c d"->2}`},
 		{"leading zeros", "007=h\n08=i\n", `max=9 pack{7="h" 8="i"} names["h","i"] nameToId{"h"->7 "i"->8}`},
 		{"crlf", "0=a\r\n1=b\r\n", `max=2 pack{0="a" 1="b"} names["a","b"] nameToId{"a"->0 "b"->1}`},
-		{"lone cr", "0=a\r1=b\n", `max=1 pack{0="a1"} names["a1"] nameToId{"a1"->0}`},
+		{"lone cr", "0=a\r1=b\n", `max=1 pack{0="a\r1"} names["a\r1"] nameToId{"a\r1"->0}`},
 		{"blank lines, no final newline", "\n0=a\n\n\n3=d", `max=4 pack{0="a" 3="d"} names["a","d"] nameToId{"a"->0 "d"->3}`},
 		{"duplicate id", "0=a\n1=b\n0=z\n", `max=2 pack{0="z" 1="b"} names["b","z"] nameToId{"a"->0 "b"->1 "z"->0}`},
 		{"duplicate name", "0=a\n1=a\n", `max=2 pack{0="a" 1="a"} names["a"] nameToId{"a"->1}`},
@@ -69,10 +68,7 @@ func TestPackFileLoad_ReferenceVectors(t *testing.T) {
 				t.Fatal(err)
 			}
 			ClearFsCache()
-			pf, err := NewPackFile(filepath.Dir(path), "t", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			pf := newEmptyPackFile(filepath.Dir(path), "t", nil)
 			got := ""
 			if err := pf.Load(path); err != nil {
 				got = "THROW " + strings.Replace(err.Error(), filepath.Dir(path)+string(filepath.Separator), "", 1)
@@ -97,10 +93,7 @@ func TestPackFileLoad_IDTooLargeIsSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 	ClearFsCache()
-	pf, err := NewPackFile(filepath.Dir(path), "t", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	pf := newEmptyPackFile(filepath.Dir(path), "t", nil)
 	if err := pf.Load(path); err != nil {
 		t.Fatal(err)
 	}

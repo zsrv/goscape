@@ -37,7 +37,7 @@ func zoneOpcodes(t *testing.T, slot int, stream []byte) []uint8 {
 }
 
 // TestWriteFullFollows_Framing pins the packet sequence of a zone replay to
-// TS Zone.writeFullFollows (Zone.ts:132-163 @9aadcec4), read off the source:
+// TS Zone.writeFullFollows (Zone.ts:157-188 @1d25566c), read off the source:
 //
 //	player.write(new UpdateZoneFullFollows(...));
 //	for (const obj of this.getAllObjsUnsafe()) {
@@ -156,7 +156,7 @@ func TestWriteFullFollows_Framing(t *testing.T) {
 
 // TestWritePartialFollows_Header pins when a player is sent
 // UpdateZonePartialFollows for a zone, per TS Zone.writePartialFollows
-// (Zone.ts:183-194 @9aadcec4):
+// (Zone.ts:207-218 @1d25566c):
 //
 //	if (this.events.size === 0) return;
 //	player.write(new UpdateZonePartialFollows(...));

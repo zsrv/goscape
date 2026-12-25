@@ -2,6 +2,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 	"uuid"
 
@@ -19,7 +20,7 @@ import (
 // (`.obj`/`.obj2`) is nil, mirroring TS checkedHandler(ActiveObj[intOperand]).
 func requireActiveObj(s *ScriptState, op string) error {
 	if s.activeObj() == nil {
-		return s.errNoEntity(errNullActiveObj)
+		return errNullActiveObj()
 	}
 	return nil
 }
@@ -51,7 +52,7 @@ func setActiveObjSlot(s *ScriptState, obj ActiveObj) {
 // Mirrors TS check(id, ObjTypeValid) (ScriptValidators.ts).
 func checkObjType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.ObjType(id) == nil {
-		return errConfigType("Obj", id)
+		return errConfigInput("Obj", id)
 	}
 	return nil
 }
@@ -61,7 +62,7 @@ func checkObjType(s *ScriptState, id int, op string) error {
 // Rejects 0, negatives, and counts above StackLimit.
 func checkObjStack(c int, op string) error {
 	if c < 1 || c > inventory.StackLimit {
-		return errRange("ObjStack", 1, 2147483647, c)
+		return errRangeInput("ObjStack", 1, inventory.StackLimit, c)
 	}
 	return nil
 }
@@ -102,7 +103,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 
 	objType := s.Configs.ObjType(objId)
 	if objType.DummyItem != 0 {
-		return fmt.Errorf("attempted to add dummy item: %s", nameText(objType.DebugName)) // ObjOps.ts:33, 71
+		return throwf("attempted to add dummy item: %s", objType.DebugName)
 	}
 	if objType.Members && s.World.MapMembers() == 0 {
 		return nil
@@ -116,7 +117,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 	receiverID := objAddAllReceiverID
 	if private {
 		if s.activePlayer() == nil {
-			return errNullActivePlayer
+			return errNullActivePlayer(ErrNoActivePlayer)
 		}
 		receiverID = s.activePlayer().Hash64()
 	}
@@ -148,7 +149,7 @@ func objAddCommon(s *ScriptState, op string, private bool) error {
 // at the unpacked coord. Mirrors TS ObjOps.ts:20-55.
 func handleObjAdd(s *ScriptState) error {
 	if s.World == nil {
-		return fmt.Errorf("no world surface")
+		return errors.New("no world surface")
 	}
 	// The obj is dropped for the operand-resolved player (TS ObjOps.ts:20-46
 	// reads state.activePlayer); objAddCommon asks for it where TS does.
@@ -169,7 +170,7 @@ func handleObjDel(s *ScriptState) error {
 		return err
 	}
 	if s.World == nil {
-		return fmt.Errorf("no world surface")
+		return errors.New("no world surface")
 	}
 	duration := 0
 	if s.Configs != nil {
@@ -196,7 +197,7 @@ func handleObjAddAll(s *ScriptState) error {
 	// dereferences s.World for MapMembers + AddObj). OBJ_ADDALL needs no
 	// Self guard — it broadcasts via objAddAllReceiverID, not activePlayer.
 	if s.World == nil {
-		return fmt.Errorf("no world surface")
+		return errors.New("no world surface")
 	}
 	return objAddCommon(s, "OBJ_ADDALL", false)
 }
@@ -239,7 +240,7 @@ func handleObjCount(s *ScriptState) error {
 }
 
 // handleObjTakeItem (OBJ_TAKEITEM, opcode 3507) is TS ObjOps.ts:137-161
-// @9aadcec4:
+// @1d25566c:
 //
 //	const invType = check(state.popInt(), InvTypeValid);
 //	const obj = state.activeObj;
@@ -250,14 +251,13 @@ func handleObjCount(s *ScriptState) error {
 //	if (obj.lifecycle === RESPAWN)      World.removeObj(obj, objType.respawnrate);
 //	else if (obj.lifecycle === DESPAWN) World.removeObj(obj, 0);
 //
-// It calls the BARE Player.invAdd (Player.ts:1507-1515: getInventory +
-// container.add(obj, count, -1, assureFullInsertion = true)), not the INV_ADD
-// command. So none of INV_ADD's gates (InvOps.ts:61-71) apply here: an inv
-// that needs protected access is written without it (OBJ_TAKEITEM requires
-// only active_obj and active_player, ScriptOpcodePointers.ts:827-830), and a
-// dummyitem goes into an inv that is not a dummyinv. At this pin the add is
-// all-or-nothing (the assureFullInsertion default): a pile that does not fit
-// whole adds nothing, is not dropped, and the obj is removed regardless.
+// It calls the BARE Player.invAdd (Player.ts:1548-1555: getInventory +
+// container.add(obj, count, -1)), not the INV_ADD command. So none of
+// INV_ADD's gates (InvOps.ts:60-70) apply here: an inv that needs protected
+// access is written without it (OBJ_TAKEITEM requires only active_obj and
+// active_player, ScriptOpcodePointers.ts:855-858), a dummyitem goes into an
+// inv that is not a dummyinv, and what does not fit is neither dropped nor
+// kept — the obj is removed regardless.
 //
 // The order of the throws is TS's too: the inv check, then active_obj, then
 // active_player.
@@ -273,7 +273,7 @@ func handleObjTakeItem(s *ScriptState) error {
 		return err
 	}
 	if s.World == nil {
-		return fmt.Errorf("no world surface")
+		return errors.New("no world surface")
 	}
 
 	if !s.activeObj().IsValidFor(s.activePlayer().Hash64()) {
@@ -281,7 +281,7 @@ func handleObjTakeItem(s *ScriptState) error {
 	}
 
 	// Player.invAdd. An obj whose type has no config makes container.add
-	// throw in TS (ObjType.get(id).stackable on undefined, Inventory.ts:161);
+	// throw in TS (ObjType.get(id).stackable on undefined, Inventory.ts);
 	// here that is the checkObjType error.
 	if err := checkObjType(s, s.activeObj().ObjType(), "OBJ_TAKEITEM"); err != nil {
 		return err
@@ -290,12 +290,7 @@ func handleObjTakeItem(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
-	// Player.ts:1507 — assureFullInsertion defaults to true.
-	inv.Add(s.activeObj().ObjType(), s.activeObj().ObjCount(), inventory.AddOpts{
-		BeginSlot:           -1,
-		AssureFullInsertion: true,
-		Stackable:           lookupStackable(s, s.activeObj().ObjType()),
-	})
+	inv.Add(s.activeObj().ObjType(), s.activeObj().ObjCount(), -1, lookupStackable(s, s.activeObj().ObjType()))
 
 	// TS-faithful per ObjOps.ts:149-154: emit PICKUP wealth event between
 	// invAdd and removeObj. NAI-115-D1 retired at NAI-162 B2.
@@ -433,7 +428,7 @@ func handleObjFindAllZone(s *ScriptState) error {
 //
 // Stale-iterator semantics mirror LOC_FINDNEXT — the error comes from
 // ObjIterator.Next, only in a later tick with a valid obj still to offer
-// (ScriptIterators.ts:343-345; see ErrOldIterator).
+// (ScriptIterators.ts:401-403; see ErrOldIterator).
 // Pointer-set: setActiveObjSlot threads IntOperand 0/1 per TS
 // state.pointerAdd(ActiveObj[intOperand]).
 func handleObjFindNext(s *ScriptState) error {

@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-// TestScriptOpcodeMap_LengthParity pins spec §7.4: 413 entries verified
-// at 244 pin 9aadcec4 against TS ScriptOpcode.ts (rev-244 B4).
-// Was 393 at 225; 244 adds ops and removes MAP_LIVE/STAT_TOTAL/IF_SETRECOL/
-// PUSH_VARBIT/POP_VARBIT.
+// TestScriptOpcodeMap_LengthParity pins the number of commands at aade159f,
+// five fewer than 254 (no varbits, no P_TRANSMOGRIFY, SET_PLAYER_OP and
+// IF_SETSCROLLPOS); see
+// opcode_map_244_pin_test.go for the full table.
 func TestScriptOpcodeMap_LengthParity(t *testing.T) {
-	const wantLen = 413
+	const wantLen = 397
 	if got := len(ScriptOpcodeMap); got != wantLen {
-		t.Fatalf("len(ScriptOpcodeMap) = %d, want %d (re-verify against TS ScriptOpcode.ts at pin 9aadcec4)", got, wantLen)
+		t.Fatalf("len(ScriptOpcodeMap) = %d, want %d (re-verify against TS ScriptOpcode.ts at pin aade159f)", got, wantLen)
 	}
 }
 
@@ -101,7 +101,8 @@ func TestScriptOpcodeMap_ReverseCoverage(t *testing.T) {
 	}
 
 	missing := []Opcode{}
-	for i := 0; i <= int(OpConsole); i++ {
+	// OpTimeSpent (10003) is the highest opcode at the 254 pin 2e3bcf43.
+	for i := 0; i <= int(OpTimeSpent); i++ {
 		op := Opcode(i)
 		name := op.String()
 		if strings.HasPrefix(name, "opcode_") {

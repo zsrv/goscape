@@ -49,24 +49,3 @@ func TestDefaultTypeCheckers_MetaScriptMatchesParamsAndReturns(t *testing.T) {
 		t.Error("matching MetaScript pair: want accept")
 	}
 }
-
-// Two script types of one trigger are the same type only when their
-// parameters and returns match: the jar has no rule that takes two types with
-// one representation for one (RUN: testdata/vectors244 r-sctype-*).
-func TestDefaultTypeCheckers_MetaScriptOfAnotherSignature(t *testing.T) {
-	tm := typ.NewTypeManager()
-	registerDefaultTypeCheckers(tm)
-	proc := typ.NewMetaScript("proc", typ.MetaUnit, typ.MetaUnit)
-	for _, other := range []typ.Type{
-		typ.NewMetaScript("proc", typ.PrimitiveInt, typ.MetaUnit),
-		typ.NewMetaScript("proc", typ.MetaUnit, typ.PrimitiveInt),
-		typ.NewMetaScript("label", typ.MetaUnit, typ.MetaUnit),
-	} {
-		if tm.Check(proc, other) {
-			t.Errorf("proc <- %s with another signature: want reject", other.Representation())
-		}
-	}
-	if !tm.Check(proc, typ.NewMetaScript("proc", typ.MetaUnit, typ.MetaUnit)) {
-		t.Error("proc <- a proc without parameters and returns: want accept")
-	}
-}

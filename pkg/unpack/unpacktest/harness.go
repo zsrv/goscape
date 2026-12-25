@@ -6,6 +6,7 @@ package unpacktest
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -23,15 +24,38 @@ import (
 	"time"
 )
 
-// RefDir returns the Server244-ref ROOT (parent of the directory pointed to by
-// GOSCAPE_REF244_DIR), skipping the test when the variable is unset.
+// RefDir returns the root of the checkout that holds the captured output of
+// upstream's unpack tools (unpack-ref/) and the content tree they ran on,
+// skipping the test when there is none.
+//
+// Upstream deleted those tools (Engine-TS 8139461a), so the capture cannot be
+// made again and stays with the content of its day (cbcfe6706), while
+// GOSCAPE_REF244_DIR moves on with upstream. GOSCAPE_REF244_UNPACK_DIR names
+// the engine directory of the checkout with the capture; without it the one
+// of GOSCAPE_REF244_DIR is taken, if it has a capture.
 func RefDir(t *testing.T) string {
+	t.Helper()
+	env := cmp.Or(os.Getenv("GOSCAPE_REF244_UNPACK_DIR"), os.Getenv("GOSCAPE_REF244_DIR"))
+	if env == "" {
+		t.Skip("GOSCAPE_REF244_UNPACK_DIR and GOSCAPE_REF244_DIR not set; set one to the engine directory of a checkout with unpack-ref/")
+	}
+	root := filepath.Dir(filepath.Clean(env))
+	if _, err := os.Stat(filepath.Join(root, "unpack-ref")); err != nil {
+		t.Skipf("no captured unpack output: %v (GOSCAPE_REF244_UNPACK_DIR names a checkout with one)", err)
+	}
+	return root
+}
+
+// EngineDir returns the engine directory of the current reference build,
+// GOSCAPE_REF244_DIR, skipping the test when the variable is unset. Its
+// content tree is beside it.
+func EngineDir(t *testing.T) string {
 	t.Helper()
 	env := os.Getenv("GOSCAPE_REF244_DIR")
 	if env == "" {
-		t.Skip("GOSCAPE_REF244_DIR not set; set it to the engine directory of a Server244-ref checkout")
+		t.Skip("GOSCAPE_REF244_DIR not set; set it to the engine directory of a reference build")
 	}
-	return filepath.Clean(filepath.Join(env, ".."))
+	return filepath.Clean(env)
 }
 
 // ContentDir returns RefDir(t)+"/content".

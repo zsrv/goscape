@@ -3,7 +3,7 @@ package script
 // ObjIterator is the script-VM iterator state for the OBJ_FIND iterator
 // family (currently OBJ_FINDALLZONE only — single-mode like LocIterator,
 // unlike NpcIterator's DISTANCE/ZONE/HuntAll). Mirrors TS ObjIterator at
-// ScriptIterators.ts:329-349:
+// ScriptIterators.ts:387-407:
 //
 //	for (const Obj of World.gameMap.getZone(this.x, this.z, this.level).getAllObjsSafe(true)) {
 //	    if (World.currentTick > this.tick) {
@@ -33,7 +33,7 @@ type ObjIterator struct {
 
 // NewZoneObjIterator constructs a single-zone iterator for the zone
 // containing (level, x, z). Mirrors TS ObjIterator constructor at
-// ScriptIterators.ts:334-338. Nothing is read from the zone here; the
+// ScriptIterators.ts:392-396. Nothing is read from the zone here; the
 // constructor only stores center coords and tick.
 func NewZoneObjIterator(world WorldVars, tick, level, x, z int) *ObjIterator {
 	return &ObjIterator{
@@ -46,7 +46,7 @@ func NewZoneObjIterator(world WorldVars, tick, level, x, z int) *ObjIterator {
 }
 
 // Stale reports whether the iterator was created in a prior tick. Mirrors TS
-// strict-greater-than at ScriptIterators.ts:343 (World.currentTick >
+// strict-greater-than at ScriptIterators.ts:401 (World.currentTick >
 // this.tick). Next applies it only when it has a next valid obj in hand; see
 // ErrOldIterator.
 func (it *ObjIterator) Stale(currentTick int) bool {

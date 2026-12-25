@@ -1,8 +1,11 @@
 package gamemap
 
 import (
+	"fmt"
+
 	"github.com/zsrv/goscape/pkg/entity"
 	"github.com/zsrv/goscape/pkg/io/packet"
+	"github.com/zsrv/goscape/pkg/objtype"
 )
 
 const (
@@ -36,7 +39,13 @@ func packCoord(x, z, level int) int {
 //	opcode 2..49:  overlay tag (1 byte skipped); continues
 //	opcode 50..81: direct land = opcode - 49; continues
 //	opcode 82..255: no-op; continues
-func (gm *GameMap) loadGround(data []byte, mapSquareX, mapSquareZ int) {
+//
+// add false takes the square's collision away again instead of writing it: TS
+// loadGround's `add` parameter, for a mapsquare that changed under a running
+// world (GameMap.applyMapChange).
+//
+// It returns the lands, which parseLocs needs for the bridge tiles.
+func (gm *GameMap) loadGround(data []byte, mapSquareX, mapSquareZ int, add bool) []int8 {
 	p := packet.NewPacket(data)
 	lands := make([]int8, mapLevels*mapSquareSize*mapSquareSize)
 
@@ -73,8 +82,6 @@ parseLoop:
 			}
 		}
 	}
-	gm.landsByMapSquare[uint16((mapSquareX<<8)|mapSquareZ)] = lands
-
 	// Pass 2 — write collision flags.
 	for level := range mapLevels {
 		for x := range mapSquareSize {
@@ -103,14 +110,14 @@ parseLoop:
 				// z % 7 === 0` hits each 8x8 zone at least once: with
 				// x ∈ 0..63 the matches are {0,7,14,21,28,35,42,49,56,63},
 				// covering every zone-X bucket 0..56-step-8).
-				if x%7 == 0 && z%7 == 0 {
+				if add && x%7 == 0 && z%7 == 0 {
 					gm.Pathfinder.Flags.AllocateIfAbsent(absX, absZ, level)
 				}
 
 				land := int(lands[packCoord(x, z, level)])
 
 				if land&gameMapRemoveRoofs != 0 {
-					gm.Pathfinder.ChangeRoof(absX, absZ, level, true)
+					gm.Pathfinder.ChangeRoof(absX, absZ, level, add)
 				}
 				if land&gameMapBlockMapSquare == 0 {
 					continue
@@ -129,14 +136,15 @@ parseLoop:
 				if actualLevel < 0 {
 					continue
 				}
-				gm.Pathfinder.ChangeFloor(absX, absZ, actualLevel, true)
+				gm.Pathfinder.ChangeFloor(absX, absZ, actualLevel, add)
 			}
 		}
 	}
+	return lands
 }
 
-// loadLocs parses a mapsquare's l{X}_{Z} file into LifecycleRespawn Loc
-// entities accumulated in gm.staticLocs.
+// parseLocs reads a mapsquare's l{X}_{Z} file into LifecycleRespawn Loc
+// entities.
 //
 // Stream format (from TS GameMap.ts::loadLocations):
 //
@@ -158,29 +166,28 @@ parseLoop:
 //	             actualLevel = bridged ? level-1 : level; skip if <0.
 //	    instantiate LifecycleRespawn loc at actualLevel.
 //
-// Per-instance footprint (Width, Length) is read from the LocType registry
-// when SetLocTypes was called before Init. When the registry is unset
-// (e.g., empty-cache test fixtures) or the locID is missing/out-of-range
-// (goscape defensive; TS calls printFatalError — see GameMap.ts:249-252),
-// falls back to 1×1 with a log-warn for the missing-LocType branches.
-// Mirrors TS GameMap.ts:248-263.
-func (gm *GameMap) loadLocs(data []byte, mapSquareX, mapSquareZ int) {
+// Per-instance footprint (Width, Length) is read from types. A nil registry
+// (empty-cache test fixtures) gives every loc 1x1. A loc id the registry does
+// not have is reported and the loc left out, as TS leaves it out after start
+// (GameMap.ts:389-393 @fba2f4a3). DEVIATION: on the boot load TS EXITS over
+// one (printFatalError); goscape starts without the loc.
+func (gm *GameMap) parseLocs(lands []int8, data []byte, mapSquareX, mapSquareZ int, types *objtype.LocTypeConfigs) []*entity.Loc {
 	p := packet.NewPacket(data)
-	lands := gm.landsByMapSquare[uint16((mapSquareX<<8)|mapSquareZ)]
+	var locs []*entity.Loc
 	locID := -1
 	for {
 		if p.Len() == 0 {
-			return
+			return locs
 		}
 		delta := int(p.GSmartS())
 		if delta == 0 {
-			return
+			return locs
 		}
 		locID += delta
 		coord := 0
 		for {
 			if p.Len() == 0 {
-				return
+				return locs
 			}
 			coordDelta := int(p.GSmartS())
 			if coordDelta == 0 {
@@ -192,7 +199,7 @@ func (gm *GameMap) loadLocs(data []byte, mapSquareX, mapSquareZ int) {
 			level := (coord >> 12) & 0x3
 
 			if p.Len() == 0 {
-				return
+				return locs
 			}
 			info := p.G1()
 			shape := int(info >> 2)
@@ -224,26 +231,17 @@ func (gm *GameMap) loadLocs(data []byte, mapSquareX, mapSquareZ int) {
 			}
 
 			width, length := 1, 1
-			if gm.locTypes != nil {
-				if locID >= 0 && locID < len(gm.locTypes.Configs) {
-					if lt := gm.locTypes.Configs[locID]; lt != nil {
-						width, length = lt.Width, lt.Length
-					} else {
-						// (goscape defensive; TS calls printFatalError on missing LocType — see GameMap.ts:249-252)
-						gm.log.Warn("loadLocs: nil LocType for locID; using 1x1 fallback",
-							"locID", locID, "mapSquareX", mapSquareX, "mapSquareZ", mapSquareZ)
-					}
-				} else {
-					// (goscape defensive; TS calls printFatalError on missing LocType — see GameMap.ts:249-252)
-					gm.log.Warn("loadLocs: locID out of range; using 1x1 fallback",
-						"locID", locID, "mapSquareX", mapSquareX, "mapSquareZ", mapSquareZ)
+			if types != nil {
+				if locID >= len(types.Configs) || types.Configs[locID] == nil {
+					gm.log.Error(fmt.Sprintf("Invalid loc type %d in map m%d_%d.jm2", locID, mapSquareX, mapSquareZ))
+					continue
 				}
+				width, length = types.Configs[locID].Width, types.Configs[locID].Length
 			}
 
-			loc := entity.NewLoc(actualLevel, absX, absZ, width, length,
+			locs = append(locs, entity.NewLoc(actualLevel, absX, absZ, width, length,
 				entity.LifecycleRespawn,
-				locID, shape, angle)
-			gm.staticLocs = append(gm.staticLocs, loc)
+				locID, shape, angle))
 		}
 	}
 }
@@ -316,13 +314,13 @@ func (gm *GameMap) loadObjs(data []byte, mapSquareX, mapSquareZ int) {
 			if gm.objTypes == nil {
 				continue
 			}
-			if typeID < 0 || typeID >= len(gm.objTypes.Configs) {
+			if typeID >= len(gm.objTypes.Configs) || gm.objTypes.Configs[typeID] == nil {
+				// DEVIATION: TS exits over one on the boot load
+				// (GameMap.ts:291-294 @fba2f4a3, printFatalError).
+				gm.log.Error(fmt.Sprintf("Invalid obj type %d in map m%d_%d.jm2", typeID, mapSquareX, mapSquareZ))
 				continue
 			}
 			ot := gm.objTypes.Configs[typeID]
-			if ot == nil {
-				continue
-			}
 			// ObjType gate: TS expression `(Members && members) || !Members`.
 			if !((ot.Members && gm.members) || !ot.Members) {
 				continue

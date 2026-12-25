@@ -6,9 +6,12 @@ package compiler
 
 import (
 	"errors"
+	"math"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
 // TypeInfo holds the name/id/type-info maps for ONE symbol category
@@ -99,28 +102,30 @@ func (p *TypeInfo) Add(id int, name string, updateMax bool) {
 }
 
 // Load reads a .pack-style file (one `id=name` entry per line) and
-// returns a *TypeInfo populated via Add. At this pin it stands for TS
-// NameMap.loadPack (tools/pack/NameMap.ts:19-34 @9aadcec4), which
-// CompilerSymbols.ts calls for every pack it turns into a .sym file:
+// returns a *TypeInfo populated via Add. It is TS CompilerTypeInfo.load
+// (tools/pack/Compiler.ts:38-58 @ 1d25566c):
 //
-//	.split('\n').filter(x => x).reduce((acc, x) => {
-//	    const [id, name] = x.split('=');
-//	    acc[id] = name;
-//	    return acc;
-//	}, [] as string[]);
+//	const lines = readTextFile(file).split(/\r?\n/);
+//	for (const line of lines) {
+//	    if (!line.length || line.indexOf('=') === -1) continue;
+//	    const [id, name] = line.split('=');
+//	    pack.add(parseInt(id), name);
+//	}
 //
-// Skip rules, in order:
-//   - empty line                → skip
-//   - line contains no `=`      → skip (TS: name undefined, a hole)
-//   - id parse error            → skip (TS: a key that is not an array
-//     index is a property the writers' `for (i < length)` never visits)
+// This is a second reader of the same files PackFile.Load reads, and a
+// looser one:
 //
-// Every name is kept, "null" and "null:null" included: loadPack has no rule
-// about names, and the only writer that leaves one out is the component
-// one ("null:null", CompilerSymbols.ts:129 — see dropName). RUN at this
-// pin: with `300=null` appended to inv.pack (BUILD_VERIFY off) inv.sym and
-// writeinv.sym end with id 300; goscape used to leave the line out (the
-// rule of a later Compiler.ts, which this pin does not have).
+//   - the name is what lies between the first '=' and the second;
+//   - an empty name, and the names "null" and "null:null", are entries like
+//     any other (the reference midi.pack has `171=null`; loadPack @aade159f
+//     has no rule for names, and 245.2's for "null:null" is not here);
+//   - the id goes through parseInt: " 12", "12x" and "0x10" are 12, 12 and
+//     16;
+//   - an id with no number at all is NaN. TS stores the name under the key
+//     "NaN" (`this.map[NaN] = name`; max is untouched, `max < NaN` being
+//     false). That key lives in NameMap here, the string-keyed half of TS's
+//     map, and the compiler's loader gives the symbol the id its NaN is
+//     written as: 0.
 //
 // Missing file → empty *TypeInfo (Max=-1), nil error. Genuine IO
 // errors (read of a directory, permission failure, etc.) → (nil, err).
@@ -141,38 +146,18 @@ func Load(path string) (*TypeInfo, error) {
 		if len(line) == 0 {
 			continue
 		}
-		// TS Compiler.ts:46 uses `const [id, name] = line.split('=')`,
-		// a destructure of an unbounded split — segments past the second
-		// are discarded. SplitN with cap 3 mirrors that: parts[0] = id,
-		// parts[1] = name; anything past the second '=' is dropped.
-		parts := strings.SplitN(line, "=", 3)
+		parts := strings.Split(line, "=")
 		if len(parts) < 2 {
 			continue
 		}
-		idStr := parts[0]
-		name := parts[1]
-		id, parseErr := strconv.Atoi(idStr)
-		if parseErr != nil {
-			// TS parseInt would produce NaN here; goscape skips silently.
-			// Unreachable in practice — .pack files are mechanically
-			// generated. See spec §9 R1.
+		id := jsnum.ParseInt(parts[0])
+		if math.IsNaN(id) {
+			p.NameMap["NaN"] = parts[1]
 			continue
 		}
-		p.Add(id, name, true)
+		p.Add(int(id), parts[1], true)
 	}
 	return p, nil
-}
-
-// dropName removes every entry called name. The component symbols are the
-// one place TS leaves a name out — `if (!coms[i] || coms[i] === 'null:null')
-// continue;` (CompilerSymbols.ts:129 @9aadcec4). Max is left alone, as the TS
-// loop bound (the array length) is.
-func (p *TypeInfo) dropName(name string) {
-	for id, n := range p.Map {
-		if n == name {
-			delete(p.Map, id)
-		}
-	}
 }
 
 // LoadArray builds a *TypeInfo by treating each slice index as an ID

@@ -168,12 +168,13 @@ func TestLex_LineComment_CrLf(t *testing.T) {
 	}
 }
 
-// TestLex_LineComment_BareCr: a carriage return on its own does not end a
-// line comment — the jar's rule is `'//' .*? ('\n' | EOF)` (RUN:
-// testdata/vectors244 r-cr-01, `// c\rmes("x");` compiles to a script
-// without that mes). goscape ended the comment at the '\r'.
+// TestLex_LineComment_BareCr: a carriage return does not end a line comment
+// — `'//' .*? ('\n' | EOF)` — so what follows it up to the line feed is
+// comment too. RUN against the bundled runescript 0.9.7 (fixture vectors
+// r-cr-02, r-cr-11: the unknown command after the carriage return is not
+// reported).
 func TestLex_LineComment_BareCr(t *testing.T) {
-	l := NewLexer("// hi\r[\n]", "lc-cr.rs2")
+	l := NewLexer("// hi\r[\n[", "lc-cr.rs2")
 	tok := l.NextToken()
 	if tok.Type != LINE_COMMENT {
 		t.Fatalf("type = %s, want LINE_COMMENT", tok.Type)
@@ -181,8 +182,15 @@ func TestLex_LineComment_BareCr(t *testing.T) {
 	if tok.Text != "// hi\r[\n" {
 		t.Errorf("text = %q, want %q", tok.Text, "// hi\r[\n")
 	}
-	if next := l.NextToken(); next.Type != RBRACK || next.Source.Line != 2 || next.Source.Column != 1 {
-		t.Errorf("token after the comment = %s at %d:%d, want RBRACK at 2:1", next.Type, next.Source.Line, next.Source.Column)
+	for {
+		next := l.NextToken()
+		if next.Channel == ChannelHidden {
+			continue
+		}
+		if next.Type != LBRACK {
+			t.Fatalf("token after LINE_COMMENT type = %s, want LBRACK", next.Type)
+		}
+		break
 	}
 }
 
@@ -404,17 +412,18 @@ func TestLex_TypeArray(t *testing.T) {
 		{"_array", TYPE_ARRAY},
 		{"array", IDENTIFIER},
 		{"arrayfoo", IDENTIFIER},
-		// TYPE_ARRAY is declared before DEF_TYPE and SWITCH_TYPE and the three
-		// match the same characters: the first wins. RUN, the pinned jar:
-		// `def_intarray $v = null;` is "missing ';' at '$'" and
-		// `switch_intarray ($v) {` "missing ';' at '{'" (testdata/vectors244
-		// t-intarray-def, -switch) — an identifier-like token, not a
-		// declaration or a switch.
+		// TYPE_ARRAY is declared before DEF_TYPE, SWITCH_TYPE and the
+		// literals: the earlier rule wins a tie. RUN against the bundled
+		// compiler for the def_ / switch_ rows (`def_intarray $v;` is
+		// "missing ';' at '$'", fixture vectors l-tok-02, l-tok-04,
+		// t-array-def, l-tok-44); the digit-led rows by reading.
 		{"def_intarray", TYPE_ARRAY},
-		{"switch_intarray", TYPE_ARRAY},
 		{"def_array", TYPE_ARRAY},
-		{"def_int", DEF_TYPE},
-		{"switch_int", SWITCH_TYPE},
+		{"def_arrayarray", TYPE_ARRAY},
+		{"switch_intarray", TYPE_ARRAY},
+		{"truearray", TYPE_ARRAY},
+		{"5array", TYPE_ARRAY},
+		{"0x5array", TYPE_ARRAY},
 	}
 	for _, c := range cases {
 		l := NewLexer(c.src, "ta.rs2")
@@ -555,16 +564,13 @@ func TestLex_HexLiteral_NoHexDigit(t *testing.T) {
 	}
 }
 
-// TestLex_NoBinLiteral: the grammar of the jar this pin runs has no binary
-// literal; `0b101` is an IDENTIFIER (RUN: the jar reports "'0b101' could not
-// be resolved to a symbol.", testdata/vectors244 x-int-ret-00, -01).
-func TestLex_NoBinLiteral(t *testing.T) {
+func TestLex_BinLiteral(t *testing.T) {
 	cases := []string{"0b101", "0B0", "0b11111111"}
 	for _, src := range cases {
 		l := NewLexer(src, "bin.rs2")
 		tok := l.NextToken()
-		if tok.Type != IDENTIFIER {
-			t.Errorf("input %q: type = %s, want IDENTIFIER", src, tok.Type)
+		if tok.Type != BIN_LITERAL {
+			t.Errorf("input %q: type = %s, want BIN_LITERAL", src, tok.Type)
 		}
 		if tok.Text != src {
 			t.Errorf("input %q: text = %q", src, tok.Text)
@@ -687,23 +693,23 @@ func TestLex_SourceLocation_NewlineCrLf(t *testing.T) {
 	}
 }
 
-// TestLex_SourceLocation_NewlineCr: only '\n' ends a line. A carriage return
-// on its own is one column of the line it is on — the jar's lexer counts a
-// line at '\n' and nothing else (RUN: testdata/vectors244 r-cr-03, -05: the
-// unknown command after `mes("x");\r` is reported at 2:11, on the mes's
-// line). goscape started a new line at it.
+// TestLex_SourceLocation_NewlineCr: a bare \r is no line end — the
+// reference's lexer starts a line at a line feed only, and the carriage
+// return is one more column of the line it is on. RUN against the bundled
+// runescript 0.9.7 (fixture vectors r-cr-00, r-cr-05, r-cr-10:
+// "[proc,t]\rdef_int $x = \"a\";" reports its type mismatch at 1:23).
 func TestLex_SourceLocation_NewlineCr(t *testing.T) {
-	l := NewLexer("a\rb\r\nc", "cr.rs2")
+	l := NewLexer("a\rb\nc", "cr.rs2")
 	_ = l.NextToken()   // IDENT a
 	_ = l.NextToken()   // WS \r
 	t3 := l.NextToken() // IDENT b
 	if t3.Source.Line != 1 || t3.Source.Column != 3 {
-		t.Errorf("b = (%d:%d), want (1:3)", t3.Source.Line, t3.Source.Column)
+		t.Errorf("t3 = (%d:%d), want (1:3)", t3.Source.Line, t3.Source.Column)
 	}
-	_ = l.NextToken()   // WS \r\n
+	_ = l.NextToken()   // WS \n
 	t5 := l.NextToken() // IDENT c
 	if t5.Source.Line != 2 || t5.Source.Column != 1 {
-		t.Errorf("c = (%d:%d), want (2:1)", t5.Source.Line, t5.Source.Column)
+		t.Errorf("t5 = (%d:%d), want (2:1)", t5.Source.Line, t5.Source.Column)
 	}
 }
 
@@ -727,5 +733,35 @@ func TestLex_SourceLocation_BlockComment_EndPosition(t *testing.T) {
 	t2 := l.NextToken() // IDENT c
 	if t2.Source.Line != 2 || t2.Source.Column != 5 {
 		t.Errorf("IDENT 'c' = (%d:%d), want (2:5)", t2.Source.Line, t2.Source.Column)
+	}
+}
+
+// TestLex_ColumnsCountCharacters: a column is a count of characters, not of
+// UTF-8 bytes — the reference's lexer reads code points. RUN against the
+// bundled runescript 0.9.7: in `mes("é");foo(1);` and `mes("😀");foo(1);`
+// the unknown command is reported at column 10 (fixture vectors n-str-col1,
+// n-str-col2); goscape said 11 and 13. And `'é'` is one char literal
+// (n-chr-02 compiles), where the byte-wise lexer saw an unterminated one.
+func TestLex_ColumnsCountCharacters(t *testing.T) {
+	for _, src := range []string{`mes("é");foo(1);`, `mes("😀");foo(1);`, `mes("a");foo(1);`} {
+		l := NewLexer(src, "col.rs2")
+		for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+			if tok.Text == "foo" && tok.Source.Column != 10 {
+				t.Errorf("%s: foo at column %d, want 10", src, tok.Source.Column)
+			}
+		}
+	}
+	l := NewLexer(`'é' x`, "col.rs2")
+	c := &CollectingErrorListener{}
+	l.AddErrorListener(c)
+	if tok := l.NextToken(); tok.Type != CHAR_LITERAL || tok.Text != `'é'` {
+		t.Errorf("first token %s %q, want CHAR_LITERAL 'é'", tok.Type, tok.Text)
+	}
+	l.NextToken() // the space, a hidden-channel token
+	if tok := l.NextToken(); tok.Text != "x" || tok.Source.Column != 5 {
+		t.Errorf("third token %q at column %d, want x at 5", tok.Text, tok.Source.Column)
+	}
+	if len(c.Errors) != 0 {
+		t.Errorf("errors: %+v", c.Errors)
 	}
 }

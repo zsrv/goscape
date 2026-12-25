@@ -35,7 +35,7 @@ func buildParamLookupsForDbRowTest(t *testing.T) *paramLookups {
 	for _, dst := range []**PackFile{
 		&lk.enumPF, &lk.objPF, &lk.locPF, &lk.interfacePF, &lk.structPF,
 		&lk.categoryPF, &lk.spotanimPF, &lk.npcPF, &lk.invPF, &lk.synthPF,
-		&lk.seqPF, &lk.varpPF, &lk.dbrowPF,
+		&lk.seqPF, &lk.varpPF, &lk.dbrowPF, &lk.midiPF,
 	} {
 		*dst = newTestPF("dummy", map[int]string{})
 	}
@@ -227,7 +227,7 @@ func TestParseDbRowConfigFor_UnknownTableRejected(t *testing.T) {
 	}
 }
 
-// TestPackDbRowConfigs_ValuesDriveTheTuple pins DbRowConfig.ts:151-165: the
+// TestPackDbRowConfigs_ValuesDriveTheTuple pins DbRowConfig.ts:155-169: the
 // packer walks the values a data= line gives, not the column's types. A
 // line with fewer values than types writes a short tuple; a value beyond
 // the last type fails the lookup, except the literal "null" (lookupParamValue
@@ -268,7 +268,7 @@ func TestPackDbRowConfigs_ValuesDriveTheTuple(t *testing.T) {
 	}
 
 	_, err = pack("pair,1,2,3")
-	if want := "[r_one] Data invalid in row, double-check the reference exists: data=pair,1,2,3"; err == nil || err.Error() != want {
+	if want := "Error packing [r_one]: Data invalid in row, double-check the reference exists: data=pair,1,2,3"; err == nil || err.Error() != want {
 		t.Errorf("extra value: err = %v, want %q", err, want)
 	}
 }

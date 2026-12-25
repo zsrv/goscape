@@ -16,7 +16,7 @@ var _ script.NpcLookup = serverNpcLookup{}
 
 // FindClosestNpcByType is NPC_FIND: the NPC of type typeID nearest to
 // (level, x, z) among those the TS NpcIterator yields in DISTANCE mode.
-// Mirrors TS NpcOps.ts:286-316 @9aadcec4:
+// Mirrors TS NpcOps.ts:350-382 @1d25566c:
 //
 //	const npcs = new NpcIterator(World.currentTick, level, x, z, distance, huntvis, NpcIteratorType.DISTANCE);
 //	for (const npc of npcs) {
@@ -45,7 +45,7 @@ func (l serverNpcLookup) FindClosestNpcByType(level, x, z, dist, typeID, huntvis
 
 // FindClosestNpcByCategory is NPC_FINDCAT: FindClosestNpcByType with the
 // filter `NpcType.get(npc.type).category === npcCategory` (TS
-// NpcOps.ts:318-350).
+// NpcOps.ts:384-415).
 func (l serverNpcLookup) FindClosestNpcByCategory(level, x, z, dist, cat, huntvis int) script.ActiveNpc {
 	if l.s.npcTypes == nil {
 		return nil

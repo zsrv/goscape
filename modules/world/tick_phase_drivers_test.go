@@ -46,6 +46,14 @@ func (s *Server) processPlayerEngineQueues() {
 	}
 }
 
+// processPlayerFacing: setFaceEntity + reorientEntity.
+func (s *Server) processPlayerFacing() {
+	for _, p := range s.snapshotPlayers() {
+		p.setFaceEntity()
+		p.reorientEntity()
+	}
+}
+
 // processInteractionsPreMove: the part of processInteraction before movement.
 func (s *Server) processInteractionsPreMove() {
 	for _, p := range s.snapshotPlayers() {

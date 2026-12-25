@@ -27,11 +27,11 @@ const (
 // is removed after queuing events. ComputeShared skips tombstoned entries.
 type ZoneEvent struct {
 	Type ZoneEventType
-	// ReceiverID is TS ZoneEvent.receiver64 (ZoneEvent.ts:6 @9aadcec4):
+	// ReceiverID is TS ZoneEvent.receiver64 (ZoneEvent.ts:6 @1d25566c):
 	// PublicReceiver (-1) for an event meant for everyone, otherwise the
 	// hash64 of the one player it is for (the base-37 username,
 	// script.ActivePlayer.Hash64()) — the same key as entity.Obj.ReceiverID,
-	// and like it independent of the player's pid.
+	// and like it independent of the player's slot.
 	ReceiverID int
 	Bytes      []byte
 }

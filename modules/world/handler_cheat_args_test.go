@@ -15,7 +15,7 @@ import (
 
 // TestSplitCheatMatchesTS: cmd, args and two tryParseInt results for inputs a
 // player can type. The expected values were produced by RUNNING the first
-// lines of ClientCheatHandler.handle (ClientCheatHandler.ts:46-50 @9aadcec4)
+// lines of ClientCheatHandler.handle (ClientCheatHandler.ts:47-50 @1d25566c)
 // and the pinned util/TryParse.ts under bun:
 //
 //	const args = cheat.toLowerCase().split(' ');
@@ -80,7 +80,7 @@ func cheatOutput(t *testing.T, p *Player, cc net.Conn, cheat string) (bool, []by
 // The tests below pin commands whose outcome changed when the handler took
 // TS's argument array. In each, the usage check is `args.length < N` on that
 // array and nothing else (line cited per case); expectations are read off
-// ClientCheatHandler.ts @9aadcec4.
+// ClientCheatHandler.ts @1d25566c.
 
 // TS :155-167. `::speed ` — a trailing space — has ONE argument, the empty
 // string: args.length < 1 is false, tryParseInt(”, 20) is 20, and the world
@@ -114,7 +114,7 @@ func TestClientCheat_SpeedTrailingSpaceIsAnEmptyArgument(t *testing.T) {
 // indexed an empty slice: the panic was recovered by the tick, which logged
 // the admin out.
 func TestClientCheat_BlankNameIsRefusedNotAPanic(t *testing.T) {
-	for _, cmd := range []string{"locadd", "npcadd", "openmain"} {
+	for _, cmd := range []string{"locadd", "npcadd", "openmain", "openoverlay"} {
 		p, cc, _ := teleTestPlayer(t)
 		p.staffModLevel = 3
 		if handled, _ := cheatOutput(t, p, cc, cmd+"  "); handled {
@@ -249,7 +249,7 @@ func TestClientCheat_LocaddTakesTheFirstArgument(t *testing.T) {
 }
 
 // TestSplitCheat_LowercasesAsLatin1 pins the lowercasing half of
-// `cheat.toLowerCase().split(' ')` (ClientCheatHandler.ts:46 @9aadcec4) for
+// `cheat.toLowerCase().split(' ')` (ClientCheatHandler.ts:47 @1d25566c) for
 // bytes above 0x7f. The cheat is a Latin-1 string in TS; under bun
 // "GIVE \xc9t\xa7X".toLowerCase() is "give \xe9t\xa7x". strings.ToLower
 // turned each such byte into U+FFFD.

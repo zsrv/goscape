@@ -4,16 +4,18 @@
 // animation, damage, ...) that go with them.
 //
 // It is a port of the rsbuf build Engine-TS uses at this branch's pin
-// (9aadcec4, revision 244): the Rust crate @2004scape/rsbuf 244.1.0, compiled
-// to wasm and pulled in as a dependency. Revision 274 folded that crate into
+// (aade159f, revision 244): the Rust crate @2004scape/rsbuf 244.1.0 (the
+// version package.json's ^244.1.0 resolves to in the lockfile), compiled to
+// wasm and pulled in as a dependency. Revision 274 folded that crate into
 // the TS tree as src/network/rsbuf, and the encoders and renderers here were
 // ported from that TypeScript (1d25566c) before being checked against the
 // crate, so comments cite both: `info.ts`, `build.ts`, `renderer.ts`,
 // `index.ts` and `grid.ts` are the 274 TypeScript, `lib.rs`, `info.rs`,
 // `build.rs`, `renderer.rs` and `grid.rs` the crate. Where the two differ —
 // zone-set iteration order, the take-before-filter cut in the candidate
-// walks, the npc add entry (35 bits here: a 13-bit id and no jump bit) — this
-// package follows the crate. The mapping is:
+// walks, the npc add entry (35 bits here, with a 13-bit nid and the 13-bit
+// terminator 8191; the crate's 254 branch widens the nid to 14 bits and 274
+// adds a jump bit) — this package follows the crate. The mapping is:
 //
 //	lib.rs / index.ts          Buf and its methods (buf.go)
 //	build.rs / build.ts        BuildArea, idBitSet (buildarea.go, idbitset.go)

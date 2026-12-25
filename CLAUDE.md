@@ -186,7 +186,7 @@ the third way wealth changes hands, beside trades and pickups.
 
 Three event kinds are goscape's own operational records, not gameplay:
 `WorldEnvelope.script_error` (every script the engine could not finish, from
-`logScriptError`), `AuthEnvelope.login_failed` (every login the login
+`logScriptExecuteError`), `AuthEnvelope.login_failed` (every login the login
 service refused, from the `PlayerLogin` wrapper — it carries the account id
 when known and never the name the client typed) and `AuthEnvelope.restriction`
 (a ban or mute issued in game, beside its audit row). A consumer that does not

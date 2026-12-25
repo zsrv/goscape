@@ -10,9 +10,9 @@ import (
 )
 
 // TestPackConfigs_ClientChecksumMismatchFailsThePack pins the tail of TS
-// readConfigs (config/PackShared.ts:251-256 @9aadcec4):
+// readConfigs (config/PackShared.ts:311-318 @1d25566c):
 //
-//	if (Environment.BUILD_VERIFY && validate && !validate(client.dat, server.dat)) {
+//	if (Environment.build.verify && validate && !validate(client.dat, server.dat)) {
 //	    throw new Error(`${extension} checksum mismatch!\n...`);
 //	}
 //	saveClient(client.dat, client.idx);
@@ -22,7 +22,7 @@ import (
 // reference content fails the pack before anything of that family is saved.
 // goscape used to print the mismatch and save both.
 //
-// The fixture keeps its config under scripts/configs/, so only BUILD_VERIFY
+// The fixture keeps its config under scripts/configs/, so only build.verify
 // stands between it and a clean pack.
 func TestPackConfigs_ClientChecksumMismatchFailsThePack(t *testing.T) {
 	srcDir := t.TempDir()
@@ -35,7 +35,7 @@ func TestPackConfigs_ClientChecksumMismatchFailsThePack(t *testing.T) {
 	if !errors.Is(err, ErrVerify) {
 		t.Fatalf("PackConfigs(TS defaults) = %v, want an ErrVerify", err)
 	}
-	// .seq is the first transmitted family TS packs (PackShared.ts:420).
+	// .seq is the first transmitted family TS packs (PackShared.ts:596).
 	if !strings.Contains(err.Error(), ".seq checksum mismatch!") {
 		t.Errorf("error %q, want the TS `.seq checksum mismatch!`", err)
 	}
@@ -48,7 +48,7 @@ func TestPackConfigs_ClientChecksumMismatchFailsThePack(t *testing.T) {
 	ClearFsCache()
 	outDir = t.TempDir()
 	if err := PackConfigs(srcDir, outDir, Verify{SkipBuild: true}); err != nil {
-		t.Fatalf("PackConfigs(BUILD_VERIFY off) = %v, want nil", err)
+		t.Fatalf("PackConfigs(build.verify off) = %v, want nil", err)
 	}
 	for _, f := range []string{"server/seq.dat", "server/varp.dat", "client/config"} {
 		if _, statErr := os.Stat(filepath.Join(outDir, f)); statErr != nil {
@@ -57,8 +57,8 @@ func TestPackConfigs_ClientChecksumMismatchFailsThePack(t *testing.T) {
 	}
 }
 
-// TestCheckSourceFolder pins the BUILD_VERIFY_FOLDER rule of crawlConfigNames
-// (tools/pack/PackFile.ts:268-279 @9aadcec4):
+// TestCheckSourceFolder pins the build.verifyFolder rule of crawlConfigNames
+// (tools/pack/PackFile.ts:384-395 @1d25566c):
 //
 //	const parentParent = basename(dirname(dirname(dirname(file))));
 //	const parent = basename(dirname(dirname(file)));
@@ -111,7 +111,7 @@ func TestCheckSourceFolder(t *testing.T) {
 // TestCrawlConfigNames_VerifyFolder pins where that rule applies: only to a
 // file that declares a name (the check sits inside the `[`-line branch),
 // never to scripts/engine.rs2 (skipped before any line is read), and not at
-// all with BUILD_VERIFY_FOLDER off. goscape did not have the check.
+// all with build.verifyFolder off. goscape did not have the check.
 func TestCrawlConfigNames_VerifyFolder(t *testing.T) {
 	srcDir := t.TempDir()
 	scripts := filepath.Join(srcDir, "scripts")
@@ -136,27 +136,26 @@ func TestCrawlConfigNames_VerifyFolder(t *testing.T) {
 	if !errors.Is(err, ErrVerify) || err.Error() != want {
 		t.Fatalf("misplaced config: err = %v, want %q", err, want)
 	}
-	// BUILD_VERIFY and BUILD_VERIFY_PACK do not switch it off.
+	// build.verify and build.verifyPack do not switch it off.
 	if _, err := CrawlConfigNames(srcDir, ".obj", false, Verify{SkipBuild: true, SkipPack: true}); !errors.Is(err, ErrVerify) {
-		t.Errorf("BUILD_VERIFY and BUILD_VERIFY_PACK off: err = %v, want an ErrVerify", err)
+		t.Errorf("build.verify and build.verifyPack off: err = %v, want an ErrVerify", err)
 	}
 	got, err = CrawlConfigNames(srcDir, ".obj", false, Verify{SkipFolder: true})
 	if err != nil || !slices.Equal(got, []string{"stray", "coins"}) {
-		t.Fatalf("BUILD_VERIFY_FOLDER off: names=%v err=%v, want [stray coins]", got, err)
+		t.Fatalf("build.verifyFolder off: names=%v err=%v, want [stray coins]", got, err)
 	}
 }
 
-// TestValidateConfigPack_VerifyOffRegistersTransmitted pins the two
-// `!transmitted || (!Environment.BUILD_VERIFY && transmitted)` arms of TS
-// validateConfigPack (tools/pack/PackFile.ts:84-92, :123-125 @9aadcec4):
-// with BUILD_VERIFY off a transmitted family is treated like a server-only
-// one — every unknown name gets the next free id, in crawl order, and the
-// index is saved. goscape had only the verify-on behaviour: an error.
+// TestValidateConfigPack_VerifyOffRegistersTransmitted pins the `assign` arm of
+// TS declareConfigs (tools/pack/config/Configs.ts @ fba2f4a3): with
+// build.verify off a transmitted family is treated like a server-only one —
+// every unknown name gets the lowest free id (IdPack.add), in crawl order, and
+// the index is saved.
 func TestValidateConfigPack_VerifyOffRegistersTransmitted(t *testing.T) {
 	srcDir := t.TempDir()
 	writeScript(t, filepath.Join(srcDir, "scripts"), "a.obj",
 		"[coins]\nmodel=c\n\n[bronze_dagger]\nmodel=bd\n\n[cert_coins]\nmodel=cc\n")
-	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "4=coins\n")
+	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "0=bones\n2=coins\n")
 	ClearFsCache()
 
 	reg := &Registry{SrcDir: srcDir, Verify: Verify{SkipBuild: true, SkipFolder: true}}
@@ -165,25 +164,25 @@ func TestValidateConfigPack_VerifyOffRegistersTransmitted(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := validateConfigPack(srcDir, pf, ".obj", true, nil); err != nil {
-		t.Fatalf("validateConfigPack(BUILD_VERIFY off): %v", err)
+		t.Fatalf("validateConfigPack(build.verify off): %v", err)
 	}
-	if got := pf.GetByName("bronze_dagger"); got != 5 {
-		t.Errorf("bronze_dagger = %d, want 5 (pack.max++)", got)
+	if got := pf.GetByName("bronze_dagger"); got != 1 {
+		t.Errorf("bronze_dagger = %d, want 1", got)
 	}
-	if got := pf.GetByName("cert_coins"); got != 6 {
-		t.Errorf("cert_coins = %d, want 6 (TS registers every crawled name)", got)
+	if got := pf.GetByName("cert_coins"); got != 3 {
+		t.Errorf("cert_coins = %d, want 3 (TS registers every crawled name)", got)
 	}
 	data, _ := os.ReadFile(filepath.Join(srcDir, "pack", "obj.pack"))
-	if want := "4=coins\n5=bronze_dagger\n6=cert_coins\n"; string(data) != want {
+	if want := "0=bones\n1=bronze_dagger\n2=coins\n3=cert_coins\n"; string(data) != want {
 		t.Errorf("obj.pack = %q, want %q", data, want)
 	}
 }
 
 // TestGenerateConfigPackIndexes_TransmittedUpFront pins that transmitted
 // families are validated in the pre-pass, as TS validates every pack in
-// revalidatePack() before packConfigs() (PackAll.ts:36, :45 @9aadcec4).
+// revalidatePack() before packConfigs() (PackAll.ts:126, :137 @1d25566c).
 //
-// With BUILD_VERIFY off that is what lets a server-only family that packs
+// With build.verify off that is what lets a server-only family that packs
 // EARLIER resolve a transmitted name registered in the same run: mesanim
 // packs before seq and resolves `anim=` through seq.pack. With it on, the
 // missing id is the error reported — not the checksum of whichever family
@@ -200,7 +199,7 @@ func TestGenerateConfigPackIndexes_TransmittedUpFront(t *testing.T) {
 
 	srcDir := seed(t)
 	if err := PackConfigs(srcDir, t.TempDir(), Verify{SkipBuild: true, SkipFolder: true}); err != nil {
-		t.Fatalf("BUILD_VERIFY off: PackConfigs = %v, want the new seq registered before mesanim packs", err)
+		t.Fatalf("build.verify off: PackConfigs = %v, want the new seq registered before mesanim packs", err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(srcDir, "pack", "seq.pack")); string(data) != "0=new_seq\n" {
 		t.Errorf("seq.pack = %q, want %q", data, "0=new_seq\n")
@@ -208,18 +207,18 @@ func TestGenerateConfigPackIndexes_TransmittedUpFront(t *testing.T) {
 
 	srcDir = seed(t)
 	err := PackConfigs(srcDir, t.TempDir(), Verify{SkipFolder: true})
-	if !errors.Is(err, ErrVerify) || !strings.Contains(err.Error(), "missing seq pack ID for [new_seq]") {
-		t.Fatalf("BUILD_VERIFY on: err = %v, want the missing seq pack ID error", err)
+	if !errors.Is(err, ErrVerify) || !strings.Contains(err.Error(), "Missing seq IDs in "+srcDir+"/pack/seq.pack: new_seq") {
+		t.Fatalf("build.verify on: err = %v, want the missing seq IDs error", err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(srcDir, "pack", "seq.pack")); string(data) != "" {
-		t.Errorf("seq.pack = %q, want it untouched under BUILD_VERIFY", data)
+		t.Errorf("seq.pack = %q, want it untouched under build.verify", data)
 	}
 }
 
 // TestRegistry_InterfacePack pins validateInterfacePack (tools/pack/PackFile.ts
-// :145-175 @9aadcec4), which goscape had not ported: every .if file needs an
+// :217-253 @1d25566c), which goscape had not ported: every .if file needs an
 // id line for itself and for each of its components, and under
-// BUILD_VERIFY_FOLDER it must sit in a directory named `interfaces`, or one
+// build.verifyFolder it must sit in a directory named `interfaces`, or one
 // level below one.
 func TestRegistry_InterfacePack(t *testing.T) {
 	seed := func(t *testing.T, ifPath, pack string) (srcDir, file string) {
@@ -247,26 +246,27 @@ func TestRegistry_InterfacePack(t *testing.T) {
 		if !errors.Is(err, ErrVerify) || err.Error() != want {
 			t.Errorf("%s: err = %v, want %q", ifPath, err, want)
 		}
-		// Only BUILD_VERIFY_FOLDER switches it.
+		// Only build.verifyFolder switches it.
 		if _, err := NewPackRegistry(srcDir, Verify{SkipBuild: true, SkipPack: true}).EnsureInterface(); !errors.Is(err, ErrVerify) {
-			t.Errorf("%s, BUILD_VERIFY and BUILD_VERIFY_PACK off: err = %v, want an ErrVerify", ifPath, err)
+			t.Errorf("%s, build.verify and build.verifyPack off: err = %v, want an ErrVerify", ifPath, err)
 		}
 		if _, err := NewPackRegistry(srcDir, Verify{SkipFolder: true}).EnsureInterface(); err != nil {
-			t.Errorf("%s, BUILD_VERIFY_FOLDER off: err = %v, want nil", ifPath, err)
+			t.Errorf("%s, build.verifyFolder off: err = %v, want nil", ifPath, err)
 		}
 	}
 
-	// The id-line checks are not verify settings: they hold with all three off.
+	// Under build.verify an id is asked for; without it one is given
+	// (TestRegistry_InterfaceAssignsIDs).
 	srcDir, file := seed(t, "interfaces/bank.if", "1=bank:com_0\n2=bank:com_1\n")
-	_, err := NewPackRegistry(srcDir, NoVerify()).EnsureInterface()
+	_, err := NewPackRegistry(srcDir, DefaultVerify()).EnsureInterface()
 	want := srcDir + "/pack/interface.pack is missing ID for interface bank from " + file
-	if err == nil || err.Error() != want || errors.Is(err, ErrVerify) {
-		t.Errorf("no interface id: err = %v, want plain %q", err, want)
+	if err == nil || err.Error() != want || !errors.Is(err, ErrVerify) {
+		t.Errorf("no interface id: err = %v, want %q", err, want)
 	}
 	srcDir, file = seed(t, "interfaces/bank.if", "0=bank\n1=bank:com_0\n")
-	_, err = NewPackRegistry(srcDir, NoVerify()).EnsureInterface()
+	_, err = NewPackRegistry(srcDir, DefaultVerify()).EnsureInterface()
 	want = srcDir + "/pack/interface.pack is missing ID for component bank:com_1 from " + file
-	if err == nil || err.Error() != want {
+	if err == nil || err.Error() != want || !errors.Is(err, ErrVerify) {
 		t.Errorf("no component id: err = %v, want %q", err, want)
 	}
 
@@ -274,66 +274,5 @@ func TestRegistry_InterfacePack(t *testing.T) {
 	srcDir, _ = seed(t, "bank.if", "")
 	if _, err := (&Registry{SrcDir: srcDir}).EnsureInterface(); err != nil {
 		t.Errorf("plain Registry: err = %v, want nil", err)
-	}
-}
-
-// TestValidateConfigPack_OrphanInServerOnlyFamily pins what is particular to
-// this pin in validateConfigPack (tools/pack/PackFile.ts:117-121 @9aadcec4):
-//
-//	for (const name of pack.names) {
-//	    if (Environment.BUILD_VERIFY && !configNames.has(name) && !name.startsWith('cert_')) {
-//	        throw new Error(`${pack.type}: ${name} was not found in any ${ext} files, ...`);
-//	    }
-//	}
-//
-// The loop is not inside `if (transmitted)` here (later pins add that), so a
-// line in a SERVER-ONLY family's .pack file that no source defines fails the
-// pack too — and it throws before `pack.save()`, so a name registered in the
-// same pass is not written back. With BUILD_VERIFY off there is no check and
-// the new name is saved beside the orphan.
-func TestValidateConfigPack_OrphanInServerOnlyFamily(t *testing.T) {
-	seed := func(t *testing.T) (string, string) {
-		srcDir := t.TempDir()
-		writeFile(t, filepath.Join(srcDir, "scripts", "configs", "a.varn"),
-			"[real_varn]\ntype=int\n\n[new_varn]\ntype=int\n")
-		packPath := filepath.Join(srcDir, "pack", "varn.pack")
-		writeFile(t, packPath, "0=real_varn\n1=ghost_varn\n")
-		ClearFsCache()
-		return srcDir, packPath
-	}
-
-	srcDir, packPath := seed(t)
-	reg := NewPackRegistry(srcDir, DefaultVerify())
-	err := generateConfigPackIndexes(srcDir, reg)
-	if !errors.Is(err, ErrVerify) || !strings.Contains(err.Error(), "varn: ghost_varn was not found in any .varn files") {
-		t.Fatalf("BUILD_VERIFY on: err = %v, want the orphan error as an ErrVerify", err)
-	}
-	if data, _ := os.ReadFile(packPath); string(data) != "0=real_varn\n1=ghost_varn\n" {
-		t.Errorf("varn.pack = %q, want it untouched: TS throws before pack.save()", data)
-	}
-
-	srcDir, packPath = seed(t)
-	reg = NewPackRegistry(srcDir, Verify{SkipBuild: true})
-	if err := generateConfigPackIndexes(srcDir, reg); err != nil {
-		t.Fatalf("BUILD_VERIFY off: %v", err)
-	}
-	if data, _ := os.ReadFile(packPath); string(data) != "0=real_varn\n1=ghost_varn\n2=new_varn\n" {
-		t.Errorf("varn.pack = %q, want new_varn registered and the orphan kept", data)
-	}
-}
-
-// TestVerify_ZeroValueIsTheTSDefault: the three settings default to true in
-// TS (Environment.ts:103-107 @9aadcec4), and a Verify nobody filled in must
-// mean exactly that.
-func TestVerify_ZeroValueIsTheTSDefault(t *testing.T) {
-	var v Verify
-	if !v.Build() || !v.Folder() || !v.Pack() || v != DefaultVerify() {
-		t.Errorf("zero Verify = %+v, want every check on", v)
-	}
-	if v := NoVerify(); v.Build() || v.Folder() || v.Pack() {
-		t.Errorf("NoVerify() = %+v, want every check off", v)
-	}
-	if got := VerifySettings(true, false, true); got != (Verify{SkipFolder: true}) {
-		t.Errorf("VerifySettings(true, false, true) = %+v", got)
 	}
 }

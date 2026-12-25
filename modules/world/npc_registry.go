@@ -2,7 +2,6 @@ package world
 
 import (
 	"cmp"
-	"errors"
 	"slices"
 
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -10,45 +9,43 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// errNpcsFull: every npc slot is taken. For NPC_ADD the text is what the
-// script's error says — the throw of World.getNextNid()
-// (EntityList.next, EntityList.ts:34 @9aadcec4).
-var errNpcsFull = errors.New("[EntityList] no space for new entities")
+// errNpcsFull: every npc id is taken. It is the error a script's NPC_ADD
+// aborts with, so it carries the reference's words for that
+// (script.ErrEntityListFull: EntityList.next(), EntityList.ts:33 @1d25566c).
+var errNpcsFull = script.ErrEntityListFull
 
 // spawnBootNpc is the single-spawn step for the boot-time NPC pass. It
-// mirrors TS GameMap.loadNpcs (GameMap.ts:125-134 @9aadcec4), where the Npc
-// is constructed — with World.getNextNid() — ABOVE the members gate and only
-// handed to World.addNpc when the gate passes.
+// mirrors TS GameMap.loadNpcs at the 254 pin (GameMap.ts:132-136
+// @2e3bcf43), where Npc construction (consuming World.getNextNid()) sits
+// INSIDE the members gate — a non-members world consumes NO nid for a
+// skipped members-only NPC, so F2P nid sequences stay compact. (The
+// 244-era hoist that burned a nid per skipped NPC is gone.)
 //
-// getNextNid() is EntityList.next (EntityList.ts:22-35): a search for the
-// first free id after lastUsedIndex with no side effect. Only set(), reached
-// through addNpc, moves lastUsedIndex. A members-only NPC skipped on a
-// non-members world therefore does NOT use up its nid: the next spawn is
-// offered the same one, and the F2P nid sequence has no gaps. (An earlier
-// version of this helper burned a nid per skipped NPC; that followed from
-// goscape's old forward-only cursor, not from TS.)
+//	if ((npcType.members && this.members) || !npcType.members) {
+//	    const size: number = npcType.size;
+//	    const npc: Npc = new Npc(..., World.getNextNid(), npcType.id, npcType.blockwalk);
+//	    World.addNpc(npc, -1);
+//	}
 //
 // Contract:
 //   - typ nil-check must be done by the caller BEFORE calling (TS
-//     printFatalError+continue at :126-129 fires before `new Npc`).
+//     printFatalError+continue at :128-131 fires before the gate).
+//   - Returns (nil, nil) when the members gate rejects the NPC (no nid
+//     consumed); callers should continue.
 //   - Returns (nil, errNpcsFull) when the registry is full; callers must
-//     break the spawn loop on a non-nil error. (TS getNextNid() throws
-//     before the members gate, so this is checked first here too.)
-//   - Returns (nil, nil) when the members gate rejects the NPC (nothing
-//     registered, nid still free); callers should continue.
+//     break the spawn loop on a non-nil error.
 //   - Returns (n, nil) on success: NPC is registered and ready.
 //
 // [gamemap-2]
 func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, worldMembers bool) (*Npc, error) {
-	// TS GameMap.ts:131 — `new Npc(..., World.getNextNid(), ...)` runs above
-	// the `if ((npcType.members && this.members) || !npcType.members)` check.
+	// 254 pin: members gate BEFORE nid allocation (TS GameMap.ts:132
+	// @2e3bcf43 moved the Npc ctor inside the gate).
+	if !shouldSpawnNpc(typ, worldMembers) {
+		return nil, nil
+	}
 	nid := s.allocNpcSlot()
 	if nid < 0 {
 		return nil, errNpcsFull
-	}
-	if !shouldSpawnNpc(typ, worldMembers) {
-		// Not registered, so the nid stays free for the next spawn.
-		return nil, nil
 	}
 	n := NewNpc(nid, typeID, x, z, level, typ)
 	// NewNpc(nid, ...) already set n.nid and n.uid correctly — unlike the
@@ -70,27 +67,14 @@ func (s *Server) spawnBootNpc(typ *objtype.NpcType, typeID, x, z, level int, wor
 }
 
 // npcListSize is the number of NPC ids, 0..npcListSize-1. TS
-// Environment.NODE_MAX_NPCS (util/Environment.ts:60 @9aadcec4) = 8191, the
-// size of World.npcs (`new NpcList(World.NPCS)`), so the highest nid is 8190.
+// Environment.runtime.maxNpcs (util/Environment.ts:7 @aade159f) = 8191, the
+// size of World.npcs (`new NpcList(World.NPCS)`), so the highest nid is 16382.
 // It is one less than the 13-bit id space on purpose: 8191 is the NPC_INFO
 // "no more NPCs" terminator (rsbuf.NpcTerminator) and must never be a live nid.
 const npcListSize = 8191
 
-// npcSlots turns the world's node_max_npcs setting into the size of the npc
-// list, the way playerListSize does for node_max_players: TS sizes World.npcs
-// with it (`new NpcList(World.NPCS)`, World.ts:117,171 @9aadcec4), so a
-// smaller value caps how many npcs the world can hold — the static spawns of
-// the map included. A value <= 0 or above 8191 is treated as 8191: the nid is
-// a 13-bit field whose top value is the NPC_INFO terminator.
-func npcSlots(nodeMaxNPCs int) int {
-	if nodeMaxNPCs <= 0 || nodeMaxNPCs > npcListSize {
-		return npcListSize
-	}
-	return nodeMaxNPCs
-}
-
 // allocNpcSlot returns the next free nid, or -1 if every id is taken. Port of
-// TS EntityList.next (entity/EntityList.ts:22-35) for NpcList (indexPadding 0):
+// TS EntityList.next (entity/EntityList.ts:21-34) for NpcList (indexPadding 0):
 //
 //	for (index = lastUsedIndex + 1; index < length; index++) if free → return
 //	for (index = indexPadding;      index < start;  index++) if free → return
@@ -105,14 +89,13 @@ func npcSlots(nodeMaxNPCs int) int {
 // 8191, which a client reads as end-of-list, dropping that NPC and every add
 // after it in the packet — and it never used id 0.
 func (s *Server) allocNpcSlot() int {
-	size := npcSlots(s.cfg.NodeMaxNPCs)
 	start := s.lastUsedNpcSlot + 1
-	for i := start; i < size; i++ {
+	for i := start; i < npcListSize; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}
 	}
-	for i := 0; i < start && i < size; i++ {
+	for i := 0; i < start && i < npcListSize; i++ {
 		if s.npcs[i] == nil {
 			return i
 		}
@@ -183,11 +166,11 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 			s.gamemap.ChangeNPCCollision(n.size, n.x, n.z, n.level, true)
 		case objtype.BlockWalkAll:
 			s.gamemap.ChangeNPCCollision(n.size, n.x, n.z, n.level, true)
-			s.gamemap.ChangePlayerCollision(n.size, n.x, n.z, n.level, true)
+			s.gamemap.ChangeBlockCollision(n.size, n.x, n.z, n.level, true)
 		}
 	}
 	s.resetEntityForRespawn(n)
-	// TS World.addNpc (World.ts:1319) repeats `npc.playAnimation(-1, 0)` after
+	// TS World.addNpc (World.ts:1294) repeats `npc.playAnimation(-1, 0)` after
 	// resetEntity(true); resetEntityForRespawn has just done exactly that
 	// (anim -1, delay 0, ANIM mask), so there is nothing further to set.
 	// AI_SPAWN trigger queue (matches TS World.ts:1284-1289). Fires
@@ -210,7 +193,7 @@ func (s *Server) addNpc(n *Npc, duration int, firstSpawn bool) error {
 		}
 	}
 	if duration > -1 {
-		n.lifecycleTick = duration
+		n.setLifeCycle(duration) // TS World.ts:1302-1304
 	}
 	return nil
 }
@@ -230,7 +213,7 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 	// rest of this function so the call order is safe at the top.
 	n.unfocus()
 
-	// TS Npc.resetEntity(true) (Npc.ts:284-286): `this.type = this.baseType;
+	// TS Npc.resetEntity(true) (Npc.ts:290-292): `this.type = this.baseType;
 	// this.uid = ...`. It does NOT raise CHANGE_TYPE: a respawn/heavy revert
 	// re-adds the NPC to observers through the tele path, and the add leaf
 	// already carries the type. Raising the mask as well made the low-def
@@ -242,9 +225,9 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 			n.typ = newTyp
 		}
 	}
-	// TS Npc.ts:288 — `this.playAnimation(-1, 0)`, "reset animation or last
+	// TS Npc.ts:294 — `this.playAnimation(-1, 0)`, "reset animation or last
 	// anim has a chance to appear on respawn". With anim -1 playAnimation
-	// always assigns and raises the ANIM mask (Npc.ts:456-466); the mask is
+	// always assigns and raises the ANIM mask (Npc.ts:470-480); the mask is
 	// what tells an observer's client to stop the previous animation.
 	n.animID = -1
 	n.animDelay = 0
@@ -262,6 +245,13 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 	// follow-up.
 	n.heroPoints.Clear()
 	n.queue = nil
+	// TS Npc.resetEntity (Npc.ts:303-305 @1d25566c) clears the script/delay
+	// trio on respawn as well as in cleanup. Added by 8139461a for the same
+	// struct-reuse reason: a respawned npc must not resume the script, or the
+	// delay, that its previous life was suspended on.
+	n.activeScript = nil
+	n.delayed = false
+	n.delayedUntil = -1
 	n.waypointIndex = -1
 	n.tele = true
 	n.huntClock = 0
@@ -294,8 +284,8 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 		}
 	}
 
-	// TS Npc.resetEntity(true) at Npc.ts:310 @9aadcec4 calls resetDefaults()
-	// after the varsString fill. resetDefaults (Npc.ts:414-428) clears the
+	// TS Npc.resetEntity(true) at Npc.ts:323 @1d25566c calls resetDefaults()
+	// after the varsString fill. resetDefaults (Npc.ts:429-441) clears the
 	// interaction state (target/targetOp/apRange/apRangeCalled/targetSubject)
 	// and re-seeds targetOp/huntMode/huntrange/huntClock/huntTarget/
 	// timerInterval from the type. (n *Npc).resetDefaults() is the full port,
@@ -314,6 +304,16 @@ func (s *Server) resetEntityForRespawn(n *Npc) {
 //     out of s.npcLoop (removeNpcLoop) and run n.Cleanup(), as TS does.
 //   - RESPAWN+duration>-1: writes n.lifecycleTick = scaledDuration.
 func (s *Server) removeNpc(n *Npc, duration int) {
+	// TS World.removeNpc (World.ts:1308-1310 @1d25566c) early-returns on an
+	// already-removed npc. Engine-TS 8139461a added the guard, making removal
+	// idempotent: without it a second call re-runs the zone leave and clears
+	// collision a second time, which can strip flags a re-added npc has since
+	// planted on the same tile. goscape's `dead` is the isActive counterpart —
+	// it is set below and is what npc_ai.go's despawn path already tests.
+	if n.dead {
+		return
+	}
+
 	// Zone leave — mirrors TS World.removeNpc at World.ts:1297-1299.
 	if s.zoneMap != nil && n.zoneListElement != nil {
 		z := s.zoneMap.Get(n.level, n.x, n.z)
@@ -327,7 +327,7 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 			s.gamemap.ChangeNPCCollision(n.size, n.x, n.z, n.level, false)
 		case objtype.BlockWalkAll:
 			s.gamemap.ChangeNPCCollision(n.size, n.x, n.z, n.level, false)
-			s.gamemap.ChangePlayerCollision(n.size, n.x, n.z, n.level, false)
+			s.gamemap.ChangeBlockCollision(n.size, n.x, n.z, n.level, false)
 		}
 	}
 	if n.lifecycle == NpcLifecycleDespawn {
@@ -348,7 +348,7 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 		s.removeNpcLoop(n)
 		n.Cleanup()
 	} else if n.lifecycle == NpcLifecycleRespawn && duration > -1 {
-		n.lifecycleTick = s.scaleByPlayerCount(duration)
+		n.setLifeCycle(s.scaleByPlayerCount(duration)) // TS World.ts:1331-1333
 	}
 }
 
@@ -358,7 +358,7 @@ func (s *Server) removeNpc(n *Npc, duration int) {
 //
 //	*[Symbol.iterator]() { for (const index of this.ids) { ... yield this[index]; } }
 //
-// (EntityList.ts:37-47 @9aadcec4): `ids` is indexed by nid, so every loop
+// (EntityList.ts:36-46 @1d25566c): `ids` is indexed by nid, so every loop
 // over the world's npcs runs in ascending nid order, not in the order the
 // npcs were added. goscape appended, which matches only until the first
 // freed slot is reused. Keeping the slice sorted gives every reader the TS

@@ -24,7 +24,7 @@ func startTokenServer(t *testing.T) (string, *worldSubscriptions) {
 	db := createTestDB(t)
 	log := noopLogger()
 	worldSubs := newWorldSubscriptions(log)
-	cfg := Config{WorldPlayerLimit: 100, InternalToken: internalTestToken}
+	cfg := Config{Profile: "main", WorldPlayerLimit: 100, InternalToken: internalTestToken}
 	srv := newGRPCServer(cfg, newRepositories(db), newSubscriptions(log), worldSubs, log)
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")

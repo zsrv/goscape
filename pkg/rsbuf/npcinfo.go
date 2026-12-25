@@ -10,8 +10,10 @@ import (
 const NpcTerminator = 8191
 
 // NpcInfo encodes NPC_INFO payloads. One instance per *Buf; its two scratch
-// buffers are reset and reused by every Encode call. A port of TS
-// NpcInfoEncoder (rsbuf/info.ts:269-471 in the rev-274 tree; see doc.go).
+// buffers are reset and reused by every Encode call. At this pin that is
+// NpcInfo in the rsbuf crate (info.rs:414-714 on its 244 branch); the code
+// was ported from the crate's later in-tree TypeScript form, NpcInfoEncoder
+// (rsbuf/info.ts:269-471 at the rev-274 pin) — see the note in buildarea.go.
 type NpcInfo struct {
 	buf     *packet.Packet // bit-packed entries
 	updates *packet.Packet // the mask blocks they refer to
@@ -27,8 +29,9 @@ func NewNpcInfo() *NpcInfo {
 
 // Sizes, in bits, of the entries fits() is asked about (upstream info.rs
 // NpcInfo::BITS_*). At this pin the entry that introduces an npc is 35 bits
-// on the wire as well as in the budget: a 13-bit id (14 from the 254 pin),
-// and no jump bit, which is a 274 addition.
+// on the wire as well as in the budget (13-bit nid, info.rs:420 on the
+// crate's 244 branch); the 14-bit nid is a 254 change and the jump bit a 274
+// addition.
 const (
 	npcBitsAdd    = 13 + 11 + 5 + 5 + 1 // 35
 	npcBitsRun    = 1 + 2 + 3 + 3 + 1   // 10
@@ -41,7 +44,7 @@ const (
 // (info.ts:278-302).
 //
 // pos, dx, dz and rebuild are as for PlayerInfo.Encode
-// (NetworkPlayer.ts:318). An observer that moved further than the npc view
+// (NetworkPlayer.ts:301). An observer that moved further than the npc view
 // distance on either axis, or changed level, drops every tracked npc
 // before encoding (info.ts:280-282).
 //

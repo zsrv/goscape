@@ -60,8 +60,10 @@ func (w worldVarsView) PlayerCount() int {
 	if w.s == nil {
 		return 0
 	}
-	// Lock-free atomic read: players.count is atomic.Int32.
-	return int(w.s.players.count.Load())
+	w.s.playersMu.RLock()
+	n := int(w.s.players.count.Load())
+	w.s.playersMu.RUnlock()
+	return n
 }
 
 // MapMembers returns 1 if the server is a members world, else 0.
@@ -74,8 +76,9 @@ func (w worldVarsView) MapMembers() int {
 }
 
 // MapProduction returns 1 if the server is in production mode, else 0.
-// Matches TS Environment.NODE_PRODUCTION. Renamed from MapLive at 244:
-// DebugOps.ts:16-18 MAP_PRODUCTION.
+// Matches TS Environment.NODE_PRODUCTION. Consumed by MAP_LIVE at the
+// 254 pin-advance (ServerOps.ts @2e3bcf43); the Go method name is
+// historical from the 244-era MAP_PRODUCTION debug op.
 func (w worldVarsView) MapProduction() int {
 	if w.s == nil || !w.s.cfg.NodeProduction {
 		return 0
@@ -83,13 +86,16 @@ func (w worldVarsView) MapProduction() int {
 	return 1
 }
 
-// LastCycleStat returns lastCycleStats[stat] — delegates to Server.LastCycleStat.
-// Used by the MAP_LAST* debug ops (DebugOps.ts:20-66).
-func (w worldVarsView) LastCycleStat(stat int) int {
+// MidiTickLength returns the MIDI track's playback length in 600ms game
+// ticks. Implements script.WorldVars.MidiTickLength for the MIDI_LENGTH
+// op — TS ServerOps.ts:383-387 @2e3bcf43 pushes Midi.getTickLength(track)
+// = ceil(getLength(ms)/600) + 1. Nil server/cache degrades to 0ms → 1
+// tick (pkg/midi nil-safe receivers). A10.
+func (w worldVarsView) MidiTickLength(track int) int {
 	if w.s == nil {
-		return 0
+		return 1 // 0ms → ceil(0/600)+1
 	}
-	return w.s.LastCycleStat(stat)
+	return w.s.midi.GetTickLength(track)
 }
 
 // NodeID returns the server's configured node ID. Used as the world_id
@@ -257,10 +263,10 @@ func (w worldVarsView) addObj(level, x, z, typeID, count, duration, receiverID i
 // EnqueueObjDelayed implements script.WorldVars.EnqueueObjDelayed
 // (NAI-134). Constructs a DESPAWN-lifecycle Obj at (level,x,z) with
 // typeID/count and appends it to s.objDelayedQueue with its receiver (the
-// dropper's Hash64(), TS `player.hash64`, InvOps.ts:209 @9aadcec4) via
+// dropper's Hash64(), TS `player.hash64`, InvOps.ts:208) via
 // s.enqueueObjDelayed. The obj gets that receiver when the queue adds it to
 // the world, as in TS (ObjDelayedRequest.receiver64 → World.addObj,
-// World.ts:598).
+// World.ts:571).
 //
 // The Obj is constructed at enqueue time (not drain time), mirroring TS
 // InvOps.ts:207-208 where `new Obj(...)` is the call-site argument to
@@ -340,8 +346,8 @@ func (w worldVarsView) GetObj(level, x, z, objId, receiverID int) script.ActiveO
 
 // ZoneObjs implements script.WorldVars.ZoneObjs: the objs the TS ObjIterator
 // yields for the zone owning (level, zoneX, zoneZ) — TS
-// ScriptIterators.ts:341-348 iterates
-// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:410-416)
+// ScriptIterators.ts:399-406 iterates
+// `getZone(...).getAllObjsSafe(true)`, and Zone.getAllObjsSafe (Zone.ts:435-441)
 // is
 //
 //	for (const obj of this.objs.all(reverse)) { if (obj.isValid()) yield obj; }
@@ -401,51 +407,6 @@ func (w worldVarsView) MergeLoc(loc script.ActiveLoc, player script.ActivePlayer
 		playerSlot = player.Slot()
 	}
 	w.s.MergeLoc(realLoc, playerSlot, startCycle, endCycle, east, south, west, north)
-}
-
-// TotalNpcs counts the live NPC registry entries. Mirrors TS
-// World.getTotalNpcs (npcs.count, World.ts:1734-1736). In goscape,
-// s.npcs is a fixed-size [8192]*Npc array (no count field); we count
-// non-nil slots. npcs is tick-goroutine-only — no lock needed (matches
-// the tick-side read in addNpc / removeNpc / npcLoop iteration).
-func (w worldVarsView) TotalNpcs() int {
-	if w.s == nil {
-		return 0
-	}
-	n := 0
-	for _, npc := range w.s.npcs {
-		if npc != nil {
-			n++
-		}
-	}
-	return n
-}
-
-// TotalZones delegates to Server.zoneMap.ZoneCount(). Mirrors TS
-// GameMap.getTotalZones (zonemap.zoneCount(), GameMap.ts:102-104).
-func (w worldVarsView) TotalZones() int {
-	if w.s == nil || w.s.zoneMap == nil {
-		return 0
-	}
-	return w.s.zoneMap.ZoneCount()
-}
-
-// TotalLocs delegates to Server.zoneMap.LocCount(). Mirrors TS
-// GameMap.getTotalLocs (zonemap.locCount(), GameMap.ts:106-108).
-func (w worldVarsView) TotalLocs() int {
-	if w.s == nil || w.s.zoneMap == nil {
-		return 0
-	}
-	return w.s.zoneMap.LocCount()
-}
-
-// TotalObjs delegates to Server.zoneMap.ObjCount(). Mirrors TS
-// GameMap.getTotalObjs (zonemap.objCount(), GameMap.ts:110-112).
-func (w worldVarsView) TotalObjs() int {
-	if w.s == nil || w.s.zoneMap == nil {
-		return 0
-	}
-	return w.s.zoneMap.ObjCount()
 }
 
 // Compile-time conformance assertion for script.WorldVars. Adding any

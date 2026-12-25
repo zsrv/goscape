@@ -9,7 +9,6 @@ package graphics
 
 import (
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,9 +24,6 @@ import (
 //   - id = ModelPack.getByName(basename sans ".ob2")
 //   - data = file bytes; if len > 0: cache.Write(1, id, CompressGz(data), 1)
 //
-// Missing-model warning: for every id in [0, ModelPack.max) not present in
-// cache, log.Warn if modelFlags[id] > 0, else silent (TS commented printDebug).
-//
 // For each <srcDir>/models/*.anim (lexical order):
 //   - id = AnimSetPack.getByName(basename sans ".anim")
 //   - data = file bytes; if len > 0: cache.Write(2, id, CompressGz(data), 1)
@@ -36,16 +32,11 @@ import (
 // cache is the only output at 244; there is no file fallback). Callers in
 // pkg/packall pass nil until T15 wires the real FileStream handle.
 //
-// modelFlags may be nil (treated as all-zero, no missing-model warnings fired).
-//
 // TS source: tools/pack/graphics/pack.ts:11-41 @ 9aadcec4 (rev-244).
-func Pack(reg *pack.Registry, srcDir string, modelFlags []int, cache *filestream.FileStream, lg *slog.Logger) error {
+func Pack(reg *pack.Registry, srcDir string, cache *filestream.FileStream) error {
 	if cache == nil {
 		// T15 comment: nil cache means real FileStream not yet wired; no-op.
 		return nil
-	}
-	if lg == nil {
-		lg = slog.Default()
 	}
 
 	modelPack, err := reg.EnsureModel()
@@ -69,22 +60,15 @@ func Pack(reg *pack.Registry, srcDir string, modelFlags []int, cache *filestream
 		if err != nil {
 			return fmt.Errorf("graphics.Pack: read %q: %w", file, err)
 		}
+		// TS graphics/pack.ts:46-58: an empty source file is still written, as
+		// an empty payload (cache.write appends the 2-byte version trailer),
+		// so the id exists in the cache and is not reported as missing.
+		packed := []byte{}
 		if len(data) > 0 {
-			compressed := gziputil.CompressGz(data, 0, len(data))
-			if compressed != nil {
-				cache.Write(1, id, compressed, 1)
-			}
+			packed = gziputil.CompressGz(data, 0, len(data))
 		}
-	}
-
-	// TS line 22-29: warn for any model id in [0, max) not in cache.
-	for id := 0; id < modelPack.Max; id++ {
-		if !cache.Has(1, id) {
-			if modelFlags != nil && id < len(modelFlags) && modelFlags[id] > 0 {
-				name := modelPack.GetByID(id)
-				lg.Warn(fmt.Sprintf("missing model %s (%d)", name, id))
-			}
-			// else: TS has commented printDebug — silent in Go too.
+		if packed != nil {
+			cache.Write(1, id, packed, 1)
 		}
 	}
 
@@ -98,11 +82,15 @@ func Pack(reg *pack.Registry, srcDir string, modelFlags []int, cache *filestream
 		if err != nil {
 			return fmt.Errorf("graphics.Pack: read %q: %w", file, err)
 		}
+		// TS graphics/pack.ts:83-95: an empty source file is still written, as
+		// an empty payload (cache.write appends the 2-byte version trailer),
+		// so the id exists in the cache and is not reported as missing.
+		packed := []byte{}
 		if len(data) > 0 {
-			compressed := gziputil.CompressGz(data, 0, len(data))
-			if compressed != nil {
-				cache.Write(2, id, compressed, 1)
-			}
+			packed = gziputil.CompressGz(data, 0, len(data))
+		}
+		if packed != nil {
+			cache.Write(2, id, packed, 1)
 		}
 	}
 

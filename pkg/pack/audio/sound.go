@@ -14,10 +14,8 @@ import (
 	"github.com/zsrv/goscape/pkg/pack"
 )
 
-// soundCRCMagic is the TS sound/pack.ts:47 build-verify constant at rev-244
-// (Engine-TS@9aadcec4): the CRC of the sounds.dat data before it goes into
-// the jagfile.
-const soundCRCMagic int32 = -1415586973
+// The sounds' build-verify checksum is pack.SoundCRCMagic: it is of the saved
+// file, not of the packet before it is saved.
 
 // PackSound ports TS sound/pack.ts:packClientSound at revision 244.
 //
@@ -30,9 +28,9 @@ const soundCRCMagic int32 = -1415586973
 //
 // Wraps in a Jagfile saved to <outDir>/client/sounds.
 //
-// Build-verify: with the TS build-verify setting on (reg.Verify) the sounds.dat data must
-// match soundCRCMagic or the pack fails, before the jagfile is written (TS
-// sound/pack.ts:47-49 @9aadcec4).
+// Build-verify: under `build.verify` (reg.Verify) the saved archive must
+// match pack.SoundCRCMagic or the pack fails (TS sound/pack.ts:63-66
+// @1d25566c).
 //
 // cache is an optional *filestream.FileStream. When non-nil, the packed
 // client/sounds jagfile bytes are written to cache.Write(0, 8, data, 0),
@@ -76,15 +74,10 @@ func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.File
 	}
 	out.P2(0xffff) // TS out.p2(-1) terminator
 
-	// TS sound/pack.ts:47-49 @9aadcec4: with the build-verify setting on, an
-	// `out` buffer whose CRC is not the pinned one throws
-	// ".synth checksum mismatch!" — before jag.save and the cache write.
-	// goscape used to print the mismatch to stderr and carry on
-	// (NAI-213-D-BUILDVERIFY-SOUND-MAY-DIVERGE); content other than the
-	// pinned tree now has to switch build verification off, as in TS.
-	if err := pack.VerifyChecksum(reg.Verify, ".synth", out.Data[:out.Length()], soundCRCMagic); err != nil {
-		return err
-	}
+	// Build-verify: TS sound/pack.ts:47-49 at 9aadcec4.
+	// The synth CRC gate moved to the saved file bytes at the cache-write site
+	// below (TS sound/pack.ts:63-68 @1d25566c). It used to run here against
+	// the pre-save out packet with magic 2127412105.
 
 	jag.Write("sounds.dat", out)
 
@@ -96,11 +89,16 @@ func PackSound(reg *pack.Registry, srcDir, outDir string, cache *filestream.File
 		return err
 	}
 
+	// build.verify checks the saved file (tools/pack/media/Client.ts
+	// packSounds @aade159f).
+	data, err := os.ReadFile(clientOut)
+	if err != nil {
+		return fmt.Errorf("PackSound: read client/sounds: %w", err)
+	}
+	if err := pack.VerifyChecksum(reg.Verify, "sounds", data, pack.SoundCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(clientOut)
-		if err != nil {
-			return fmt.Errorf("PackSound: read client/sounds for cache: %w", err)
-		}
 		cache.Write(0, 8, data, 0)
 	}
 	return nil

@@ -8,13 +8,12 @@ import (
 // TestNewServer_LoadsWordencFilter pins that NewServer populates s.wordenc from
 // the raw wordenc jagfile. Rev-244: TS dropped the existence check and
 // hardcoded "data/raw/wordenc" — NewServer now fails when the jag is absent.
-// Test skips when the Server244-ref reference cache (needed for NewServer loads)
-// is unavailable.
+// Test skips when the Server244-ref reference cache (needed for NewServer
+// loads) is unavailable.
 //
-// Uses the rev-244 reference cache via ref244CacheDir (defined in
-// testdata_path_test.go); the repo's own data/pack is not used because
-// the git common-dir fallback can resolve a different revision's pack
-// (e.g. 245.2-format) that LoadComponentTypes can no longer decode.
+// Uses the Server244-ref pack (LoadComponentTypes expects the 274
+// component layout — swappable/activeOverColour; ref244CacheDir is defined
+// in testdata_path_test.go).
 //
 // cfg.WordEncPath is set below to the world.wordenc-path default
 // ("data/raw/wordenc"), which encfilter.Load resolves relative to the

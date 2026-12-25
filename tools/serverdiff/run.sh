@@ -14,12 +14,11 @@ side="$1"; scen="$2"; shift 2
 mkdir -p "$WORK/out"
 out="$WORK/out/$scen.$side.txt"; log="$WORK/out/$scen.$side.log"
 SEED="${SEED:-12345}"
-rm -f "$log"   # a stale "DIFF ready" would end the wait below at once
 if [ "$side" = ts ]; then
     cd "$WORK/ts"
     [ "${KEEP:-0}" = 1 ] || { rm -rf data/players db.sqlite; cp db.template.sqlite db.sqlite; }
     mkdir -p data/players
-    DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" bun run diffapp.ts > "$log" 2>&1 &
+    DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" node --import tsx diffapp.ts > "$log" 2>&1 &
     pid=$!; ctrl=127.0.0.1:$SERVERDIFF_TS_CTRL_PORT
 else
     cd "$WORK/go"
@@ -42,8 +41,5 @@ done
 rc=$?
 sleep 0.2
 kill $pid 2>/dev/null
-# bun does not always exit while its worker threads are alive
-for _ in $(seq 1 30); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
-kill -9 $pid 2>/dev/null
 wait $pid 2>/dev/null
 exit $rc

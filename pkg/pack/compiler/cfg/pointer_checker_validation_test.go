@@ -40,7 +40,7 @@ func TestPointerChecker_Run_UninitializedReported(t *testing.T) {
 		t.Fatalf("got %d error diagnostics, want 1: %v", len(errs), d.List())
 	}
 	msg := fmt.Sprintf(errs[0].Message, errs[0].MessageArgs...)
-	if !strings.Contains(msg, "uninitialized pointer active_player") {
+	if !strings.Contains(msg, "uninitialized pointer [ 'active_player' ].") {
 		t.Errorf("diagnostic message = %q, want substring \"uninitialized pointer active_player\"", msg)
 	}
 }
@@ -105,7 +105,7 @@ func TestPointerChecker_Run_CorruptedReported(t *testing.T) {
 		t.Fatalf("got %d error diagnostics, want 1: %v", len(errs), d.List())
 	}
 	msg := fmt.Sprintf(errs[0].Message, errs[0].MessageArgs...)
-	if !strings.Contains(msg, "corrupted pointer active_player") {
+	if !strings.Contains(msg, "corrupted pointer [ 'active_player' ].") {
 		t.Errorf("diagnostic = %q, want substring \"corrupted pointer active_player\"", msg)
 	}
 }
@@ -136,7 +136,7 @@ func TestPointerChecker_Run_ProtectedPopRequiresP(t *testing.T) {
 		t.Fatalf("got %d error diagnostics, want 1 (p_active_player uninitialized): %v", len(errs), d.List())
 	}
 	msg := fmt.Sprintf(errs[0].Message, errs[0].MessageArgs...)
-	if !strings.Contains(msg, "uninitialized pointer p_active_player") {
+	if !strings.Contains(msg, "uninitialized pointer [ 'p_active_player' ].") {
 		t.Errorf("diagnostic = %q, want substring \"uninitialized pointer p_active_player\"", msg)
 	}
 }
@@ -191,8 +191,8 @@ func TestPointerChecker_Run_LogProcRequirement_DirectProcChain(t *testing.T) {
 		t.Fatalf("got %d hint diagnostics, want 1 (HINT at callee's p_kickout site): %v", len(hints), d.List())
 	}
 	msg := fmt.Sprintf(hints[0].Message, hints[0].MessageArgs...)
-	if !strings.Contains(msg, "active_player required here") {
-		t.Errorf("hint diagnostic = %q, want substring \"active_player required here\"", msg)
+	if !strings.Contains(msg, "[ 'active_player' ] required here.") {
+		t.Errorf("hint diagnostic = %q, want substring \"[ 'active_player' ] required here.\"", msg)
 	}
 }
 
@@ -290,8 +290,8 @@ func TestPointerChecker_Run_LogProcRequirement_RecursesAcrossTwoHops(t *testing.
 	// Every HINT must use MessagePointerRequiredLoc with "active_player".
 	for i, h := range hints {
 		msg := fmt.Sprintf(h.Message, h.MessageArgs...)
-		if !strings.Contains(msg, "active_player required here") {
-			t.Errorf("hint[%d] = %q, want substring \"active_player required here\"", i, msg)
+		if !strings.Contains(msg, "[ 'active_player' ] required here.") {
+			t.Errorf("hint[%d] = %q, want substring \"[ 'active_player' ] required here.\"", i, msg)
 		}
 	}
 }
@@ -364,12 +364,12 @@ func TestPointerChecker_Run_LogProcRequirement_StaticLabelArgFallback(t *testing
 	foundRequiredLoc := false
 	for _, h := range hints {
 		msg := fmt.Sprintf(h.Message, h.MessageArgs...)
-		if strings.Contains(msg, "active_player required here") {
+		if strings.Contains(msg, "[ 'active_player' ] required here.") {
 			foundRequiredLoc = true
 			break
 		}
 	}
 	if !foundRequiredLoc {
-		t.Errorf("no hint with \"active_player required here\" message; hints=%v", hints)
+		t.Errorf("no hint with the \"required here\" message; hints=%v", hints)
 	}
 }

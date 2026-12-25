@@ -11,7 +11,7 @@
 //   - checkBinaryConditionOperation (L543-640)
 //   - isConditionExpression         (L642-648)
 //   - findInvalidConditionExpression (L258-275)
-//   - getTypeHintRef                (internal helper)
+//   - visitHintedPair / hasConcreteType (runescript 0.9.7)
 //
 // Arms covered in this file (T14):
 //   - visitCommandCallExpression (L706-722)
@@ -38,6 +38,8 @@
 package semantics
 
 import (
+	"math"
+	"math/big"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -117,38 +119,19 @@ func (tc *TypeChecker) checkBinaryConditionOperation(left ast.Expression, op *as
 		allowed = allowedRelationalTypes()
 	}
 
-	// No guard against a comparison as an operand of a comparison: the jar's
-	// checkBinaryConditionOperation (TypeChecking.kt:463-) has none — the
-	// later TypeScript compiler's "Condition is not valid." is not in it. An
-	// inner comparison is an operand like any other, of the type boolean:
-	// `$x ! 1 >= 2` is "Operator '!' cannot be applied to 'int', 'boolean'.",
-	// and `($x = 1) = ($x = 2)` type-checks and ends in the code generator's
-	// "not implemented: ConditionExpression" (RUN: testdata/vectors244
-	// r-cond-*).
-
-	// Set type hints. If a specific allowed set exists, use the first type as
-	// hint for both sides. Otherwise cross-hint from the opposite side's type
-	// if the hint isn't already set (mirrors TS left.typeHint ?? right.type ?? null).
-	if allowed != nil {
-		setTypeHint(left, allowed[0])
-		setTypeHint(right, allowed[0])
-	} else {
-		if asType(getTypeHintRef(left)) == nil {
-			setTypeHint(left, getType(right))
-		}
-		if asType(getTypeHintRef(right)) == nil {
-			setTypeHint(right, getType(left))
-		}
+	// Condition-inside-condition guard: only '&' and '|' may contain conditions
+	// on either side. Other operators (=, !, <, >, <=, >=) cannot.
+	if opText != "&" && opText != "|" && (tc.isConditionExpression(left) || tc.isConditionExpression(right)) {
+		diagnostics.ReportErrorAt(tc.diagnostics, op, diagnostics.MessageConditionNotValid)
+		return false
 	}
 
-	// Visit left side first so its type is available to hint the right side.
-	tc.visitNodeOrNull(left)
-
-	// Type-hint right from left's evaluated type if right's hint is still nil.
-	if getTypeHintRef(right) == nil {
-		setTypeHint(right, getType(left))
-	}
-	tc.visitNodeOrNull(right)
+	// Visit both sides, the one with a type of its own first, so it can
+	// hint the other (TS L578 @ runescript 0.9.7; the 0.9.6 code hinted
+	// with the operator's first allowed type and always visited left
+	// first, which is why `if (null ! $obj)` used to be an int/obj
+	// mismatch).
+	tc.visitHintedPair(left, right)
 
 	leftType := getType(left)
 	rightType := getType(right)
@@ -262,33 +245,37 @@ func safeType(t typ.Type) typ.Type {
 }
 
 // visitArithmeticExpression mirrors TS visitArithmeticExpression (L650-682)
-// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47. Defaults the expected
-// type to PrimitiveInt when no hint is supplied; type-hints both sides to
-// the expected type and walks them; reports BinopInvalidTypes if either
-// side fails the allowed-type check or assignability against the expected type.
+// at HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47, updated to the
+// @lostcityrs/runescript 0.9.7 behaviour (RuneScriptTS c604812): an outer
+// hint is handed to both sides, otherwise the operands are visited as a
+// hinted pair; BinopInvalidTypes is reported if either side is not int/long
+// or the two differ; the result takes the left operand's type.
 //
-// NAI-206-D-ARITH-RIGHT-NODE: TS L671 passes `left` as the node for both
-// the left-type and right-type allowed-type checks (copy-paste in TS). goscape
-// passes the correct node (a.Right) for the right-side check to ensure
-// diagnostic source locations are accurate.
+// NAI-206-D-ARITH-RIGHT-NODE: TS passes `left` as the node for both the
+// left-type and right-type allowed-type checks (copy-paste in TS). The node
+// only matters for reporting and these checks do not report, so goscape
+// passes it the same way.
 func (tc *TypeChecker) visitArithmeticExpression(a *ast.ArithmeticExpression) {
-	expected := asType(a.TypeHint)
-	if expected == nil {
-		expected = typ.PrimitiveInt
+	// TS L637-643 @ runescript 0.9.7: an outer hint is handed to both
+	// sides; with none, the side that has a type of its own goes first
+	// and hints the other. (0.9.6 defaulted the hint to int.)
+	if hint := asType(a.TypeHint); hint != nil {
+		setTypeHint(a.Left, hint)
+		tc.visitNodeOrNull(a.Left)
+		setTypeHint(a.Right, hint)
+		tc.visitNodeOrNull(a.Right)
+	} else {
+		tc.visitHintedPair(a.Left, a.Right)
 	}
-	setTypeHint(a.Left, expected)
-	tc.visitNodeOrNull(a.Left)
-	setTypeHint(a.Right, expected)
-	tc.visitNodeOrNull(a.Right)
 
+	// Both sides must be 'int' or 'long' and of the same type.
 	leftType := getType(a.Left)
 	rightType := getType(a.Right)
 	allowed := allowedArithmeticTypes()
 	if leftType == nil || rightType == nil ||
 		!tc.checkTypeMatchAny(a.Left, allowed, safeType(leftType)) ||
-		!tc.checkTypeMatchAny(a.Right, allowed, safeType(rightType)) ||
-		!tc.checkTypeMatch(a.Left, expected, safeType(leftType), false) ||
-		!tc.checkTypeMatch(a.Right, expected, safeType(rightType), false) {
+		!tc.checkTypeMatchAny(a.Left, allowed, safeType(rightType)) ||
+		!tc.checkTypeMatch(a.Left, safeType(leftType), safeType(rightType), false) {
 		leftRep := "<null>"
 		if leftType != nil {
 			leftRep = leftType.Representation()
@@ -301,7 +288,43 @@ func (tc *TypeChecker) visitArithmeticExpression(a *ast.ArithmeticExpression) {
 		a.Type = typ.MetaError
 		return
 	}
-	a.Type = expected
+	a.Type = leftType
+}
+
+// visitHintedPair visits the two operands of a binary expression so that
+// the one whose type does not depend on a hint is visited first and its
+// type becomes the other's hint. Mirrors TS visitHintedPair (L661-671 @
+// runescript 0.9.7, RuneScriptTS c604812).
+func (tc *TypeChecker) visitHintedPair(left, right ast.Expression) {
+	if tc.hasConcreteType(left) || !tc.hasConcreteType(right) {
+		tc.visitNodeOrNull(left)
+		setTypeHint(right, getType(left))
+		tc.visitNodeOrNull(right)
+	} else {
+		tc.visitNodeOrNull(right)
+		setTypeHint(left, getType(right))
+		tc.visitNodeOrNull(left)
+	}
+}
+
+// hasConcreteType reports whether an expression's type is known without a
+// hint: calls, conditions, variables, strings, chars and coords, an
+// arithmetic expression with such an operand, or any of these in
+// parentheses. Literals whose type follows the hint (integers, null,
+// identifiers, constants, calc) are not. Mirrors TS hasConcreteType
+// (L673-690 @ runescript 0.9.7, RuneScriptTS c604812 + c454554).
+func (tc *TypeChecker) hasConcreteType(expr ast.Expression) bool {
+	switch e := expr.(type) {
+	case *ast.CommandCallExpression, *ast.ProcCallExpression, *ast.ConditionExpression,
+		*ast.GameVariableExpression, *ast.LocalVariableExpression, *ast.JoinedStringExpression,
+		*ast.StringLiteral, *ast.CharacterLiteral, *ast.CoordLiteral:
+		return true
+	case *ast.ArithmeticExpression:
+		return tc.hasConcreteType(e.Left) || tc.hasConcreteType(e.Right)
+	case *ast.ParenthesizedExpression:
+		return tc.hasConcreteType(e.Expression)
+	}
+	return false
 }
 
 // visitCalcExpression mirrors TS visitCalcExpression (L683-704).
@@ -313,11 +336,9 @@ func (tc *TypeChecker) visitCalcExpression(c *ast.CalcExpression) {
 		c.Type = typ.MetaError
 		return
 	}
-	hint := asType(c.TypeHint)
-	if hint == nil {
-		hint = typ.PrimitiveInt
-	}
-	setTypeHint(c.Expression, hint)
+	// The hint is passed through as it is, possibly none (TS L700 @
+	// runescript 0.9.7; 0.9.6 defaulted it to int).
+	setTypeHint(c.Expression, asType(c.TypeHint))
 	tc.visitNodeOrNull(c.Expression)
 	inner := getType(c.Expression)
 	if inner == nil || !tc.checkTypeMatchAny(c.Expression, allowedArithmeticTypes(), safeType(inner)) {
@@ -330,55 +351,6 @@ func (tc *TypeChecker) visitCalcExpression(c *ast.CalcExpression) {
 		return
 	}
 	c.Type = inner
-}
-
-// getTypeHintRef returns the raw ast.TypeRef from the ExpressionBase.TypeHint
-// embedded in each concrete Expression type. Unlike asType(e.TypeHint), this
-// returns the interface value itself so callers can distinguish "nil interface"
-// from "interface holding a nil type". Used by checkBinaryConditionOperation
-// when nil-checking hints.
-func getTypeHintRef(e ast.Expression) ast.TypeRef {
-	switch v := e.(type) {
-	case *ast.ParenthesizedExpression:
-		return v.TypeHint
-	case *ast.JoinedStringExpression:
-		return v.TypeHint
-	case *ast.ArithmeticExpression:
-		return v.TypeHint
-	case *ast.CalcExpression:
-		return v.TypeHint
-	case *ast.ConditionExpression:
-		return v.TypeHint
-	case *ast.IntegerLiteral:
-		return v.TypeHint
-	case *ast.CoordLiteral:
-		return v.TypeHint
-	case *ast.BooleanLiteral:
-		return v.TypeHint
-	case *ast.CharacterLiteral:
-		return v.TypeHint
-	case *ast.StringLiteral:
-		return v.TypeHint
-	case *ast.NullLiteral:
-		return v.TypeHint
-	case *ast.LocalVariableExpression:
-		return v.TypeHint
-	case *ast.GameVariableExpression:
-		return v.TypeHint
-	case *ast.ConstantVariableExpression:
-		return v.TypeHint
-	case *ast.CommandCallExpression:
-		return v.TypeHint
-	case *ast.ProcCallExpression:
-		return v.TypeHint
-	case *ast.JumpCallExpression:
-		return v.TypeHint
-	case *ast.ClientScriptExpression:
-		return v.TypeHint
-	case *ast.Identifier:
-		return v.TypeHint
-	}
-	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -428,39 +400,16 @@ func (tc *TypeChecker) visitProcCallExpression(pc *ast.ProcCallExpression) {
 // tc.currentScript set by visitScript. When currentScript is nil (e.g. bare
 // expression tests) the parent-not-found branch emits an internal-error.
 func (tc *TypeChecker) visitJumpCallExpression(jc *ast.JumpCallExpression) {
-	// The jar this pin runs returns from both refusals below without setting
-	// the expression's type (TypeChecking.visitJumpCallExpression, bytecode:
-	// reportError and return), and a type that was never set throws when it
-	// is read — see typeNeverSet. RUN (testdata/vectors244 o-jump-00 … -14):
-	// inside a proc `@l;` is the diagnostic, and `(@l);`, `def_int $x = @l;`,
-	// `mes(@l);`, `return(@l);`, `if (@l = 1)`, `calc(@l + 1)`, `"<@l>"`,
-	// `~foo(@l);`, `$i = @l;` each end the compile in
-	// java.lang.IllegalStateException: Property 'type' should be initialized
-	// before get. goscape reported the diagnostic for all of them.
 	if tc.labelTrigger == nil {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Jump expression not allowed.")
-		jc.Type = typeNeverSet{}
 		return
 	}
 	if tc.currentScript == nil {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Internal compiler error: Parent script not found.")
 		return
 	}
-	// The jar reads the enclosing script's trigger here (TypeChecking.kt:632,
-	// `currentScript.triggerType == procTrigger`), an attribute the first
-	// pass sets only for a trigger name it knows. Under an unknown trigger
-	// the read throws, and the compile ends in the exception before the
-	// first pass's "'x' is not a valid trigger type." is printed — RUN
-	// (testdata/vectors244 r-trig-*): `[nosuch,a] @l;`, with or without a
-	// label `l`, as a statement or as a value. goscape went on to check the
-	// jump and rejected the source with the diagnostic.
-	scriptTrigger, known := tc.currentScript.TriggerType.(*trigger.TriggerType)
-	if !known || scriptTrigger == nil {
-		panic("java.lang.IllegalStateException: Property 'triggerType' should be initialized before get.")
-	}
-	if scriptTrigger == tc.procTrigger {
+	if scriptTrigger, ok := tc.currentScript.TriggerType.(*trigger.TriggerType); ok && scriptTrigger == tc.procTrigger {
 		diagnostics.ReportErrorAt(tc.diagnostics, jc, "Unable to jump to labels from within a proc.")
-		jc.Type = typeNeverSet{}
 		return
 	}
 	tc.checkCallExpression(jc, tc.labelTrigger, diagnostics.MessageJumpReferenceUnresolved)
@@ -793,14 +742,9 @@ func (tc *TypeChecker) visitLocalVariableExpression(lv *ast.LocalVariableExpress
 		return
 	}
 	if isArr && lv.Index != nil {
-		// The index is visited WITHOUT a type hint: the jar's
-		// visitLocalVariableExpression calls `indexExpression.visit()` and
-		// only then holds its type to int. What needs a hint to have a type
-		// has none there — RUN (testdata/vectors244 r-aidx-*): `$a(^myconst)`,
-		// read or assigned to, is "Unable to infer type for '^myconst'."
-		// (`$a(calc(^myconst))` is fine: calc hints its operands). goscape
-		// hinted the index `int`, as the later TypeScript compiler does, and
-		// compiled it.
+		// The index is visited with no type hint (TS visitLocalVariableExpression
+		// sets none): a constant there is "Unable to infer type for '^x'.", a
+		// name resolves as it does without a hint. goscape used to hint int.
 		tc.visitNodeOrNull(lv.Index)
 		tc.checkTypeMatch(lv.Index, typ.PrimitiveInt, tc.getSafeType(lv.Index), true)
 	}
@@ -977,9 +921,9 @@ func (tc *TypeChecker) parseConstantExpression(value string, source lexer.NodeSo
 //        JoinedStringExpression, JoinedStringPart.
 //
 // TS reference: TypeChecking.ts HEAD b8c338801fbb72d294ff9576a58925a8d3f6de47
-//   visitIntegerLiteral        L1083-1098
+//   visitIntegerLiteral        L1090-1119 @ runescript 0.9.7
 //   visitCoordLiteral          L1100-1102
-//   visitBooleanLiteral        L1104-1118
+//   visitBooleanLiteral        L1151-1165 @ runescript 0.9.7
 //   visitCharacterLiteral      L1120-1122
 //   visitNullLiteral           L1124-1132
 //   visitStringLiteral         L1134-1154
@@ -1009,18 +953,12 @@ func isHookType(t typ.Type) bool {
 // b8c338801fbb72d294ff9576a58925a8d3f6de47. Walks every symbol named
 // `name` in the active table (using FindAll), preferring the first one
 // whose type is assignable from the hint. Falls back to the first
-// resolved-with-a-type symbol when no exact match.
-//
-// The later TS compiler turns an identifier under a string hint into a
-// string ("string conversion"). The compiler this revision is built with —
-// the Kotlin RuneScriptCompiler.jar of Engine-TS 9aadcec4 — does not: RUN,
-// `mes(coins)` is "Type mismatch: 'namedobj' was given but 'string' was
-// expected" and `mes(foo)` is "'foo' could not be resolved to a symbol", in
-// a string interpolation ("<coins>") as well. So there is no such
-// conversion here (TestLiteralTyping_PinnedCompiler).
+// resolved-with-a-type symbol when no exact match. Special-case for
+// string-conversion: a string-hint and a string-convertible symbol
+// resolves to "node.Type = string, return nil" (no symbol reference).
 //
 // Retires NAI-206-D-RESOLVE-SYMBOL-STUB-T18 — real impl is here.
-func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.Type) symbol.Symbol {
+func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.Type, allowToString bool) symbol.Symbol {
 	var sym symbol.Symbol
 	var symbolType typ.Type
 	for _, tmp := range tc.table.FindAll(name) {
@@ -1042,6 +980,10 @@ func (tc *TypeChecker) resolveSymbol(node ast.Expression, name string, hint typ.
 			sym = tmp
 			symbolType = tt
 		}
+	}
+	if allowToString && hint == typ.PrimitiveString && tc.allowStringConversion(sym) {
+		setType(node, typ.PrimitiveString)
+		return nil
 	}
 	if sym == nil {
 		setType(node, typ.MetaError)
@@ -1106,6 +1048,21 @@ func (tc *TypeChecker) symbolToType(s symbol.Symbol) typ.Type {
 	return nil
 }
 
+// allowStringConversion mirrors TS allowStringConversion (L1353-1356).
+// Commands cannot be string-converted (their names are not values);
+// every other symbol kind can. Nil symbol ⇒ true (no constraint).
+func (tc *TypeChecker) allowStringConversion(s symbol.Symbol) bool {
+	if s == nil {
+		return true
+	}
+	if script, ok := s.(*symbol.ServerScriptSymbol); ok {
+		if tc.commandTrigger != nil && script.Trigger == tc.commandTrigger {
+			return false
+		}
+	}
+	return true
+}
+
 // visitIdentifier mirrors TS visitIdentifier (L1214-1238). Routes
 // through checkDynamicCommand first (dynamic-cmd registry path); then
 // resolves the symbol via resolveSymbol; emits diagnostics if the
@@ -1117,7 +1074,7 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 		return
 	}
 	hint := asType(id.TypeHint)
-	sym := tc.resolveSymbol(id, name, hint)
+	sym := tc.resolveSymbol(id, name, hint, true)
 	if sym == nil {
 		return
 	}
@@ -1134,18 +1091,91 @@ func (tc *TypeChecker) visitIdentifier(id *ast.Identifier) {
 	id.Reference = sym
 }
 
-// visitIntegerLiteral types an integer literal as the compiler of this
-// revision does: always `int`, whatever the hint.
+// visitIntegerLiteral mirrors TS visitIntegerLiteral (TypeChecking.ts
+// L1090-1119 @ runescript 0.9.7, RuneScriptTS dfa9910). The literal arrives
+// as text plus radix; this is where it gets a value:
 //
-// The later TS compiler (visitIntegerLiteral, L1083-1098) lets the hint
-// retype the literal — a boolean for 0 / 1, a string, or the config a
-// non-literal hint names by number. The Kotlin RuneScriptCompiler.jar of
-// Engine-TS 9aadcec4 does none of that. RUN: `mes(7)`, `def_string $s = 5`,
-// `def_boolean $b = 1`, `def_obj $o = 995`, `inv_add(inv, 995, 1)`,
-// `stat(0)` and `"<5>"` are each a type mismatch with 'int' given
-// (TestLiteralTyping_PinnedCompiler has the whole table).
+//  1. String hint → string. The text is what gets pushed, as written.
+//  2. Boolean hint and the DECIMAL text "0" or "1" → boolean. `01`, `-0`,
+//     `0x1` and `0b1` are not boolean literals (they fall to 4 and mismatch).
+//  3. Any other hint that is not a literal type (and not error / unit) →
+//     resolveSymbol on the text.
+//  4. Otherwise the literal is a long when the hint is long and an int in
+//     every other case, and its value must fit: INTEGER_VALUE_OUT_OF_RANGE
+//     and the error type when it does not.
+//
+// 0.9.6 converted in the parser and tested `hint == null || unit ||
+// check(hint, int)` first.
 func (tc *TypeChecker) visitIntegerLiteral(il *ast.IntegerLiteral) {
-	il.Type = typ.PrimitiveInt
+	hint := asType(il.TypeHint)
+
+	if hint == typ.PrimitiveString {
+		il.Type = typ.PrimitiveString
+		return
+	}
+
+	if hint == typ.PrimitiveBoolean && il.Radix == ast.RadixDecimal && (il.Value == "0" || il.Value == "1") {
+		il.NumberValue = int32(il.Value[0] - '0')
+		il.Type = typ.PrimitiveBoolean
+		return
+	}
+
+	if hint != nil && hint != typ.MetaError && hint != typ.MetaUnit && !literalTypes[hint] {
+		il.Reference = tc.resolveSymbol(il, il.Value, hint, false)
+		return
+	}
+
+	var t typ.Type = typ.PrimitiveInt
+	if hint == typ.PrimitiveLong {
+		t = typ.PrimitiveLong
+	}
+	n, ok := parseIntegerLiteral(il.Value, il.Radix, t == typ.PrimitiveLong)
+	if !ok {
+		diagnostics.ReportErrorAt(tc.diagnostics, il, diagnostics.MessageIntegerValueOutOfRange, t.Representation())
+		il.Type = typ.MetaError
+		return
+	}
+	il.NumberValue = n
+	il.Type = t
+}
+
+// parseIntegerLiteral is TS parseNumericValue (TypeChecking.ts L1126-1146 @
+// runescript 0.9.7): the literal's value as an int32, or as an int64 when
+// long is set, and false when it does not fit.
+//
+// A decimal literal must lie in the signed range of its type. A hex or
+// binary literal is a bit pattern: anything from 0 up to the unsigned
+// maximum is accepted and reinterpreted as signed (0xffffffff is -1).
+func parseIntegerLiteral(text string, radix int, long bool) (any, bool) {
+	base := 10
+	if radix == ast.RadixHexadecimal || radix == ast.RadixBinary {
+		base = radix
+	}
+	v := new(big.Int)
+	// BigInt("") is 0n; the lexer never produces it.
+	if text != "" {
+		if _, ok := v.SetString(text, base); !ok {
+			return nil, false
+		}
+	}
+	bits := 32
+	if long {
+		bits = 64
+	}
+	one := big.NewInt(1)
+	if base == 10 {
+		limit := new(big.Int).Lsh(one, uint(bits-1)) // 2^(bits-1)
+		if v.Cmp(new(big.Int).Neg(limit)) < 0 || v.Cmp(limit) >= 0 {
+			return nil, false
+		}
+	} else if v.Sign() < 0 || v.Cmp(new(big.Int).Lsh(one, uint(bits))) >= 0 {
+		return nil, false
+	}
+	// BigInt.asIntN(bits, v): keep the low bits, read them as signed.
+	if long {
+		return int64(new(big.Int).And(v, new(big.Int).SetUint64(math.MaxUint64)).Uint64()), true
+	}
+	return int32(uint32(new(big.Int).And(v, big.NewInt(math.MaxUint32)).Uint64())), true
 }
 
 // visitCoordLiteral mirrors TS visitCoordLiteral (L1100-1102).
@@ -1153,19 +1183,32 @@ func (tc *TypeChecker) visitCoordLiteral(cl *ast.CoordLiteral) {
 	cl.Type = typ.PrimitiveCoord
 }
 
-// visitBooleanLiteral types a boolean literal: `boolean`, whatever the hint
-// (the former NAI-206-D-BOOL-HINT-FIELD note, about which field the later TS
-// compiler reads its hint from, no longer applies: no hint is read).
+// visitBooleanLiteral mirrors TS visitBooleanLiteral (TypeChecking.ts
+// L1151-1165 @ runescript 0.9.7):
+//
+//	const hint = booleanLiteral.type;
+//	if (hint == PrimitiveType.STRING) booleanLiteral.type = PrimitiveType.STRING;
+//	else booleanLiteral.type = PrimitiveType.BOOLEAN;
+//
+// It reads the literal's own type, not its type hint, and nothing gives a
+// boolean literal a type before its visit: `true` and `false` are booleans
+// whatever is wanted. Under a string hint that is a type mismatch — RUN
+// against @lostcityrs/runescript 0.9.7: `mes(true)`, `def_string $s = true`,
+// `$s = true`, `return(true)` from a string proc, `~u(true)` for a string
+// parameter and `"<true>"` are all "Type mismatch: 'boolean' was given but
+// 'string' was expected." goscape read the hint instead (the retired
+// NAI-206-D-BOOL-HINT-FIELD called the two "identical") and compiled each of
+// them to the string "true".
 func (tc *TypeChecker) visitBooleanLiteral(bl *ast.BooleanLiteral) {
 	if tc.features.DisableBooleans {
 		diagnostics.ReportErrorAt(tc.diagnostics, bl, diagnostics.MessageFeatureDisabledBoolean)
 		bl.Type = typ.MetaError
 		return
 	}
-	// Always boolean: the later TS compiler makes it a string under a string
-	// hint; the pinned Kotlin jar does not (RUN: `mes(true)` and
-	// `def_string $s = true` are "'boolean' was given but 'string' was
-	// expected").
+	if asType(bl.Type) == typ.PrimitiveString {
+		bl.Type = typ.PrimitiveString
+		return
+	}
 	bl.Type = typ.PrimitiveBoolean
 }
 
@@ -1174,14 +1217,18 @@ func (tc *TypeChecker) visitCharacterLiteral(cl *ast.CharacterLiteral) {
 	cl.Type = typ.PrimitiveChar
 }
 
-// visitNullLiteral mirrors TS visitNullLiteral (L1124-1132). NullLiteral
-// is a generic -1; defaults to int when no hint, else inherits hint.
+// visitNullLiteral mirrors TS visitNullLiteral (L1171-1180 @ runescript
+// 0.9.7). NullLiteral is a generic -1 that takes the type of its hint; with
+// no hint its type is ambiguous, which is an error.
 func (tc *TypeChecker) visitNullLiteral(nl *ast.NullLiteral) {
 	if hint := asType(nl.TypeHint); hint != nil {
 		nl.Type = hint
 		return
 	}
-	nl.Type = typ.PrimitiveInt
+	// No hint: the type cannot be inferred. runescript 0.9.7 reports it
+	// (RuneScriptTS 257f2e3); 0.9.6 silently made the literal an int.
+	nl.Type = typ.MetaError
+	diagnostics.ReportErrorAt(tc.diagnostics, nl, diagnostics.MessageNullAmbiguous)
 }
 
 // visitStringLiteral mirrors TS visitStringLiteral (L1134-1154).
@@ -1197,7 +1244,7 @@ func (tc *TypeChecker) visitStringLiteral(sl *ast.StringLiteral) {
 	} else if isHookType(hint) {
 		tc.handleClientScriptExpression(sl, hint)
 	} else if !literalTypes[hint] {
-		sl.Reference = tc.resolveSymbol(sl, sl.Value, hint)
+		sl.Reference = tc.resolveSymbol(sl, sl.Value, hint, false)
 		// resolveSymbol (T18) always sets sl.Type; the stub returns nil
 		// without setting it, so guard with a fallback.
 		if sl.Type == nil {

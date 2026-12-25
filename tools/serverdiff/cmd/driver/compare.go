@@ -107,8 +107,8 @@ func render(evs []event, conn string, withTicks, dropFloating bool) []string {
 //
 // Packets that originate from the friend server: Engine-TS writes them to the
 // socket when the friend server's answer arrives, between ticks
-// (World.onFriendMessage -> Player.write -> socket, World.ts:1990-2034
-// @9aadcec4); goscape applies the answer at the start of the next tick.
+// (World.onFriendMessage -> Player.write -> socket, World.ts @aade159f);
+// goscape applies the answer at the start of the next tick.
 //
 // The stream order is compared like any other packet's; only the tick they
 // are attributed to is left out of the TICKS pass, since the driver cannot
@@ -119,10 +119,6 @@ func floating(line string) bool {
 			return true
 		}
 	}
-	// The end of the connection (CLOSED) is NOT floating: Engine-TS ends a
-	// socket it has closed one second later (TcpClientSocket.ts:19-23
-	// @9aadcec4) and goscape now does the same, so the close is compared
-	// tick for tick like a packet.
 	return false
 }
 

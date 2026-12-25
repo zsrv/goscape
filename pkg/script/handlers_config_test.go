@@ -579,7 +579,7 @@ func TestEnumTypeMismatchErrors(t *testing.T) {
 		int(objtype.ScriptVarTypeInt),
 		0,
 		1,
-	}, "Type validation error")
+	}, "enum Type validation error: ")
 }
 
 func TestEnumUnknownIdErrors(t *testing.T) {
@@ -806,8 +806,8 @@ func TestNpcParamNoActiveNpcErrors(t *testing.T) {
 	state.Configs = mc
 	state.PushInt(1)
 	err := Execute(state)
-	if err == nil || err.Error() != "npc_param Required pointer: ActiveNpc, current: " {
-		t.Errorf("expected NPC_PARAM error, got %v", err)
+	if err == nil || err.Error() != "npc_param Attempt to access null active_npc" {
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param Attempt to access null active_npc")
 	}
 }
 
@@ -825,7 +825,7 @@ func TestNpcParamNilConfigsErrors(t *testing.T) {
 	state.PushInt(1)
 	err := Execute(state)
 	if err == nil || err.Error() != "npc_param Configs not set on ScriptState" {
-		t.Errorf("expected npc_param's no-Configs error, got %v", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param Configs not set on ScriptState")
 	}
 }
 
@@ -845,7 +845,7 @@ func TestNpcParamUnknownNpcIdErrors(t *testing.T) {
 	state.PushInt(1)
 	err := Execute(state)
 	if err == nil || err.Error() != "npc_param An input for a Npc type was not valid to use. Input was 999." {
-		t.Errorf("expected NPC_PARAM-tagged error, got %v", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "npc_param An input for a Npc type was not valid to use. Input was 999.")
 	}
 }
 
@@ -1342,7 +1342,7 @@ func TestHandlerWithoutConfigsErrors(t *testing.T) {
 }
 
 // TestStructParamAndNcOp_CheckOrder pins which validator fires first when a
-// script hands both operands bad. The handler bodies (ServerOps.ts:254-264,
+// script hands both operands bad. The handler bodies (StructOps.ts:9-19,
 // NpcConfigOps.ts:39-50) were run verbatim under bun against the real
 // ScriptValidators.ts:
 //

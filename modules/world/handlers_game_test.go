@@ -127,8 +127,14 @@ func TestHandleMoveGameClickClosesChatModal(t *testing.T) {
 	}
 }
 
-// TestHandleMoveOpClickPreservesChatModal pins that MOVE_OPCLICK (opClick=true)
-// skips ClearPendingAction, leaving an open chat modal untouched.
+// TestHandleMoveOpClickPreservesChatModal pins the TS 3da10133 contract
+// (MoveClickHandler.ts:26-32 @4c95f87e): MOVE_OPCLICK no longer runs
+// clearPendingAction, so an open chat modal must stay open. This reverts the
+// f0ccbe8a "unconditional clear" posture goscape carried at the dee467c8
+// pin — a MOVE_OPCLICK is always paired with a following op packet that
+// clears+sets the interaction itself, so clearing here would drop the
+// target in the gap when the per-tick user packet limit splits the pair
+// across ticks.
 func TestHandleMoveOpClickPreservesChatModal(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
@@ -146,10 +152,10 @@ func TestHandleMoveOpClickPreservesChatModal(t *testing.T) {
 	}
 
 	if p.modalChat != 100 {
-		t.Errorf("modalChat: got %d, want 100 (unchanged — op click skips ClearPendingAction)", p.modalChat)
+		t.Errorf("modalChat: got %d, want 100 (unchanged — MOVE_OPCLICK must NOT fire ClearPendingAction, TS MoveClickHandler.ts:26-32 @4c95f87e)", p.modalChat)
 	}
-	if p.modalState&modalStateChat == modalStateNone {
-		t.Errorf("modalState chat bit cleared unexpectedly")
+	if p.modalState&modalStateChat != modalStateChat {
+		t.Errorf("modalState chat bit cleared: got 0x%x, want bit still set", p.modalState)
 	}
 }
 
@@ -279,25 +285,23 @@ func TestHandleMoveGameClickRunenergyLowSuppressesTempRun(t *testing.T) {
 	}
 }
 
-// TestHandleMoveGameClickFiresWalktriggerWhenPlayerpacket pins that
-// processWalktrigger is called when WalkTriggerSetting==PLAYERPACKET and the
-// player has waypoints. Observable via p.walktrigger being reset to -1.
-func TestHandleMoveGameClickFiresWalktriggerWhenPlayerpacket(t *testing.T) {
+// TestHandleMoveGameClickFiresWalktriggerWhenRoutefinder pins the rev-254
+// (f0ccbe8a) contract: the routefinder branch of the pinned MoveClickHandler
+// fires processWalktrigger unconditionally after queueing the client path
+// (TS MoveClickHandler.ts:50) — the pre-rev-254 PLAYERPACKET/hasWaypoints
+// gates are gone. Observable via p.walktrigger being reset to -1.
+func TestHandleMoveGameClickFiresWalktriggerWhenRoutefinder(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	_ = cc
 
-	// Precondition: default cfg has WalkTriggerSetting=PLAYERPACKET (value 0).
-	if s.cfg.NodeWalktriggerSetting != WalkTriggerSettingPlayerpacket {
-		t.Fatalf("precondition: NodeWalktriggerSetting=%v, want PLAYERPACKET", s.cfg.NodeWalktriggerSetting)
-	}
+	s.cfg.NodeClientRoutefinder = true // production default
 
 	// Set a walktrigger so processWalktrigger has something to clear.
 	p.walktrigger = 42
 
-	// Dest one tile away so hasWaypoints() returns true after pathToMoveClick.
 	payload := buildMovePayload(0, p.x+1, p.z)
 	if _, err := handleMoveGameClick(p, payload); err != nil {
 		t.Fatalf("handleMoveGameClick: %v", err)
@@ -308,18 +312,19 @@ func TestHandleMoveGameClickFiresWalktriggerWhenPlayerpacket(t *testing.T) {
 	}
 }
 
-// TestHandleMoveGameClickSkipsWalktriggerWhenSettingNotPlayerpacket pins that
-// processWalktrigger is NOT called when WalkTriggerSetting!=PLAYERPACKET.
-// walktrigger remains at its preset value.
-func TestHandleMoveGameClickSkipsWalktriggerWhenSettingNotPlayerpacket(t *testing.T) {
+// TestHandleMoveGameClickSkipsWalktriggerWhenNonRoutefinder pins that the
+// non-routefinder branch of the pinned MoveClickHandler does NOT fire
+// processWalktrigger (TS MoveClickHandler.ts:51-54 has no walktrigger call;
+// the fallback fire site is processInteraction's hasWaypoints+canAccess arm).
+// walktrigger remains at its preset value after the handler.
+func TestHandleMoveGameClickSkipsWalktriggerWhenNonRoutefinder(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	_ = cc
 
-	// Override setting to PLAYERSETUP.
-	s.cfg.NodeWalktriggerSetting = WalkTriggerSettingPlayersetup
+	s.cfg.NodeClientRoutefinder = false
 
 	p.walktrigger = 42
 
@@ -329,7 +334,42 @@ func TestHandleMoveGameClickSkipsWalktriggerWhenSettingNotPlayerpacket(t *testin
 	}
 
 	if p.walktrigger != 42 {
-		t.Errorf("walktrigger: got %d, want 42 (unchanged — setting is not PLAYERPACKET)", p.walktrigger)
+		t.Errorf("walktrigger: got %d, want 42 (unchanged — non-routefinder branch has no walktrigger fire)", p.walktrigger)
+	}
+}
+
+// TestHandleMoveGameClickOwnTileQueuesWaypoint pins the post-#100 contract
+// (TS @dee467c8, MoveClickHandler.ts:36-44): clicking the player's OWN tile
+// in routefinder mode no longer takes a special "clear path + AllowRepath.NONE"
+// arm (that arm was DELETED upstream — it caused the "I can't reach that!"
+// freeze). The single-tile client path is now rebuilt into userPath and queued
+// like any other click. Observable via userPath holding the clicked coord and
+// waypointIndex == 0.
+func TestHandleMoveGameClickOwnTileQueuesWaypoint(t *testing.T) {
+	p, cc := newTestPlayer(t)
+	s := newTestServer(t)
+	p.client.server = s
+	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
+	_ = cc
+
+	s.cfg.NodeClientRoutefinder = true
+
+	// Click the player's own tile: startX/startZ == current pos, no dx/dz.
+	payload := buildMovePayload(0, p.x, p.z)
+	if _, err := handleMoveGameClick(p, payload); err != nil {
+		t.Fatalf("handleMoveGameClick: %v", err)
+	}
+
+	// Post-#100: the single-tile path is queued (not cleared).
+	if p.waypointIndex != 0 {
+		t.Errorf("waypointIndex: got %d, want 0 (own-tile click queues the single-tile waypoint like any other click)", p.waypointIndex)
+	}
+	if len(p.userPath) != 1 {
+		t.Fatalf("userPath len: got %d, want 1 (own-tile path rebuilt from message)", len(p.userPath))
+	}
+	got := coordgrid.UnpackCoord(p.userPath[0])
+	if got.X != p.x || got.Z != p.z {
+		t.Errorf("userPath[0]: got (%d,%d), want own tile (%d,%d)", got.X, got.Z, p.x, p.z)
 	}
 }
 
@@ -387,7 +427,7 @@ func teleTestPlayer(t *testing.T) (*Player, net.Conn, *Server) {
 	p.x, p.z, p.level = 3094, 3106, 0
 	p.originX, p.originZ = 3094, 3106
 	p.lastTickX, p.lastTickZ, p.lastLevel = 3094, 3106, 0
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	p.active = true
 	if s.rsbuf != nil {
@@ -833,7 +873,7 @@ func TestHandleClientCheat_SlowReboot_WithArgUnderProductionSchedulesReboot(t *t
 func TestHandleClientCheat_ServerDrop_ClosesConn(t *testing.T) {
 	p, cc, s := teleTestPlayer(t)
 	p.staffModLevel = 3
-	slotBefore := p.pid
+	slotBefore := p.slot
 	_ = cc
 
 	dispatchTeleCheat(t, p, "serverdrop")
@@ -1194,7 +1234,7 @@ func addOtherTestPlayer(t *testing.T, s *Server, username string, x, z, level in
 	if slot >= len(s.players.entities) {
 		t.Fatalf("addOtherTestPlayer: no free player slot")
 	}
-	other.pid = slot
+	other.slot = slot
 	s.players.set(slot, other)
 	other.active = true
 	if s.rsbuf != nil {
@@ -1212,7 +1252,7 @@ func TestHandleClientCheat_TeleOther_MovesTargetToSource(t *testing.T) {
 	p.x, p.z, p.level = 3200, 3200, 0
 	// The destination is where the caller stands, so its zone is mapped in
 	// production. TS teleJump → teleport refuses an unallocated zone for a
-	// non-staff target (PathingEntity.ts:276-281), and the fixture's gamemap
+	// non-staff target (PathingEntity.ts:293-298), and the fixture's gamemap
 	// starts empty.
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3200, 3200, 0)
 	go io.Copy(io.Discard, cc)
@@ -1284,7 +1324,7 @@ func TestHandleClientCheat_TeleTo_MovesSourceToTarget(t *testing.T) {
 	p.x, p.z, p.level = 3200, 3200, 0
 	// The target stands on the destination tile, so its zone is mapped in
 	// production; a level-2 caller is not exempt from the allocated-zone
-	// check (TS PathingEntity.ts:276: staffModLevel < 3).
+	// check (TS PathingEntity.ts:293: staffModLevel < 3).
 	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3220, 3220, 0)
 	go io.Copy(io.Discard, cc)
 	addOtherTestPlayer(t, s, "other_user", 3220, 3220, 0)
@@ -2198,6 +2238,86 @@ func TestHandleClientCheat_Openmain_UnknownName_NoOp(t *testing.T) {
 	}
 }
 
+// overlayCheatFixture seeds a component registry with one root-layer
+// component and one child-layer component for the ::openoverlay tests
+// (TS ClientCheatHandler.ts:530-544 @43e02957).
+func overlayCheatFixture(t *testing.T) (*Player, *Server) {
+	t.Helper()
+	p, cc, s := teleTestPlayer(t)
+	p.staffModLevel = 3
+	go io.Copy(io.Discard, cc)
+
+	s.componentTypes = &objtype.ComponentTypeConfigs{
+		Configs:     make([]*objtype.ComponentType, 200),
+		ConfigNames: map[string]int{"test_overlay_root": 110, "test_overlay_child": 111},
+	}
+	s.componentTypes.Configs[110] = &objtype.ComponentType{
+		ID: 110, DebugName: "test_overlay_root",
+		RootLayer: 110, // root: rootLayer == id passes the gate
+	}
+	s.componentTypes.Configs[111] = &objtype.ComponentType{
+		ID: 111, DebugName: "test_overlay_child",
+		RootLayer: 110, // child: rootLayer != id fails the gate
+	}
+	return p, s
+}
+
+// TestHandleClientCheat_Openoverlay_RootComponent_SetsOverlay pins TS
+// ClientCheatHandler.ts:530-542 @43e02957: ::openoverlay resolves the
+// component by debugname, gates on rootLayer === id, and routes through
+// player.openOverlay(type.id) (wire flush deferred to encodeOut).
+func TestHandleClientCheat_Openoverlay_RootComponent_SetsOverlay(t *testing.T) {
+	p, _ := overlayCheatFixture(t)
+
+	dispatchTeleCheat(t, p, "openoverlay test_overlay_root")
+
+	if p.overlay != 110 {
+		t.Errorf("overlay after ::openoverlay: got %d, want 110", p.overlay)
+	}
+}
+
+// TestHandleClientCheat_Openoverlay_NonRoot_NoOp pins the TS L538
+// rootLayer guard: a child-layer component is rejected silently.
+func TestHandleClientCheat_Openoverlay_NonRoot_NoOp(t *testing.T) {
+	p, _ := overlayCheatFixture(t)
+
+	dispatchTeleCheat(t, p, "openoverlay test_overlay_child")
+
+	if p.overlay != -1 {
+		t.Errorf("non-root ::openoverlay mutated overlay: got %d, want -1", p.overlay)
+	}
+}
+
+// TestHandleClientCheat_Openoverlay_UnknownName_NoOp pins the TS L538
+// nil guard: an unknown debugname → no overlay change.
+func TestHandleClientCheat_Openoverlay_UnknownName_NoOp(t *testing.T) {
+	p, _ := overlayCheatFixture(t)
+
+	dispatchTeleCheat(t, p, "openoverlay absent_name")
+
+	if p.overlay != -1 {
+		t.Errorf("unknown ::openoverlay mutated overlay: got %d, want -1", p.overlay)
+	}
+}
+
+// TestHandleClientCheat_Closeoverlay_ClearsOverlay pins TS
+// ClientCheatHandler.ts:543-544 @43e02957: ::closeoverlay routes
+// through player.openOverlay(-1).
+func TestHandleClientCheat_Closeoverlay_ClearsOverlay(t *testing.T) {
+	p, _ := overlayCheatFixture(t)
+
+	dispatchTeleCheat(t, p, "openoverlay test_overlay_root")
+	if p.overlay != 110 {
+		t.Fatalf("precondition: overlay = %d, want 110", p.overlay)
+	}
+
+	dispatchTeleCheat(t, p, "closeoverlay")
+
+	if p.overlay != -1 {
+		t.Errorf("overlay after ::closeoverlay: got %d, want -1", p.overlay)
+	}
+}
+
 // TestHandleClientCheat_AdminSpawn_StaffGateRejects pins the NAI-187
 // admin-tier gate: at p.staffModLevel = 2 (mod tier), none of the
 // three NAI-187 cheats fire. Mirrors the NAI-185 _Give_AdminGate
@@ -2245,10 +2365,12 @@ func TestHandleClientCheat_AdminSpawn_StaffGateRejects(t *testing.T) {
 
 	startNpcCount := len(s.npcLoop)
 	startModalMain := p.modalMain
+	startOverlay := p.overlay
 
 	dispatchTeleCheat(t, p, "locadd "+locName)
 	dispatchTeleCheat(t, p, "npcadd "+npcName)
 	dispatchTeleCheat(t, p, "openmain "+comName)
+	dispatchTeleCheat(t, p, "openoverlay "+comName)
 
 	z := s.zoneMap.Get(p.level, p.x, p.z)
 	if len(z.Locs) != 0 {
@@ -2261,6 +2383,19 @@ func TestHandleClientCheat_AdminSpawn_StaffGateRejects(t *testing.T) {
 	if p.modalMain != startModalMain {
 		t.Errorf("staff<3 ::openmain should not open modal; modalMain = %d, want %d",
 			p.modalMain, startModalMain)
+	}
+	if p.overlay != startOverlay {
+		t.Errorf("staff<3 ::openoverlay should not open overlay; overlay = %d, want %d",
+			p.overlay, startOverlay)
+	}
+
+	// closeoverlay is also admin-gated: pre-set an overlay, dispatch at
+	// staff 2, the overlay must survive.
+	p.overlay = comID
+	dispatchTeleCheat(t, p, "closeoverlay")
+	if p.overlay != comID {
+		t.Errorf("staff<3 ::closeoverlay should not close overlay; overlay = %d, want %d",
+			p.overlay, comID)
 	}
 }
 
@@ -2464,38 +2599,48 @@ func TestMarshalDebugprocArgs_Stat_Hit(t *testing.T) {
 	}
 }
 
-// A STAT parameter that names no stat is NOT an int argument: TS's
-// `undefined` is filed with the string locals (RUN: the three undefined rows
-// of testdata/debugproc/expected.json, replayed by
-// TestMarshalDebugprocArgsMatchTS). The int parameters after it move down a
-// place; the string locals get an unset slot, "" here.
+// A STAT parameter that names no stat is NOT an int argument. The expected
+// locals are the output of RUNNING the reference (node 24, Engine-TS
+// 1d25566c; tools/serverdiff/ts/lift/debugprocstat.ts — the handler's
+// parameter arms on the reference's PlayerStatMap, filed by the reference's
+// ScriptState constructor):
 //
-// This test used to be TestMarshalDebugprocArgs_Stat_Miss and expected -1 in
-// the int slot.
+//	["stat"] "~t unknown": params [undefined] -> intLocals [] stringLocals [undefined]
+//	["stat"] "~t": params [undefined] -> intLocals [] stringLocals [undefined]
+//	["stat","int"] "~t unknown 500": params [undefined,500] -> intLocals [500] stringLocals [undefined]
+//	["stat","int","int"] "~t unknown 1 50": params [undefined,1,50] -> intLocals [1,50] stringLocals [undefined]
+//	["int","stat","int"] "~t 7 unknown 9": params [7,undefined,9] -> intLocals [7,9] stringLocals [undefined]
+//	["string","stat","string","int"] "~t first unknown second 3": params ["first",undefined,"second",3] -> intLocals [3] stringLocals ["first",undefined,"second"]
+//	["stat","stat","int"] "~t unknown strength 4": params [undefined,2,4] -> intLocals [2,4] stringLocals [undefined]
+//
+// The undefined string local is "" here, as an unset string local is.
+//
+// (This test used to be TestMarshalDebugprocArgs_Stat_Miss and expected -1 in
+// the int slot, which made `~minstat nosuchstat` a script error where the
+// reference drains attack: the whole-server comparison's `debugproc`
+// scenario.)
 func TestMarshalDebugprocArgs_Stat_Miss_IsNoInt(t *testing.T) {
-	s := newTestServer(t)
-	stat, intT, str := byte(objtype.ScriptVarTypeStat), byte(objtype.ScriptVarTypeInt), byte(objtype.ScriptVarTypeString)
-	for _, tc := range []struct {
+	st, in, str := byte(objtype.ScriptVarTypeStat), byte(objtype.ScriptVarTypeInt), byte(objtype.ScriptVarTypeString)
+	for _, c := range []struct {
 		types   []byte
 		cheat   string
 		ints    []int
 		strings []string
 	}{
-		{[]byte{stat}, "unknown", nil, []string{""}},
-		{[]byte{stat}, "", nil, []string{""}},
-		{[]byte{stat, intT, intT}, "unknown 2 10", []int{2, 10}, []string{""}},
-		{[]byte{intT, stat, intT}, "7 unknown 9", []int{7, 9}, []string{""}},
-		{[]byte{str, stat, str, intT}, "first unknown second 3", []int{3}, []string{"first", "", "second"}},
-		{[]byte{stat, stat, intT}, "unknown strength 4", []int{objtype.PlayerStatStrength, 4}, []string{""}},
+		{[]byte{st}, "~t unknown", []int{}, []string{""}},
+		{[]byte{st}, "~t", []int{}, []string{""}},
+		{[]byte{st, in}, "~t unknown 500", []int{500}, []string{""}},
+		{[]byte{st, in, in}, "~t unknown 1 50", []int{1, 50}, []string{""}},
+		{[]byte{in, st, in}, "~t 7 unknown 9", []int{7, 9}, []string{""}},
+		{[]byte{str, st, str, in}, "~t first unknown second 3", []int{3}, []string{"first", "", "second"}},
+		{[]byte{st, st, in}, "~t unknown strength 4", []int{objtype.PlayerStatStrength, 4}, []string{""}},
 	} {
-		sf := stageDebugprocScript(t, s, "test", tc.types)
-		var args []string
-		if tc.cheat != "" {
-			args = cheatArgs(tc.cheat)
-		}
-		ints, strs := s.marshalDebugprocArgs(sf, args, "~test "+tc.cheat)
-		if !slices.Equal(ints, tc.ints) || !slices.Equal(strs, tc.strings) {
-			t.Errorf("%v %q: ints %v strings %q, want %v %q", tc.types, tc.cheat, ints, strs, tc.ints, tc.strings)
+		s := newTestServer(t)
+		sf := stageDebugprocScript(t, s, "t", c.types)
+		_, args := splitCheat(c.cheat)
+		ints, strs := s.marshalDebugprocArgs(sf, args, c.cheat)
+		if !slices.Equal(ints, c.ints) || !slices.Equal(strs, c.strings) {
+			t.Errorf("%q: int args %v string args %q, want %v and %q", c.cheat, ints, strs, c.ints, c.strings)
 		}
 	}
 }
@@ -2739,20 +2884,19 @@ func TestHandleIdleTimer_RequestsLogoutUnlessNodeDebug(t *testing.T) {
 	}
 }
 
-// TestMoveClickNonRoutefinderPathsToDestNotStart pins M24: in non-routefinder
-// mode moveClickInner must hand p.userPath (== [dest]) to pathToMoveClick, not
-// the raw packed path (whose [0] is the START tile). With SMART strategy and no
-// server gamemap, pathToMoveClick falls back to queueWaypoints(input); the old
-// code queued [start,dest] (waypointIndex 1 — the player walked to dest then
-// BACK to start), the fix queues just [dest] (waypointIndex 0). Mirrors TS
-// MoveClickHandler.ts:34-40 (userPath=[dest] in non-routefinder mode).
+// TestMoveClickNonRoutefinderPathsToDestNotStart pins the rev-254 (f0ccbe8a)
+// non-routefinder branch (TS MoveClickHandler.ts:51-54): the server pathfinds
+// to the LAST coord of the client path (the dest, not the start tile), and
+// userPath is NOT touched (TS only writes userPath in the routefinder
+// branch). With no server gamemap, the goscape-defensive fallback queues a
+// single waypoint at the dest.
 func TestMoveClickNonRoutefinderPathsToDestNotStart(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 
-	s.cfg.NodeClientRoutefinder = false // non-routefinder: userPath collapses to [dest]
+	s.cfg.NodeClientRoutefinder = false
 	p.moveStrategy = MoveStrategySmart
 	p.x, p.z, p.level = 3094, 3106, 0
 
@@ -2768,13 +2912,13 @@ func TestMoveClickNonRoutefinderPathsToDestNotStart(t *testing.T) {
 		t.Fatalf("handleMoveGameClick: %v", err)
 	}
 
-	// userPath collapses to a single dest entry.
-	if len(p.userPath) != 1 {
-		t.Fatalf("userPath len: got %d (%v), want 1 [dest]", len(p.userPath), p.userPath)
+	// f0ccbe8a: the non-routefinder branch leaves userPath untouched.
+	if len(p.userPath) != 0 {
+		t.Fatalf("userPath len: got %d (%v), want 0 (untouched in non-routefinder mode)", len(p.userPath), p.userPath)
 	}
 
-	// The fix queues exactly one waypoint (the dest); the bug queued two
-	// (dest then start), leaving waypointIndex at 1.
+	// One waypoint at the dest (defensive nil-pathfinder fallback); the
+	// pre-rev-254 bug queued [start] via packed[0].
 	if p.waypointIndex != 0 {
 		t.Errorf("waypointIndex: got %d, want 0 (one waypoint — dest only; >0 means start tile leaked in)", p.waypointIndex)
 	}
@@ -2827,14 +2971,14 @@ func TestParseIntOr_JSparseIntSemantics(t *testing.T) {
 }
 
 // TestCheat_KeepsTheCaseAsTyped pins which string TS uses where
-// (ClientCheatHandler.ts:44-54, 359 @9aadcec4): `cheat` is the input as
+// (ClientCheatHandler.ts:44-54, 411 @1d25566c): `cheat` is the input as
 // typed; only `args`, used to pick the command, is lowercased. The
 // moderator session log records `cheat`, and ::broadcast announces
 // `cheat.substring(cmd.length + 1)` — both with their capitals.
 func TestCheat_KeepsTheCaseAsTyped(t *testing.T) {
 	p, cc, s, _ := supermodSetup(t)
 	p.staffModLevel = 3
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	p.session = "sess-case"
 
@@ -2857,56 +3001,5 @@ func TestCheat_KeepsTheCaseAsTyped(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("session log must record the cheat as typed; got %+v", s.sessionLogs)
-	}
-}
-
-// TestMoveClick_OwnTileClearsThePath pins TS MoveClickHandler.ts:23-41
-// @9aadcec4 for a click on the tile the player is standing on, with the
-// client route finder on (a one-point path whose point is the player's
-// tile): `player.userPath = []`, then `pathToMoveClick(userPath, false)`,
-// which is queueWaypoints([]) and leaves no waypoints, and no walktrigger at
-// click time because hasWaypoints() is false.
-func TestMoveClick_OwnTileClearsThePath(t *testing.T) {
-	p, cc := newTestPlayer(t)
-	s := newTestServer(t)
-	s.cfg.NodeClientRoutefinder = true
-	s.cfg.NodeWalktriggerSetting = WalkTriggerSettingPlayerpacket
-	p.client.server = s
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	go io.Copy(io.Discard, cc)
-
-	// A walk in progress and a pending walktrigger.
-	p.queueWaypoints([]int{coordgrid.PackCoord(p.level, p.x+3, p.z), coordgrid.PackCoord(p.level, p.x+5, p.z)})
-	p.userPath = []int{coordgrid.PackCoord(p.level, p.x+5, p.z)}
-	p.walktrigger = 42
-
-	if _, err := handleMoveGameClick(p, buildMovePayload(0, p.x, p.z)); err != nil {
-		t.Fatalf("handleMoveGameClick: %v", err)
-	}
-
-	if len(p.userPath) != 0 {
-		t.Errorf("userPath: got %v, want empty", p.userPath)
-	}
-	if p.hasWaypoints() {
-		t.Errorf("waypointIndex: got %d, want -1 (the click stops the walk)", p.waypointIndex)
-	}
-	if p.walktrigger != 42 {
-		t.Errorf("walktrigger: got %d, want 42 (not fired: there are no waypoints)", p.walktrigger)
-	}
-}
-
-// TestPathToMoveClick_EmptyRouteClearsWaypoints: `this.queueWaypoints(...)`
-// in TS pathToMoveClick (PathingEntity.ts:411-418 @9aadcec4) is unguarded,
-// so an empty input with the route finder on replaces the queue with
-// nothing.
-func TestPathToMoveClick_EmptyRouteClearsWaypoints(t *testing.T) {
-	p, _ := newTestPlayer(t)
-	p.moveStrategy = MoveStrategySmart
-	p.queueWaypoints([]int{coordgrid.PackCoord(p.level, p.x+3, p.z)})
-
-	p.pathToMoveClick(nil, false)
-
-	if p.hasWaypoints() {
-		t.Errorf("waypointIndex: got %d, want -1", p.waypointIndex)
 	}
 }

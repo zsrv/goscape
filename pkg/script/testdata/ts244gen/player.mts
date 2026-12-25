@@ -2,7 +2,8 @@
 import PlayerOps from '#/engine/script/handlers/PlayerOps.js';
 import ServerTriggerType from '#/engine/script/ServerTriggerType.js';
 import Component from '#/cache/config/Component.js';
-import { Suite, DOC, PREPS, IGNORE, HOOKS, resetHeader, tok, cfg, World, W, CoordGrid, FIX, uidOf, ScriptProvider, mkPlayer, Environment, onWorldReset } from './harness.mts';
+import JavaRandom from '#/util/JavaRandom.js';
+import { Suite, DOC, PREPS, IGNORE, HOOKS, resetHeader, tok, cfg, World, W, CoordGrid, FIX, uidOf, ScriptProvider, ScriptOpcode, mkPlayer, Environment, onWorldReset } from './harness.mts';
 import type { Spec } from './harness.mts';
 import * as C from './cfgs.mts';
 import { registerScripts, SCRIPTS } from './core.mts';
@@ -14,6 +15,7 @@ const Z = FIX.z;
 export function playerOps(dir: string) {
     resetHeader();
     registerScripts();
+    (JavaRandom as any).nextDouble = () => 0.5;
     for (const name of ['getPlayerByUid', 'getNpc', 'getTotalPlayers', 'getPlayerByHash64']) IGNORE.W.add(name);
     for (const name of ['canAccess', 'busy', 'hasInteraction', 'hasWaypoints', 'inOperableDistance', 'timers.values', 'queue.all', 'weakQueue.all', 'heroPoints.findHero']) IGNORE.P.add(name);
 
@@ -21,7 +23,7 @@ export function playerOps(dir: string) {
     const hasOps = (t: any) => t.op && t.op[0] && !t.op[1];
     const npcT = C.all<any>(C.NpcType).find(n => hasOps(n) && n.size === 1);
     const locT = C.all<any>(C.LocType).find(l => hasOps(l) && l.width === 1 && l.length === 1);
-    const objT = C.all<any>(C.ObjType).find(o => o.op && o.op[2] && !o.op[0]) ?? C.all<any>(C.ObjType).find(o => o.op && o.op.some((x: any) => x) && o.op.some((x: any) => !x));
+    const objT = C.all<any>(C.ObjType).find(o => o.op && o.op[2] && !o.op[0]);
     FIX.npcType = npcT.id;
     FIX.locType = locT.id;
     FIX.objType = objT.id;
@@ -132,6 +134,7 @@ export function playerOps(dir: string) {
     };
     // each bound player is the other's (or its own) top damage dealer
     PREPS.hero = fx => {
+        for (const p of [fx.P1, fx.P2]) if (p) W.playerLoop.add(BigInt(p.slot), p);
         if (fx.P1) fx.P1.heroPoints.addHero((fx.P2 ?? fx.P1).hash64, 10);
         if (fx.P2) fx.P2.heroPoints.addHero((fx.P1 ?? fx.P2).hash64, 10);
     };
@@ -144,8 +147,23 @@ export function playerOps(dir: string) {
     };
     PREPS.terrain = () => terrain(true);
     PREPS.nodebug = () => {
-        (Environment as any).NODE_DEBUG = false;
+        (Environment.node as any).debug = false;
     };
+    // HUNTALL has already been run from the first player's tile with distance 5, no visibility test
+    PREPS.hunted = fx => {
+        fx.state.pushInt(pack(0, X, Z));
+        fx.state.pushInt(5);
+        fx.state.pushInt(0);
+        PlayerOps[ScriptOpcode.HUNTALL](fx.state);
+    };
+    PREPS.huntnext = fx => {
+        const op = fx.state.script.intOperands[0];
+        fx.state.script.intOperands[0] = 0;
+        PlayerOps[ScriptOpcode.HUNTNEXT](fx.state);
+        fx.state.isp = 0;
+        fx.state.script.intOperands[0] = op;
+    };
+
     // P_WALK asks the route finder; what matters here is where to
     HOOKS.after.length = 0;
     HOOKS.after.push((_fx, out) => {
@@ -166,7 +184,7 @@ export function playerOps(dir: string) {
     });
 
     onWorldReset(() => {
-        (Environment as any).NODE_DEBUG = true;
+        (Environment.node as any).debug = true;
     });
     const s = new Suite(PlayerOps, 'PlayerOps');
     // the standard matrix: the command and its `.` form, against no player, a player, a protected
@@ -179,10 +197,9 @@ export function playerOps(dir: string) {
     P('P_FINDUID', 'UID1', { noalts: true, extra: ['UID2', 'UIDX', 'N', '0'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pqQ', 'pPqQ'], prep: [[], ['noaccess'], ['delayed']] });
 
     const Q = ['PROC,5,7', 'NOSCRIPT,5,7', 'N,5,7', 'PROC,0,7', 'PROC,N,7', 'PROC,5,N', 'PROC0,5,7', 'NOSCRIPT,N,N'];
-    for (const op of ['QUEUE', 'WEAKQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
+    for (const op of ['QUEUE', 'WEAKQUEUE', 'STRONGQUEUE']) P(op, Q[0], { noalts: true, extra: Q });
     P('LONGQUEUE', 'PROC,5,7,1', { noalts: true, extra: ['NOSCRIPT,5,7,1', 'N,5,7,1', 'PROC,0,7,0', 'PROC,N,N,N', 'PROC,5,7,2'] });
-    // STRONGQUEUE takes its arguments as the *VARARG commands do at this pin (PlayerOps.ts:92-105)
-    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUE', 'STRONGQUEUEVARARG']) {
+    for (const op of ['QUEUEVARARG', 'WEAKQUEUEVARARG', 'STRONGQUEUEVARARG']) {
         P(op, 'PROC,5,11,22', { noalts: true, extra: ['NOSCRIPT,5,11,22', 'PROC,N,11,22'], strs: ['a', 'iis'], strAlts: [['a', 'isi'], ['a', 'ii']] });
         P(op, 'PROC,5', { noalts: true, extra: ['NOSCRIPT,5'], strs: [''], strAlts: [['x', 'y', 'ss']] });
     }
@@ -201,13 +218,14 @@ export function playerOps(dir: string) {
     P('BUILDAPPEARANCE', 'INV', { noalts: true, extra: ['X', 'N', 'INVCOUNT'] });
     for (const op of ['CAM_LOOKAT', 'CAM_MOVETO']) P(op, 'C,100,5,6', { noalts: true, extra: ['N,100,5,6', 'C1,0,0,0', 'C,N,N,N'] });
     P('CAM_SHAKE', '1,2,3,4', { noalts: true, extra: ['N,N,N,N', '0,0,0,0'] });
-    for (const op of ['CAM_RESET', 'COORD', 'DISPLAYNAME', 'NAME', 'UID', 'IF_CLOSE', 'LAST_COM', 'LAST_INT', 'P_COUNTDIALOG', 'P_PAUSEBUTTON', 'P_STOPACTION', 'P_CLEARPENDINGACTION', 'P_LOGOUT', 'HINT_STOP', 'TUT_CLOSE', 'LAST_LOGIN_INFO', 'HEADICONS_GET', 'RUNENERGY', 'WEIGHT', 'PLAYERMEMBER', 'P_OPHELD', 'BUFFER_FULL']) P(op, '');
+    for (const op of ['CAM_RESET', 'COORD', 'DISPLAYNAME', 'NAME', 'UID', 'IF_CLOSE', 'LAST_COM', 'LAST_INT', 'P_COUNTDIALOG', 'P_PAUSEBUTTON', 'P_STOPACTION', 'P_CLEARPENDINGACTION', 'P_LOGOUT', 'HINT_STOP', 'TUT_CLOSE', 'LAST_LOGIN_INFO', 'HEADICONS_GET', 'RUNENERGY', 'WEIGHT', 'P_TEMPRUN', 'PLAYERMEMBER', 'P_OPHELD']) P(op, '');
     P('GENDER', '', { prep: [[], ['gender=1']] });
     P('STAFFMODLEVEL', '', { prep: [[], ['staff=2']] });
-    P('LOWMEMORY', '', { prep: [[], ['lowmem']] });
+    P('LOWMEM', '', { prep: [[], ['lowmem']] });
     P('BUSY', '', { prep: [[], ['delayed'], ['loggingout']] });
     P('BUSY2', '');
     P('AFK_EVENT', '', { prep: [[], ['afk'], ['afk', 'staff=1'], ['afk', 'staff=2'], ['staff=2'], ['afk', 'nodebug'], ['afk', 'staff=1', 'nodebug'], ['afk', 'staff=2', 'nodebug']] });
+    P('STAT_TOTAL', '', { prep: [[], ['stats=60:50']] });
     P('FACESQUARE', 'C', { noalts: true, extra: ['N', 'C1'] });
     const TRIG = (list: number[]) => [[], ...list.map(t => [`trigger=${t}`])];
     P('LAST_ITEM', '', { prep: TRIG([T.OPHELD1, T.OPHELDU, T.OPHELDT, T.INV_BUTTON1, T.INV_BUTTOND, T.APOBJU, T.QUEUE]) });
@@ -227,9 +245,8 @@ export function playerOps(dir: string) {
     P('P_OPOBJ', '3', { noalts: true, extra: OPS, setups: withEntity('o') });
     P('P_OPPLAYER', '1', { noalts: true, extra: OPS, setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pPqQ'] });
     P('P_OPPLAYERT', '55', { noalts: true, extra: ['0', 'N'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pPqQ'] });
-    // HINT_NPC takes the npc's nid from the stack at this pin (PlayerOps.ts:963-965)
-    P('HINT_NPC', '5', { noalts: true, extra: ['N', '0'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pPqQ'] });
-    P('HINT_PLAYER', 'UID1', { noalts: true, extra: ['UID2', 'UIDX', 'N', '0'], setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pPqQ'] });
+    P('HINT_NPC', '', { setups: withEntity('n') });
+    P('HINT_PL', '', { setups: ['-', 'p', 'pP', 'q', 'qQ', 'pq', 'pPq', 'pPqQ'] });
     P('P_LOCMERGE', '10,20,C,CE', { noalts: true, extra: ['10,20,N,CE', '10,20,C,N', 'N,N,C,CE', '10,20,N,N'], setups: withEntity('l') });
     for (const op of ['P_TELEJUMP', 'P_TELEPORT']) P(op, 'C', { noalts: true, extra: ['N', 'C1', '0'] });
     P('P_WALK', 'C', { noalts: true, extra: ['N', 'C1'], prep: [['terrain']] });
@@ -249,12 +266,10 @@ export function playerOps(dir: string) {
     const kits: string[] = [];
     for (const k of [...IDKS, 'X', 'N', 'IDKCOUNT']) kits.push(`${k},3`);
     P('SETIDKIT', kits[0], { noalts: true, extra: kits, setups: ['-', 'p', 'pP', 'qQ'], prep: [[], ['gender=1']] });
-    P('SETSKINCOLOUR', '2', { noalts: true, extra: ['0', '7', '8', '9', 'N', '-2', '100'] });
-    for (const op of ['BAS_READYANIM', 'BAS_TURNONSPOT', 'BAS_WALK_F', 'BAS_WALK_B', 'BAS_WALK_L', 'BAS_WALK_R', 'BAS_RUNNING']) P(op, 'SEQ', { noalts: true, extra: ['X', 'N', 'SEQCOUNT'] });
+    P('SETIDKCOLOUR', '2,5', { noalts: true, extra: ['0,5', '4,5', '5,5', '6,5', 'N,5', '2,N'] });
+    for (const op of ['READYANIM', 'TURNANIM', 'WALKANIM', 'WALKANIM_B', 'WALKANIM_L', 'WALKANIM_R', 'RUNANIM']) P(op, 'SEQ', { noalts: true, extra: ['X', 'N', 'SEQCOUNT'] });
     P('TEXT_GENDER', '', { strs: ['he', 'she'], prep: [[], ['gender=1']] });
-    // the two MIDI commands take the track by name at this pin (PlayerOps.ts:787-806)
-    P('MIDI_SONG', '', { strs: ['scape_main'], strAlts: [['']], prep: [[], ['lowmem']] });
-    P('MIDI_JINGLE', '5', { noalts: true, extra: ['N', '0'], strs: ['advance_attack'], strAlts: [['']], prep: [[], ['lowmem']] });
+    for (const op of ['MIDI_SONG', 'MIDI_JINGLE']) P(op, '5', { noalts: true, extra: ['N', '0'], prep: [[], ['lowmem']] });
     P('HINT_COORD', '2,C,100', { noalts: true, extra: ['2,N,100', 'N,C,N'] });
     P('P_EXACTMOVE', 'C,CE,10,20,1', { noalts: true, extra: ['N,CE,10,20,1', 'C,N,10,20,1', 'N,N,N,N,N', 'C,CE,N,N,N'] });
     P('DAMAGE', 'UID1,1,5', { noalts: true, extra: ['UID2,1,5', 'UIDX,1,5', 'N,1,5', 'UID1,N,5', 'UID1,3,5', 'UID1,1,N', 'UID1,0,0', 'N,N,N', 'UIDX,9,N', 'UIDX,9,5'], setups: ['-', 'p', 'pq', 'q'] });
@@ -263,10 +278,11 @@ export function playerOps(dir: string) {
     P('SESSION_LOG', '1', { noalts: true, extra: ['0', 'N'], strs: ['something happened'] });
     C.obj('OBJ', C.ObjType.get(995));
     P('WEALTH_EVENT', '1,2,3', { noalts: true, extra: ['N,N,N'], strs: ['coins'], strAlts: [['no_such_obj'], ['']] });
+    P('HUNTALL', 'C,5,0', { noalts: true, extra: ['N,5,0', 'C,N,0', 'C,5,3', 'C,5,N', 'N,N,N', 'C,5,1', 'C,5,2'], setups: ['-', 'p'] });
+    P('HUNTNEXT', '', { setups: ['-', 'p', 'pq', 'q'], prep: [[], ['world', 'hunted'], ['world', 'hunted', 'huntnext'], ['world', 'hunted', 'huntnext', 'huntnext'], ['hunted']] });
 
     // the interface commands
-    for (const op of ['IF_OPENCHAT', 'IF_OPENMAIN', 'IF_OPENOVERLAY', 'IF_OPENSIDE', 'TUT_OPEN', 'IF_SETPLAYERHEAD']) P(op, 'COM', { noalts: true, extra: ['N', '0'] });
-    P('IF_SETRESUMEBUTTONS', 'COM,COM2,3,4,5', { noalts: true, extra: ['N,N,N,N,N', '0,0,0,0,0'] });
+    for (const op of ['IF_OPENCHAT', 'IF_OPENMAIN', 'IF_OPENOVERLAY', 'IF_OPENSIDE', 'TUT_OPEN', 'IF_SETPLAYERHEAD', 'IF_ADDRESUMEBUTTON']) P(op, 'COM', { noalts: true, extra: ['N', '0'] });
     for (const op of ['IF_SETTABACTIVE', 'TUT_FLASH']) P(op, '3', { noalts: true, extra: ['N', '0'] });
     P('IF_OPENMAIN_SIDE', 'COM,COM2', { noalts: true, extra: ['N,COM2', 'COM,N', 'N,N'] });
     P('IF_SETCOLOUR', 'COM,16711935', { noalts: true, extra: ['N,5', 'COM,N', 'COM,0', 'N,N', 'COM,16777215'] });
@@ -298,9 +314,10 @@ export function playerOps(dir: string) {
         '                (of itself when alone); heronobody: a player who is gone',
         '  world         the players are in their zones',
         '  terrain       the collision of the ServerOps file',
-        '  nodebug       Environment.NODE_DEBUG is off (it is on otherwise)',
-        'STAT_RANDOM draws from JavaRandom, which every call starts from the seed',
-        'floor(0.5 * 2^48). P_WALK\'s route is written "route": only that one was',
-        'queued is compared.'
+        '  nodebug       Environment.node.debug is off (it is on otherwise)',
+        '  hunted        HUNTALL has run from (3200, 3200) with distance 5',
+        '  huntnext      and HUNTNEXT once more',
+        'JavaRandom.nextDouble() is fixed at 0.5 (STAT_RANDOM). P_WALK\'s route is',
+        'written "route": only that one was queued is compared.'
     ]);
 }

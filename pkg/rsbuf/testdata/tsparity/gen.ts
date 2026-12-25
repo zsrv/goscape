@@ -1,9 +1,9 @@
 // Generates the expected values for pkg/rsbuf's parity test by running the
 // rsbuf build Engine-TS uses at this branch's pin over scripted scenarios.
 //
-// At the 244 pin (Engine-TS 9aadcec4) rsbuf is not in the TS tree: it is the
+// At the 244 pin (Engine-TS aade159f) rsbuf is not in the TS tree: it is the
 // @2004scape/rsbuf crate, compiled to wasm and pulled in as a dependency
-// (package.json: "@2004scape/rsbuf": "^244.1.0"). The generator therefore
+// (package.json: "@2004scape/rsbuf": "^244.1.0", lockfile 244.1.0). The generator therefore
 // drives that package's exported functions:
 //
 //   bun run gen.ts <dir of @2004scape/rsbuf@244.1.0> <pin> > expected.json
@@ -725,21 +725,12 @@ const cases: Case[] = [
         ]
     },
     {
-        name: 'npc-add-budget-fits',
-        about: 'At this pin the entry that introduces an npc is 35 bits (13-bit id) on the wire and in the budget check. Five npcs wait to be introduced; pos 4969 is the last position at which the fifth still fits.',
+        name: 'npc-add-budgeted-at-35-bits',
+        about: 'At this pin the entry that introduces an npc is 35 bits (13-bit nid), on the wire and in the budget check. With seven entries written the bit position is 8 + 7 * 35 = 253, so an eighth 35-bit entry ends inside byte 36 where a 36-bit one would need byte 37; pos 4953 is the last at which all eight fit.',
         steps: [
-            addPlayer(1), addNpc(1, 1), addNpc(2, 1), addNpc(3, 1), addNpc(4, 1), addNpc(5, 1),
-            player(1), npc(1), npc(2), npc(3), npc(4), npc(5),
-            npcInfo(1, 'all five', 4969), tracked(1)
-        ]
-    },
-    {
-        name: 'npc-add-budget-stops',
-        about: 'The same five npcs one byte later: at pos 4970 the fifth does not fit and waits for the next tick.',
-        steps: [
-            addPlayer(1), addNpc(1, 1), addNpc(2, 1), addNpc(3, 1), addNpc(4, 1), addNpc(5, 1),
-            player(1), npc(1), npc(2), npc(3), npc(4), npc(5),
-            npcInfo(1, 'four', 4970), tracked(1)
+            addPlayer(1), addNpc(1, 1), addNpc(2, 1), addNpc(3, 1), addNpc(4, 1), addNpc(5, 1), addNpc(6, 1), addNpc(7, 1), addNpc(8, 1),
+            player(1), npc(1), npc(2), npc(3), npc(4), npc(5), npc(6), npc(7), npc(8),
+            npcInfo(1, 'all eight', 4953), tracked(1)
         ]
     },
     {

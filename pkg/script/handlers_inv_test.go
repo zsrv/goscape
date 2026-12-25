@@ -443,25 +443,25 @@ func TestInvItemSpace_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
 	// obj id 9999 is not registered in newTestInvConfigs.
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
+	runInvOpExpectErr(t, OpInvItemSpace, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvItemSpace_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErr(t, OpInvItemSpace, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 func TestInvItemSpace2_ObjTypeValid_UnregisteredID(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
+	runInvOpExpectErr(t, OpInvItemSpace2, []int{testInvMain, 9999, 1, 28}, lookup, mc, "An input for a Obj type was not valid to use. Input was 9999.")
 }
 
 func TestInvItemSpace2_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErr(t, OpInvItemSpace2, []int{testInvMain, testObjCoin, -1, 28}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 // -- Mutations --
@@ -536,7 +536,7 @@ func TestInvMoveItem_OverflowDropsToFloor(t *testing.T) {
 	if got := w.addedCalls[0]; got.typeID != testObjCoin || got.count != 30 || got.duration != 200 {
 		t.Errorf("AddObj: got %+v, want {typeID:%d count:30 duration:200}", got, testObjCoin)
 	}
-	// TS InvOps.ts:529-532 @9aadcec4: World.addObj(..., player.hash64, 200).
+	// TS InvOps.ts:522-525: World.addObj(..., player.hash64, 200).
 	if got := w.addedCalls[0].receiverID; got != invOpTestHash64 {
 		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
 	}
@@ -568,7 +568,7 @@ func TestInvMoveFromSlot_OverflowDropsToFloor(t *testing.T) {
 	if got := w.addedCalls[0]; got.typeID != testObjCoin || got.count != 15 || got.duration != 200 {
 		t.Errorf("AddObj: got %+v, want {typeID:%d count:15 duration:200}", got, testObjCoin)
 	}
-	// TS InvOps.ts:344-347 @9aadcec4: World.addObj(..., player.hash64, 200).
+	// TS InvOps.ts:343-346: World.addObj(..., player.hash64, 200).
 	if got := w.addedCalls[0].receiverID; got != invOpTestHash64 {
 		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
 	}
@@ -596,7 +596,7 @@ func TestInvMoveToSlot(t *testing.T) {
 func TestInvMoveToSlot_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveToSlot, []int{testInvMain, testInvBank, 0, 0}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvMoveToSlot_FromInvTypeInvalid(t *testing.T) {
@@ -703,12 +703,11 @@ func TestInvTotalCat_OOBCategoryRejects(t *testing.T) {
 func TestInvLookupNilReturnsError(t *testing.T) {
 	mc := newTestInvConfigs()
 	// No lookup — and, as runInvOpExpectErr sets things up, no player: every
-	// INV_* mutation / read TS wraps in checkedHandler(ActivePlayer, ...)
-	// stops at the pointer check. INV_TOTAL used to have no such check here
-	// and reported the missing lookup instead.
-	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "Required pointer: ActivePlayer, current: ")
-	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "Required pointer: ActivePlayer, current: ")
-	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	// INV_* mutation / read stops where TS reads state.activePlayer. INV_TOTAL
+	// used to get past that point and report the missing lookup.
+	runInvOpExpectErr(t, OpInvTotal, []int{testInvMain, testObjCoin}, nil, mc, "Attempt to access null active_player")
+	runInvOpExpectErr(t, OpInvAdd, []int{testInvMain, testObjCoin, 1}, nil, mc, "Attempt to access null active_player")
+	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Attempt to access null active_player")
 }
 
 // TestInvTransmitRegistersListener runs a script pushing (inv, com) then
@@ -750,16 +749,20 @@ func TestInvTransmitRegistersListener(t *testing.T) {
 }
 
 // TestInvTransmitNoActivePlayerErrors verifies INV_TRANSMIT returns
-// an error when PtrActivePlayer is not set.
+// an error when PtrActivePlayer is not set. The inv is a registered one: TS
+// validates the inv and the com before it reads the player (InvOps.ts:
+// 644-647), so with an unknown inv that is the error (this test used to push
+// an unregistered 93 and rely on the player being asked for first).
 func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("inv_transmit_no_player", OpInvTransmit)
 	state := Init(sf, nil, false, nil, nil)
-	state.PushInt(93)
+	state.Configs = newTestInvConfigs()
+	state.PushInt(testInvMain)
 	state.PushInt(149)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "inv_transmit Required pointer: ActivePlayer, current: " {
-		t.Errorf("expected 'INV_TRANSMIT: no active player' error, got %v", err)
+	if err == nil || err.Error() != "inv_transmit Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "inv_transmit Attempt to access null active_player")
 	}
 }
 
@@ -775,7 +778,7 @@ func TestInvTransmitNoActivePlayerErrors(t *testing.T) {
 // production-realistic uid shapes.
 func TestInvTransmitSourceTracksActivePlayerUID(t *testing.T) {
 	const wantUID = 0xDEADBEE
-	mp := &mockPlayer{uidValue: wantUID, hash64Value: 0x1234567} // TS passes the uid here, not hash64 (InvOps.ts:654 @9aadcec4)
+	mp := &mockPlayer{uidValue: wantUID, hash64Value: 0x1234567} // TS passes the uid here, not hash64 (InvOps.ts:647)
 
 	sf := &ScriptFile{
 		Name: "inv_transmit_uid_track",
@@ -839,8 +842,8 @@ func TestInvStopTransmitNoActivePlayerErrors(t *testing.T) {
 	state.PushInt(149)
 
 	err := Execute(state)
-	if err == nil || err.Error() != "inv_stoptransmit Required pointer: ActivePlayer, current: " {
-		t.Errorf("expected 'INV_STOPTRANSMIT: no active player' error, got %v", err)
+	if err == nil || err.Error() != "inv_stoptransmit Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "inv_stoptransmit Attempt to access null active_player")
 	}
 }
 
@@ -875,17 +878,20 @@ func TestInvOtherTransmitRegistersListenerWithUid(t *testing.T) {
 	}
 }
 
-// TestInvOtherTransmitNoActivePlayerErrors verifies requireActivePlayer gate.
+// TestInvOtherTransmitNoActivePlayerErrors verifies requireActivePlayer gate,
+// which comes after the three validators (InvOps.ts:654-658) — hence a
+// registered inv.
 func TestInvOtherTransmitNoActivePlayerErrors(t *testing.T) {
 	sf := newSingleOp("invother_transmit_no_player", OpInvOtherTransmit)
 	state := Init(sf, nil, false, nil, nil)
-	state.PushInt(42)  // uid
-	state.PushInt(93)  // inv
-	state.PushInt(149) // com
+	state.Configs = newTestInvConfigs()
+	state.PushInt(42)          // uid
+	state.PushInt(testInvMain) // inv
+	state.PushInt(149)         // com
 
 	err := Execute(state)
-	if err == nil || err.Error() != "invother_transmit Required pointer: ActivePlayer, current: " {
-		t.Errorf("expected 'INVOTHER_TRANSMIT: no active player', got %v", err)
+	if err == nil || err.Error() != "invother_transmit Attempt to access null active_player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "invother_transmit Attempt to access null active_player")
 	}
 }
 
@@ -1464,14 +1470,14 @@ func TestInvAdd_ObjTypeValid_UnregisteredID(t *testing.T) {
 func TestInvAdd_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 // (T1.4) ObjStackValid: count == -1 (TS rejects below min=1).
 func TestInvAdd_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, -1}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvAdd, []int{testInvMain, testObjCoin, -1}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 // (T1.5) Protect+TEMP scope rejects unprotected script. The fixture
@@ -1522,13 +1528,13 @@ func TestInvSetSlot_ObjTypeValid_UnregisteredID(t *testing.T) {
 func TestInvSetSlot_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvSetSlot_ObjStackValid_CountNegative(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, -1}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvSetSlot, []int{testInvMain, 0, testObjCoin, -1}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was -1.")
 }
 
 func TestInvSetSlot_ProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1572,7 +1578,7 @@ func TestInvDel_ObjTypeValid_UnregisteredID(t *testing.T) {
 func TestInvDel_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvDel, []int{testInvMain, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvDel_ProtectGate_RejectsUnprotected(t *testing.T) {
@@ -1584,7 +1590,7 @@ func TestInvDel_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvDel_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvDel, []int{testInvMain, testObjCoin, 1}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T3.B) INV_DELSLOT — InvTypeValid + protect/scope only.
@@ -1604,7 +1610,7 @@ func TestInvDelSlot_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvDelSlot_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvDelSlot, []int{testInvMain, 0}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvDelSlot, []int{testInvMain, 0}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T3.C) INV_CLEAR — InvTypeValid + protect/scope only.
@@ -1624,7 +1630,7 @@ func TestInvClear_ProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvClear_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvClear, []int{testInvMain}, nil, mc, "Attempt to access null active_player")
 }
 
 // -- NAI-131 INV_MOVEITEM / INV_MOVEFROMSLOT validator tests --
@@ -1654,7 +1660,7 @@ func TestInvMoveItem_ObjTypeValid_UnregisteredID(t *testing.T) {
 func TestInvMoveItem_ObjStackValid_CountZero(t *testing.T) {
 	lookup := newTestInvLookup()
 	mc := newTestInvConfigs()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 // Protect gate fires on the FROM inv (TS InvOps.ts:507-509).
@@ -1693,7 +1699,7 @@ func TestInvMoveItem_TSAsymmetry_FromSharedSkipsBothGates(t *testing.T) {
 
 func TestInvMoveItem_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveItem, []int{testInvMain, testInvBank, testObjCoin, 1}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T4.B) INV_MOVEFROMSLOT — 2 inv gates + 2 protect gates only.
@@ -1722,7 +1728,7 @@ func TestInvMoveFromSlot_FromProtectGate_RejectsUnprotected(t *testing.T) {
 
 func TestInvMoveFromSlot_NoActivePlayerErrors(t *testing.T) {
 	mc := newTestInvConfigs()
-	runInvOpExpectErr(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, nil, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveFromSlot, []int{testInvMain, testInvBank, 0}, nil, mc, "Attempt to access null active_player")
 }
 
 // (T5) checkObjStack upper-bound: count > Inventory.StackLimit
@@ -1743,7 +1749,7 @@ func TestInvAdd_ObjStackValid_CountAboveStackLimit(t *testing.T) {
 func TestInvChangeSlot_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvChangeSlot, []int{testInvMain, testObjCoin, testObjArr, 1}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvChangeSlot_InvTypeInvalid(t *testing.T) {
@@ -1817,7 +1823,7 @@ func TestInvChangeSlot_ReplaceCountZeroAbsencePin(t *testing.T) {
 func TestInvMoveItemUncert_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvMoveItemUncert_FromInvTypeInvalid(t *testing.T) {
@@ -1841,7 +1847,7 @@ func TestInvMoveItemUncert_ObjTypeInvalid(t *testing.T) {
 func TestInvMoveItemUncert_ObjStackInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvMoveItemUncert_NonCertObjMovesAsIs(t *testing.T) {
@@ -1879,7 +1885,7 @@ func TestInvMoveItemUncert_CertObjUncertifies(t *testing.T) {
 }
 
 func TestInvMoveItemUncert_RemoveZeroCompletesNoOp(t *testing.T) {
-	// from inv empty → tx.Completed=0 → return without invAdd.
+	// from inv empty → Remove returns 0 → return without invAdd.
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
 	runInvOp(t, OpInvMoveItemUncert, []int{testInvMain, testInvBank, testObjCoin, 50}, lookup, mc)
@@ -1889,18 +1895,21 @@ func TestInvMoveItemUncert_RemoveZeroCompletesNoOp(t *testing.T) {
 	}
 }
 
-// TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion pins TS
-// InvOps.ts:592-596 + Player.ts:1496 — invAdd is called with NO 4th
-// arg, so assureFullInsertion defaults to true (all-or-nothing). When
-// the destination has insufficient room, the Add must roll back entirely
-// (Completed=0); a partial fill is a goscape-only divergence. Closes
-// h-inv-1 (audit row 267).
+// TestInvMoveItemUncert_NearFullDest_PartialFillNoDrop pins the 274 contract
+// for INV_MOVEITEM_UNCERT (TS InvOps.ts:590-592 + Player.invAdd Player.ts:
+// 1543-1550 → container.add(obj, count, -1)): the all-or-nothing
+// assureFullInsertion transaction model was deleted at rev-274 (Inventory.ts
+// @dee467c8). A near-full destination now PARTIAL-FILLS (no rollback) and the
+// uncert opcode does NOT drop overflow to the world — the leftover is silently
+// lost. (This replaces the pre-274 h-inv-1 rollback pin, which pinned a
+// contract that no longer exists.)
 //
 // Fixture: destination testInvMain (capacity 28, StackNormal) holds 26
-// non-stackable swords (slots 0..25) → free=2. Source testInvBank holds
-// 5 swords in slot 0. Moving 5 swords with count(5) > free(2) MUST
-// trigger AssureFullInsertion's `!stack && count > free` gate.
-func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
+// non-stackable swords (slots 0..25) → free=2. Source testInvBank holds 5
+// swords in slot 0. Moving 5 swords with count(5) > free(2) fills the 2 free
+// slots; the source loses all 5 (invDel happens first) and the 3 that don't
+// fit are discarded.
+func TestInvMoveItemUncert_NearFullDest_PartialFillNoDrop(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
 	main := lookup.Get(nil, testInvMain)
@@ -1910,12 +1919,21 @@ func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
 	bank := lookup.Get(nil, testInvBank)
 	bank.Set(0, &inventory.Item{Id: testObjSword, Count: 5})
 
-	runInvOp(t, OpInvMoveItemUncert, []int{testInvBank, testInvMain, testObjSword, 5}, lookup, mc)
+	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
+	runInvOpWithWorld(t, OpInvMoveItemUncert, []int{testInvBank, testInvMain, testObjSword, 5}, lookup, mc, world)
 
-	// Post-fix: AssureFullInsertion=true → destination Add rolls back →
-	// main retains 26 swords. Pre-fix would partial-fill to 28.
-	if got := main.GetItemCount(testObjSword); got != 26 {
-		t.Errorf("destination main inv: got %d swords, want 26 (TS Player.ts:1496 invAdd default assureFullInsertion=true must reject partial-fill on count>free)", got)
+	// 274: partial fill — main reaches 28 (was 26, +2 fit). The overflow of 3
+	// is NOT dropped to the world (uncert has no overflow handling in TS).
+	if got := main.GetItemCount(testObjSword); got != 28 {
+		t.Errorf("destination main inv: got %d swords, want 28 (274 partial fill — assureFullInsertion deleted)", got)
+	}
+	// Source is fully drained — invDel removes the requested count before invAdd.
+	if got := bank.GetItemCount(testObjSword); got != 0 {
+		t.Errorf("source bank inv: got %d swords, want 0 (invDel removes 5 before partial invAdd)", got)
+	}
+	// No overflow drop — TS uncert calls bare invAdd with no world drop.
+	if len(world.addedCalls) != 0 {
+		t.Errorf("INV_MOVEITEM_UNCERT must NOT drop overflow to world; got %d AddObj calls", len(world.addedCalls))
 	}
 }
 
@@ -1924,7 +1942,7 @@ func TestInvMoveItemUncert_NearFullDest_AssuresFullInsertion(t *testing.T) {
 func TestInvMoveItemCert_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 1}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvMoveItemCert_FromInvTypeInvalid(t *testing.T) {
@@ -1936,7 +1954,7 @@ func TestInvMoveItemCert_FromInvTypeInvalid(t *testing.T) {
 func TestInvMoveItemCert_ObjStackInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvMoveItemCert, []int{testInvMain, testInvBank, testObjCoin, 0}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvMoveItemCert_NonCertObjMovesAsIs(t *testing.T) {
@@ -1990,14 +2008,14 @@ func TestInvMoveItemCert_OverflowDropsToWorld(t *testing.T) {
 		t.Errorf("AddObj args: got typeID=%d count=%d duration=%d, want typeID=%d count=10 duration=200",
 			got.typeID, got.count, got.duration, testObjCoin)
 	}
-	// TS InvOps.ts:568 @9aadcec4: World.addObj(..., player.hash64, 200).
+	// TS InvOps.ts:561: World.addObj(..., player.hash64, 200).
 	if got.receiverID != invOpTestHash64 {
 		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got.receiverID, invOpTestHash64)
 	}
 }
 
 func TestInvMoveItemCert_RemoveZeroCompletesNoOp(t *testing.T) {
-	// from inv empty → tx.Completed=0 → return without invAdd or world drop.
+	// from inv empty → Remove returns 0 → return without invAdd or world drop.
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
 	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
@@ -2012,7 +2030,7 @@ func TestInvMoveItemCert_RemoveZeroCompletesNoOp(t *testing.T) {
 func TestInvDropItem_NoActivePlayer(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErr(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "Required pointer: ActivePlayer, current: ")
+	runInvOpExpectErr(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 1, 100}, lookup, mc, "Attempt to access null active_player")
 }
 
 func TestInvDropItem_InvTypeInvalid(t *testing.T) {
@@ -2024,7 +2042,7 @@ func TestInvDropItem_InvTypeInvalid(t *testing.T) {
 func TestInvDropItem_CoordInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, -1, testObjCoin, 1, 100}, lookup, mc, "An input for a Coord was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, -1, testObjCoin, 1, 100}, lookup, mc, "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 }
 
 func TestInvDropItem_ObjTypeInvalid(t *testing.T) {
@@ -2036,7 +2054,7 @@ func TestInvDropItem_ObjTypeInvalid(t *testing.T) {
 func TestInvDropItem_ObjStackInvalid(t *testing.T) {
 	mc := newTestInvConfigs()
 	lookup := newTestInvLookup()
-	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 0, 100}, lookup, mc, "An input for a ObjStack was out of range.")
+	runInvOpExpectErrAsPlayer(t, OpInvDropItem, []int{testInvMain, coordgrid.PackCoord(0, 3200, 3200), testObjCoin, 0, 100}, lookup, mc, "An input for a ObjStack was out of range. Range should be: 1 to 2147483647. Input was 0.")
 }
 
 func TestInvDropItem_DurationInvalid(t *testing.T) {
@@ -2058,7 +2076,7 @@ func TestInvDropItem_StackableSpawnsSingleStackedObj(t *testing.T) {
 	if world.addedCalls[0].count != 100 {
 		t.Errorf("AddObj count: got %d, want 100 (single stacked)", world.addedCalls[0].count)
 	}
-	// TS InvOps.ts:184 @9aadcec4: World.addObj(floorObj, player.hash64, duration).
+	// TS InvOps.ts:183: World.addObj(floorObj, player.hash64, duration).
 	if got := world.addedCalls[0].receiverID; got != invOpTestHash64 {
 		t.Errorf("AddObj receiverID: got %d, want %d (the player's hash64, not the uid)", got, invOpTestHash64)
 	}
@@ -2358,7 +2376,7 @@ func TestBothMoveInv_Overflow_StackableDropsSingleStack(t *testing.T) {
 	if call.duration != 200 {
 		t.Errorf("AddObj duration: got %d, want 200 (TS InvOps.ts:430)", call.duration)
 	}
-	// TS InvOps.ts:431 @9aadcec4: World.addObj(..., toPlayer.hash64, 200).
+	// TS InvOps.ts:430: World.addObj(..., toPlayer.hash64, 200).
 	if call.receiverID != self2.Hash64() || call.receiverID == self2.UID() {
 		t.Errorf("AddObj receiverID: got %d, want %d (toPlayer's hash64, not its uid %d)", call.receiverID, self2.Hash64(), self2.UID())
 	}
@@ -2529,7 +2547,7 @@ func TestBothMoveInv_FromInvNil_Errors(t *testing.T) {
 
 	runBothMoveInvExpectErr(t, 0, []int{testInvMain, testInvBank}, lookup, mc, world,
 		self, self2, true, false,
-		"inv is null",
+		"both_moveinv inv is null",
 	)
 }
 
@@ -2542,7 +2560,7 @@ func TestBothMoveInv_ToInvNil_Errors(t *testing.T) {
 
 	runBothMoveInvExpectErr(t, 0, []int{testInvMain, testInvBank}, lookup, mc, world,
 		self, self2, true, false,
-		"inv is null",
+		"both_moveinv inv is null",
 	)
 }
 
@@ -2722,8 +2740,8 @@ func TestInvDropItemDelayed_NoActivePlayer_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error, got nil")
 	}
-	if err.Error() != "Attempt to access null active_player" {
-		t.Errorf("err: got %q, want substring \"no active player\"", err)
+	if err.Error() != "no active player" {
+		t.Errorf("error: got %q, want %q", err.Error(), "no active player")
 	}
 	if got := len(world.enqueueObjDelayedCalls); got != 0 {
 		t.Errorf("error path: expected 0 enqueue calls, got %d", got)
@@ -2805,7 +2823,7 @@ func TestInvDropItemDelayed_BadInv_Errors(t *testing.T) {
 		t.Fatalf("expected error for invID=-1")
 	}
 	if err.Error() != "An input for a Inv type was not valid to use. Input was -1." {
-		t.Errorf("err: got %q, want INV_DROPITEM_DELAYED prefix", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Inv type was not valid to use. Input was -1.")
 	}
 	if got := len(world.enqueueObjDelayedCalls); got != 0 {
 		t.Errorf("error path: expected 0 enqueue, got %d", got)
@@ -2823,7 +2841,7 @@ func TestInvDropItemDelayed_BadCoord_Errors(t *testing.T) {
 		t.Fatalf("expected error for coord=-1")
 	}
 	if err.Error() != "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1." {
-		t.Errorf("err: got %q, want substring \"coord\"", err)
+		t.Errorf("error: got %q, want %q", err.Error(), "An input for a Coord was out of range. Range should be: 0 to 2147483647. Input was -1.")
 	}
 }
 
@@ -3202,7 +3220,7 @@ func TestInvAllStockInvalidType(t *testing.T) {
 		t.Fatalf("Execute: got nil err, want INV_ALLSTOCK <type-error>")
 	}
 	if got := err.Error(); got != "inv_allstock An input for a Inv type was not valid to use. Input was 99." {
-		t.Errorf("err: got %q, want 'INV_ALLSTOCK' substring", got)
+		t.Errorf("error: got %q, want %q", got, "inv_allstock An input for a Inv type was not valid to use. Input was 99.")
 	}
 }
 
@@ -3241,7 +3259,7 @@ func TestPerformInvAdd_DirectCall(t *testing.T) {
 
 // TestHandleInvTotalParamStack: INV_TOTALPARAM_STACK sums slot.count × param
 // value over the inventory the script resolves, in the handler (TS
-// InvOps.ts:796-800 → Player._invTotalParam). The edge cases are in
+// InvOps.ts:789-793 → Player._invTotalParam). The edge cases are in
 // TestInvTotalParam_TSVectors.
 func TestHandleInvTotalParamStack(t *testing.T) {
 	lookup := newTestInvLookup()
@@ -3440,10 +3458,11 @@ func newBothDropState(operand int32, self, self2 *mockPlayer, mc *mockConfigs, l
 }
 
 // TestHandleBothDropSlot_PrimaryFromSelf_Untradeable: secondary=0,
-// inv.protect=false, untradeable obj → NO AddObj call (rev-244 B4 delta:
-// untradeables stop after delete). TS InvOps.ts:722-724.
-// Prior to rev-244 this asserted receiverID=self.UID (225 behaviour, now
-// removed: 244 stops the drop entirely after invDel for untradeables).
+// inv.protect=false, untradeable obj → AddObj to the PRIMARY (from)
+// player. 254 pin (TS InvOps.ts:716-722 @2e3bcf43): "untradeables still
+// drop to the primary player" — World.addObj(dropObj, fromPlayer.hash64,
+// duration). (244 stopped untradeables after the delete with no AddObj;
+// 225 also dropped to self — the 254 pin restores that posture.)
 func TestHandleBothDropSlot_PrimaryFromSelf_Untradeable(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -3466,9 +3485,12 @@ func TestHandleBothDropSlot_PrimaryFromSelf_Untradeable(t *testing.T) {
 	if err := handleBothDropSlot(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: untradeables stop after delete — NO AddObj call.
-	if len(world.addedCalls) != 0 {
-		t.Errorf("244 untradeable-stop: got %d AddObj calls, want 0", len(world.addedCalls))
+	// 254 pin: untradeables still drop — receiver = fromPlayer (self).
+	if len(world.addedCalls) != 1 {
+		t.Fatalf("untradeable drop: got %d AddObj calls, want 1 (TS InvOps.ts:716-718 @2e3bcf43)", len(world.addedCalls))
+	}
+	if world.addedCalls[0].receiverID != 11 {
+		t.Errorf("untradeable receiver: got %d, want 11 (fromPlayer/self.Hash64)", world.addedCalls[0].receiverID)
 	}
 }
 
@@ -3505,9 +3527,9 @@ func TestHandleBothDropSlot_PrimaryFromSelf_Tradeable(t *testing.T) {
 }
 
 // TestHandleBothDropSlot_SecondaryFromSelf2_Untradeable: secondary=1 →
-// fromPlayer = Self2, toPlayer = Self. Untradeable → NO AddObj call
-// (rev-244 B4 delta). TS InvOps.ts:722-724. Prior to rev-244 this
-// asserted receiverID=self2.UID (225 behaviour, now removed).
+// fromPlayer = Self2, toPlayer = Self. Untradeable → AddObj to the
+// primary (from) player = self2. 254 pin (TS InvOps.ts:716-718
+// @2e3bcf43); 244 stopped untradeables with no AddObj.
 func TestHandleBothDropSlot_SecondaryFromSelf2_Untradeable(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -3530,9 +3552,12 @@ func TestHandleBothDropSlot_SecondaryFromSelf2_Untradeable(t *testing.T) {
 	if err := handleBothDropSlot(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: untradeables stop after delete — NO AddObj call.
-	if len(world.addedCalls) != 0 {
-		t.Errorf("244 secondary untradeable-stop: got %d AddObj calls, want 0", len(world.addedCalls))
+	// 254 pin: untradeables still drop — receiver = fromPlayer (self2).
+	if len(world.addedCalls) != 1 {
+		t.Fatalf("secondary untradeable drop: got %d AddObj calls, want 1 (TS InvOps.ts:716-718 @2e3bcf43)", len(world.addedCalls))
+	}
+	if world.addedCalls[0].receiverID != 22 {
+		t.Errorf("secondary untradeable receiver: got %d, want 22 (fromPlayer/self2.Hash64)", world.addedCalls[0].receiverID)
 	}
 }
 
@@ -3778,7 +3803,10 @@ func TestHandleBothDropSlot_ProtectedGate_SecondaryMissing(t *testing.T) {
 	}
 }
 
-// TestHandleBothDropSlot_NoActivePlayer: Self absent → error.
+// TestHandleBothDropSlot_NoActivePlayer: Self absent → TS's own null check
+// on the two players, `throw new Error('player is null')` (InvOps.ts:682-687),
+// which sits after the validators. At the 274 pin there is no
+// checkedHandler(ActivePlayer) in front of the handler any more.
 func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	sf := &ScriptFile{
@@ -3790,6 +3818,7 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	}
 	s := Init(sf, nil, false, nil, nil)
 	s.Configs = mc
+	s.World = newMockWorld()
 	s.PushInt(5)
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(0)
@@ -3799,8 +3828,8 @@ func TestHandleBothDropSlot_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected no-active-player error, got nil")
 	}
-	if err.Error() != "both_dropslot Required pointer: ActivePlayer, current: " {
-		t.Errorf("expected 'no active player', got: %v", err)
+	if !strings.Contains(err.Error(), "player is null") {
+		t.Errorf("expected 'player is null', got: %v", err)
 	}
 }
 
@@ -3877,9 +3906,8 @@ func TestHandleInvDropAll_EmptyInv(t *testing.T) {
 }
 
 // TestHandleInvDropAll_MixedSlots_ScopeNormal: 3 non-empty slots, SCOPE_NORMAL
-// → 1 addObj call (tradeable only), no wealth event. rev-244 B4 delta:
-// untradeables stop after delete. TS InvOps.ts:773-775.
-// Prior to rev-244 this expected 3 AddObj calls (225 behaviour, now removed).
+// → 3 addObj calls (254 pin: untradeables still drop, to the primary
+// player — TS InvOps.ts:768-774 @2e3bcf43), no wealth event.
 func TestHandleInvDropAll_MixedSlots_ScopeNormal(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -3898,12 +3926,22 @@ func TestHandleInvDropAll_MixedSlots_ScopeNormal(t *testing.T) {
 	if err := Execute(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: only tradeable (id=20) produces an AddObj call.
-	if len(world.addedCalls) != 1 {
-		t.Fatalf("addObj: got %d, want 1 (tradeable only)", len(world.addedCalls))
+	// 254 pin: all three slots drop (untradeables to self, tradeable to -1).
+	if len(world.addedCalls) != 3 {
+		t.Fatalf("addObj: got %d, want 3 (untradeables drop too at 2e3bcf43)", len(world.addedCalls))
 	}
-	if world.addedCalls[0].typeID != 20 {
-		t.Errorf("addObj typeID: got %d, want 20 (tradeable)", world.addedCalls[0].typeID)
+	wantReceivers := []struct{ typeID, receiverID int }{
+		{10, 11}, // slot 0 untradeable → primary player
+		{20, -1}, // slot 1 tradeable → NO_RECEIVER
+		{10, 11}, // slot 2 untradeable → primary player
+	}
+	for i, want := range wantReceivers {
+		if world.addedCalls[i].typeID != want.typeID {
+			t.Errorf("addObj[%d] typeID: got %d, want %d", i, world.addedCalls[i].typeID, want.typeID)
+		}
+		if world.addedCalls[i].receiverID != want.receiverID {
+			t.Errorf("addObj[%d] receiverID: got %d, want %d (TS InvOps.ts:768-774 @2e3bcf43)", i, world.addedCalls[i].receiverID, want.receiverID)
+		}
 	}
 	if len(self.addWealthEventCalls) != 0 {
 		t.Errorf("AddWealthEvent: got %d, want 0 (non-SCOPE_PERM)", len(self.addWealthEventCalls))
@@ -3911,9 +3949,9 @@ func TestHandleInvDropAll_MixedSlots_ScopeNormal(t *testing.T) {
 }
 
 // TestHandleInvDropAll_TradeableSplit: tradeable obj → addObj.receiverID=-1
-// (PublicReceiver / Obj.NO_RECEIVER). Untradeable → NO AddObj (rev-244 B4
-// delta). TS InvOps.ts:773-777. Prior to rev-244 this expected 2 AddObj calls
-// with the untradeable having receiverID=self.UID (225 behaviour, now removed).
+// (PublicReceiver / Obj.NO_RECEIVER); untradeable → addObj.receiverID =
+// self.Hash64 ("untradeables still drop to the primary player",
+// TS InvOps.ts:768-774 @2e3bcf43).
 func TestHandleInvDropAll_TradeableSplit(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -3930,26 +3968,24 @@ func TestHandleInvDropAll_TradeableSplit(t *testing.T) {
 	if err := Execute(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: untradeable stops after delete; only 1 AddObj (tradeable).
-	if len(world.addedCalls) != 1 {
-		t.Fatalf("addObj: got %d, want 1 (tradeable only)", len(world.addedCalls))
+	// 254 pin: both slots drop — untradeable to self, tradeable to -1.
+	if len(world.addedCalls) != 2 {
+		t.Fatalf("addObj: got %d, want 2 (untradeables drop too at 2e3bcf43)", len(world.addedCalls))
 	}
-	// The single call is for the tradeable (id=20) with NO_RECEIVER.
-	if world.addedCalls[0].typeID != 20 {
-		t.Errorf("tradeable typeID: got %d, want 20", world.addedCalls[0].typeID)
+	if world.addedCalls[0].typeID != 10 || world.addedCalls[0].receiverID != 11 {
+		t.Errorf("untradeable call: got typeID=%d receiverID=%d, want 10/11 (primary player)", world.addedCalls[0].typeID, world.addedCalls[0].receiverID)
 	}
-	if world.addedCalls[0].receiverID != -1 {
-		t.Errorf("tradeable receiver: got %d, want -1 (PublicReceiver)", world.addedCalls[0].receiverID)
+	if world.addedCalls[1].typeID != 20 || world.addedCalls[1].receiverID != -1 {
+		t.Errorf("tradeable call: got typeID=%d receiverID=%d, want 20/-1 (NO_RECEIVER)", world.addedCalls[1].typeID, world.addedCalls[1].receiverID)
 	}
 }
 
 // TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog: SCOPE_PERM with
 // 3 non-empty slots (ids 10, 20, 10) → 1 addObj (tradeable id=20 only) +
 // 1 wealth event with 2 line items (id=10 has accumulated count) and summed
-// AccountValue. rev-244 B4: untradeables (id=10) stop after delete; wealth
-// log still accumulates ALL items before the tradeable gate.
-// Mirrors TS InvOps.ts:750-787 (accumulate ALL → delete → tradeable gate).
-// Prior to rev-244 this expected 3 AddObj calls (225 behaviour, now removed).
+// AccountValue. 254 pin: untradeables (id=10) drop to the primary player
+// (TS InvOps.ts:768-774 @2e3bcf43) — 3 AddObj calls total; wealth log
+// accumulates ALL items before the receiver fork (TS InvOps.ts:752-765).
 func TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -3967,12 +4003,15 @@ func TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog(t *testing.T) {
 	if err := Execute(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: only tradeable (id=20) produces an AddObj call.
-	if len(world.addedCalls) != 1 {
-		t.Fatalf("addObj: got %d, want 1 (tradeable id=20 only)", len(world.addedCalls))
+	// 254 pin: all three slots drop (untradeables to self, tradeable to -1).
+	if len(world.addedCalls) != 3 {
+		t.Fatalf("addObj: got %d, want 3 (untradeables drop too at 2e3bcf43)", len(world.addedCalls))
 	}
-	if world.addedCalls[0].typeID != 20 {
-		t.Errorf("addObj typeID: got %d, want 20", world.addedCalls[0].typeID)
+	if world.addedCalls[1].typeID != 20 || world.addedCalls[1].receiverID != -1 {
+		t.Errorf("tradeable call: got typeID=%d receiverID=%d, want 20/-1", world.addedCalls[1].typeID, world.addedCalls[1].receiverID)
+	}
+	if world.addedCalls[0].receiverID != 11 || world.addedCalls[2].receiverID != 11 {
+		t.Errorf("untradeable receivers: got %d/%d, want 11/11 (primary player)", world.addedCalls[0].receiverID, world.addedCalls[2].receiverID)
 	}
 	if len(self.addWealthEventCalls) != 1 {
 		t.Fatalf("AddWealthEvent: got %d, want 1 (SCOPE_PERM death)", len(self.addWealthEventCalls))
@@ -4007,7 +4046,8 @@ func TestHandleInvDropAll_ScopePerm_AccumulatesWealthLog(t *testing.T) {
 	}
 }
 
-// TestHandleInvDropAll_NoActivePlayer: no Self → error.
+// TestHandleInvDropAll_NoActivePlayer: no Self → error, once the validators
+// and the protect gate have passed (InvOps.ts:727-735).
 func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	sf := &ScriptFile{
@@ -4019,6 +4059,7 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	}
 	s := Init(sf, nil, false, nil, nil)
 	s.Configs = mc
+	s.World = newMockWorld()
 	s.PushInt(5)
 	s.PushInt(coordgrid.PackCoord(0, 3200, 3200))
 	s.PushInt(50)
@@ -4027,8 +4068,8 @@ func TestHandleInvDropAll_NoActivePlayer(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if err.Error() != "inv_dropall Required pointer: ActivePlayer, current: " {
-		t.Errorf("expected 'no active player', got: %v", err)
+	if !strings.Contains(err.Error(), "Attempt to access null active_player") {
+		t.Errorf("expected 'Attempt to access null active_player', got: %v", err)
 	}
 }
 
@@ -4466,11 +4507,11 @@ func TestTradeEmitsWealthEvent(t *testing.T) {
 
 // ── rev-244 B4 InvOps delta tests ────────────────────────────────────────────
 
-// TestBothDropSlot_UntradeableStops244 verifies the 244 BOTH_DROPSLOT change:
-// after invDel, untradeables must NOT produce an AddObj call — the opcode
-// returns early. TS 244 InvOps.ts:722-724 `if (!objType.tradeable) { return; }`.
-// Extends TestHandleBothDropSlot_PrimaryFromSelf_Untradeable (which tested the
-// old 225 fromPlayer-receiver behaviour); the inv slot IS cleared by invDel.
+// TestBothDropSlot_UntradeableStops244 (rev-244 pin, RE-PINNED at 254):
+// 2e3bcf43 reverts the 244 early-return — untradeables drop to the
+// primary (from) player (TS InvOps.ts:716-718 @2e3bcf43 "untradeables
+// still drop to the primary player"). The inv slot IS cleared by invDel
+// before the receiver fork.
 func TestBothDropSlot_UntradeableStops244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -4492,19 +4533,23 @@ func TestBothDropSlot_UntradeableStops244(t *testing.T) {
 	if err := handleBothDropSlot(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: untradeables stop after delete — NO AddObj call.
-	if len(world.addedCalls) != 0 {
-		t.Errorf("244 untradeable-stop: got %d AddObj calls, want 0", len(world.addedCalls))
+	// 254 pin: untradeable drops to fromPlayer (self, hash64 11).
+	if len(world.addedCalls) != 1 {
+		t.Fatalf("254 untradeable-drop: got %d AddObj calls, want 1 (TS InvOps.ts:716-718 @2e3bcf43)", len(world.addedCalls))
 	}
-	// The inv slot must have been cleared (invDel happened before the gate).
+	if world.addedCalls[0].receiverID != 11 {
+		t.Errorf("untradeable receiver: got %d, want 11 (fromPlayer/self.Hash64)", world.addedCalls[0].receiverID)
+	}
+	// The inv slot must have been cleared (invDel happens before the fork).
 	if it := lookup.selfInvs[5].Get(0); it != nil {
-		t.Errorf("244 untradeable-stop: inv slot should be cleared, got %+v", it)
+		t.Errorf("untradeable drop: inv slot should be cleared, got %+v", it)
 	}
 }
 
 // TestBothDropSlot_SecondaryFromSelf2_UntradeableStops244 mirrors
 // TestBothDropSlot_UntradeableStops244 for the secondary (operand=1) path
-// where fromPlayer=Self2. TS InvOps.ts:722-724 applies regardless of operand.
+// where fromPlayer=Self2. TS InvOps.ts:716-718 @2e3bcf43 applies
+// regardless of operand: the untradeable drops to fromPlayer (self2).
 func TestBothDropSlot_SecondaryFromSelf2_UntradeableStops244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -4527,22 +4572,25 @@ func TestBothDropSlot_SecondaryFromSelf2_UntradeableStops244(t *testing.T) {
 	if err := handleBothDropSlot(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: untradeables stop after delete — NO AddObj call.
-	if len(world.addedCalls) != 0 {
-		t.Errorf("244 secondary untradeable-stop: got %d AddObj calls, want 0", len(world.addedCalls))
+	// 254 pin: untradeable drops to fromPlayer (self2, hash64 22).
+	if len(world.addedCalls) != 1 {
+		t.Fatalf("254 secondary untradeable-drop: got %d AddObj calls, want 1 (TS InvOps.ts:716-718 @2e3bcf43)", len(world.addedCalls))
 	}
-	// The delete still happened (stop comes AFTER invDel, TS InvOps.ts:717-724).
+	if world.addedCalls[0].receiverID != 22 {
+		t.Errorf("secondary untradeable receiver: got %d, want 22 (fromPlayer/self2.Hash64)", world.addedCalls[0].receiverID)
+	}
+	// The delete still happened (fork comes AFTER invDel).
 	if it := lookup.self2Invs[5].Get(0); it != nil {
-		t.Errorf("self2 inv slot 0 = %+v, want cleared (delete precedes the stop)", it)
+		t.Errorf("self2 inv slot 0 = %+v, want cleared (delete precedes the fork)", it)
 	}
 }
 
-// TestInvDropAll_UntradeableStops244 verifies the 244 INV_DROPALL change:
-// after inventory.delete, untradeables must NOT produce an AddObj call —
-// the loop continues. TS 244 InvOps.ts:773-775:
-// `if (!objType.tradeable) { continue; }`.
-// inv with one untradeable (id=10) + one tradeable (id=20) → exactly ONE AddObj
-// call (for the tradeable, with NO_RECEIVER=-1), and both slots cleared.
+// TestInvDropAll_UntradeableStops244 (rev-244 pin, RE-PINNED at 254):
+// 2e3bcf43 reverts the 244 "untradeables stop after delete" posture —
+// untradeables now drop to the primary player (TS InvOps.ts:768-774
+// @2e3bcf43). inv with one untradeable (id=10) + one tradeable (id=20)
+// → TWO AddObj calls (untradeable→self.Hash64, tradeable→NO_RECEIVER=-1),
+// and both slots cleared.
 func TestInvDropAll_UntradeableStops244(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
@@ -4559,38 +4607,36 @@ func TestInvDropAll_UntradeableStops244(t *testing.T) {
 	if err := Execute(s); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 244 delta: untradeable stops after delete, tradeable drops normally.
-	if len(world.addedCalls) != 1 {
-		t.Fatalf("244 untradeable-stop: got %d AddObj calls, want 1 (tradeable only)", len(world.addedCalls))
+	// 254 pin: both drop — untradeable to self.Hash64, tradeable to -1.
+	if len(world.addedCalls) != 2 {
+		t.Fatalf("254 untradeable-drop: got %d AddObj calls, want 2 (TS InvOps.ts:768-774 @2e3bcf43)", len(world.addedCalls))
 	}
-	// The single call must be for the tradeable (id=20) with NO_RECEIVER.
-	if world.addedCalls[0].typeID != 20 {
-		t.Errorf("244 tradeable call: got typeID=%d, want 20", world.addedCalls[0].typeID)
+	if world.addedCalls[0].typeID != 10 || world.addedCalls[0].receiverID != 11 {
+		t.Errorf("untradeable call: got typeID=%d receiverID=%d, want 10/11 (primary player)", world.addedCalls[0].typeID, world.addedCalls[0].receiverID)
 	}
-	if world.addedCalls[0].receiverID != -1 {
-		t.Errorf("244 tradeable NO_RECEIVER: got receiverID=%d, want -1", world.addedCalls[0].receiverID)
+	if world.addedCalls[1].typeID != 20 || world.addedCalls[1].receiverID != -1 {
+		t.Errorf("tradeable call: got typeID=%d receiverID=%d, want 20/-1 (NO_RECEIVER)", world.addedCalls[1].typeID, world.addedCalls[1].receiverID)
 	}
 	// Both slots must be cleared.
 	if it := inv.Get(0); it != nil {
-		t.Errorf("244 untradeable slot 0 should be cleared, got %+v", it)
+		t.Errorf("untradeable slot 0 should be cleared, got %+v", it)
 	}
 	if it := inv.Get(1); it != nil {
-		t.Errorf("244 tradeable slot 1 should be cleared, got %+v", it)
+		t.Errorf("tradeable slot 1 should be cleared, got %+v", it)
 	}
 }
 
-// TestBothDropSlot_WealthRecipientRekey244 verifies the 244 BOTH_DROPSLOT
-// SCOPE_PERM wealth event carries recipient_id + recipient_session.
-// TS InvOps.ts:706-714: `recipient_id: toPlayer.account_id`,
-// `recipient_session: isClientConnected(toPlayer) ? toPlayer.client.uuid : 'disconnected'`
-// (line 707 from TS InvOps.ts:706-714 verified).
-// toPlayer fake has AccountID()=42 and RecipientSession()="disconnected" (not connected).
-func TestBothDropSlot_WealthRecipientRekey244(t *testing.T) {
+// TestBothDropSlot_WealthRecipientSession254 verifies the BOTH_DROPSLOT
+// SCOPE_PERM wealth event carries recipient_session ONLY — rev-254 A3:
+// TS InvOps.ts:702-709 @2e3bcf43 `recipient_session: toPlayer.session`;
+// recipient_id was removed upstream (WealthEvent.ts:7-16 @2e3bcf43).
+// toPlayer fake has RecipientSession()="to-sess-pvp".
+func TestBothDropSlot_WealthRecipientSession254(t *testing.T) {
 	mc := newBothDropSlotConfigs()
 	// Use tradeable obj in SCOPE_PERM inv so the wealth event fires.
 	// obj 20 is tradeable, inv 6 is SCOPE_PERM.
 	self := &mockPlayer{uidValue: 1011, hash64Value: 11}
-	self2 := &mockPlayer{uidValue: 22, accountIDValue: 42, recipientSessionValue: "disconnected"}
+	self2 := &mockPlayer{uidValue: 22, accountIDValue: 42, recipientSessionValue: "to-sess-pvp"}
 	lookup, _, _ := newTwoPlayerInvFixture()
 	lookup.self = self
 	lookup.self2 = self2
@@ -4615,26 +4661,23 @@ func TestBothDropSlot_WealthRecipientRekey244(t *testing.T) {
 	if evt.EventType != WealthEventTypePVP {
 		t.Errorf("EventType: got %d, want %d (PVP)", evt.EventType, WealthEventTypePVP)
 	}
-	// 244 re-key: recipient_id must be toPlayer.AccountID().
-	if evt.RecipientID != 42 {
-		t.Errorf("RecipientID: got %d, want 42 (toPlayer.AccountID)", evt.RecipientID)
-	}
-	// 244 re-key: recipient_session from toPlayer.RecipientSession().
-	if evt.RecipientSession != "disconnected" {
-		t.Errorf("RecipientSession: got %q, want %q", evt.RecipientSession, "disconnected")
+	// rev-254 A3: recipient keyed by session only (toPlayer.session).
+	if evt.RecipientSession != "to-sess-pvp" {
+		t.Errorf("RecipientSession: got %q, want %q", evt.RecipientSession, "to-sess-pvp")
 	}
 }
 
-// TestBothMoveInv_StakeRecipientRekey244 verifies the 244 STAKE wealth event
-// carries recipient_id + recipient_session. TS InvOps.ts:453-458.
-// Extends TestBothMoveInv_StakePositive_EmitsWealthEvent with the new fields.
-func TestBothMoveInv_StakeRecipientRekey244(t *testing.T) {
+// TestBothMoveInv_StakeRecipientSession254 verifies the STAKE wealth
+// event carries recipient_session ONLY (rev-254 A3: TS InvOps.ts:448-457
+// @2e3bcf43 `recipient_session: toPlayer.session`; recipient_id removed).
+// Extends TestBothMoveInv_StakePositive_EmitsWealthEvent with the field.
+func TestBothMoveInv_StakeRecipientSession254(t *testing.T) {
 	mc := newTestInvConfigs()
 	mc.invs[testInvMain].DebugName = "dueloffer"
 	mc.invs[testInvMain].Protect = false
 	lookup, self, self2 := newTwoPlayerInvFixture()
 	self2.accountIDValue = 99
-	self2.recipientSessionValue = "disconnected"
+	self2.recipientSessionValue = "to-sess-stake"
 	lookup.selfInvs[testInvMain].Items[0] = &inventory.Item{Id: testObjCoin, Count: 100}
 	world := &fakeWorldAddObj{mockWorld: newMockWorld()}
 
@@ -4647,18 +4690,16 @@ func TestBothMoveInv_StakeRecipientRekey244(t *testing.T) {
 	if evt.EventType != WealthEventTypeStake {
 		t.Errorf("EventType: got %d, want %d (STAKE)", evt.EventType, WealthEventTypeStake)
 	}
-	if evt.RecipientID != 99 {
-		t.Errorf("244 STAKE RecipientID: got %d, want 99", evt.RecipientID)
-	}
-	if evt.RecipientSession != "disconnected" {
-		t.Errorf("244 STAKE RecipientSession: got %q, want %q", evt.RecipientSession, "disconnected")
+	if evt.RecipientSession != "to-sess-stake" {
+		t.Errorf("254 STAKE RecipientSession: got %q, want %q", evt.RecipientSession, "to-sess-stake")
 	}
 }
 
-// TestBothMoveInv_TradeRecipientRekey244 verifies the 244 TRADE wealth event
-// carries recipient_id + recipient_session. TS InvOps.ts:488-495.
-// Extends TestBothMoveInv_TradePositive_EmitsWealthEvent with the new fields.
-func TestBothMoveInv_TradeRecipientRekey244(t *testing.T) {
+// TestBothMoveInv_TradeRecipientSession254 verifies the TRADE wealth
+// event carries recipient_session ONLY (rev-254 A3: TS InvOps.ts:483-493
+// @2e3bcf43 `recipient_session: toPlayer.session`; recipient_id removed).
+// Extends TestBothMoveInv_TradePositive_EmitsWealthEvent with the field.
+func TestBothMoveInv_TradeRecipientSession254(t *testing.T) {
 	mc := newTestInvConfigs()
 	mc.invs[testInvMain].Protect = false
 	lookup, self, self2 := newTwoPlayerInvFixture()
@@ -4676,10 +4717,7 @@ func TestBothMoveInv_TradeRecipientRekey244(t *testing.T) {
 	if evt.EventType != WealthEventTypeTrade {
 		t.Errorf("EventType: got %d, want %d (TRADE)", evt.EventType, WealthEventTypeTrade)
 	}
-	if evt.RecipientID != 77 {
-		t.Errorf("244 TRADE RecipientID: got %d, want 77", evt.RecipientID)
-	}
 	if evt.RecipientSession != "some-uuid-abc" {
-		t.Errorf("244 TRADE RecipientSession: got %q, want %q", evt.RecipientSession, "some-uuid-abc")
+		t.Errorf("254 TRADE RecipientSession: got %q, want %q", evt.RecipientSession, "some-uuid-abc")
 	}
 }

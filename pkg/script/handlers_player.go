@@ -28,7 +28,7 @@ func unpackCoord(c int) (level, x, z int) {
 // checkStatID validates id is a valid skill slot. Used by every stat op.
 func checkStatID(id int, op string) error {
 	if id < 0 || id >= NumStats {
-		return errRange("PlayerStat", 0, NumStats-1, id)
+		return errRangeInput("PlayerStat", 0, NumStats-1, id)
 	}
 	return nil
 }
@@ -38,12 +38,12 @@ func checkStatID(id int, op string) error {
 // `.`-prefixed one (int operand 1). It checks the SAME slot the handler body
 // then reads through s.activePlayer().
 //
-// That is how TS resolves it: the ScriptState.activePlayer getter picks
-// _activePlayer or _activePlayer2 by intOperand and throws
+// That is how TS resolves it at every pin: the ScriptState.activePlayer
+// getter picks _activePlayer or _activePlayer2 by intOperand and throws
 // 'Attempt to access null active_player' only if THAT one is null
-// (ScriptState.ts:214-220 @9aadcec4), and checkedHandler tests
-// `pointer[state.intOperand]` — again the operand's slot
-// (ScriptPointer.ts:47-56).
+// (ScriptState.ts:185-191 @1d25566c); before 274, checkedHandler tested
+// `pointer[state.intOperand]` — again the operand's slot (254
+// ScriptPointer.ts:47-56).
 //
 // goscape used to test slot 0 whatever the operand (recorded as the
 // H-PLAYER-1 "confirmed exception", on the grounds that the int operand is
@@ -58,24 +58,47 @@ func checkStatID(id int, op string) error {
 //
 // Wraps ErrNoActivePlayer for errors.Is.
 //
-// Note: requireActivePlayer2 was deleted at rev-244 B4 — its sole
-// production caller was handleHintPlayer (HINT_PL→HINT_PLAYER), which at
-// 244 pops a uid and resolves via PlayerLookup instead of reading
-// activePlayer2. The TS ScriptState.activePlayer2 getter was removed at the
-// same revision (ScriptState.ts 225:222-230 gone at 244).
+// Note: requireActivePlayer2 (deleted at rev-244 B4 when HINT_PLAYER popped
+// a uid) was reintroduced at the 254 pin-advance — TS restored the
+// ScriptState.activePlayer2 getter at 2e3bcf43 (ScriptState.ts:223-229) and
+// HINT_PL reads it again. See active_player.go.
 func requireActivePlayer(s *ScriptState, op string) error {
-	if s.Pointers&s.activePlayerPointer() == 0 || s.activePlayer() == nil {
-		return s.errNoEntity(errNullActivePlayer)
+	if s.activePlayer() == nil {
+		return errNullActivePlayer(ErrNoActivePlayer)
+	}
+	if s.Pointers&s.activePlayerPointer() == 0 {
+		// the player is bound and the pointer bit is not: only goscape's
+		// guard (DEVIATION SYNC289-D5) refuses this, in its own words
+		guardRefusals.Add(1)
+		return ErrNoActivePlayer
 	}
 	return nil
 }
 
 // requireProtectedActivePlayer is requireActivePlayer plus a check that
 // the script holds protected access to that same player. Used by opcodes
-// that TS wraps in checkedHandler(ProtectedActivePlayer, ...), which tests
-// `pointer[state.intOperand]` (ScriptPointer.ts:47-56 @9aadcec4). Chains
-// through requireActivePlayer first so the no-active-player case
-// matches the unprotected variant.
+// that pre-274 TS wrapped in checkedHandler(ProtectedActivePlayer, ...).
+// Chains through requireActivePlayer first so the "no active player" error
+// message matches the unprotected variant.
+// DEVIATION SYNC289-D5: goscape KEEPS its runtime pointer checks. Engine-TS
+// 8139461a deleted checkedHandler, ScriptState.pointerCheck, pointerPrint and
+// ScriptPointerNameMap, unwrapping ~340 handler lines across the five *Ops.ts
+// files and leaving ScriptOpcodePointers — a COMPILE-TIME table — as the only
+// enforcement.
+//
+// goscape's ScriptOpcodePointers is likewise compile-time only: its sole
+// consumers are pkg/pack/compiler (symbols.go, symbols_export.go,
+// run_server_compiler.go), feeding the bytecode typechecker. The require*
+// helpers here are a separate RUNTIME layer with no TS counterpart left.
+//
+// Dropping them to match upstream would mean trusting that every executed
+// script was produced by this compiler. Bytecode is read from the cache at
+// startup, so a hand-edited or corrupt script.dat would reach a handler with
+// an unset active player and nil-deref instead of returning a clean script
+// error — turning a contained failure into a panic that SEC1-D1's
+// recoverPlayer then has to catch. The checks are cheap (a bitmask test) and
+// are what the NAI-53-T3 regression guards in modules/world assert against.
+// Recorded in docs/PORTING.md rather than silently retained.
 func requireProtectedActivePlayer(s *ScriptState, op string) error {
 	if err := requireActivePlayer(s, op); err != nil {
 		return err
@@ -83,17 +106,21 @@ func requireProtectedActivePlayer(s *ScriptState, op string) error {
 	// Operand-aware, like requireActivePlayer: a `.`-prefixed protected
 	// command needs protected access to the SECONDARY player
 	// (PtrProtectedActivePlayer2, granted by `.p_finduid`), which is what
-	// TS checkedHandler(ProtectedActivePlayer, ...) tests via
+	// pre-274 TS checkedHandler(ProtectedActivePlayer, ...) tested via
 	// `pointer[state.intOperand]`.
-	protected := PtrProtectedActivePlayer
+	//
+	// The guard accepts the protected bit or the record of its grant
+	// (PtrGuardProtected, which see): the bit is taken away where the
+	// compiler still counts on protected access.
+	protected := PtrProtectedActivePlayer | PtrGuardProtected
 	if s.intOperand() != 0 {
-		protected = PtrProtectedActivePlayer2
+		protected = PtrProtectedActivePlayer2 | PtrGuardProtected2
 	}
 	if s.Pointers&protected == 0 {
-		// the opcode is wrapped in checkedHandler(ProtectedActivePlayer, ...)
-		// and this is its pointerCheck; one that is not wrapped has no
-		// reference text for the condition
-		return s.errNoEntity(refErr(ErrScriptNotProtected, "Required pointer: "+pointerPrint(protected)+", current: "+pointerPrint(s.Pointers)))
+		guardRefusals.Add(1)
+		// only goscape's guard refuses this (DEVIATION SYNC289-D5), in its
+		// own words
+		return ErrScriptNotProtected
 	}
 	return nil
 }
@@ -103,17 +130,7 @@ func requireProtectedActivePlayer(s *ScriptState, op string) error {
 // handlers wrapping a popInt result with TS check(..., NumberNotNull).
 func checkNotNull(v int, op string) error {
 	if v == -1 {
-		return errNumberNull
-	}
-	return nil
-}
-
-// checkSkinColour validates a player skin-colour wire value. Mirrors TS
-// SkinColourValid (ScriptValidators.ts:137) —
-// ScriptInputRangeValidator(0, 7, 'SkinColour'), inclusive range [0, 7].
-func checkSkinColour(v int, op string) error {
-	if v < 0 || v > 7 {
-		return errRange("SkinColour", 0, 7, v)
+		return errNumberNull()
 	}
 	return nil
 }
@@ -124,7 +141,7 @@ func checkSkinColour(v int, op string) error {
 // 0 = male, 1 = female.
 func checkGender(v int, op string) error {
 	if v < 0 || v > 1 {
-		return errRange("Gender", 0, 1, v)
+		return errRangeInput("Gender", 0, 1, v)
 	}
 	return nil
 }
@@ -140,7 +157,7 @@ func checkGender(v int, op string) error {
 // from external sources) may bypass the bit mask.
 func checkLocAngle(v int) error {
 	if v < 0 || v > 3 {
-		return errRange("LocAngle", 0, 3, v)
+		return errRangeInput("LocAngle", 0, 3, v)
 	}
 	return nil
 }
@@ -150,12 +167,11 @@ func checkLocAngle(v int) error {
 // LocShape.GROUND_DECOR=22]. Rejects values outside that range.
 //
 // Note: pkg/entity.Loc.Shape() returns (l.CurrentInfo >> 14) & 0x1F which
-// covers [0,31] — wider than the LocShape valid range. Caller wraps
-// the error with "LOC_SHAPE: %w" so the script abort message names
-// the opcode.
+// covers [0,31] — wider than the LocShape valid range. The
+// runner puts the opcode's name in front of the message.
 func checkLocShape(v int) error {
 	if v < 0 || v > 22 {
-		return errRange("LocShape", 0, 22, v)
+		return errRangeInput("LocShape", 0, 22, v)
 	}
 	return nil
 }
@@ -163,12 +179,11 @@ func checkLocShape(v int) error {
 // checkStringNotNull mirrors TS StringNotNull
 // (ScriptInputStringNotNullValidator at ScriptValidators.ts:50-55) —
 // rejects empty strings, accepts any non-empty string. Used by handlers
-// wrapping a popString result with TS check(..., StringNotNull). TS
-// error literal: "An input string was null(-1)." — goscape drops the
-// "(-1)" suffix since strings have no -1 sentinel (the sentinel is "").
+// wrapping a popString result with TS check(..., StringNotNull). The
+// message is the reference's, "(-1)" included although a string has no -1.
 func checkStringNotNull(v, op string) error {
 	if v == "" {
-		return errStringNull
+		return errStringNull()
 	}
 	return nil
 }
@@ -182,7 +197,7 @@ func checkStringNotNull(v, op string) error {
 // helpers because the bound is runtime-loaded.
 func checkInvType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.InvType(id) == nil {
-		return errConfigType("Inv", id)
+		return errConfigInput("Inv", id)
 	}
 	return nil
 }
@@ -191,7 +206,7 @@ func checkInvType(s *ScriptState, id int, op string) error {
 // Mirrors TS check(id, SeqTypeValid) (ScriptValidators.ts).
 func checkSeqType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.SeqType(id) == nil {
-		return errConfigType("Seq", id)
+		return errConfigInput("Seq", id)
 	}
 	return nil
 }
@@ -201,16 +216,17 @@ func checkSeqType(s *ScriptState, id int, op string) error {
 // and the sibling checkSeqType (not "checkSEQType") precedent.
 func checkIdkType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.IdkType(id) == nil {
-		return errConfigType("Idk", id)
+		return errConfigInput("Idk", id)
 	}
 	return nil
 }
 
-// handlePAnimProtect (P_ANIMPROTECT, opcode 2123) sets the active player's
+// handlePAnimProtect (P_ANIMPROTECT, opcode 2124) sets the active player's
 // animProtect flag. While nonzero, the (*Player).PlayAnim reader gate at
 // TS Player.ts:1842 suppresses in-engine animation requests (NAI-56).
 // Mirrors TS PlayerOps.ts:1171-1172.
 func handlePAnimProtect(s *ScriptState) error {
+	// `state.activePlayer.animProtect = check(state.popInt(), NumberNotNull)`: the assignment reads the player first.
 	if err := requireProtectedActivePlayer(s, "P_ANIMPROTECT"); err != nil {
 		return err
 	}
@@ -228,6 +244,7 @@ func handlePAnimProtect(s *ScriptState) error {
 // PlayerOps.ts:1022-1024. The gate permits `IfPlayerDesign` inbound packets
 // (character-design recustomise) — reader path unported, see S7e-D1.
 func handleAllowDesign(s *ScriptState) error {
+	// `state.activePlayer.allowDesign = check(state.popInt(), NumberNotNull) === 1`: the assignment reads the player first.
 	if err := requireActivePlayer(s, "ALLOWDESIGN"); err != nil {
 		return err
 	}
@@ -247,6 +264,7 @@ func handleAllowDesign(s *ScriptState) error {
 // regenerates the appearance buffer. NAI-21 Bundle 1 closed S7c-D1:
 // generateAppearance now honors p.appearanceInv.
 func handleBuildAppearance(s *ScriptState) error {
+	// `state.activePlayer.buildAppearance(check(state.popInt(), InvTypeValid).id)`: the player is read first.
 	if err := requireActivePlayer(s, "BUILDAPPEARANCE"); err != nil {
 		return err
 	}
@@ -258,11 +276,7 @@ func handleBuildAppearance(s *ScriptState) error {
 	return nil
 }
 
-// playerBodyLength is the fixed length of the player appearance body (the
-// seven identity-kit slots of one gender; TS Player.body).
-const playerBodyLength = 7
-
-// handleSetIdKit (SETIDKIT, opcode 2115) sets one body-part slot on the
+// handleSetIdKit (SETIDKIT, opcode 2116) sets one body-part slot on the
 // active player's appearance. Pops (idkit int, color int) from the stack.
 // Validates idkit via Configs.IdkType; writes body[slot] and
 // colors[colorSlot] (slot adjusted for gender). Script must call
@@ -299,7 +313,7 @@ func handleSetIdKit(s *ScriptState) error {
 
 // idkColorSlot maps the gender-adjusted body-part type (0-6) to the
 // colors array index. Returns -1 when no color write is needed (type=4,
-// hands/skin — set via SETSKINCOLOUR instead).
+// hands/skin — set via SETIDKCOLOUR instead).
 // Mirrors TS PlayerOps.ts:1082-1103 color-slot mapping.
 func idkColorSlot(t int) int {
 	switch t {
@@ -321,11 +335,11 @@ func idkColorSlot(t int) int {
 // handleStat pushes the active player's current (boosted/drained) level
 // for the popped stat id.
 func handleStat(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT"); err != nil {
-		return err
-	}
 	id := s.PopInt()
 	if err := checkStatID(id, "STAT"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().Stat(id))
@@ -334,18 +348,32 @@ func handleStat(s *ScriptState) error {
 
 // handleStatBase pushes the player's base level for the popped stat id.
 func handleStatBase(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_BASE"); err != nil {
-		return err
-	}
 	id := s.PopInt()
 	if err := checkStatID(id, "STAT_BASE"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT_BASE"); err != nil {
 		return err
 	}
 	s.PushInt(s.activePlayer().StatBase(id))
 	return nil
 }
 
-// STAT_TOTAL deleted in 244 (ScriptOpcode.ts); handleStatTotal removed.
+// handleStatTotal implements STAT_TOTAL (restored in 254). Sums ALL of the
+// player's base levels (NOT current levels) and pushes the total; no pops.
+// TS PlayerOps.ts:493-500 @43e02957 — checkedHandler(ActivePlayer), loops
+// over state.activePlayer.baseLevels.
+func handleStatTotal(s *ScriptState) error {
+	total := 0
+	for id := range NumStats {
+		if err := requireActivePlayer(s, "STAT_TOTAL"); err != nil {
+			return err
+		}
+		total += s.activePlayer().StatBase(id)
+	}
+	s.PushInt(total)
+	return nil
+}
 
 // -- Stat mutation ops ---------------------------------------------------
 //
@@ -363,14 +391,11 @@ func handleStatBase(s *ScriptState) error {
 // post-update HP meets or exceeds base, the heroPoints contributor
 // ledger is cleared. NAI-120 Bundle 2D follow-up.
 func handleStatAdd(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_ADD"); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	id := s.PopInt()
 	// TS pops all three, then checks them in source order — stat,
-	// constant, percent (PlayerOps.ts @9aadcec4: `check(stat,
+	// constant, percent (PlayerOps.ts @1d25566c: `check(stat,
 	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
 	// NumberNotNull);`). With two bad operands the order decides which
 	// error the script gets; goscape checked them in pop order.
@@ -381,6 +406,9 @@ func handleStatAdd(s *ScriptState) error {
 		return err
 	}
 	if err := checkNotNull(percent, "STAT_ADD"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT_ADD"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -411,14 +439,11 @@ func handleStatAdd(s *ScriptState) error {
 //	subbed = current - ((constant + (base*percent)/100) | 0)
 //	levels[stat] = max(subbed, 0)
 func handleStatSub(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_SUB"); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	id := s.PopInt()
 	// TS pops all three, then checks them in source order — stat,
-	// constant, percent (PlayerOps.ts @9aadcec4: `check(stat,
+	// constant, percent (PlayerOps.ts @1d25566c: `check(stat,
 	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
 	// NumberNotNull);`). With two bad operands the order decides which
 	// error the script gets; goscape checked them in pop order.
@@ -429,6 +454,9 @@ func handleStatSub(s *ScriptState) error {
 		return err
 	}
 	if err := checkNotNull(percent, "STAT_SUB"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT_SUB"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -457,14 +485,11 @@ func handleStatSub(s *ScriptState) error {
 // post-update HP meets or exceeds base, the heroPoints contributor
 // ledger is cleared. NAI-120 Bundle 2D follow-up.
 func handleStatBoost(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_BOOST"); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	id := s.PopInt()
 	// TS pops all three, then checks them in source order — stat,
-	// constant, percent (PlayerOps.ts @9aadcec4: `check(stat,
+	// constant, percent (PlayerOps.ts @1d25566c: `check(stat,
 	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
 	// NumberNotNull);`). With two bad operands the order decides which
 	// error the script gets; goscape checked them in pop order.
@@ -475,6 +500,9 @@ func handleStatBoost(s *ScriptState) error {
 		return err
 	}
 	if err := checkNotNull(percent, "STAT_BOOST"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT_BOOST"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -516,14 +544,11 @@ func handleStatBoost(s *ScriptState) error {
 //	subbed = current - ((constant + (current*percent)/100) | 0)
 //	levels[stat] = max(subbed, 0)
 func handleStatDrain(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_DRAIN"); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	id := s.PopInt()
 	// TS pops all three, then checks them in source order — stat,
-	// constant, percent (PlayerOps.ts @9aadcec4: `check(stat,
+	// constant, percent (PlayerOps.ts @1d25566c: `check(stat,
 	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
 	// NumberNotNull);`). With two bad operands the order decides which
 	// error the script gets; goscape checked them in pop order.
@@ -534,6 +559,9 @@ func handleStatDrain(s *ScriptState) error {
 		return err
 	}
 	if err := checkNotNull(percent, "STAT_DRAIN"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT_DRAIN"); err != nil {
 		return err
 	}
 	cur := s.activePlayer().Stat(id)
@@ -560,14 +588,11 @@ func handleStatDrain(s *ScriptState) error {
 // post-update HP meets or exceeds base, the heroPoints contributor
 // ledger is cleared. NAI-120 Bundle 2D follow-up.
 func handleStatHeal(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_HEAL"); err != nil {
-		return err
-	}
 	percent := s.PopInt()
 	constant := s.PopInt()
 	id := s.PopInt()
 	// TS pops all three, then checks them in source order — stat,
-	// constant, percent (PlayerOps.ts @9aadcec4: `check(stat,
+	// constant, percent (PlayerOps.ts @1d25566c: `check(stat,
 	// PlayerStatValid); check(constant, NumberNotNull); check(percent,
 	// NumberNotNull);`). With two bad operands the order decides which
 	// error the script gets; goscape checked them in pop order.
@@ -578,6 +603,9 @@ func handleStatHeal(s *ScriptState) error {
 		return err
 	}
 	if err := checkNotNull(percent, "STAT_HEAL"); err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "STAT_HEAL"); err != nil {
 		return err
 	}
 	base := s.activePlayer().StatBase(id)
@@ -617,12 +645,6 @@ func handleStatHeal(s *ScriptState) error {
 // (player_script.go statBounds → return), so we drop the prior checkStatID
 // guard that aborted the script where TS does not.
 func handleStatAdvance(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:750 @9aadcec4): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, "STAT_ADVANCE"); err != nil {
-		return err
-	}
 	// `const [stat, xp] = state.popInts(2)`: both are popped before either
 	// is validated, the stat first.
 	xp := s.PopInt()
@@ -636,62 +658,61 @@ func handleStatAdvance(s *ScriptState) error {
 	if err := requireActivePlayer(s, "STAT_ADVANCE"); err != nil {
 		return err
 	}
-	// Player.addXp throws on a negative amount (Player.ts:1751-1755
-	// @9aadcec4), which aborts the script; goscape's AddXP ignores one.
+	// Player.addXp throws on a negative amount (Player.ts:1819-1823
+	// @1d25566c), which aborts the script; goscape's AddXP ignores one.
 	if xp < 0 {
-		return fmt.Errorf("Invalid xp parameter for addXp call: Stat was: %d, Exp was: %d", id, xp)
+		return throwf("Invalid xp parameter for addXp call: Stat was: %d, Exp was: %d", id, xp)
 	}
 	s.activePlayer().AddXP(id, xp, true)
 	return nil
 }
 
 // statRandomThreshold computes the STAT_RANDOM success threshold per TS
-// PlayerOps.ts:578-586:
+// PlayerOps.ts:583-586 @4c95f87e:
 //
-//	value = floor(low*(99-level)/98) + floor(high*(level-1)/98) + 1
+//	clampedLevel = min(level, 99)
+//	value = floor(low*(99-clampedLevel)/98) + floor(high*(clampedLevel-1)/98) + 1
 //
-// In JS the arithmetic is float64 and Math.floor rounds toward -∞. Go
-// integer division truncates toward zero, so the two semantics diverge
-// whenever a numerator is negative — which happens for boosted stats
-// where the live `level` exceeds 99 (the (99-level) factor in the low
-// term goes negative). At level=120 low=10: TS floor(-210/98)=-3, Go
-// trunc -210/98=-2, off by one across the whole equation.
+// math.Floor is retained for the OOB-stat level=0 regime (the
+// (level-1) numerator is still negative there; JS Math.floor rounds
+// toward -∞ where Go int division truncates toward zero).
 //
-// Express both terms via math.Floor on float64 to stay TS-faithful for
-// the boosted regime; truncates back to int afterwards. The function
-// pure on (low, high, level) — no Player or random dependencies — so
-// the formula can be pinned directly without rand-seed gymnastics.
+// The function is pure on (low, high, level) — no Player or random
+// dependencies — so the formula can be pinned directly without rand-seed
+// gymnastics.
 func statRandomThreshold(low, high, level int) int {
-	return int(math.Floor(float64(low)*float64(99-level)/98)) +
-		int(math.Floor(float64(high)*float64(level-1)/98)) + 1
+	clamped := min(level, 99)
+	return int(math.Floor(float64(low)*float64(99-clamped)/98)) +
+		int(math.Floor(float64(high)*float64(clamped-1)/98)) + 1
 }
 
 // handleStatRandom implements STAT_RANDOM. TS uses JavaRandom's next
 // double * 256; we use math/rand/v2.IntN(256) — close enough for
 // smoke-testing script flow but *not* bit-identical at the RNG level.
 //
-// TS formula (PlayerOps.ts:578-586):
+// TS formula (PlayerOps.ts:583-586 @4c95f87e):
 //
-//	value = floor(low*(99-level)/98) + floor(high*(level-1)/98) + 1
+//	clampedLevel = min(level, 99)
+//	value = floor(low*(99-clampedLevel)/98) + floor(high*(clampedLevel-1)/98) + 1
 //	chance = floor(random * 256)          // [0, 255]
 //	pushInt(value > chance ? 1 : 0)
 //
-// The reference does not validate the id (PlayerOps.ts:572-580@9aadcec4). `levels[stat]` of
+// The reference does not validate the id (PlayerOps.ts:591-600@1d25566c). `levels[stat]` of
 // an id outside 0..20 is undefined, which makes value NaN, and `NaN > chance`
 // is false: 0 whatever low and high are, with the random number drawn all the
 // same.
 //
 // probability tuning TBD — revisit once we have authentic RNG seeds.
 func handleStatRandom(s *ScriptState) error {
-	if err := requireActivePlayer(s, "STAT_RANDOM"); err != nil {
-		return err
-	}
 	high := s.PopInt()
 	low := s.PopInt()
 	id := s.PopInt()
+	if err := requireActivePlayer(s, "STAT_RANDOM"); err != nil {
+		return err
+	}
 	level := s.activePlayer().Stat(id)
 	value := statRandomThreshold(low, high, level)
-	chance := random.JavaNextInt(256)
+	chance := random.IntN(256)
 	// The level of an id that is no stat is undefined, and value NaN.
 	if id >= 0 && id < NumStats && value > chance {
 		s.PushInt(1)
@@ -730,11 +751,11 @@ func handleDisplayName(s *ScriptState) error {
 // on the player's current level. CoordValid (TS PlayerOps.ts:240,
 // ScriptValidators.ts:109) rejects packed coords outside [0, 2^31-1].
 func handleFaceSquare(s *ScriptState) error {
-	if err := requireActivePlayer(s, "FACESQUARE"); err != nil {
-		return err
-	}
 	_, x, z, err := checkCoord(s.PopInt(), "FACESQUARE")
 	if err != nil {
+		return err
+	}
+	if err := requireActivePlayer(s, "FACESQUARE"); err != nil {
 		return err
 	}
 	s.activePlayer().FaceSquare(x, z)
@@ -745,12 +766,13 @@ func handleFaceSquare(s *ScriptState) error {
 // CoordValid (TS PlayerOps.ts:448, ScriptValidators.ts:109) rejects
 // packed coords outside [0, 2^31-1].
 func handlePTeleport(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_TELEPORT"); err != nil {
-		return err
-	}
 	argCoord := s.PopInt()
 	level, x, z, err := checkCoord(argCoord, "P_TELEPORT")
 	if err != nil {
+		return err
+	}
+
+	if err := requireProtectedActivePlayer(s, "P_TELEPORT"); err != nil {
 		return err
 	}
 
@@ -787,11 +809,11 @@ func handlePTeleport(s *ScriptState) error {
 // CoordValid (TS PlayerOps.ts:440, ScriptValidators.ts:109) rejects
 // packed coords outside [0, 2^31-1].
 func handlePTeleJump(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_TELEJUMP"); err != nil {
-		return err
-	}
 	level, x, z, err := checkCoord(s.PopInt(), "P_TELEJUMP")
 	if err != nil {
+		return err
+	}
+	if err := requireProtectedActivePlayer(s, "P_TELEJUMP"); err != nil {
 		return err
 	}
 	s.activePlayer().TeleJump(x, z, level)
@@ -810,9 +832,6 @@ func handlePTeleJump(s *ScriptState) error {
 // startCycle → endPacked → startPacked. Critical per
 // handler_pop_order_test_masking.md. NAI-160 T4.
 func handlePExactMove(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_EXACTMOVE"); err != nil {
-		return err
-	}
 	direction := s.PopInt()
 	endCycle := s.PopInt()
 	startCycle := s.PopInt()
@@ -826,6 +845,9 @@ func handlePExactMove(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
+	if err := requireProtectedActivePlayer(s, "P_EXACTMOVE"); err != nil {
+		return err
+	}
 	s.activePlayer().UnsetMapFlag()
 	s.activePlayer().ExactMove(sX, sZ, eX, eZ, startCycle, endCycle, direction)
 	return nil
@@ -837,19 +859,19 @@ func handlePExactMove(s *ScriptState) error {
 // but not used — TS uses player.level for the pathfinder call
 // (PlayerOps.ts:455-460). Gate: ProtectedActivePlayer.
 func handlePWalk(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_WALK"); err != nil {
-		return err
-	}
 	packed := s.PopInt()
 	_, destX, destZ, err := checkCoord(packed, "P_WALK")
 	if err != nil {
+		return err
+	}
+	if err := requireProtectedActivePlayer(s, "P_WALK"); err != nil {
 		return err
 	}
 	s.activePlayer().Walk(destX, destZ)
 	return nil
 }
 
-// handlePRun implements P_RUN (opcode 2129). Pops the run-mode int and
+// handlePRun implements P_RUN (opcode 2130). Pops the run-mode int and
 // writes it to the player's run field, then mirrors it to the
 // cache-resolved run-mode varp id (`RunVarpID()`, the config with
 // `ClientCode==7`). Mirrors TS PlayerOps.ts:1204-1209 line-for-line.
@@ -860,7 +882,25 @@ func handlePWalk(s *ScriptState) error {
 // Gate: ProtectedActivePlayer (TS checkedHandler).
 //
 // NAI-117 T1.
+// handlePTempRun (P_TEMPRUN, opcode 2088) raises the one-tick temporary run
+// flag. Mirrors TS PlayerOps.ts:1276-1278 @1d25566c:
+//
+//	[ScriptOpcode.P_TEMPRUN]: state => {
+//	    state.activePlayer.tempRun = 1;
+//	},
+//
+// RuneScript signature `[command,p_temprun]` — no arguments, no return
+// (Content engine.rs2 @2b62ae68d).
+func handlePTempRun(s *ScriptState) error {
+	if err := requireProtectedActivePlayer(s, "P_TEMPRUN"); err != nil {
+		return err
+	}
+	s.activePlayer().SetTempRun(1)
+	return nil
+}
+
 func handlePRun(s *ScriptState) error {
+	// `state.activePlayer.run = state.popInt()`: the assignment reads the player first.
 	if err := requireProtectedActivePlayer(s, "P_RUN"); err != nil {
 		return err
 	}
@@ -894,7 +934,7 @@ func handlePRun(s *ScriptState) error {
 	return nil
 }
 
-// handleRunEnergy implements RUNENERGY (opcode 2124). Pushes the active
+// handleRunEnergy implements RUNENERGY (opcode 2125). Pushes the active
 // player's current run-energy as an int (range [0, 10000]). Mirrors TS
 // PlayerOps.ts:1175-1178. Gate: ActivePlayer (no Protected requirement).
 //
@@ -911,11 +951,11 @@ func handleRunEnergy(s *ScriptState) error {
 
 // handleAnim implements ANIM. TS pops (seq, delay); stack top is delay.
 func handleAnim(s *ScriptState) error {
+	delay := s.PopInt()
+	seq := s.PopInt()
 	if err := requireActivePlayer(s, "ANIM"); err != nil {
 		return err
 	}
-	delay := s.PopInt()
-	seq := s.PopInt()
 	s.activePlayer().PlayAnim(seq, delay)
 	return nil
 }
@@ -925,121 +965,126 @@ func handleAnim(s *ScriptState) error {
 // delay with NumberNotNull (PlayerOps.ts:589); height and spotanim are
 // raw popInts.
 func handleSpotAnimPl(s *ScriptState) error {
-	if err := requireActivePlayer(s, "SPOTANIM_PL"); err != nil {
-		return err
-	}
 	delay := s.PopInt()
 	if err := checkNotNull(delay, "SPOTANIM_PL"); err != nil {
 		return err
 	}
 	height := s.PopInt()
 	spotanim := s.PopInt()
+	if err := requireActivePlayer(s, "SPOTANIM_PL"); err != nil {
+		return err
+	}
 	s.activePlayer().PlaySpotAnim(spotanim, height, delay)
 	return nil
 }
 
-// handleBasReadyAnim implements BAS_READYANIM (renamed from READYANIM in 244) —
+// handleReadyAnim implements READYANIM (the BAS_READYANIM name reverted at 2e3bcf43) —
 // pops a seq id, stores as the player's idle/stand animation.
 // Mirrors TS PlayerOps.ts:935-937 (check(state.popInt(), SeqTypeValid).id).
-func handleBasReadyAnim(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BAS_READYANIM"); err != nil {
+func handleReadyAnim(s *ScriptState) error {
+	// `state.activePlayer.readyanim = check(state.popInt(), SeqTypeValid).id`: the assignment reads the player first.
+	if err := requireActivePlayer(s, "READYANIM"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
-	if err := checkSeqType(s, seq, "BAS_READYANIM"); err != nil {
+	if err := checkSeqType(s, seq, "READYANIM"); err != nil {
 		return err
 	}
 	s.activePlayer().SetReadyAnim(seq)
 	return nil
 }
 
-// handleBasTurnOnSpot implements BAS_TURNONSPOT (renamed from TURNANIM in 244).
+// handleTurnAnim implements TURNANIM (the BAS_TURNONSPOT name reverted at 2e3bcf43).
 // Mirrors TS PlayerOps.ts:939-941 (check(state.popInt(), SeqTypeValid).id).
-func handleBasTurnOnSpot(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BAS_TURNONSPOT"); err != nil {
+func handleTurnAnim(s *ScriptState) error {
+	// `state.activePlayer.turnanim = check(state.popInt(), SeqTypeValid).id`: the assignment reads the player first.
+	if err := requireActivePlayer(s, "TURNANIM"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
-	if err := checkSeqType(s, seq, "BAS_TURNONSPOT"); err != nil {
+	if err := checkSeqType(s, seq, "TURNANIM"); err != nil {
 		return err
 	}
 	s.activePlayer().SetTurnAnim(seq)
 	return nil
 }
 
-// handleBasWalkF implements BAS_WALK_F (renamed from WALKANIM in 244).
+// handleWalkAnim implements WALKANIM (the BAS_WALK_F name reverted at 2e3bcf43).
 // Mirrors TS PlayerOps.ts:943-945 (check(state.popInt(), SeqTypeValid).id).
-func handleBasWalkF(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BAS_WALK_F"); err != nil {
+func handleWalkAnim(s *ScriptState) error {
+	// `state.activePlayer.walkanim = check(state.popInt(), SeqTypeValid).id`: the assignment reads the player first.
+	if err := requireActivePlayer(s, "WALKANIM"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
-	if err := checkSeqType(s, seq, "BAS_WALK_F"); err != nil {
+	if err := checkSeqType(s, seq, "WALKANIM"); err != nil {
 		return err
 	}
 	s.activePlayer().SetWalkAnim(seq)
 	return nil
 }
 
-// handleBasWalkB implements BAS_WALK_B (renamed from WALKANIM_B in 244).
+// handleWalkAnimB implements WALKANIM_B (the BAS_WALK_B name reverted at 2e3bcf43).
 // Mirrors TS PlayerOps.ts:947-949 (check(state.popInt(), SeqTypeValid).id).
-func handleBasWalkB(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BAS_WALK_B"); err != nil {
+func handleWalkAnimB(s *ScriptState) error {
+	// `state.activePlayer.walkanim_b = check(state.popInt(), SeqTypeValid).id`: the assignment reads the player first.
+	if err := requireActivePlayer(s, "WALKANIM_B"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
-	if err := checkSeqType(s, seq, "BAS_WALK_B"); err != nil {
+	if err := checkSeqType(s, seq, "WALKANIM_B"); err != nil {
 		return err
 	}
 	s.activePlayer().SetWalkAnimB(seq)
 	return nil
 }
 
-// handleBasWalkL implements BAS_WALK_L (renamed from WALKANIM_L in 244).
+// handleWalkAnimL implements WALKANIM_L (the BAS_WALK_L name reverted at 2e3bcf43).
 // Mirrors TS PlayerOps.ts:951-953 (check(state.popInt(), SeqTypeValid).id).
-func handleBasWalkL(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BAS_WALK_L"); err != nil {
+func handleWalkAnimL(s *ScriptState) error {
+	// `state.activePlayer.walkanim_l = check(state.popInt(), SeqTypeValid).id`: the assignment reads the player first.
+	if err := requireActivePlayer(s, "WALKANIM_L"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
-	if err := checkSeqType(s, seq, "BAS_WALK_L"); err != nil {
+	if err := checkSeqType(s, seq, "WALKANIM_L"); err != nil {
 		return err
 	}
 	s.activePlayer().SetWalkAnimL(seq)
 	return nil
 }
 
-// handleBasWalkR implements BAS_WALK_R (renamed from WALKANIM_R in 244).
+// handleWalkAnimR implements WALKANIM_R (the BAS_WALK_R name reverted at 2e3bcf43).
 // Mirrors TS PlayerOps.ts:955-957 (check(state.popInt(), SeqTypeValid).id).
-func handleBasWalkR(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BAS_WALK_R"); err != nil {
+func handleWalkAnimR(s *ScriptState) error {
+	// `state.activePlayer.walkanim_r = check(state.popInt(), SeqTypeValid).id`: the assignment reads the player first.
+	if err := requireActivePlayer(s, "WALKANIM_R"); err != nil {
 		return err
 	}
 	seq := s.PopInt()
-	if err := checkSeqType(s, seq, "BAS_WALK_R"); err != nil {
+	if err := checkSeqType(s, seq, "WALKANIM_R"); err != nil {
 		return err
 	}
 	s.activePlayer().SetWalkAnimR(seq)
 	return nil
 }
 
-// handleBasRunning implements BAS_RUNNING (renamed from RUNANIM in 244).
+// handleRunAnim implements RUNANIM (the BAS_RUNNING name reverted at 2e3bcf43).
 // Mirrors TS PlayerOps.ts:959-966 — -1 is a clear-sentinel that bypasses
 // SeqTypeValid; any other id is validated against SeqTypeValid before storing.
-func handleBasRunning(s *ScriptState) error {
+func handleRunAnim(s *ScriptState) error {
 	// `const seq = state.popInt()`, then either branch assigns to
 	// `state.activePlayer.runanim` — which reads the player before the
-	// right-hand side validates the seq (PlayerOps.ts:950-957 @9aadcec4; not
-	// wrapped in checkedHandler).
+	// right-hand side validates the seq.
 	seq := s.PopInt()
-	if err := requireActivePlayer(s, "BAS_RUNNING"); err != nil {
+	if err := requireActivePlayer(s, "RUNANIM"); err != nil {
 		return err
 	}
 	if seq == -1 {
 		s.activePlayer().SetRunAnim(-1)
 		return nil
 	}
-	if err := checkSeqType(s, seq, "BAS_RUNNING"); err != nil {
+	if err := checkSeqType(s, seq, "RUNANIM"); err != nil {
 		return err
 	}
 	s.activePlayer().SetRunAnim(seq)
@@ -1057,7 +1102,7 @@ func handleWalkTrigger(s *ScriptState) error {
 	return nil
 }
 
-// handleGetWalkTrigger (GETWALKTRIGGER, opcode 2117) pushes the active
+// handleGetWalkTrigger (GETWALKTRIGGER, opcode 2118) pushes the active
 // player's current walktrigger script id. Returns -1 when unset.
 // Mirrors TS PlayerOps.ts:1039-1042.
 func handleGetWalkTrigger(s *ScriptState) error {
@@ -1092,11 +1137,11 @@ func handlePClearPendingAction(s *ScriptState) error {
 // 1=ADVENTURE for content authors) and event string, then dispatches
 // to ActivePlayer.AddSessionLog. NAI-74.
 func handleSessionLog(s *ScriptState) error {
+	eventType := s.PopInt() + 2
+	event := s.PopString()
 	if err := requireActivePlayer(s, "SESSION_LOG"); err != nil {
 		return err
 	}
-	eventType := s.PopInt() + 2
-	event := s.PopString()
 	s.activePlayer().AddSessionLog(eventType, event)
 	return nil
 }
@@ -1122,6 +1167,7 @@ func handlePLogout(s *ScriptState) error {
 // returns false for apRange<=0) but TS accepts them — scripts passing
 // negative are misconfigured, not a security concern.
 func handlePApRange(s *ScriptState) error {
+	// `state.activePlayer.apRange = check(state.popInt(), NumberNotNull)`: the assignment reads the player first.
 	if err := requireProtectedActivePlayer(s, "P_APRANGE"); err != nil {
 		return err
 	}
@@ -1153,14 +1199,7 @@ func handlePApRange(s *ScriptState) error {
 // can already satisfy operable distance even when the player has not
 // stepped adjacent.
 func handleP_OpLoc(s *ScriptState) error {
-	// At this pin TS wraps the command in checkedHandler(ProtectedActivePlayer,
-	// ...) (PlayerOps.ts @9aadcec4): the player's pointer is tested before
-	// anything is popped. What follows — the pops and their checks, then the
-	// entity, read where the handler first uses it — is as written below.
-	if err := requireProtectedActivePlayer(s, "P_OPLOC"); err != nil {
-		return err
-	}
-	// TS order (PlayerOps.ts:389-404 @9aadcec4): the op is popped and
+	// TS order (PlayerOps.ts P_OPLOC @1d25566c): the op is popped and
 	// validated, the loc's type is read (so a missing loc is reported here),
 	// a loc without that op returns quietly, and only then is the player
 	// touched.
@@ -1169,10 +1208,10 @@ func handleP_OpLoc(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("Invalid oploc: %d", op) // PlayerOps.ts:392
+		return throwf("Invalid oploc: %d", op)
 	}
 	if s.activeLoc() == nil {
-		return errNullActiveLoc
+		return errNullActiveLoc()
 	}
 	if s.Configs != nil {
 		locType := s.Configs.LocType(s.activeLoc().LocType())
@@ -1198,14 +1237,7 @@ func handleP_OpLoc(s *ScriptState) error {
 // S6v-D1 closed in S6w: gates on PtrProtectedActivePlayer via
 // requireProtectedActivePlayer, matching TS checkedHandler(ProtectedActivePlayer).
 func handleP_OpNpc(s *ScriptState) error {
-	// At this pin TS wraps the command in checkedHandler(ProtectedActivePlayer,
-	// ...) (PlayerOps.ts @9aadcec4): the player's pointer is tested before
-	// anything is popped. What follows — the pops and their checks, then the
-	// entity, read where the handler first uses it — is as written below.
-	if err := requireProtectedActivePlayer(s, "P_OPNPC"); err != nil {
-		return err
-	}
-	// TS order (PlayerOps.ts:406-418 @9aadcec4): op popped and validated,
+	// TS order (PlayerOps.ts P_OPNPC @1d25566c): op popped and validated,
 	// the npc's type read, a quiet return for an npc without that op, then
 	// the player.
 	op := s.PopInt()
@@ -1213,10 +1245,10 @@ func handleP_OpNpc(s *ScriptState) error {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("Invalid opnpc: %d", op) // PlayerOps.ts:409
+		return throwf("Invalid opnpc: %d", op)
 	}
 	if s.activeNpc() == nil {
-		return errNullActiveNpc
+		return errNullActiveNpc()
 	}
 	if s.Configs != nil {
 		nt := s.Configs.NpcType(s.activeNpc().NpcType())
@@ -1313,62 +1345,67 @@ func handlePFindUID(s *ScriptState) error {
 
 	if operand == 0 {
 		s.Self = target
-		s.Pointers |= PtrActivePlayer | PtrProtectedActivePlayer
+		s.Pointers |= PtrActivePlayer
 	} else {
 		s.Self2 = target
-		s.Pointers |= PtrActivePlayer2 | PtrProtectedActivePlayer2
+		s.Pointers |= PtrActivePlayer2
 	}
+	s.GrantProtected(operand != 0)
 	s.PushInt(1)
 	return nil
 }
 
-// handleMidiSong (MIDI_SONG, opcode 2068) plays a MIDI song by name to
-// the active player. Silent no-op if the player has lowMemory set.
-// Mirrors TS PlayerOps.ts:796-804.
+// handleMidiSong (MIDI_SONG) plays a MIDI song by TRACK ID to the
+// active player. Silent no-op if the player has lowMemory set. Mirrors
+// TS PlayerOps.ts:807-816 @2e3bcf43:
 //
-// Pointer gate: require active_player (TS ScriptOpcodePointers.ts:272
-// require: ['active_player']).
+//	[ScriptOpcode.MIDI_SONG]: state => {
+//	    const id = state.popInt();
+//	    const player = state.activePlayer;
+//	    if (player.lowMemory) { return; }
+//	    player.playSong(id);
+//	}
+//
+// A10: id-based — the 244-era name pop + StringNotNull check are gone
+// (names resolve at compile time via ScriptVarType MIDI). The TS handler
+// is a bare function (no checkedHandler), but `state.activePlayer` is a
+// throwing getter — requireActivePlayer mirrors that throw. No id
+// validation (TS pops bare).
 func handleMidiSong(s *ScriptState) error {
-	name := s.PopString()
-	if err := checkStringNotNull(name, "MIDI_SONG"); err != nil {
-		return err
-	}
+	id := s.PopInt()
 	if err := requireActivePlayer(s, "MIDI_SONG"); err != nil {
 		return err
 	}
 	if s.activePlayer().LowMemory() {
 		return nil
 	}
-	s.activePlayer().PlaySong(name)
+	s.activePlayer().PlaySong(id)
 	return nil
 }
 
-// handleMidiJingle (MIDI_JINGLE, opcode 2067) plays a short MIDI jingle
-// by name and delay to the active player. Silent no-op if the player
-// has lowMemory set. Mirrors TS PlayerOps.ts:806-816.
+// handleMidiJingle (MIDI_JINGLE) plays a short MIDI jingle by TRACK ID
+// to the active player. Silent no-op if the player has lowMemory set.
+// Mirrors TS PlayerOps.ts:818-827 @2e3bcf43:
 //
-// Pointer gate: require active_player (TS ScriptOpcodePointers.ts:269
-// require: ['active_player']).
+//	[ScriptOpcode.MIDI_JINGLE]: state => {
+//	    const id = state.popInt();
+//	    const player = state.activePlayer;
+//	    if (player.lowMemory) { return; }
+//	    player.playJingle(id);
+//	}
 //
-// Pop order (top-of-stack first): delay (NumberNotNull), then name
-// (StringNotNull). Matches TS `check(state.popInt(), NumberNotNull)` /
-// `check(state.popString(), StringNotNull)` evaluation order.
+// A10: id-based — the 244-era delay+name pops (NumberNotNull /
+// StringNotNull) are gone; the wire delay now derives server-side from
+// the Midi length cache inside Player.playJingle (Player.ts:1989-1991).
 func handleMidiJingle(s *ScriptState) error {
-	delay := s.PopInt()
-	if err := checkNotNull(delay, "MIDI_JINGLE"); err != nil {
-		return err
-	}
-	name := s.PopString()
-	if err := checkStringNotNull(name, "MIDI_JINGLE"); err != nil {
-		return err
-	}
+	id := s.PopInt()
 	if err := requireActivePlayer(s, "MIDI_JINGLE"); err != nil {
 		return err
 	}
 	if s.activePlayer().LowMemory() {
 		return nil
 	}
-	s.activePlayer().PlayJingle(delay, name)
+	s.activePlayer().PlayJingle(id)
 	return nil
 }
 
@@ -1385,15 +1422,13 @@ func handleMidiJingle(s *ScriptState) error {
 // `[synth, loops, delay]` gets `synth = bottom-most pop`,
 // `delay = first pop`. No check() validation — TS has none.
 func handleSoundSynth(s *ScriptState) error {
-	// TS wraps this command in checkedHandler(ActivePlayer, ...) at this pin
-	// (PlayerOps.ts:469 @9aadcec4): the pointer is tested before anything is
-	// popped.
-	if err := requireActivePlayer(s, "SOUND_SYNTH"); err != nil {
-		return err
-	}
 	delay := s.PopInt()
 	loops := s.PopInt()
 	synth := s.PopInt()
+	// `check(synth, NumberNotNull)` comes before `const player = state.activePlayer`.
+	if err := checkNotNull(synth, "SOUND_SYNTH"); err != nil {
+		return err
+	}
 	if err := requireActivePlayer(s, "SOUND_SYNTH"); err != nil {
 		return err
 	}
@@ -1404,17 +1439,22 @@ func handleSoundSynth(s *ScriptState) error {
 	return nil
 }
 
-// handleHuntAll (HUNTALL, opcode 1004) pops [coord, distance, huntvis]
-// and stores a HuntAll-mode PlayerIterator in s.huntIterator
-// (consumed by HUNTNEXT). Mirrors TS ServerOps.ts:53-61 at pin 9aadcec4.
+// handleHuntAll (HUNTALL, opcode 2031) pops [coord, distance, huntvis]
+// and stores a HuntAll-mode PlayerIterator in s.playerIterator
+// (consumed by HUNTNEXT). Mirrors TS PlayerOps.ts @2e3bcf43 (HUNTALL
+// moved from ServerOps to PlayerOps at the pin-advance; the body is
+// unchanged apart from storing into the typed state.playerIterator):
+//
+//	state.playerIterator = new PlayerHuntAllCommandIterator(World.currentTick, ...);
 //
 // Pop order (top-of-stack first): huntvis, distance, coord.
 // Validation: checkCoord, checkNotNull(distance), checkHuntVis.
 // Nil-PlayerLookup degrades silently (matches NPC_HUNTALL convention).
 //
-// PlayerIterator is equivalent to the PLAYER branch of TS's HuntIterator
-// (ScriptIterators.ts:77-97 at pin 9aadcec4): same descending zone scan,
-// same getAllPlayersSafe, same player-as-src LoS argument order.
+// PlayerIterator is equivalent to TS's PlayerHuntAllCommandIterator
+// (ScriptIterators.ts:174-230 @2e3bcf43, identical scan to the 244
+// HuntIterator PLAYER branch): same descending zone scan, same
+// getAllPlayersSafe, same player-as-src LoS argument order.
 func handleHuntAll(s *ScriptState) error {
 	checkVis := s.PopInt()
 	distance := s.PopInt()
@@ -1434,98 +1474,80 @@ func handleHuntAll(s *ScriptState) error {
 	if s.PlayerLookup == nil {
 		return nil
 	}
-	s.closeHuntIterator() // release the walk being replaced
-	s.huntIterator = NewHuntAllPlayerIterator(
+	s.playerIterator.Close() // release the walk being replaced
+	s.playerIterator = NewHuntAllPlayerIterator(
 		s.PlayerLookup, s.LineValidator, s.World.CurrentTick(),
 		level, x, z, distance, checkVis,
 	)
 	return nil
 }
 
-// handleHuntNext (HUNTNEXT, opcode 1005) advances the active hunt iterator
-// and either sets active_player + pushes 1 on hit, or pushes 0 on
-// miss / nil-iterator. Mirrors TS ServerOps.ts:63-77 at pin 9aadcec4.
-//
-// TS drives next() BEFORE checking instanceof Player (ServerOps.ts:64-73):
-// an exhausted iterator's done-branch pushes 0 regardless of the iterator
-// type; only a YIELDED non-Player value trips the instanceof throw. The
-// old-iterator throw comes from inside next() (see ErrOldIterator).
+// handleHuntNext (HUNTNEXT, opcode 2032) advances the active player
+// iterator and either sets active_player + pushes 1 on hit, or pushes 0
+// on miss / nil-iterator. Mirrors TS PlayerOps.ts @2e3bcf43 (HUNTNEXT
+// consumes the typed state.playerIterator; the instanceof-Player throw
+// is statically unreachable with the typed field, so goscape drops the
+// 244-era NpcIterator arm).
 //
 // Active-player slot is selected by intOperand: 0 → Self + PtrActivePlayer,
 // 1 → Self2 + PtrActivePlayer2.
 //
-// Exhaustion does NOT clear s.huntIterator (iterator_state_pattern.md
+// Exhaustion does NOT clear s.playerIterator (iterator_state_pattern.md
 // element 7). NAI-35-T5.
 func handleHuntNext(s *ScriptState) error {
 	operand := s.Script.IntOperands[s.PC]
 	if operand != 0 && operand != 1 {
 		return fmt.Errorf("invalid intOperand %d", operand)
 	}
-	switch it := s.huntIterator.(type) {
-	case nil:
-		// TS ServerOps.ts:64-68 — nil iterator → !result → push 0.
+	it := s.playerIterator
+	if it == nil {
+		// TS: nil iterator → !result → push 0.
 		s.PushInt(0)
 		return nil
-	case *PlayerIterator:
-		// The stale error comes from inside the scan, only in a later tick
-		// with a valid player still to offer (ScriptIterators.ts:78-81;
-		// ErrOldIterator).
-		p, ok, err := it.Next(s.World.CurrentTick())
-		if err != nil {
-			return err
-		}
-		if !ok {
-			s.PushInt(0)
-			return nil
-		}
-		if operand == 0 {
-			s.Self = p
-			s.Pointers |= PtrActivePlayer
-		} else {
-			s.Self2 = p
-			s.Pointers |= PtrActivePlayer2
-		}
-		s.PushInt(1)
-		return nil
-	case *NpcIterator:
-		// TS drives next() BEFORE the instanceof guard (ServerOps.ts:64-73):
-		// an exhausted iterator pushes 0 (done-branch short-circuits before
-		// instanceof); only a YIELDED wrong-type value trips the throw.
-		_, ok, err := it.Next(s.World.CurrentTick())
-		if err != nil {
-			return err
-		}
-		if !ok {
-			s.PushInt(0)
-			return nil
-		}
-		return errors.New("[ServerOps] huntnext command must result instance of Player.") // TS ServerOps.ts:71
-	default:
-		return fmt.Errorf("unknown hunt iterator type %T", it)
 	}
+	// The stale error comes from inside the scan, only in a later tick with a
+	// valid player still to offer (ScriptIterators.ts:208-210; ErrOldIterator).
+	p, ok, err := it.Next(s.World.CurrentTick())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		s.PushInt(0)
+		return nil
+	}
+	if operand == 0 {
+		s.Self = p
+		s.Pointers |= PtrActivePlayer
+	} else {
+		s.Self2 = p
+		s.Pointers |= PtrActivePlayer2
+	}
+	s.PushInt(1)
+	return nil
 }
 
-// handleHintNpc (HINT_NPC, opcode 2032) sends a HintArrow type=1 wire
-// packet to the active player, pointing at the given NPC. Mirrors TS
-// PlayerOps.ts:963-965 (244 pin):
+// handleHintNpc (HINT_NPC, opcode 2028) sends a HintArrow type=1 wire
+// packet to the active player, pointing at the active NPC. Mirrors TS
+// PlayerOps.ts @2e3bcf43:
 //
-//	state.activePlayer.hintNpc(check(state.popInt(), NumberNotNull))
+//	[ScriptOpcode.HINT_NPC]: state => {
+//	    state.activePlayer.hintNpc(state.activeNpc.nid);
+//	}
 //
-// 244 change: nid is popped from the int stack (was read from activeNpc in
-// 225). requireActiveNpc is gone from this handler (the compiler-side
-// pointer-table entry for HINT_NPC still requires active_npc; do NOT touch
-// opcode_pointers.go). Full HintArrowEncoder coverage: HINT_NPC (type=1,
-// NAI-37 T6), HINT_COORD (type=2..6, NAI-39), HINT_PLAYER (type=10,
-// NAI-39), HINT_STOP (type=-1, NAI-39).
+// 2e3bcf43 (254 pin-advance) reverts the 244-era pop-an-nid form back to
+// the 225 shape: nothing is popped, the nid is read from the active NPC
+// (the pointer row requires active_player + active_npc). Full
+// HintArrowEncoder coverage: HINT_NPC (type=1, NAI-37 T6), HINT_COORD
+// (type=2..6, NAI-39), HINT_PL (type=10, NAI-39), HINT_STOP (type=-1,
+// NAI-39).
 func handleHintNpc(s *ScriptState) error {
 	if err := requireActivePlayer(s, "HINT_NPC"); err != nil {
 		return err
 	}
-	nid := s.PopInt()
-	if err := checkNotNull(nid, "HINT_NPC"); err != nil {
+	if err := requireActiveNpc(s, "HINT_NPC"); err != nil {
 		return err
 	}
-	s.activePlayer().HintNpc(nid)
+	s.activePlayer().HintNpc(s.activeNpc().Nid())
 	return nil
 }
 
@@ -1549,39 +1571,31 @@ func handleHintCoord(s *ScriptState) error {
 	return nil
 }
 
-// handleHintPlayer (HINT_PLAYER, renamed from HINT_PL in 244) sends a
+// handleHintPl (HINT_PL, opcode 2029; was HINT_PLAYER at 43e02957) sends a
 // HintArrow type=10 (PL) wire packet to the active player, pointing at the
-// player identified by the popped uid. Mirrors TS PlayerOps.ts:967-974
-// (244 pin):
+// SECONDARY active player. Mirrors TS PlayerOps.ts @2e3bcf43:
 //
-//	const uid = check(state.popInt(), NumberNotNull)
-//	const player = World.getPlayerByUid(uid)
-//	if (!player) { return }
-//	state.activePlayer.hintPlayer(player.pid)
+//	[ScriptOpcode.HINT_PL]: state => {
+//	    state.activePlayer.hintPlayer(state.activePlayer2.slot);
+//	}
 //
-// 244 change: uid is popped from the int stack and resolved via
-// PlayerLookup; the old activePlayer2 gate is gone. A uid miss is a silent
-// no-op (matching sibling FINDUID nil-PlayerLookup convention). NAI-39.
-func handleHintPlayer(s *ScriptState) error {
-	// Not wrapped in checkedHandler: the uid is popped, validated and looked
-	// up first, and `state.activePlayer` is read only once the target is
-	// found (PlayerOps.ts:967-974 @9aadcec4) — a uid nobody has ends the
-	// command quietly whether or not a player is bound.
-	uid := s.PopInt()
-	if err := checkNotNull(uid, "HINT_PLAYER"); err != nil {
+// 2e3bcf43 (254 pin-advance): the 244-era pop-a-uid + World.getPlayerByUid
+// form is gone — the target comes from the restored ScriptState
+// activePlayer2 getter (ScriptState.ts:223-229 @2e3bcf43), which throws on
+// null; goscape mirrors via requireActivePlayer2 + the operand-inverted
+// activePlayer2() accessor. TS passes player.slot; goscape's Slot() is the
+// same wire identity (pid→slot rename is Task A2). NAI-39.
+func handleHintPl(s *ScriptState) error {
+	// `state.activePlayer.hintPlayer(state.activePlayer2.slot)`: the
+	// operand's player, then the other one; both getters throw the same
+	// 'Attempt to access null active_player'.
+	if err := requireActivePlayer(s, "HINT_PL"); err != nil {
 		return err
 	}
-	if s.PlayerLookup == nil {
-		return nil
+	if s.activePlayer2() == nil {
+		return errNullActivePlayer(ErrNoActivePlayer)
 	}
-	p := s.PlayerLookup.LookupPlayerByUID(uid)
-	if p == nil {
-		return nil // silent miss — TS PlayerOps.ts:970-972
-	}
-	if err := requireActivePlayer(s, "HINT_PLAYER"); err != nil {
-		return err
-	}
-	s.activePlayer().HintPlayer(p.Slot())
+	s.activePlayer().HintPlayer(s.activePlayer2().Slot())
 	return nil
 }
 
@@ -1604,11 +1618,11 @@ func handleHintStop(s *ScriptState) error {
 // does not call check(..., StringNotNull)). Pure stack op — no wire
 // packet, no side effect.
 func handleTextGender(s *ScriptState) error {
+	female := s.PopString()
+	male := s.PopString()
 	if err := requireActivePlayer(s, "TEXT_GENDER"); err != nil {
 		return err
 	}
-	female := s.PopString()
-	male := s.PopString()
 	if s.activePlayer().Gender() == 0 {
 		s.PushString(male)
 	} else {
@@ -1627,19 +1641,12 @@ func handleTextGender(s *ScriptState) error {
 // identical: !objType.op || !objType.op[type] ≡ nil-slice or out-of-bounds
 // or empty-string. NO-OP: guard already aligned with 244.
 func handleP_OpObj(s *ScriptState) error {
-	// At this pin TS wraps the command in checkedHandler(ProtectedActivePlayer,
-	// ...) (PlayerOps.ts @9aadcec4): the player's pointer is tested before
-	// anything is popped. What follows — the pops and their checks, then the
-	// entity, read where the handler first uses it — is as written below.
-	if err := requireProtectedActivePlayer(s, "P_OPOBJ"); err != nil {
-		return err
-	}
 	op := s.PopInt()
 	if err := checkNotNull(op, "P_OPOBJ"); err != nil {
 		return err
 	}
 	if op < 1 || op > 5 {
-		return fmt.Errorf("Invalid opobj: %d", op) // PlayerOps.ts:989
+		return throwf("Invalid opobj: %d", op)
 	}
 	// L17: TS ObjType.get never returns null — it yields a default type (all
 	// ops null) for an unregistered id, so an unknown obj falls through to the
@@ -1665,11 +1672,12 @@ func handleP_OpObj(s *ScriptState) error {
 	return nil
 }
 
-// handleLowMemory (LOWMEMORY, renamed from LOWMEM in 244) pushes 1 if the active
+// handleLowMem (LOWMEM, opcode 2062; the LOWMEMORY name reverted at
+// 2e3bcf43) pushes 1 if the active
 // player's client requested low-memory mode at login, else 0. Mirrors TS
 // PlayerOps.ts:1062-1064: pushes state.activePlayer.lowMemory ? 1 : 0.
-func handleLowMemory(s *ScriptState) error {
-	if err := requireActivePlayer(s, "LOWMEMORY"); err != nil {
+func handleLowMem(s *ScriptState) error {
+	if err := requireActivePlayer(s, "LOWMEM"); err != nil {
 		return err
 	}
 	if s.activePlayer().LowMemory() {
@@ -1687,7 +1695,7 @@ func handleLowMemory(s *ScriptState) error {
 //	state.pushInt(state.activePlayer.busy() || state.activePlayer.loggingOut ? 1 : 0);
 //
 // Gate: ActivePlayer (no Protected requirement). Distinct from BUSY2
-// (opcode 2118) which uses HasInteraction()||HasWaypoints(). The
+// (opcode 2119) which uses HasInteraction()||HasWaypoints(). The
 // loggingOut arm is the conspicuous TS-asymmetry vs BUSY2. NAI-163 B0.
 func handleBusy(s *ScriptState) error {
 	if err := requireActivePlayer(s, "BUSY"); err != nil {
@@ -1701,7 +1709,7 @@ func handleBusy(s *ScriptState) error {
 	return nil
 }
 
-// handleBusy2 (BUSY2, opcode 2118) pushes 1 if the active player has either
+// handleBusy2 (BUSY2, opcode 2119) pushes 1 if the active player has either
 // an interaction target OR queued waypoints, else 0. Mirrors TS
 // PlayerOps.ts:898-900 (https://x.com/JagexAsh/status/1791053667228856563):
 //
@@ -1735,14 +1743,7 @@ func handleBusy2(s *ScriptState) error {
 // check — TS checkedHandler(ProtectedActivePlayer) does not gate ActiveNpc).
 // NAI-120 Bundle 2B.
 func handlePOpNpcT(s *ScriptState) error {
-	// At this pin TS wraps the command in checkedHandler(ProtectedActivePlayer,
-	// ...) (PlayerOps.ts @9aadcec4): the player's pointer is tested before
-	// anything is popped. What follows — the pops and their checks, then the
-	// entity, read where the handler first uses it — is as written below.
-	if err := requireProtectedActivePlayer(s, "P_OPNPCT"); err != nil {
-		return err
-	}
-	// TS (PlayerOps.ts:420-425 @9aadcec4):
+	// TS (PlayerOps.ts P_OPNPCT @1d25566c):
 	//
 	//	const spellId = check(state.popInt(), NumberNotNull);
 	//	state.activePlayer.stopAction();
@@ -1759,7 +1760,7 @@ func handlePOpNpcT(s *ScriptState) error {
 	}
 	s.activePlayer().StopAction()
 	if s.activeNpc() == nil {
-		return errNullActiveNpc
+		return errNullActiveNpc()
 	}
 	s.activePlayer().SetInteractionScriptNpcT(s.activeNpc(), spellCom)
 	return nil
@@ -1784,26 +1785,28 @@ func handlePOpNpcT(s *ScriptState) error {
 // subtracting 1 it must be in [0,4]. Self2-nil is a silent return (TS-faithful).
 // NAI-120 Bundle 2B.
 func handlePOpPlayer(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_OPPLAYER"); err != nil {
-		return err
-	}
 	op := s.PopInt()
 	if err := checkNotNull(op, "P_OPPLAYER"); err != nil {
 		return err
 	}
 	idx := op - 1
 	if idx < 0 || idx >= 5 {
-		return fmt.Errorf("Invalid opplayer: %d", op) // PlayerOps.ts:1006
+		return throwf("Invalid opplayer: %d", op)
 	}
+	// `const target = state._activePlayer2; if (!target) return;` — slot 2
+	// whatever the operand, and before the acting player is read.
 	if s.Self2 == nil {
-		return nil // TS-faithful silent return
+		return nil
+	}
+	if err := requireProtectedActivePlayer(s, "P_OPPLAYER"); err != nil {
+		return err
 	}
 	s.activePlayer().StopAction()
 	s.activePlayer().SetInteractionScriptPlayer(s.Self2, op)
 	return nil
 }
 
-// handleFindHero (FINDHERO, opcode 2119) returns the player with the
+// handleFindHero (FINDHERO, opcode 2120) returns the player with the
 // largest HeroPoints credit on the OPERAND-RESOLVED active player's ledger,
 // binding the result to the raw SECONDARY active-player slot. Pushes 1 on
 // success, 0 if the ledger is empty, the resolved player has logged out, or
@@ -1814,9 +1817,6 @@ func handlePOpPlayer(s *ScriptState) error {
 // DEVIATION-NAI-127-D1: defensive nil-s.World guard (goscape defensive;
 // TS skips this check). Retire per the same condition as NPC_FINDHERO.
 func handleFindHero(s *ScriptState) error {
-	if err := requireActivePlayer(s, "FINDHERO"); err != nil {
-		return err
-	}
 	if s.World == nil {
 		s.PushInt(0)
 		return nil
@@ -1828,9 +1828,12 @@ func handleFindHero(s *ScriptState) error {
 	//
 	// The ledger is keyed by hash64 — TS `heroPoints.findHero()` returns a
 	// hash64 and `World.getPlayerByHash64` resolves it (PlayerOps.ts:
-	// 1133-1139 @9aadcec4). goscape keyed it by the session UID, which
+	// 1204-1210 @1d25566c). goscape keyed it by the session UID, which
 	// contains the slot: a contributor who relogged into another slot lost
 	// their credit, and the kill went to nobody.
+	if err := requireActivePlayer(s, "FINDHERO"); err != nil {
+		return err
+	}
 	hash := s.activePlayer().TopContributor()
 	if hash == 0 {
 		s.PushInt(0)
@@ -1847,7 +1850,7 @@ func handleFindHero(s *ScriptState) error {
 	return nil
 }
 
-// handleBothHeroPoints (BOTH_HEROPOINTS, opcode 2120) credits `damage`
+// handleBothHeroPoints (BOTH_HEROPOINTS, opcode 2121) credits `damage`
 // to the receiving player's HeroPoints ledger, attributed to the
 // sending player's UID. IntOperand selects the swap direction:
 //
@@ -1857,11 +1860,8 @@ func handleFindHero(s *ScriptState) error {
 // Mirrors TS PlayerOps.ts:1156-1167. Returns an error if either slot
 // is nil (TS throws).
 func handleBothHeroPoints(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BOTH_HEROPOINTS"); err != nil {
-		return err
-	}
 	damage := s.PopInt()
-	// TS PlayerOps.ts:1151: `check(state.popInt(), NumberNotNull)`.
+	// TS PlayerOps.ts:1222: `check(state.popInt(), NumberNotNull)`.
 	if err := checkNotNull(damage, "BOTH_HEROPOINTS"); err != nil {
 		return err
 	}
@@ -1873,7 +1873,15 @@ func handleBothHeroPoints(s *ScriptState) error {
 		from, to = s.Self, s.Self2
 	}
 	if from == nil || to == nil {
-		return fmt.Errorf("player is null")
+		// `if (!fromPlayer || !toPlayer) throw new Error('player is null')`
+		// (PlayerOps.ts:1228-1230 @1d25566c): whichever of the two is
+		// missing, in these words — not the activePlayer getter's.
+		return throwAs(ErrNoActivePlayer, "player is null")
+	}
+	if secondary {
+		if err := requireActivePlayer(s, "BOTH_HEROPOINTS"); err != nil {
+			return err
+		}
 	}
 	to.AddHeroPoints(from.Hash64(), damage) // TS: addHero(fromPlayer.hash64, damage)
 	return nil
@@ -1918,13 +1926,13 @@ func handleDamage(s *ScriptState) error {
 }
 
 // handleGender (GENDER, opcode 2025) pushes the active player's
-// gender (0=male, 1=female).
+// gender (0=male, 1=female). Mirrors TS PlayerOps.ts:968-970.
 //
-// TS uses raw `state =>` (PlayerOps.ts:959-961 @9aadcec4): there is no
-// checkedHandler pointer test, but the `state.activePlayer` getter throws
-// 'Attempt to access null active_player' when no player is bound
-// (ScriptState.ts:214-220). goscape dereferenced a nil player there — a Go
-// panic (the former DEVIATION-NAI-127-D2); it now reports the missing player.
+// DEVIATION-NAI-127-D2: TS uses raw `state =>` — there is no pointer
+// gate (no requireActivePlayer). state.activePlayer access is
+// nil-unsafe. Goscape preserves this quirk per ts_asymmetry_dual_pin.
+// Pinned by TestGender_Male/Female (no PtrActivePlayer in fixture).
+// Retire only if upstream TS adds a checkedHandler wrapping.
 func handleGender(s *ScriptState) error {
 	if err := requireActivePlayer(s, "GENDER"); err != nil {
 		return err
@@ -1933,7 +1941,7 @@ func handleGender(s *ScriptState) error {
 	return nil
 }
 
-// handlePlayerMember (PLAYERMEMBER, opcode 2130) pushes 1 if the active
+// handlePlayerMember (PLAYERMEMBER, opcode 2131) pushes 1 if the active
 // player has a members account, else 0. Mirrors TS
 // LostCityRS/Engine-TS/.../PlayerOps.ts:1211-1213 — checkedHandler(ActivePlayer).
 func handlePlayerMember(s *ScriptState) error {
@@ -1958,15 +1966,14 @@ func handlePlayerMember(s *ScriptState) error {
 // DEVIATION-NAI-127-D1: defensive nil-s.World guard (currentTick read
 // requires World).
 func handlePPreventLogout(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_PREVENTLOGOUT"); err != nil {
-		return err
-	}
 	if s.World == nil {
 		return nil
 	}
-	// TS PlayerOps.ts P_PREVENTLOGOUT validates both args — the message with
-	// StringNotNull and the tick count with NumberNotNull (M13: goscape skipped
-	// both). Order mirrors TS: popString/check first, then popInt/check.
+	// `state.activePlayer.preventLogoutMessage = check(state.popString(), StringNotNull)`:
+	// the assignment reads the player before the pop.
+	if err := requireProtectedActivePlayer(s, "P_PREVENTLOGOUT"); err != nil {
+		return err
+	}
 	msg := s.PopString()
 	if err := checkStringNotNull(msg, "P_PREVENTLOGOUT"); err != nil {
 		return err
@@ -1979,7 +1986,7 @@ func handlePPreventLogout(s *ScriptState) error {
 	return nil
 }
 
-// handleAfkEvent (AFK_EVENT, opcode 2113) pushes 1 when the player is
+// handleAfkEvent (AFK_EVENT, opcode 2114) pushes 1 when the player is
 // eligible to receive an AFK-event prompt and clears the eligibility
 // flag. Mirrors TS LostCityRS/Engine-TS/.../PlayerOps.ts:1057-1062:
 //
@@ -2043,29 +2050,60 @@ func handleHealEnergy(s *ScriptState) error {
 	return nil
 }
 
-// handleSetSkinColour (SETSKINCOLOUR) writes the player's skin-colour
-// slot (colors[4]) after a [0, 7] range check. Mirrors TS
-// LostCityRS/Engine-TS/.../PlayerOps.ts:1121-1124:
+// playerColorsLength is the fixed length of the player appearance colors
+// array (TS Player.colors = number[5]; goscape Player.colors [5]int).
+// Consumed by the SETIDKCOLOUR slot bound.
+const playerColorsLength = 5
+
+// playerBodyLength is the fixed length of the player appearance body (the
+// seven identity-kit slots of one gender; TS Player.body).
+const playerBodyLength = 7
+
+// handleSetIdkColour (SETIDKCOLOUR) writes the player's appearance
+// colour slot. dee467c8 (274 pin-advance): replaces SETSKINCOLOUR (which
+// popped a single [0,7]-validated skin value into colors[4]; its
+// SkinColourValid validator was deleted upstream). Mirrors TS
+// PlayerOps.ts:1173-1179 @dee467c8:
 //
-//	const skin = check(state.popInt(), SkinColourValid)
-//	state.activePlayer.colors[4] = skin
+//	const [slot, color] = state.popInts(2);
+//	if (slot > state.activePlayer.colors.length || slot < 0) {
+//	    throw new Error(`Invalid idk slot: ${slot}`);
+//	}
+//	state.activePlayer.colors[slot] = color;
 //
-// Validated via checkSkinColour (TS SkinColourValid, inclusive [0, 7]).
-func handleSetSkinColour(s *ScriptState) error {
-	// Not wrapped in checkedHandler at this pin (PlayerOps.ts:1115-1118
-	// @9aadcec4): the colour is popped and validated, then the player read.
-	skin := s.PopInt()
-	if err := checkSkinColour(skin, "SETSKINCOLOUR"); err != nil {
+// TS quirk preserved: the bound is `slot > length` (not >=), so slot ==
+// 5 passes — TS then appends colors[5], which nothing reads
+// (buildAppearance serializes colors[0..4] only, Player.ts:1395-1397).
+// goscape's colors is a fixed [5]int, so the observably-identical port
+// of slot == 5 is a silent no-op. No colour-value validation (TS pops
+// bare).
+//
+// The active-player guard is goscape defensive (TS handler is bare, but
+// state.activePlayer is a throwing getter; see
+// defensive_gate_doc_comment_label).
+func handleSetIdkColour(s *ScriptState) error {
+	colour := s.PopInt()
+	slot := s.PopInt()
+	// `if (slot > state.activePlayer.colors.length || slot < 0)`: the
+	// player is read by the range test itself.
+	if err := requireActivePlayer(s, "SETIDKCOLOUR"); err != nil {
 		return err
 	}
-	if err := requireActivePlayer(s, "SETSKINCOLOUR"); err != nil {
-		return err
+	if slot > playerColorsLength || slot < 0 {
+		return throwf("Invalid idk slot: %d", slot)
 	}
-	s.activePlayer().SetColorPart(4, skin)
+	// DELIBERATE DIFFERENCE (idk-past-array): the test is `>`, so TS lets
+	// slot == colors.length through and `colors[5] = color` grows the array
+	// by an element nothing reads. goscape's colors are a fixed [5]; the
+	// write is dropped.
+	if slot == playerColorsLength {
+		return nil
+	}
+	s.activePlayer().SetColorPart(slot, colour)
 	return nil
 }
 
-// handleSetGender (SETGENDER, opcode 2121) rewrites the player's body[]
+// handleSetGender (SETGENDER, opcode 2122) rewrites the player's body[]
 // idkit array via gender lookup maps and writes the gender field.
 // Mirrors TS PlayerOps.ts:1104-1118:
 //
@@ -2102,6 +2140,7 @@ func handleSetGender(s *ScriptState) error {
 // Mirrors `state.activePlayer.say(state.popString())` —
 // checkedHandler(ActivePlayer, ...). NAI-160 T1.
 func handleSay(s *ScriptState) error {
+	// `state.activePlayer.say(state.popString())`: the player is read before the pop.
 	if err := requireActivePlayer(s, "SAY"); err != nil {
 		return err
 	}
@@ -2132,6 +2171,7 @@ func handleHeadIconsGet(s *ScriptState) error {
 // Order is pop → check → set so a failed gate leaves headicons untouched
 // (covered by TestHeadIconsSetRejectsNull). NAI-160 T3.
 func handleHeadIconsSet(s *ScriptState) error {
+	// `state.activePlayer.headicons = check(state.popInt(), NumberNotNull)`: the assignment reads the player first.
 	if err := requireActivePlayer(s, "HEADICONS_SET"); err != nil {
 		return err
 	}
@@ -2176,7 +2216,7 @@ func handleGetQueue(s *ScriptState) error {
 
 // handlePOpHeld implements OpPOpHeld (TS P_OPHELD at PlayerOps.ts:381-383).
 // TS-PARITY STUB (final): TS literally `throw new Error('unimplemented')`;
-// goscape returns `errUnimplemented` — both raise at
+// goscape returns errUnimplemented, the same words — both raise at
 // the same point behind the ProtectedActivePlayer gate. No goscape
 // follow-up: the OPHELD1..5/U/T trigger family fires from inv-click
 // PACKET handlers (which set lastItem/lastSlot then dispatch the trigger),
@@ -2184,17 +2224,16 @@ func handleGetQueue(s *ScriptState) error {
 // if upstream TS lands a real body. NAI-161 T6 — deviation
 // NAI-161-D-POPHELD-STUB. See memory `nai164_declined_cohort.md`.
 func handlePOpHeld(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_OPHELD"); err != nil {
-		return err
-	}
+	// `[ScriptOpcode.P_OPHELD]: () => { throw new Error('unimplemented'); }`:
+	// nothing is read, so nothing else can be reported.
 	return errUnimplemented
 }
 
 // handlePOpPlayerT (P_OPPLAYERT). Protected gate. Pops spellId; validates
 // via NumberNotNull. If Self2 absent, silently returns (TS
-// PlayerOps.ts:1124-1126). Otherwise StopAction +
+// PlayerOps.ts:1194-1197). Otherwise StopAction +
 // SetInteractionScriptPlayerT(Self2, spellId). Mirrors TS
-// PlayerOps.ts:1121-1129:
+// PlayerOps.ts:1192-1200:
 //
 //	state.activePlayer.setInteraction(Interaction.SCRIPT, target,
 //	    ServerTriggerType.APPLAYERT, spellId);
@@ -2205,15 +2244,17 @@ func handlePOpHeld(s *ScriptState) error {
 // no APPLAYER<n> trigger matches a component id, so the interaction was
 // cleared instead of running [applayert,<spell>] / [opplayert,<spell>].
 func handlePOpPlayerT(s *ScriptState) error {
-	if err := requireProtectedActivePlayer(s, "P_OPPLAYERT"); err != nil {
-		return err
-	}
 	spellID := s.PopInt()
 	if err := checkNotNull(spellID, "P_OPPLAYERT"); err != nil {
 		return err
 	}
-	if s.Self2 == nil || s.Pointers&PtrActivePlayer2 == 0 {
-		return nil // silent — TS PlayerOps.ts:1130-1132
+	// `const target = state._activePlayer2; if (!target) return;` — before
+	// the acting player is read.
+	if s.Self2 == nil {
+		return nil
+	}
+	if err := requireProtectedActivePlayer(s, "P_OPPLAYERT"); err != nil {
+		return err
 	}
 	s.activePlayer().StopAction()
 	s.activePlayer().SetInteractionScriptPlayerT(s.Self2, spellID)
@@ -2231,15 +2272,8 @@ func handlePOpPlayerT(s *ScriptState) error {
 // skips this check for now. The requireActiveLoc call here is a goscape-only
 // safety guard (NAI-162 B2.6.fixup review).
 func handlePLocMerge(s *ScriptState) error {
-	// At this pin TS wraps the command in checkedHandler(ProtectedActivePlayer,
-	// ...) (PlayerOps.ts @9aadcec4): the player's pointer is tested before
-	// anything is popped. What follows — the pops and their checks, then the
-	// entity, read where the handler first uses it — is as written below.
-	if err := requireProtectedActivePlayer(s, "P_LOCMERGE"); err != nil {
-		return err
-	}
 	if s.World == nil {
-		return fmt.Errorf("no world surface")
+		return errors.New("no world surface")
 	}
 	northWest := s.PopInt()
 	southEast := s.PopInt()
@@ -2267,15 +2301,12 @@ func handlePLocMerge(s *ScriptState) error {
 	return nil
 }
 
-// handleWealthEvent (WEALTH_EVENT, opcode 2128). Pops a string name from
+// handleWealthEvent (WEALTH_EVENT, opcode 2129). Pops a string name from
 // the string stack, then 3 ints (LIFO: value, count, eventType — matching
 // TS popInts(3) → [eventType, count, value]). Resolves the obj via
 // Configs.ObjByName; missing name → id=-1 (mirrors TS `objType?.id`
 // undefined). Calls Self.AddWealthEvent. Mirrors TS PlayerOps.ts:1191-1202.
 func handleWealthEvent(s *ScriptState) error {
-	if err := requireActivePlayer(s, "WEALTH_EVENT"); err != nil {
-		return err
-	}
 	value := s.PopInt()
 	count := s.PopInt()
 	eventType := s.PopInt()
@@ -2286,6 +2317,9 @@ func handleWealthEvent(s *ScriptState) error {
 		if t := s.Configs.ObjByName(name); t != nil {
 			objID = t.ID
 		}
+	}
+	if err := requireActivePlayer(s, "WEALTH_EVENT"); err != nil {
+		return err
 	}
 	s.activePlayer().AddWealthEvent(WealthEvent{
 		EventType:    eventType,
@@ -2302,18 +2336,5 @@ func handleLastLoginInfo(s *ScriptState) error {
 		return err
 	}
 	s.activePlayer().LastLoginInfo()
-	return nil
-}
-
-// handleBufferFull implements BUFFER_FULL (opcode 2009).
-// TS PlayerOps.ts:198-203 — stubs bandwidth soft-limit awareness by pushing
-// 0 ("todo: should we have this yet?"). Preserved upstream posture for
-// the rev-244 pin.
-// https://x.com/JagexAsh/status/1694990340669747261
-func handleBufferFull(s *ScriptState) error {
-	if err := requireActivePlayer(s, "BUFFER_FULL"); err != nil {
-		return err
-	}
-	s.PushInt(0)
 	return nil
 }

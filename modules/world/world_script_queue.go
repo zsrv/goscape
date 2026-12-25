@@ -4,75 +4,67 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// worldScriptQueueEntry is one suspended script awaiting its
-// world-tick wakeup. delay decrements each tick by processWorldQueue;
-// when it reaches 0 the script is removed and ScriptRunner.Execute
-// is called via resumeOrFinishWorld, which dispatches the post-execute
-// state.
+// worldScriptQueueEntry is one suspended script and the tick it runs on — TS
+// WorldQueue (WorldQueue.ts @fba2f4a3).
 type worldScriptQueueEntry struct {
 	script *script.ScriptState
-	delay  int
+	// executionTick is the first world tick processWorldQueue may run the
+	// script on.
+	executionTick int
 	// seq is the entry's identity for linkListWalk (assigned on first sight).
 	seq uint64
 }
 
-// EnqueueWorldScript appends a script to the world-script queue with
-// the given wakeup-tick countdown. Called by:
-//   - resumeOrFinish (player path, T10) when a player-bound script
-//     returned WorldSuspended; the caller pops the wakeup-tick from
-//     the script's int stack and passes it as delay.
-//   - resumeOrFinishNpc (npc path, T11) — symmetric.
-//   - processWorldQueue (world self-loop via resumeOrFinishWorld, T12)
-//     when a world-queued script re-suspends with WorldSuspended.
+// EnqueueWorldScript queues a script to run `delay + 1` ticks from now. Called
+// by:
+//   - resumeOrFinish (player path) when a player-bound script returned
+//     WorldSuspended; the caller pops the delay off the script's int stack.
+//   - resumeOrFinishNpc (npc path), the same.
+//   - processWorldQueue (through resumeOrFinishWorld) when a world-queued
+//     script suspends itself with world_delay again.
 //
-// Mirrors TS World.enqueueScript at World.ts:1238-1240 — stored delay
-// is user-delay + 1 so that processWorldQueue's post-decrement (capture
-// current, decrement, check captured>0) fires at the TS-canonical tick.
-// For user world_delay N this means the entry fires on the (N+2)-th
-// processWorldQueue call after enqueue (delay=0 fires on the 2nd call).
+// TS World.enqueueScript (World.ts:1307-1309 @fba2f4a3):
+//
+//	this.queue.addTail(new WorldQueue(script, this.currentTick + delay + 1));
 func (s *Server) EnqueueWorldScript(state *script.ScriptState, delay int) {
 	s.worldScriptQueue = append(s.worldScriptQueue, worldScriptQueueEntry{
-		script: state,
-		delay:  delay + 1, // mirror TS World.enqueueScript at World.ts:1239
+		script:        state,
+		executionTick: s.currentTick + delay + 1,
 	})
 }
 
-// processWorldQueue drains ready entries from s.worldScriptQueue, firing each
-// via fireWorldScript (script.Execute through resumeOrFinishWorld) and
-// dispatching the post-execute state. TS World.processWorld (World.ts:561-588
-// @9aadcec4):
+// processWorldQueue runs the entries of s.worldScriptQueue whose tick has come,
+// each via fireWorldScript (script.Execute through resumeOrFinishWorld), and
+// dispatches the post-execute state. TS World.processWorld (World.ts:545-575
+// @fba2f4a3):
 //
-//	for (let request = this.queue.head(); request; request = this.queue.next()) {
-//	    const delay = request.delay--;
-//	    if (delay > 0) continue;
+//	for (const request of this.queue.all()) {
+//	    if (this.currentTick < request.executionTick) {
+//	        continue;
+//	    }
 //	    const state = ScriptRunner.execute(request.script);
 //	    request.unlink();
 //	    if (state === ScriptState.WORLD_SUSPENDED)
-//	        this.enqueueScript(script, script.popInt());   // addTail, delay+1
+//	        this.enqueueScript(script, script.popInt());   // addTail, tick + delay + 1
 //	    ...
 //	}
 //
+// The entry carries the tick it runs on, so world_delay(N) always means "N + 1
+// ticks from the tick that queued it", whoever queued it and wherever it sits
+// in the queue. Until upstream's sync of 2026-12-12 it carried a countdown that
+// every pass decremented, which made the wait one tick longer for a script
+// queued after the pass (from a player's or npc's turn) and for one that
+// re-queued itself as the last entry: a world_delay(0) loop alone in the queue
+// ran every second tick, and with another entry behind it every tick.
+//
 // The queue is a LinkList and the loop has LinkList cursor semantics
-// (linkListWalk): the successor of an entry is read BEFORE its script runs.
-// So a script that suspends itself again with world_delay(0) is re-queued at
-// the tail, and
-//
-//   - when it was the LAST entry, the new entry is not reached in this pass:
-//     its delay of 1 is first counted down on the next tick and it runs the
-//     tick after — every second tick;
-//   - when another entry followed it, the walk carries on, reaches the new
-//     entry in the same pass and counts its delay down at once, so it runs on
-//     the very next tick.
-//
-// goscape walked the live slice by index, which is the second case always: a
-// world_delay(0) loop ran every tick even when it was alone in the queue.
-// Seen in the whole-server comparison as [ai_timer,iban]'s eight rounds of
-// bolts (one world_delay(0) apart) landing on ticks 11,12,13,… where
-// Engine-TS ran them on 11,12,14,16,18.
+// (linkListWalk): the successor of an entry is read BEFORE its script runs, so
+// a script that re-queues itself may be reached again in the same pass. That is
+// harmless now, because its tick is always a later one.
 //
 // Fire-then-remove-on-clean: an entry is removed only after a non-panicking
 // fire. On a panic the entry is LEFT queued so it retries next tick. This
-// mirrors TS World.ts:567-584, where request.unlink() runs AFTER
+// mirrors TS World.ts:542-558, where request.unlink() runs AFTER
 // ScriptRunner.execute and a throw skips the unlink. Normal script errors are
 // caught INSIDE execute (→ ABORTED → resumeOrFinishWorld returns cleanly →
 // removed here); only a genuine Go panic takes the retry path. ARCH-1
@@ -80,15 +72,8 @@ func (s *Server) EnqueueWorldScript(state *script.ScriptState, delay int) {
 func (s *Server) processWorldQueue() {
 	seq := func(e *worldScriptQueueEntry) *uint64 { return &e.seq }
 	all := func(*worldScriptQueueEntry) bool { return true }
-	// cursorLost is nil: the walk is a bare head()/next() loop at this pin,
-	// but nothing a script can do iterates World.queue again, so its one
-	// cursor is never clobbered by the body.
-	linkListWalk(&s.worldScriptQueue, seq, all, nil, func(entry *worldScriptQueueEntry, _ bool) {
-		// POST-decrement: capture current, then decrement. Mirrors TS
-		// World.processWorld at World.ts:562 (`const delay = request.delay--`).
-		delay := entry.delay
-		entry.delay--
-		if delay > 0 {
+	linkListWalk(&s.worldScriptQueue, seq, all, func(entry *worldScriptQueueEntry, _ bool) {
+		if s.currentTick < entry.executionTick {
 			return
 		}
 		// entry points into the slice the fire is about to append to: take

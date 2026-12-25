@@ -16,6 +16,106 @@ import (
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
+// captureEmitter records emitted PlayerInputEnvelopes for assertions.
+type captureEmitter struct {
+	mu   sync.Mutex
+	envs []*eventspb.PlayerInputEnvelope
+}
+
+func (c *captureEmitter) EmitAuth(*eventspb.AuthEnvelope)   {}
+func (c *captureEmitter) EmitWorld(*eventspb.WorldEnvelope) {}
+func (c *captureEmitter) EmitPlayerInput(env *eventspb.PlayerInputEnvelope) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.envs = append(c.envs, env)
+}
+func (c *captureEmitter) EmitWealth(*eventspb.WealthEnvelope) {}
+
+func (c *captureEmitter) snapshot() []*eventspb.PlayerInputEnvelope {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]*eventspb.PlayerInputEnvelope(nil), c.envs...)
+}
+
+// TestPrivateMessage_EmitsPrivateChatEvent pins the Kafka-only PM
+// record (spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md):
+// a delivered PM emits exactly one PlayerInputEnvelope{PrivateChatEvent}
+// keyed by the RESOLVED account ids (TS FriendServer.ts:266-284 resolve
+// step), with the request's coord and text; no private_chat row exists.
+func TestPrivateMessage_EmitsPrivateChatEvent(t *testing.T) {
+	cap := &captureEmitter{}
+	telemetry.Set(cap)
+	t.Cleanup(telemetry.Reset)
+
+	h := newTestHandler(t)
+	fromID := seedAccount(t, h.repos.db, 0xAAAA)
+	toID := seedAccount(t, h.repos.db, 0xBBBB)
+
+	if _, err := h.PrivateMessage(t.Context(), &friendspb.PrivateMessageRequest{
+		WorldId:          7,
+		Profile:          "main",
+		Username37:       0xAAAA,
+		TargetUsername37: 0xBBBB,
+		StaffLvl:         0,
+		PmId:             1,
+		Chat:             "hi there",
+		Coord:            12345,
+	}); err != nil {
+		t.Fatalf("PrivateMessage: %v", err)
+	}
+
+	envs := cap.snapshot()
+	if len(envs) != 1 {
+		t.Fatalf("emitted %d envelopes, want 1", len(envs))
+	}
+	env := envs[0]
+	pc := env.GetPrivateChat()
+	if pc == nil {
+		t.Fatalf("payload = %T, want PrivateChat", env.Payload)
+	}
+	if env.AccountId != fromID {
+		t.Errorf("AccountId = %d, want %d (resolved sender)", env.AccountId, fromID)
+	}
+	if env.WorldId != 7 {
+		t.Errorf("WorldId = %d, want 7", env.WorldId)
+	}
+	if pc.RecipientAccountId != toID {
+		t.Errorf("RecipientAccountId = %d, want %d", pc.RecipientAccountId, toID)
+	}
+	if pc.Text != "hi there" {
+		t.Errorf("Text = %q, want %q", pc.Text, "hi there")
+	}
+	if pc.Coord != 12345 {
+		t.Errorf("Coord = %d, want 12345", pc.Coord)
+	}
+}
+
+// TestPrivateMessage_MissingAccount_NoEmit pins that the TS silent-drop
+// (FriendServer.ts:266-284: either endpoint unresolvable → no insert,
+// no delivery, successful result) also means NO event: an undelivered
+// PM leaves no record anywhere.
+func TestPrivateMessage_MissingAccount_NoEmit(t *testing.T) {
+	cap := &captureEmitter{}
+	telemetry.Set(cap)
+	t.Cleanup(telemetry.Reset)
+
+	h := newTestHandler(t)
+	seedAccount(t, h.repos.db, 0xAAAA) // recipient 0xBBBB deliberately absent
+
+	if _, err := h.PrivateMessage(t.Context(), &friendspb.PrivateMessageRequest{
+		WorldId:          1,
+		Profile:          "main",
+		Username37:       0xAAAA,
+		TargetUsername37: 0xBBBB,
+		Chat:             "hi",
+	}); err != nil {
+		t.Fatalf("PrivateMessage: %v (silent drop must return success)", err)
+	}
+	if n := len(cap.snapshot()); n != 0 {
+		t.Errorf("emitted %d envelopes, want 0 (silent drop)", n)
+	}
+}
+
 // nameToBase37 is a slice-5a-test-only convenience for inline username
 // literals. The handler's RELAY_* methods are username-agnostic at the
 // routing layer; the value is opaque uint64.
@@ -31,6 +131,7 @@ func newTestHandler(t *testing.T) *handler {
 		subs:  newSubscriptions(log),
 		cfg: Config{
 			WorldPlayerLimit: 10,
+			Profile:          "main",
 		},
 		log: log,
 	}
@@ -50,19 +151,27 @@ func TestHandler_WorldConnect_OK(t *testing.T) {
 	}
 }
 
-// TestHandler_WorldConnect_AnyProfileAccepted verifies that TS 244 removed
-// the server-side profile-mismatch reject: any profile string is accepted.
-// The 225 server gated WorldConnect on a configured NodeProfile; TS 244
-// removed that field and the server accepts any profile string (verified at
-// FriendServer.ts:92-103, pin 9aadcec4).
-func TestHandler_WorldConnect_AnyProfileAccepted(t *testing.T) {
+// TestHandler_WorldConnect_ProfileGate RE-PINNED at 2e3bcf43: the
+// single-profile server rejects any WORLD_CONNECT whose profile differs
+// from the configured one (TS FriendServer.ts:104-108 socket.close()
+// + console.error; goscape → FailedPrecondition). Only the configured
+// profile ("main" in the fixture) is accepted. (244 accepted any
+// profile string into per-profile repositories — that posture is gone.)
+func TestHandler_WorldConnect_ProfileGate(t *testing.T) {
 	h := newTestHandler(t)
-	for _, profile := range []string{"main", "beta", "dev", ""} {
-		if _, err := h.WorldConnect(t.Context(), &friendspb.WorldConnectRequest{
+	if _, err := h.WorldConnect(t.Context(), &friendspb.WorldConnectRequest{
+		WorldId: 1,
+		Profile: "main",
+	}); err != nil {
+		t.Errorf("WorldConnect profile \"main\": got error %v, want nil", err)
+	}
+	for _, profile := range []string{"beta", "dev", ""} {
+		_, err := h.WorldConnect(t.Context(), &friendspb.WorldConnectRequest{
 			WorldId: 1,
 			Profile: profile,
-		}); err != nil {
-			t.Errorf("WorldConnect profile %q: got error %v, want nil", profile, err)
+		})
+		if status.Code(err) != codes.FailedPrecondition {
+			t.Errorf("WorldConnect profile %q: got %v, want FailedPrecondition (single-profile gate @2e3bcf43)", profile, err)
 		}
 	}
 }
@@ -291,115 +400,15 @@ func TestHandler_IgnorelistDel_RemovesEntry(t *testing.T) {
 	}
 }
 
-// captureEmitter records emitted PlayerInputEnvelopes for assertions.
-type captureEmitter struct {
-	mu   sync.Mutex
-	envs []*eventspb.PlayerInputEnvelope
-}
-
-func (c *captureEmitter) EmitAuth(*eventspb.AuthEnvelope)   {}
-func (c *captureEmitter) EmitWorld(*eventspb.WorldEnvelope) {}
-func (c *captureEmitter) EmitPlayerInput(env *eventspb.PlayerInputEnvelope) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.envs = append(c.envs, env)
-}
-func (c *captureEmitter) EmitWealth(*eventspb.WealthEnvelope) {}
-
-func (c *captureEmitter) snapshot() []*eventspb.PlayerInputEnvelope {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]*eventspb.PlayerInputEnvelope(nil), c.envs...)
-}
-
-// TestPrivateMessage_EmitsPrivateChatEvent pins the Kafka-only PM
-// record (spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md):
-// a delivered PM emits exactly one PlayerInputEnvelope{PrivateChatEvent}
-// keyed by the RESOLVED account ids (TS FriendServer.ts:275-276 @9aadcec4
-// resolve step), with the request's coord and text; no private_chat row
-// exists.
-func TestPrivateMessage_EmitsPrivateChatEvent(t *testing.T) {
-	cap := &captureEmitter{}
-	telemetry.Set(cap)
-	t.Cleanup(telemetry.Reset)
-
-	h := newTestHandler(t)
-	fromID := seedAccount(t, h.repos.db, 0xAAAA)
-	toID := seedAccount(t, h.repos.db, 0xBBBB)
-
-	if _, err := h.PrivateMessage(t.Context(), &friendspb.PrivateMessageRequest{
-		WorldId:          7,
-		Profile:          "main",
-		Username37:       0xAAAA,
-		TargetUsername37: 0xBBBB,
-		StaffLvl:         0,
-		PmId:             1,
-		Chat:             "hi there",
-		Coord:            12345,
-	}); err != nil {
-		t.Fatalf("PrivateMessage: %v", err)
-	}
-
-	envs := cap.snapshot()
-	if len(envs) != 1 {
-		t.Fatalf("emitted %d envelopes, want 1", len(envs))
-	}
-	env := envs[0]
-	pc := env.GetPrivateChat()
-	if pc == nil {
-		t.Fatalf("payload = %T, want PrivateChat", env.Payload)
-	}
-	if env.AccountId != fromID {
-		t.Errorf("AccountId = %d, want %d (resolved sender)", env.AccountId, fromID)
-	}
-	if env.WorldId != 7 {
-		t.Errorf("WorldId = %d, want 7", env.WorldId)
-	}
-	if pc.RecipientAccountId != toID {
-		t.Errorf("RecipientAccountId = %d, want %d", pc.RecipientAccountId, toID)
-	}
-	if pc.Text != "hi there" {
-		t.Errorf("Text = %q, want %q", pc.Text, "hi there")
-	}
-	if pc.Coord != 12345 {
-		t.Errorf("Coord = %d, want 12345", pc.Coord)
-	}
-}
-
-// TestPrivateMessage_MissingAccount_NoEmit pins that the TS silent-drop
-// (FriendServer.ts:275-276 @9aadcec4: either endpoint unresolvable → no
-// insert, no delivery, successful result) also means NO event: an
-// undelivered PM leaves no record anywhere.
-func TestPrivateMessage_MissingAccount_NoEmit(t *testing.T) {
-	cap := &captureEmitter{}
-	telemetry.Set(cap)
-	t.Cleanup(telemetry.Reset)
-
-	h := newTestHandler(t)
-	seedAccount(t, h.repos.db, 0xAAAA) // recipient 0xBBBB deliberately absent
-
-	if _, err := h.PrivateMessage(t.Context(), &friendspb.PrivateMessageRequest{
-		WorldId:          1,
-		Profile:          "main",
-		Username37:       0xAAAA,
-		TargetUsername37: 0xBBBB,
-		Chat:             "hi",
-	}); err != nil {
-		t.Fatalf("PrivateMessage: %v (silent drop must return success)", err)
-	}
-	if n := len(cap.snapshot()); n != 0 {
-		t.Errorf("emitted %d envelopes, want 0 (silent drop)", n)
-	}
-}
-
 // TestPrivateMessage_NoSubscription pins TS-faithful silent-drop on
 // absent recipient subscription. Mirrors FriendServer.ts:482-484
 // (`if (!socket) return Promise.resolve()`). The registry's send method
 // implements the no-op (subscriptions.go:85-87).
 func TestPrivateMessage_NoSubscription(t *testing.T) {
 	h := newTestHandler(t)
-	// Both endpoints need accounts under the TS 9aadcec4 re-key —
-	// ResolvePrivateMessageEndpoints resolves from/to against the central database.
+	// Both endpoints need accounts under the TS 274 re-key —
+	// ResolvePrivateMessageEndpoints resolves from/to against the
+	// central database.
 	seedAccount(t, h.repos.db, 0xAAAA)
 	seedAccount(t, h.repos.db, 0xBBBB)
 	// No SubscribeUpdates call for the target — registry is empty for
@@ -461,7 +470,7 @@ func TestSubscribeUpdates_InitialSnapshots(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 100, 0, 0)
@@ -510,7 +519,7 @@ func TestPlayerLogin_BroadcastsToFollowers(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 100)
@@ -567,7 +576,7 @@ func TestBroadcast_ChatModeOffHidesWorld(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 100)
@@ -612,7 +621,7 @@ func TestPlayerLogout_BroadcastsZeroWorld(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 100)
@@ -655,7 +664,7 @@ func TestFriendlistAdd_AdderGetsTargetWorldAndFollowersBroadcast(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 50)
@@ -727,7 +736,7 @@ func TestPrivateMessage_DeliveredToRecipient(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 200, 0, 0) // recipient online so the subscription can attach
@@ -790,7 +799,7 @@ func TestPrivateMessage_CrossWorld(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.InitializeWorld(20, 100)
@@ -852,7 +861,7 @@ func TestHandler_PrivateMessage_EmitsBeforeSending(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 200, 0, 0) // recipient online
@@ -884,7 +893,8 @@ func TestHandler_PrivateMessage_EmitsBeforeSending(t *testing.T) {
 		t.Fatalf("PrivateMessage: %v", err)
 	}
 
-	// Emission
+	// Emission — TS 274 re-key: the event is keyed by resolved account
+	// ids (AccountId, RecipientAccountId), not raw username37s.
 	envs := cap.snapshot()
 	if len(envs) != 1 {
 		t.Fatalf("emitted %d envelopes, want 1", len(envs))
@@ -909,25 +919,27 @@ func TestHandler_PrivateMessage_EmitsBeforeSending(t *testing.T) {
 	}
 }
 
-// TestHandler_PrivateMessage_ResolveErrorBlocksSend pins that a SQL
-// failure during endpoint resolution returns codes.Internal AND does
-// not deliver the PM. Forces the failure by closing the *sql.DB after
-// the initial-snapshot reads complete. Mirrors the TS thrown-await
-// pattern.
+// TestHandler_PrivateMessage_ResolveErrorBlocksSend pins that a
+// ResolvePrivateMessageEndpoints failure (of any kind, not just
+// errAccountMissing) returns codes.Internal AND does not deliver the
+// PM. Forces the failure by closing the *gamedb.DB after the
+// initial-snapshot reads complete. Mirrors the TS thrown-await pattern.
 func TestHandler_PrivateMessage_ResolveErrorBlocksSend(t *testing.T) {
 	db := createTestDB(t)
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 200, 0, 0)
-	// Seed both endpoints so ResolvePrivateMessageEndpoints would
-	// otherwise succeed. db.Close() below fails the very first query it
+	// Seed both endpoints so ResolvePrivateMessageEndpoints' account
+	// resolution would otherwise succeed. Note that db.Close() below
+	// still fails the very first query ResolvePrivateMessageEndpoints
 	// issues — resolving `from`'s account id; the point of this test is
-	// that a non-errAccountMissing failure anywhere in resolution still
-	// maps to codes.Internal.
+	// that a non-errAccountMissing failure anywhere in
+	// ResolvePrivateMessageEndpoints still maps to codes.Internal,
+	// regardless of which query trips it.
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 200)
 
@@ -945,10 +957,10 @@ func TestHandler_PrivateMessage_ResolveErrorBlocksSend(t *testing.T) {
 	stream.recvWithin(t, 2*time.Second)
 	stream.recvWithin(t, 2*time.Second)
 
-	// Force a resolution failure: close the underlying *gamedb.DB.
-	// The subscriber goroutine is now in select{} waiting for new
-	// updates; it doesn't query the DB until something arrives on its
-	// channel.
+	// Force a ResolvePrivateMessageEndpoints failure: close the
+	// underlying *gamedb.DB. The subscriber goroutine is now in select{}
+	// waiting for new updates; it doesn't query the DB until something
+	// arrives on its channel.
 	if err := db.Close(); err != nil {
 		t.Fatalf("db.Close: %v", err)
 	}
@@ -972,21 +984,20 @@ func TestHandler_PrivateMessage_ResolveErrorBlocksSend(t *testing.T) {
 	// poll — recvWithin would t.Fatal on timeout.
 	select {
 	case u := <-stream.out:
-		t.Fatalf("unexpected delivery after insert error: %T", u.Update)
+		t.Fatalf("unexpected delivery after ResolvePrivateMessageEndpoints error: %T", u.Update)
 	case <-time.After(200 * time.Millisecond):
 		// expected: nothing arrives
 	}
 }
 
-// TestPrivateMessage_MissingTarget_DroppedSilently pins the TS 9aadcec4
-// re-key's restored account-existence check (TS FriendServer.ts:275-276
-// @9aadcec4: executeTakeFirstOrThrow on either endpoint throws, the
-// outer catch swallows it — no record, no delivery, socket stays
-// healthy). goscape: the RPC succeeds, no PrivateChatEvent is emitted
-// (chat is Kafka-only, spec
-// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md), and
-// nothing is delivered to the target's stream, even though the target is
-// subscribed and would otherwise receive it.
+// TestPrivateMessage_MissingTarget_DroppedSilently pins the TS 274
+// re-key's restored account-existence check (TS FriendServer.ts:270-284:
+// executeTakeFirstOrThrow on either endpoint throws, the outer catch
+// swallows it — no insert, no delivery, socket stays healthy). goscape:
+// the RPC succeeds, no PrivateChatEvent is emitted (chat is Kafka-only,
+// spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md),
+// and nothing is delivered to the target's stream, even though the
+// target is subscribed and would otherwise receive it.
 func TestPrivateMessage_MissingTarget_DroppedSilently(t *testing.T) {
 	cap := &captureEmitter{}
 	telemetry.Set(cap)
@@ -996,7 +1007,7 @@ func TestPrivateMessage_MissingTarget_DroppedSilently(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 1) // sender exists; target 2 does not
@@ -1022,7 +1033,7 @@ func TestPrivateMessage_MissingTarget_DroppedSilently(t *testing.T) {
 	}
 
 	if n := len(cap.snapshot()); n != 0 {
-		t.Errorf("emitted %d envelopes, want 0 (silent drop leaves no record)", n)
+		t.Errorf("emitted %d envelopes, want 0 (silent drop)", n)
 	}
 
 	// No delivery should land on the target's stream. Short non-fatal
@@ -1035,13 +1046,13 @@ func TestPrivateMessage_MissingTarget_DroppedSilently(t *testing.T) {
 	}
 }
 
-// TestPrivateMessage_BothExist_EmittedAndDelivered dual-pins the
+// TestPrivateMessage_BothExist_PersistedAndDelivered dual-pins the
 // presence side of TestPrivateMessage_MissingTarget_DroppedSilently:
-// when both endpoints resolve, the PM emits exactly one PrivateChatEvent
-// (chat is Kafka-only, spec
-// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md) and is
+// when both endpoints resolve, the PM is still emitted as a
+// PrivateChatEvent (chat is Kafka-only, spec
+// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md) and
 // delivered to the target's stream.
-func TestPrivateMessage_BothExist_EmittedAndDelivered(t *testing.T) {
+func TestPrivateMessage_BothExist_PersistedAndDelivered(t *testing.T) {
 	cap := &captureEmitter{}
 	telemetry.Set(cap)
 	t.Cleanup(telemetry.Reset)
@@ -1050,7 +1061,7 @@ func TestPrivateMessage_BothExist_EmittedAndDelivered(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	cfg := Config{WorldPlayerLimit: 100}
+	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
 	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 1)
@@ -1074,9 +1085,8 @@ func TestPrivateMessage_BothExist_EmittedAndDelivered(t *testing.T) {
 		t.Fatalf("PrivateMessage: %v", err)
 	}
 
-	envs := cap.snapshot()
-	if len(envs) != 1 || envs[0].GetPrivateChat() == nil {
-		t.Fatalf("PrivateChatEvent emissions: got %d, want 1", len(envs))
+	if n := len(cap.snapshot()); n != 1 {
+		t.Errorf("emitted %d envelopes, want 1", n)
 	}
 
 	u := stream.recvWithin(t, 2*time.Second)
@@ -1317,7 +1327,7 @@ func newTestHandlerWithWorldSubs(t *testing.T) (*handler, *subscriptions, *world
 		repos:     repos,
 		subs:      subs,
 		worldSubs: worldSubs,
-		cfg:       Config{WorldPlayerLimit: 2000},
+		cfg:       Config{WorldPlayerLimit: 2000, Profile: "main"},
 		log:       log,
 	}
 	return h, subs, worldSubs
@@ -1375,42 +1385,37 @@ func waitFor(t *testing.T, cond func() bool) {
 	t.Fatal("waitFor: condition not met within 2s")
 }
 
-// TestMultiProfile_WorldIsolation pins the 244 multi-profile server
-// (FriendServer.ts:61-75 repositories[profile] +
-// socketByWorld[profile][world]): the same world id under two profiles
-// is two independent registries — registration, presence, and the
-// player cap are all profile-scoped, and the WorldConnect
-// profile-mismatch reject is GONE (TS deleted it at 244).
-func TestMultiProfile_WorldIsolation(t *testing.T) {
-	h := newTestHandler(t)
-	for _, profile := range []string{"main", "beta"} {
-		if _, err := h.WorldConnect(t.Context(), &friendspb.WorldConnectRequest{
-			WorldId: 1, Profile: profile,
-		}); err != nil {
-			t.Fatalf("WorldConnect %s: %v", profile, err)
-		}
-	}
-	for _, profile := range []string{"main", "beta"} {
-		resp, err := h.PlayerLogin(t.Context(), &friendspb.PlayerLoginRequest{
-			WorldId: 1, Profile: profile, Username37: 0xB0B,
-		})
-		if err != nil || !resp.Accepted {
-			t.Fatalf("PlayerLogin %s: %v / %v", profile, resp, err)
-		}
-	}
-	if _, err := h.PlayerLogout(t.Context(), &friendspb.PlayerLogoutRequest{
-		WorldId: 1, Profile: "beta", Username37: 0xB0B,
+// TestSingleProfile_WorldConnectRejectsMismatch pins the 254-pin
+// single-profile server (TS FriendServer @2e3bcf43:
+// `private profile: string = Environment.NODE_PROFILE` + one
+// `repository`): a WORLD_CONNECT with a different profile is REJECTED
+// (TS socket.close() + console.error at FriendServer.ts:104-108 —
+// goscape maps it to a FailedPrecondition gRPC error), and all other
+// routing uses the configured profile. (Replaces the 244 multi-profile
+// TestMultiProfile_WorldIsolation pin — repositories[profile] is gone.)
+func TestSingleProfile_WorldConnectRejectsMismatch(t *testing.T) {
+	h := newTestHandler(t) // configured profile "main"
+	if _, err := h.WorldConnect(t.Context(), &friendspb.WorldConnectRequest{
+		WorldId: 1, Profile: "main",
 	}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("WorldConnect main: %v", err)
+	}
+	_, err := h.WorldConnect(t.Context(), &friendspb.WorldConnectRequest{
+		WorldId: 1, Profile: "beta",
+	})
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("WorldConnect beta: got err %v, want FailedPrecondition (TS profile-mismatch close @2e3bcf43)", err)
+	}
+
+	// Non-WorldConnect RPCs route by the CONFIGURED profile regardless of
+	// the request field (TS messages no longer carry profile at the pin).
+	resp, err := h.PlayerLogin(t.Context(), &friendspb.PlayerLoginRequest{
+		WorldId: 1, Profile: "beta", Username37: 0xB0B,
+	})
+	if err != nil || !resp.Accepted {
+		t.Fatalf("PlayerLogin: %v / %v", resp, err)
 	}
 	if got := h.repos.get("main").GetWorld(0xB0B); got != 1 {
-		t.Errorf("main presence after beta logout: world %d, want 1", got)
-	}
-	if got := h.repos.get("beta").GetWorld(0xB0B); got != 0 {
-		t.Errorf("beta presence after beta logout: world %d, want 0", got)
+		t.Errorf("main presence: world %d, want 1 (routing must use the configured profile)", got)
 	}
 }
-
-// (public_chat audit handler tests retired — chat is Kafka-only, spec
-// docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md; the
-// PublicMessage RPC no longer exists.)

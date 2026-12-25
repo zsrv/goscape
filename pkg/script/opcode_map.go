@@ -2,15 +2,17 @@ package script
 
 // ScriptOpcodeMap maps uppercase opcode name → Opcode value. Mirrors TS
 // ScriptOpcodeMap (src/engine/script/ScriptOpcode.ts, map section at pin
-// 9aadcec4). Consumed by the bytecode compiler's allCommands construction
-// in pkg/pack/compiler (NAI-202 runServerCompiler).
+// 2e3bcf43, 396 entries). Consumed by the bytecode compiler's allCommands
+// construction in pkg/pack/compiler (NAI-202 runServerCompiler).
 //
-// 244 changes vs 225: HUNTALL/HUNTNEXT moved to server block (1004–1005);
-// SPLIT_*/STRUCT_PARAM moved to server block; new server ops (1030–1034);
-// player block renumbered; BAS_* rename family; HINT_PLAYER/LOWMEMORY
-// renames; IF_SETRECOL/STAT_TOTAL/MAP_LIVE/PUSH_VARBIT/POP_VARBIT removed;
-// new player ops (BUFFER_FULL, IF_MULTIZONE, IF_OPENOVERLAY, etc.);
-// NPC block renumbered; inv block renumbered; MAP_LAST* debug ops added.
+// 254 pin-advance (43e02957 → 2e3bcf43): enum regen 418→396, 231 values
+// moved. Renames: BAS_READYANIM/RUNNING/TURNONSPOT/WALK_{B,F,L,R} →
+// READYANIM/RUNANIM/TURNANIM/WALKANIM{_B,,_L,_R}; HINT_PLAYER→HINT_PL;
+// LOWMEMORY→LOWMEM; IF_SETRESUMEBUTTONS→IF_ADDRESUMEBUTTON. Added:
+// MAP_LIVE (1011), MIDI_LENGTH (1022). Removed: NPCCOUNT/ZONECOUNT/
+// LOCCOUNT/OBJCOUNT, BUFFER_FULL, IF_MULTIZONE, PLAYER_FINDALLZONE,
+// PLAYER_FINDNEXT, IF_OPENMAINOVERLAY, LAST_COORD, NPC_HUNTNEXT,
+// MAP_PRODUCTION and the 12 MAP_LAST* debug ops.
 //
 // Naming: TS UPPER_SNAKE_CASE → goscape Op* constant in
 // pkg/script/opcode.go. Most names follow mechanical UPPER_SNAKE →
@@ -55,7 +57,10 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"PUSH_ARRAY_INT":                OpPushArrayInt,
 	"POP_ARRAY_INT":                 OpPopArrayInt,
 
-	// Server ops (1000–1034)
+	// Server ops (1000–1022). Map-section grouping follows TS at the
+	// 43e02957 layout; values follow 2e3bcf43 (HUNTALL/HUNTNEXT, SPLIT_*,
+	// STRUCT_PARAM, PROJANIM_NPC/PL live in other enum blocks now —
+	// grouping here is cosmetic, the map is unordered).
 	"COORDX":           OpCoordX,
 	"COORDY":           OpCoordY,
 	"COORDZ":           OpCoordZ,
@@ -67,8 +72,10 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"LINEOFWALK":       OpLineOfWalk,
 	"MAP_BLOCKED":      OpMapBlocked,
 	"MAP_INDOORS":      OpMapIndoors,
+	"MAP_LIVE":         OpMapLive,
 	"MAP_CLOCK":        OpMapClock,
 	"MAP_LOCADDUNSAFE": OpMapLocAddUnsafe,
+	"MAP_LOC":          OpMapLoc,
 	"MAP_MEMBERS":      OpMapMembers,
 	"MAP_PLAYERCOUNT":  OpMapPlayerCount,
 	"MAP_FINDSQUARE":   OpMapFindSquare,
@@ -86,23 +93,19 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"SPOTANIM_MAP":     OpSpotAnimMap,
 	"STRUCT_PARAM":     OpStructParam,
 	"WORLD_DELAY":      OpWorldDelay,
-	"NPCCOUNT":         OpNpcCount,
-	"ZONECOUNT":        OpZoneCount,
-	"LOCCOUNT":         OpLocCount,
-	"OBJCOUNT":         OpZoneObjCount,
+	"MIDI_LENGTH":      OpMidiLength,
 	"MAP_MULTIWAY":     OpMapMultiway,
 
-	// Player ops (2000–2134)
+	// Player ops (2000–2137)
 	"ALLOWDESIGN":          OpAllowDesign,
 	"ANIM":                 OpAnim,
-	"BAS_READYANIM":        OpBasReadyAnim,
-	"BAS_RUNNING":          OpBasRunning,
-	"BAS_TURNONSPOT":       OpBasTurnOnSpot,
-	"BAS_WALK_B":           OpBasWalkB,
-	"BAS_WALK_F":           OpBasWalkF,
-	"BAS_WALK_L":           OpBasWalkL,
-	"BAS_WALK_R":           OpBasWalkR,
-	"BUFFER_FULL":          OpBufferFull,
+	"READYANIM":            OpReadyAnim,
+	"RUNANIM":              OpRunAnim,
+	"TURNANIM":             OpTurnAnim,
+	"WALKANIM_B":           OpWalkAnimB,
+	"WALKANIM":             OpWalkAnim,
+	"WALKANIM_L":           OpWalkAnimL,
+	"WALKANIM_R":           OpWalkAnimR,
 	"BUILDAPPEARANCE":      OpBuildAppearance,
 	"BUSY":                 OpBusy,
 	"CAM_LOOKAT":           OpCamLookAt,
@@ -126,11 +129,10 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"HEALENERGY":           OpHealEnergy,
 	"HINT_COORD":           OpHintCoord,
 	"HINT_NPC":             OpHintNpc,
-	"HINT_PLAYER":          OpHintPlayer,
+	"HINT_PL":              OpHintPl,
 	"HINT_STOP":            OpHintStop,
 	"IF_CLOSE":             OpIfClose,
 	"TUT_CLOSE":            OpTutClose,
-	"IF_MULTIZONE":         OpIfMultizone,
 	"IF_OPENCHAT":          OpIfOpenChat,
 	"TUT_OPEN":             OpTutOpen,
 	"IF_OPENMAIN":          OpIfOpenMain,
@@ -145,7 +147,7 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"IF_SETOBJECT":         OpIfSetObject,
 	"IF_SETPLAYERHEAD":     OpIfSetPlayerHead,
 	"IF_SETPOSITION":       OpIfSetPosition,
-	"IF_SETRESUMEBUTTONS":  OpIfSetResumeButtons,
+	"IF_ADDRESUMEBUTTON":   OpIfAddResumeButton,
 	"IF_SETTAB":            OpIfSetTab,
 	"IF_SETTABACTIVE":      OpIfSetTabActive,
 	"TUT_FLASH":            OpTutFlash,
@@ -185,8 +187,6 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"P_TELEJUMP":           OpPTeleJump,
 	"P_TELEPORT":           OpPTeleport,
 	"P_WALK":               OpPWalk,
-	"PLAYER_FINDALLZONE":   OpPlayerFindAllZone,
-	"PLAYER_FINDNEXT":      OpPlayerFindNext,
 	"QUEUE":                OpQueue,
 	"QUEUE*":               OpQueueVarArg,
 	"SAY":                  OpSay,
@@ -197,6 +197,7 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"SPOTANIM_PL":          OpSpotAnimPl,
 	"STAFFMODLEVEL":        OpStaffModLevel,
 	"STAT":                 OpStat,
+	"STAT_TOTAL":           OpStatTotal,
 	"STAT_ADD":             OpStatAdd,
 	"STAT_BASE":            OpStatBase,
 	"STAT_HEAL":            OpStatHeal,
@@ -209,9 +210,8 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"UID":                  OpUID,
 	"WEAKQUEUE":            OpWeakQueue,
 	"WEAKQUEUE*":           OpWeakQueueVarArg,
-	"IF_OPENMAINOVERLAY":   OpIfOpenMainOverlay,
 	"AFK_EVENT":            OpAfkEvent,
-	"LOWMEMORY":            OpLowMemory,
+	"LOWMEM":               OpLowMem,
 	"SETIDKIT":             OpSetIdKit,
 	"P_CLEARPENDINGACTION": OpPClearPendingAction,
 	"GETWALKTRIGGER":       OpGetWalkTrigger,
@@ -219,14 +219,14 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"FINDHERO":             OpFindHero,
 	"BOTH_HEROPOINTS":      OpBothHeroPoints,
 	"SETGENDER":            OpSetGender,
-	"SETSKINCOLOUR":        OpSetSkinColour,
+	"SETIDKCOLOUR":         OpSetIdkColour,
 	"P_ANIMPROTECT":        OpPAnimProtect,
 	"RUNENERGY":            OpRunEnergy,
 	"WEIGHT":               OpWeight,
-	"LAST_COORD":           OpLastCoord,
 	"SESSION_LOG":          OpSessionLog,
 	"WEALTH_EVENT":         OpWealthEvent,
 	"P_RUN":                OpPRun,
+	"P_TEMPRUN":            OpPTempRun,
 	"PLAYERMEMBER":         OpPlayerMember,
 
 	// NPC ops (2500–2547)
@@ -259,7 +259,6 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"NPC_SAY":                OpNpcSay,
 	"NPC_HUNT":               OpNpcHunt,
 	"NPC_HUNTALL":            OpNpcHuntAll,
-	"NPC_HUNTNEXT":           OpNpcHuntNext,
 	"NPC_SETHUNT":            OpNpcSetHunt,
 	"NPC_SETHUNTMODE":        OpNpcSetHuntMode,
 	"NPC_SETMODE":            OpNpcSetMode,
@@ -278,6 +277,7 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"NPC_HASOP":              OpNpcHasOp,
 	"NPC_ARRIVEDELAY":        OpNpcArriveDelay,
 	"NPC_INRANGE":            OpNpcInRange,
+	"NPC_DESTINATION":        OpNpcDestination,
 
 	// Loc ops (3000–3013)
 	"LOC_ADD":         OpLocAdd,
@@ -432,6 +432,8 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"COS_DEG":            OpCosDeg,
 	"ATAN2_DEG":          OpAtan2Deg,
 	"ABS":                OpAbs,
+	"DATE_MINUTES":       OpDateMinutes,
+	"DATE_RUNEDAY":       OpDateRuneday,
 
 	// DB ops (7500–7510)
 	"DB_FIND_WITH_COUNT":        OpDbFindWithCount,
@@ -446,22 +448,9 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"DB_FIND_REFINE":            OpDbFindRefine,
 	"DB_LISTALL":                OpDbListAll,
 
-	// Debug ops (10000–10016)
-	"ERROR":                OpError,
-	"MAP_PRODUCTION":       OpMapProduction,
-	"MAP_LASTCLOCK":        OpMapLastClock,
-	"MAP_LASTWORLD":        OpMapLastWorld,
-	"MAP_LASTCLIENTIN":     OpMapLastClientIn,
-	"MAP_LASTNPC":          OpMapLastNpc,
-	"MAP_LASTPLAYER":       OpMapLastPlayer,
-	"MAP_LASTLOGOUT":       OpMapLastLogout,
-	"MAP_LASTLOGIN":        OpMapLastLogin,
-	"MAP_LASTZONE":         OpMapLastZone,
-	"MAP_LASTCLIENTOUT":    OpMapLastClientOut,
-	"MAP_LASTCLEANUP":      OpMapLastCleanup,
-	"MAP_LASTBANDWIDTHIN":  OpMapLastBandwidthIn,
-	"MAP_LASTBANDWIDTHOUT": OpMapLastBandwidthOut,
-	"TIMESPENT":            OpTimeSpent,
-	"GETTIMESPENT":         OpGetTimeSpent,
-	"CONSOLE":              OpConsole,
+	// Debug ops (10000–10003 at the 254 pin 2e3bcf43)
+	"ERROR":        OpError,
+	"TIMESPENT":    OpTimeSpent,
+	"GETTIMESPENT": OpGetTimeSpent,
+	"CONSOLE":      OpConsole,
 }

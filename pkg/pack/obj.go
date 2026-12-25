@@ -313,8 +313,9 @@ func parseObjConfigFor(modelPack, categoryPack, seqPack, objPack *PackFile, lk *
 // modelFlags (indexed by model id, len = ModelPack.Max) is written by the
 // packer during the per-id loop (T8, ObjConfig.ts:250-437, 244):
 //   - manhead/womanhead/manhead2/womanhead2 → modelFlags[id] |= 0x80 inline
-//   - after the key loop: members objs → model ids |= 0x40, worn ids |= 0x10
-//   - non-members objs → model ids |= 0x20, worn ids |= 0x08
+//   - after the key loop: the model |= 0x40 for a members or untradeable
+//     obj, 0x20 for another; worn ids |= 0x10 for a members obj, 0x08 for
+//     another (codecs/obj.ts:321-324 @fba2f4a3)
 //
 // modelFlags may be nil (tests, callers that don't need the index).
 //
@@ -343,26 +344,7 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				{Key: "certtemplate", Value: templateForCert},
 			}
 		} else {
-			// TS reads the config unguarded at this pin
-			// (ObjConfig.ts:222-227 @9aadcec4):
-			//
-			//	config = configs.get(debugname)!;
-			//	...
-			//	for (let j = 0; j < config.length; j++) {
-			//
-			// so an id in obj.pack that no .obj config defines - an orphan
-			// line, or a gap in the ids (getById gives '') - throws
-			// "undefined is not an object (evaluating 'config.length')" and
-			// the pack exits 1. With build verification on, the orphan check
-			// stops the pack before this; with it off this is what stops it.
-			// goscape packed an empty entry and carried on. (Later pins guard
-			// the lookup with `if (config)`.)
-			var ok bool
-			cfg, ok = configs[debugname]
-			if !ok {
-				return nil, nil, fmt.Errorf("obj %d (%q): pack/obj.pack has this id but no .obj config defines it "+
-					"(Engine-TS: undefined is not an object (evaluating 'config.length'))", id, debugname)
-			}
+			cfg = configs[debugname]
 			// TS L222-240: if config has model= but no name=, synthesise
 			// a name from debugname ("first letter upper + underscores → spaces").
 			if cfg != nil {
@@ -392,9 +374,10 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				params []ParamValue
 
 				// model_index tracking (TS ObjConfig.ts:250-253, 244).
-				modelIDs []int
-				wornIDs  []int
-				members  bool
+				modelID   = -1
+				wornIDs   []int
+				members   bool
+				tradeable = true
 			)
 
 			for _, line := range cfg {
@@ -423,7 +406,7 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				case key == "model":
 					client.P1(1)
 					client.P2(uint16(line.Value.(int)))
-					modelIDs = append(modelIDs, line.Value.(int))
+					modelID = line.Value.(int)
 				case key == "desc":
 					client.P1(3)
 					client.PJStr(line.Value.(string))
@@ -465,6 +448,7 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				case key == "tradeable":
 					if !line.Value.(bool) {
 						server.P1(15)
+						tradeable = false
 					}
 				case key == "members":
 					if line.Value.(bool) {
@@ -593,24 +577,20 @@ func packObjConfigs(configs map[string][]ConfigLine, objPack *PackFile, modelFla
 				}
 			}
 
-			// Post-loop modelFlags application (TS ObjConfig.ts:421-437, 244).
-			// After iterating all keys, apply flag bits based on members status.
-			// manhead/womanhead inline bits already written above during key emit.
+			// What the obj's models are needed for (codecs/obj.ts:321-324
+			// @fba2f4a3). The heads were flagged above.
 			if modelFlags != nil {
+				ground, worn := 0x20, 0x08
 				if members {
-					for _, id := range modelIDs {
-						modelFlags[id] |= 0x40
-					}
-					for _, id := range wornIDs {
-						modelFlags[id] |= 0x10
-					}
-				} else {
-					for _, id := range modelIDs {
-						modelFlags[id] |= 0x20
-					}
-					for _, id := range wornIDs {
-						modelFlags[id] |= 0x08
-					}
+					ground, worn = 0x40, 0x10
+				} else if !tradeable {
+					ground = 0x40
+				}
+				if modelID != -1 {
+					modelFlags[modelID] |= ground
+				}
+				for _, id := range wornIDs {
+					modelFlags[id] |= worn
 				}
 			}
 

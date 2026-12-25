@@ -2,7 +2,6 @@
 package runescript
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -404,49 +403,6 @@ func TestRun_ParserSyntaxErrorReachesParseDiagnostics(t *testing.T) {
 	}
 	if !parseDiag.HasErrors() {
 		t.Errorf("parse-phase Diagnostics has no errors after invalid source; got %d entries", len(parseDiag.List()))
-	}
-}
-
-// TestParsePhase_NoMacros: the jar this pin runs has no macros. A `.macro`
-// file in the tree is not read, whatever is in it, and the use of a macro it
-// would define is a syntax error at the `#`. RUN on the jar (a fresh JVM for
-// each) with the same trees: the first two compile, without a diagnostic, the
-// last two are "t.rs2:2:1: SYNTAX_ERROR: token recognition error at: '#'".
-func TestParsePhase_NoMacros(t *testing.T) {
-	const hello = "#define hello,\nmes(\"a\");\n#enddef\n"
-	for _, tt := range []struct {
-		source, macros string
-		want           string
-	}{
-		{"[proc,t]\nmes(\"a\");\n", hello, ""},
-		{"[proc,t]\nmes(\"#hello\"); // #hello\n", "#enddef\n#define x\n)) not a script ((\n", ""},
-		{"[proc,t]\n#hello;\n", hello, "2:1"},
-		{"[proc,t]\n#two(\"a\", \"b\");\n", "#define two, x, y\nmes(x);\nmes(y);\n#enddef\n", "2:1"},
-	} {
-		dir := t.TempDir()
-		for name, text := range map[string]string{"t.rs2": tt.source, "m.macro": tt.macros, "sub/m.macro": tt.macros} {
-			path := filepath.Join(dir, filepath.FromSlash(name))
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		_, d, err := (&ServerScriptCompiler{SourcePaths: []string{dir}}).parsePhase("rs2")
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := ""
-		if list := d.List(); len(list) > 0 {
-			got = fmt.Sprintf("%d:%d", list[0].SourceLocation.Line, list[0].SourceLocation.Column)
-			if filepath.Base(list[0].SourceLocation.Name) != "t.rs2" || list[0].Type != diagnostics.DiagnosticSyntaxError {
-				t.Errorf("%q: the first diagnostic is %v", tt.source, list[0])
-			}
-		}
-		if got != tt.want {
-			t.Errorf("%q beside a macro file: first diagnostic at %q, want %q", tt.source, got, tt.want)
-		}
 	}
 }
 

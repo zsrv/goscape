@@ -10,7 +10,7 @@ package semantics
 //   - Visit() top-level dispatch (empty type-switch fallback; T8-T18 fill arms).
 //   - visitNodeFallback / visitNodeOrNull / visitNodes.
 //   - getSafeType / checkTypeMatch / checkTypeMatchAny.
-//   - flattenTuple (a TupleType's children, any other type as a list of one).
+//   - flattenTuple (thin wrapper over typ.TupleToList).
 //   - typeHintExpressionList.
 //   - isConstantExpression + isConstantSymbol (T9).
 //   - lowerASCII helper.
@@ -313,21 +313,10 @@ func (tc *TypeChecker) getSafeType(e ast.Expression) typ.Type {
 	return typ.MetaError
 }
 
-// checkTypeMatch verifies that actual matches expected: a TupleType is
-// compared child by child, anything else as ONE type. Returns true on match;
-// with reportErrors a mismatch is reported.
-//
-// The pinned jar (RuneScriptKt 6024cda, TypeChecking.kt:1170-1172; the line
-// numbers are the ones its stack traces print):
-//
-//	val expectedFlattened = if (expected is TupleType) expected.children else arrayOf(expected)
-//	val actualFlattened = if (actual is TupleType) actual.children else arrayOf(actual)
-//
-// so `unit` and `nothing` are lists of one, not of none, and it is the type
-// checkers that decide: `nothing` is given wherever one type is expected
-// (ScriptCompiler.kt:100, the bottom type), `error` wherever `unit` is, and
-// `unit` only where `unit` is. TupleType.toList, which makes both an empty
-// list, is used by the return statement alone (visitReturnStatement).
+// checkTypeMatch verifies that actual matches expected. If the types are
+// TupleTypes, they are flattened and compared element-by-element. Returns true
+// on match. If reportErrors is true and there is a mismatch, emits an error
+// diagnostic. Mirrors TS TypeChecking.checkTypeMatch().
 func (tc *TypeChecker) checkTypeMatch(n ast.Node, expected, actual typ.Type, reportErrors bool) bool {
 	expectedFlat := flattenTuple(expected)
 	actualFlat := flattenTuple(actual)
@@ -356,6 +345,52 @@ func (tc *TypeChecker) checkTypeMatch(n ast.Node, expected, actual typ.Type, rep
 	return match
 }
 
+// The two TypeErrors a switch over a name that is no type ends in, as node —
+// the runtime this pin's Engine-TS runs its compiler under — words them (see
+// checkTypeMatchNoType).
+const (
+	NoSwitchTypeInError             = "Cannot use 'in' operator to search for 'inner' in null"
+	NoSwitchTypeRepresentationError = "Cannot read properties of null (reading 'representation')"
+)
+
+// checkTypeMatchNoType is the reference's checkTypeMatch(node, null, actual):
+// what visitSwitchStatement and visitSwitchCase call once `switch_<name>`
+// named no type. In the bundled runescript 0.9.7 visitSwitchStatement reports
+// "'<name>' is not a valid type." for a `typeManager.findOrNull(name)` of
+// null and goes on with that null as the switch's type:
+//
+//	this.checkTypeMatch(condition, type, condition.type ?? MetaType.Error)
+//	... for each case key: this.checkTypeMatch(key, type, key.type)
+//
+// and checkTypeMatch with a null expected type does not survive unless the
+// actual type is the error type:
+//
+//   - an actual tuple of other than one type is a mismatch, and reporting it
+//     reads `expected.representation` of null;
+//   - else typeManager.check(null, actual) runs the type checkers in order:
+//     `expected === any` no, `expected === error || actual === error` — the
+//     one way out —, `expected === actual` no, the script and hook checkers
+//     no, and then `"inner" in expected`, the `in` operator on null.
+//
+// Either TypeError leaves the compile as a throw, with no diagnostic printed
+// (RUN: `switch_idk ($i) { case default : return; }` ends in the first text,
+// `switch_idk (~two) { ... }` with a proc returning two ints in the second;
+// `switch_idk ($nosuch) { case default : return; }` is the two diagnostics).
+// Here the panic comes back from ServerScriptCompiler.Run as an
+// *InternalError with the same text; goscape used to skip the check and
+// report "'idk' is not a valid type.".
+func (tc *TypeChecker) checkTypeMatchNoType(actual typ.Type) {
+	if actual == typ.MetaError {
+		return
+	}
+	// `actual instanceof TupleType ? actual.children : [actual]`: unit is one
+	// type here, not none
+	if tuple, ok := actual.(*typ.TupleType); ok && len(tuple.Children) != 1 {
+		panic(NoSwitchTypeRepresentationError)
+	}
+	panic(NoSwitchTypeInError)
+}
+
 // checkTypeMatchAny returns true if actual matches any of the expected types.
 // Never emits diagnostics (mismatches are silent — caller is responsible).
 // Mirrors TS TypeChecking.checkTypeMatchAny().
@@ -368,10 +403,13 @@ func (tc *TypeChecker) checkTypeMatchAny(n ast.Node, expected []typ.Type, actual
 	return false
 }
 
-// flattenTuple returns the children of a TupleType, and a list of the one
-// type for anything else — `unit` and `nothing` included (TypeChecking.kt:
-// 1171-1172; typ.TupleToList, which empties those two, is NOT what the jar's
-// checkTypeMatch uses).
+// flattenTuple returns the children of a TupleType, or the type itself as
+// the one element for any other type — `unit` and `nothing` included: TS
+// checkTypeMatch flattens with `t instanceof TupleType ? t.children : [t]`,
+// so `unit` against `unit` is one type against one, and an error-typed value
+// where `unit` is expected matches (the error type matches anything) instead
+// of being a length mismatch. goscape used typ.TupleToList, which makes
+// `unit` and `nothing` empty lists.
 func flattenTuple(t typ.Type) []typ.Type {
 	if tup, ok := t.(*typ.TupleType); ok {
 		return tup.Children

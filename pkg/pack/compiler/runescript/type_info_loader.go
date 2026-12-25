@@ -44,10 +44,7 @@ func (l *CompilerTypeInfoLoader) Load(table *symbol.SymbolTable, c symbol.Compil
 	keys := sortedNumericKeys(l.Symbols.Map)
 	for _, key := range keys {
 		name := l.Symbols.Map[key]
-		id, err := strconv.Atoi(key)
-		if err != nil {
-			return err
-		}
+		id := symbolID(key)
 		subTypes, err := resolveVartype(l.Symbols.Vartype[key], c)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
@@ -77,10 +74,7 @@ func (l *CompilerTypeInfoProtectedLoader) Load(table *symbol.SymbolTable, c symb
 	keys := sortedNumericKeys(l.Symbols.Map)
 	for _, key := range keys {
 		name := l.Symbols.Map[key]
-		id, err := strconv.Atoi(key)
-		if err != nil {
-			return err
-		}
+		id := symbolID(key)
 		subTypes, err := resolveVartype(l.Symbols.Vartype[key], c)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
@@ -96,16 +90,23 @@ func (l *CompilerTypeInfoProtectedLoader) Load(table *symbol.SymbolTable, c symb
 	return nil
 }
 
+// symbolID is `parseInt(key)` as the two loaders use it
+// (CompilerTypeInfoLoader.ts:23, CompilerTypeInfoProtectedLoader.ts). Every
+// key is an id, except the "NaN" a pack line with a non-numeric id leaves
+// behind (Compiler.ts `this.map[NaN] = name`): its symbol is mapped to NaN,
+// and wherever the id is then used it is written as an int32 — 0.
+func symbolID(key string) int {
+	id, err := strconv.Atoi(key)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
 // resolveVartype handles TS CompilerTypeInfoLoader.ts:26-30:
 // comma-separated type names become a TupleType (via typ.TupleFromList,
 // which collapses 0→MetaUnit, 1→element, 2+→TupleType). A missing/empty
 // vartype is MetaUnit.
-//
-// (File and line references here are to the RuneScriptTS port of the
-// compiler. This pin compiles with the RuneScriptKt 26 jar, whose
-// TsvSymbolLoader.load calls the same throwing TypeManager.find: a param.sym
-// line whose type is 'unknown' ends the run with "Unable to find type:
-// 'unknown'".)
 //
 // A name that is not a registered type is an error. TS resolves each name
 // with `compiler.types.find(typeName) ?? MetaType.Error`, but

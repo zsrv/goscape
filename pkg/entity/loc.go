@@ -48,6 +48,10 @@ func packLocInfo(typ, shape, angle int) int {
 // Type returns the LocType id (bits 0..13 of CurrentInfo).
 func (l *Loc) Type() int { return l.CurrentInfo & 0x3FFF }
 
+// BaseType returns the LocType id the loc was created as (bits 0..13 of
+// BaseInfo) — TS Loc.type2 (Loc.ts:46-48 @fba2f4a3).
+func (l *Loc) BaseType() int { return l.BaseInfo & 0x3FFF }
+
 // Shape returns the loc shape (bits 14..18 of CurrentInfo).
 func (l *Loc) Shape() int { return (l.CurrentInfo >> 14) & 0x1F }
 
@@ -99,10 +103,10 @@ func (l *Loc) Coords() (x, z, level int) {
 // so this is the IsActive flag the zone maintains.
 //
 // It matters for static locs: Zone.removeLoc keeps a removed static loc in
-// the zone's list, inactive, until it respawns (Zone.ts:241-256). A player
+// the zone's list, inactive, until it respawns (Zone.ts:266-281). A player
 // walking to a tree, rock or pickable another player has just depleted still
 // holds that loc as their target, and Player.validateTarget's
-// `target.isValid()` is what drops the interaction (Player.ts:1199-1211).
+// `target.isValid()` is what drops the interaction (Player.ts:1233-1245).
 // This used to return true unconditionally — "pkg/entity cannot depend on
 // modules/world", though the flag is a field of this struct — and
 // locStillValid only checks type and list membership, so the late arrival's

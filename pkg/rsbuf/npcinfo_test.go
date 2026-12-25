@@ -171,8 +171,7 @@ func TestNpcInfo_TrackedNpc_Run(t *testing.T) {
 // WalkDir=-1, but the npc has an update block this tick (an anim).
 // writeNpcs emits PBit(8,1)+PBit(1,1)+PBit(2,0) = 11 bits, Encode adds the
 // 13-bit 8191 terminator because a block follows, and after AccessBytes
-// comes the block: mask 0x02, anim 0x1234, delay 5. (11 + 13 bits end on a
-// byte boundary at this pin's id width, so there is no padding.)
+// comes the block: mask 0x02, anim 0x1234, delay 5.
 func TestNpcInfo_TrackedNpc_Extend(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
@@ -189,7 +188,7 @@ func TestNpcInfo_TrackedNpc_Extend(t *testing.T) {
 	//   bits 0-7:   PBit(8,1)              → byte 0 = 0x01
 	//   bits 8-10:  PBit(1,1)+PBit(2,0)    → "100"
 	//   bits 11-23: PBit(13,8191)          → 13 ones (terminator)
-	//   AccessBytes: already at byte 3
+	//   AccessBytes is already on the byte 3 boundary
 	//   bytes 3-6:  02 12 34 05
 	want := []byte{0x01, 0x9f, 0xff, 0x02, 0x12, 0x34, 0x05}
 	if !bytes.Equal(out, want) {
@@ -396,19 +395,18 @@ func TestNpcInfo_TrackedNpc_RemoveBecauseInactive(t *testing.T) {
 // initially. After Encode: nid is in tracking set, Observers incremented to 1,
 // and the output bit stream contains the 35-bit add-leaf.
 //
-// Add-leaf bit layout (13-bit nid at this pin):
-// PBit(8,0) [count] + PBit(13,nid) + PBit(11,ntype) +
+// Add-leaf bit layout: PBit(8,0) [count] + PBit(13,nid) + PBit(11,ntype) +
 // PBit(5,dx&0x1f) + PBit(5,dz&0x1f) + PBit(1,1) [extend always 1 for new add].
 // With nid=7, ntype=100, self=(3200,0,3200), npc=(3200,0,3200) → dx=0,dz=0:
 //
 //	bits 0-7:  0x00 (count=0)
-//	bits 8-21: 0b00000000000111 = 7  → nid
-//	bits 22-32: 0b00001100100 = 100 → ntype
-//	bits 33-37: 0b00000 → dx=0
-//	bits 38-42: 0b00000 → dz=0
-//	bit 43:    1 → extend
+//	bits 8-20: 0b0000000000111 = 7  → nid
+//	bits 21-31: 0b00001100100 = 100 → ntype
+//	bits 32-36: 0b00000 → dx=0
+//	bits 37-41: 0b00000 → dz=0
+//	bit 42:    1 → extend
 //
-// Total: 44 bits → 6 bytes (rounded up). First byte 0x00 (count=0).
+// Total: 43 bits → 6 bytes (rounded up). First byte 0x00 (count=0).
 func TestNpcInfo_NewNpcs_DiscoversAndAdds(t *testing.T) {
 	b := New()
 	setupLocalPlayer(b, 1, nil)
@@ -483,7 +481,7 @@ func TestNpcInfo_NewNpcs_ByteBudgetOverflow_Stops(t *testing.T) {
 	setupNpc(b, nid, 100, nil)
 
 	ni := NewNpcInfo()
-	// pos 4991: ((8+35+7)>>3) + (4991+1) + 0 = 4998 > 4997.
+	// pos 4991: ((8+36+7)>>3) + (4991+1) + 0 = 4998 > 4997.
 	out := ni.Encode(b, 4991, 1, 0, 0, false)
 
 	if b.PlayerForTest(1).Build.Npcs.Contains(nid) {
@@ -694,14 +692,14 @@ func readBitsRange(data []byte, start, n int) int {
 
 // TestNpcInfo_Encode_EmitsTerminatorBeforeMaskPayloads is the NAI-31
 // Bundle 3 regression: NpcInfo.Encode must emit the 13-bit 8191
-// terminator after the bit-packed new-NPCs
-// section and before the AccessBytes-aligned mask-payload section.
+// terminator after the bit-packed new-NPCs section and before the
+// AccessBytes-aligned mask-payload section.
 //
-// Without the terminator, the Java client's getNpcPosNewVis loops
-// `bitPos + N < packetSize*8` and exits only on the terminator sentinel
-// OR on bit-budget exhaustion; it reads bits past the new-NPCs section
-// into the mask-payload bytes, parses garbage NTypes, and crashes
-// ("Error: T2").
+// Without the terminator, the Java client's getNpcPosNewVis
+// (Client-Java client.java:5787-5821) loops `bitPos + 21 < packetSize*8`
+// and exits only on `gBit(13) == 8191` OR on bit-budget exhaustion;
+// it reads bits past the new-NPCs section into the mask-payload bytes,
+// parses garbage NTypes, and crashes ("Error: T2").
 //
 // Setup: 1 player at default coord, 1 NPC nid=7 ntype=100. Introducing it
 // writes a block (mask 0x80 + face coord), so the terminator branch fires.

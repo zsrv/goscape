@@ -380,16 +380,16 @@ func kickAttachTarget(t *testing.T, s *Server, targetName string) *Player {
 	target.client.server = s
 	target.username = targetName
 	target.active = true
-	slot := s.players.next()
+	slot := s.players.nextSlot()
 	if slot == -1 {
 		t.Fatal("kickAttachTarget: world full")
 	}
-	target.pid = slot
+	target.slot = slot
 	s.players.set(slot, target)
 	return target
 }
 
-// TestKickDispatchHappy pins TS ClientCheatHandler.ts:605-612 @9aadcec4:
+// TestKickDispatchHappy pins TS ClientCheatHandler.ts:672-679 @1d25566c:
 // lookup hit → loggingOut=true, and — when the target is connected —
 // logout() + client.close() at once, then the ack message.
 func TestKickDispatchHappy(t *testing.T) {

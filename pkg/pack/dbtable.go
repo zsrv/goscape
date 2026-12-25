@@ -61,18 +61,12 @@ func packDbTableConfigs(configs map[string][]ConfigLine, pf *PackFile, lk *param
 			var columns []dbTableColumn
 			defaults := map[int][]string{}
 
-			// One pass in line order, as TS DbTableConfig.ts:90-143 @9aadcec4:
-			// a default= line is resolved against the columns declared
-			// ABOVE it (`columns.findIndex` at that point), so a default
-			// written before its column is "unknown default column". Go
-			// used to collect every column first and accepted it.
+			// One pass in line order, as TS DbTableConfig.ts:90-146: a
+			// default= line can only name a column declared above it.
 			for _, line := range cfg {
 				switch line.Key {
 				case "column":
 					parts := parseCsv(line.Value.(string))
-					if len(parts) == 0 {
-						continue
-					}
 					col := dbTableColumn{name: parts[0]}
 					for _, part := range parts[1:] {
 						if part == "" {
@@ -81,9 +75,14 @@ func packDbTableConfigs(configs map[string][]ConfigLine, pf *PackFile, lk *param
 						if part == strings.ToUpper(part) {
 							col.properties = append(col.properties, part)
 						} else {
+							// 2e3bcf43 (upstream 2dc4a811): getTypeChar returns
+							// null for unknown types and the packer throws
+							// `Invalid column type "<part>"` (TS
+							// DbTableConfig.ts:112-115). ScriptVarTypeFromName
+							// is the getTypeChar analog (midi → 77/'M' included).
 							t, ok := objtype.ScriptVarTypeFromName(part)
 							if !ok {
-								return nil, packStepError(name, "unknown column type %q", part)
+								return nil, packStepError(name, "Invalid column type %q", part)
 							}
 							col.types = append(col.types, t)
 						}
@@ -94,17 +93,16 @@ func packDbTableConfigs(configs map[string][]ConfigLine, pf *PackFile, lk *param
 					columns = append(columns, col)
 				case "default":
 					parts := parseCsv(line.Value.(string))
-					if len(parts) == 0 {
-						continue
-					}
 					colName := parts[0]
 					values := parts[1:]
 					colIdx := slices.IndexFunc(columns, func(c dbTableColumn) bool { return c.name == colName })
+					// 2e3bcf43 (upstream 2dc4a811) error shapes — TS
+					// DbTableConfig.ts:137-143.
 					if colIdx == -1 {
-						return nil, packStepError(name, "unknown default column %q", colName)
+						return nil, packStepError(name, "Could not assign default to column %q - column does not exist", colName)
 					}
 					if slices.Contains(columns[colIdx].properties, "REQUIRED") {
-						return nil, packStepError(name, "%s cannot have a default value because it is marked REQUIRED", colName)
+						return nil, packStepError(name, "Could not assign default to column %q - no default value is allowed because the column is marked REQUIRED", colName)
 					}
 					defaults[colIdx] = values
 				}
@@ -127,9 +125,22 @@ func packDbTableConfigs(configs map[string][]ConfigLine, pf *PackFile, lk *param
 					if flags&0x80 != 0 {
 						pd.P1(1) // field-count (always 1 per TS line 163)
 						for j, t := range col.types {
+							if j >= len(defaults[i]) {
+								// Go-side guard mirroring the dbrow one:
+								// short default tuples error instead of
+								// panicking on the index.
+								return nil, packStepError(name, "Data invalid in column, too few default values for %s (want %d, got %d)",
+									col.name, len(col.types), len(defaults[i]))
+							}
 							resolved, err := lookupParamValue(t, defaults[i][j], lk)
 							if err != nil {
-								return nil, packStepError(name, "default[%d]: %v", j, err)
+								// 2e3bcf43 (upstream 2dc4a811): TS
+								// DbTableConfig.ts:170-172 throws
+								// `Data invalid in column, double-check the
+								// reference exists: default=<name>,<values>`
+								// when lookupParamValue returns null.
+								return nil, packStepError(name, "Data invalid in column, double-check the reference exists: default=%s,%s",
+									col.name, strings.Join(defaults[i], ","))
 							}
 							if t == objtype.ScriptVarTypeString {
 								pd.PJStr(resolved.(string))

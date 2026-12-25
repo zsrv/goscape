@@ -12,88 +12,90 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
 // loadCompilerConstants walks scriptsDir recursively for *.constant
 // files and returns a flat map of constant name → raw textual value.
-// Mirrors TS Compiler.ts:152-173.
+// Mirrors TS Compiler.ts:149-171 @ 1d25566c.
 //
 // NAI-202-D-CONSTANT-LOOSE-PARSER: this is goscape's second .constant
-// parser. TS has two semantically different parsers — PackShared.ts:262
-// is strict (dedup-error, no quote-strip, split-rest-after-first '=');
-// Compiler.ts:152 is loose (last-writer-wins, surrounding-quote strip,
+// parser. TS has two semantically different parsers — PackShared.ts:322
+// is strict (dedup-error, no quote-strip, exactly one '=');
+// Compiler.ts:149 is loose (last-writer-wins, surrounding-quote strip,
 // drop-past-second '='). Goscape mirrors that two-parser shape rather
 // than collapsing them.
-//
-// Per-line rules (TS-faithful, in order):
-//   - empty line                         → skip
-//   - line starts with "//"              → skip
-//   - split on "=", take first segment as name, second as value;
-//     anything past the second "=" is discarded (mirrors TS
-//     `const [name, value] = line.split('=')`)
-//   - trim name and value (whitespace)
-//   - if name starts with "^", strip the leading "^"
-//   - if value starts AND ends with `"`, strip both
-//   - assign m[name] = value (last writer wins; no dedup error)
-//
-// A line with no "=" returns an error wrapping the file path and
-// offending line — TS would throw on the parts[1] undefined access.
 //
 // Missing scriptsDir → empty map, nil error.
 func loadCompilerConstants(scriptsDir string) (map[string]string, error) {
 	m := map[string]string{}
+	err := forEachCompilerConstant(scriptsDir, func(name, value string) {
+		m[name] = value // last writer wins; no dedup error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
 
+// forEachCompilerConstant calls fn for every constant declaration under
+// scriptsDir, in file order then line order.
+//
+// The files are read with pack.LoadDirExtFull, as TS does
+// (Compiler.ts:150 loadDirExtFull → Parse.ts loadFileFull): each line is
+// trimmed, `//` and `/* */` comments are stripped — also when they follow
+// a value on the same line — and lines left empty are dropped. This
+// loader used to read the raw lines, so `^x = 5 /* five */` had the value
+// "5 /* five */" and an indented or whitespace-only line was an error.
+//
+// Per remaining line (TS-faithful, in order):
+//   - split on "=", take first segment as name, second as value;
+//     anything past the second "=" is discarded
+//   - trim name and value
+//   - if name starts with "^", strip the leading "^"
+//   - if value starts AND ends with `"`, strip both
+//
+// A line with no "=" returns an error naming the file and the line — TS
+// throws on the parts[1] undefined access.
+func forEachCompilerConstant(scriptsDir string, fn func(name, value string)) error {
 	info, err := os.Stat(scriptsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return m, nil
-		}
-		return nil, fmt.Errorf("stat %s: %w", scriptsDir, err)
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("%s: not a directory", scriptsDir)
-	}
-
-	err = filepath.WalkDir(followRootSymlink(scriptsDir), func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".constant") {
 			return nil
 		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return fmt.Errorf("read %s: %w", path, readErr)
+		return fmt.Errorf("stat %s: %w", scriptsDir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s: not a directory", scriptsDir)
+	}
+
+	var lineErr error
+	err = pack.LoadDirExtFull(scriptsDir, ".constant", func(lines []string, file string) {
+		if lineErr != nil {
+			return
 		}
-		// TS uses split(/\r?\n/); strings.Split("\n") + per-line \r-strip mirrors that.
-		for lineNo, raw := range strings.Split(string(data), "\n") {
-			line := strings.TrimSuffix(raw, "\r")
-			if len(line) == 0 {
+		for _, line := range lines {
+			if len(line) == 0 || strings.HasPrefix(line, "//") {
 				continue
 			}
-			if strings.HasPrefix(line, "//") {
-				continue
-			}
-			// TS unbounded split + destructure of [name, value] drops parts past second '='.
-			// SplitN with n=3 captures parts[0], parts[1]; parts[2] (if present) is discarded.
-			parts := strings.SplitN(line, "=", 3)
+			parts := strings.Split(line, "=")
 			if len(parts) < 2 {
-				return fmt.Errorf("%s:%d: line missing '=': %q", path, lineNo+1, line)
+				lineErr = fmt.Errorf("%s: line missing '=': %q", file, line)
+				return
 			}
 			name := strings.TrimPrefix(strings.TrimSpace(parts[0]), "^")
 			value := strings.TrimSpace(parts[1])
 			if len(value) >= 2 && strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"") {
 				value = value[1 : len(value)-1]
 			}
-			m[name] = value
+			fn(name, value)
 		}
-		return nil
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return m, nil
+	return lineErr
 }
 
 // populateCommandInfo populates the command TypeInfo with one entry per
@@ -107,10 +109,12 @@ func populateCommandInfo(info *TypeInfo) {
 // populateCommandInfoFrom is the testable seam under populateCommandInfo.
 // Mirrors TS Compiler.ts:110-150 (allCommands sort + commandInfo build).
 //
-// TS Compiler.ts:147 writes the corrupt2 arm to commandInfo.corrupt[opcode]
-// (overwriting the corrupt arm assigned one line above) rather than to
-// commandInfo.corrupt2[opcode]. Goscape preserves this behavior for
-// TS parity — info.Corrupt2 is never populated.
+// Engine-TS 8139461a fixed a one-line bug at Compiler.ts:144: the corrupt2 arm
+// was written to commandInfo.corrupt[opcode], overwriting the corrupt arm
+// assigned one line above, instead of to commandInfo.corrupt2[opcode].
+// goscape had faithfully reproduced the bug (info.Corrupt2 was never
+// populated); it now follows the fix, so an opcode with distinct corrupt and
+// corrupt2 pointer sets reports both.
 func populateCommandInfoFrom(
 	info *TypeInfo,
 	opmap map[string]script.Opcode,
@@ -157,7 +161,7 @@ func populateCommandInfoFrom(
 		if len(ptrs.Corrupt) > 0 {
 			info.Corrupt[op] = strings.Join(ptrs.Corrupt, ",")
 			if len(ptrs.Corrupt2) > 0 {
-				info.Corrupt[op] = strings.Join(ptrs.Corrupt2, ",")
+				info.Corrupt2[op] = strings.Join(ptrs.Corrupt2, ",")
 			}
 		}
 	}
@@ -230,6 +234,10 @@ func scriptVarTypeName(t objtype.ScriptVarType) string {
 		return "idkit"
 	case objtype.ScriptVarTypeDbrow:
 		return "dbrow"
+	case objtype.ScriptVarTypeMidi:
+		// 254 (2dc4a811): midi column type — ScriptVarType.getType
+		// 'midi' case. Same omission class as pack-media-compiler-1.
+		return "midi"
 	default:
 		return "unknown"
 	}
@@ -425,9 +433,25 @@ type configLoaders struct {
 	dbtable *objtype.DbTableTypeConfigs
 }
 
-// loadConfigs reads the 7 entity-type configurations from dataPackDir.
-// Mirrors the cluster of TS .load() calls at Compiler.ts:203, 214, 234,
-// 245, 255, 265, 275.
+// emptyConfigLoaders returns a *configLoaders with every field set to an
+// empty (but non-nil) Configs slice — exercises the
+// inclusive-<=Max-with-presence-guard pattern for the case where no
+// entity-type data is available.
+func emptyConfigLoaders() *configLoaders {
+	return &configLoaders{
+		inv:     &objtype.InvTypeConfigs{Configs: []*objtype.InvType{}},
+		comp:    &objtype.ComponentTypeConfigs{Configs: []*objtype.ComponentType{}},
+		varp:    &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{}},
+		varn:    &objtype.VarnTypeConfigs{Configs: []*objtype.VarNpcType{}},
+		varsCfg: &objtype.VarsTypeConfigs{Configs: []*objtype.VarSharedType{}},
+		param:   &objtype.ParamTypeConfigs{Configs: []*objtype.ParamType{}},
+		dbtable: &objtype.DbTableTypeConfigs{Configs: []*objtype.DbTableType{}},
+	}
+}
+
+// loadConfigs reads the 8 entity-type configurations from dataPackDir.
+// Mirrors the cluster of TS .load() calls at Compiler.ts:202, 213, 229,
+// 240, 252, 262, 272, 282 @ 2e3bcf43.
 func loadConfigs(dataPackDir string) (*configLoaders, error) {
 	inv, err := objtype.LoadInvTypes(dataPackDir)
 	if err != nil {
@@ -469,10 +493,12 @@ func loadConfigs(dataPackDir string) (*configLoaders, error) {
 //
 // srcDir: path containing scripts/ and pack/ subdirs.
 // dataPackDir: path containing client/ and server/ subdirs with cache
-// .dat/.idx for InvType, Component, VarP, VarN, VarS, Param, DbTableType.
+// .dat/.idx for InvType, Component, VarP, VarN, VarS, Param,
+// DbTableType.
 //
-// Returns the 32-key symbol-category dict the bytecode compiler's
-// typechecker consumes. Categories match TS Compiler.ts:330-365 exactly.
+// Returns the 33-key symbol-category dict the bytecode compiler's
+// typechecker consumes: the symbols of compile() in
+// tools/pack/script/Compiler.ts @aade159f.
 func BuildSymbols(srcDir, dataPackDir string) (map[string]*TypeInfo, error) {
 	loaders, err := loadConfigs(dataPackDir)
 	if err != nil {
@@ -517,9 +543,8 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	spotanimInfo := loadOrFail("spotanim")
 	locInfo := loadOrFail("loc")
 	componentInfo := loadOrFail("interface")
-	componentInfo.dropName("null:null") // CompilerSymbols.ts:129
-	interfaceInfo := newTypeInfo()      // synthesized below
-	overlayInfo := newTypeInfo()        // synthesized below
+	interfaceInfo := newTypeInfo() // synthesized below
+	overlayInfo := newTypeInfo()   // synthesized below
 	varpInfo := loadOrFail("varp")
 	varnInfo := loadOrFail("varn")
 	varsInfo := loadOrFail("vars")
@@ -534,6 +559,9 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	dbtableInfo := loadOrFail("dbtable")
 	dbcolumnInfo := newTypeInfo() // synthesized below
 	dbrowInfo := loadOrFail("dbrow")
+	// TS Compiler.ts:199 @ 2e3bcf43: midiInfo from pack/midi.pack — plain
+	// load, no enrichment (feeds midi_song()/midi_jingle() string symbols).
+	midiInfo := loadOrFail("midi")
 	// TS Compiler.ts:204 re-loads inv.pack for writeinv (separate
 	// TypeInfo with its own .Protect map enriched below).
 	writeinvInfo := loadOrFail("inv")
@@ -544,7 +572,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	// 4. writeinv (InvType.Protect).
 	enrichWriteinvInfo(writeinvInfo, loaders.inv)
 
-	// 5. component / interface / overlayinterface (Component.ComName + Component.Overlay).
+	// 5. interface / overlayinterface (Component.ComName + Component.Overlay).
 	populateInterfaceOverlay(componentInfo, interfaceInfo, overlayInfo, loaders.comp)
 
 	// 6. varp/varn/vars/param vartype + protect enrichments.
@@ -576,7 +604,8 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 		"grounddecor",
 	})
 
-	// 10. Assemble the 32-key dict, mirroring TS Compiler.ts:330-365 order.
+	// 10. Assemble the 34-key dict, mirroring TS Compiler.ts:337-376
+	// @ 2e3bcf43 order (incl. the "midi" key, Compiler.ts:368).
 	symbols := map[string]*TypeInfo{
 		"command":          commandInfo,
 		"constant":         constantInfo,
@@ -605,6 +634,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 		"dbtable":          dbtableInfo,
 		"dbcolumn":         dbcolumnInfo,
 		"dbrow":            dbrowInfo,
+		"midi":             midiInfo,
 		"stat":             statInfo,
 		"npc_stat":         npcStatInfo,
 		"npc_mode":         npcModeInfo,
@@ -615,29 +645,26 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	return symbols, nil
 }
 
-// populateInterfaceOverlay derives the `component`, `interface` and
-// `overlayinterface` TypeInfos from componentInfo (loaded from
-// interface.pack) and Component.ComName / Component.Overlay from the cache
-// loader, as CompilerSymbols.ts:124-152 @ Engine-TS@9aadcec4 writes
-// component.sym, interface.sym and overlayinterface.sym:
+// populateInterfaceOverlay derives the `interface` and `overlayinterface`
+// TypeInfos from componentInfo (loaded from interface.pack) enriched
+// with Component.ComName / Component.Overlay from the cache loader, as
+// tools/pack/Compiler.ts:213-227 @ Engine-TS@1d25566c does:
 //
-//		const name = com.comName || coms[i];
-//		if (name.indexOf(':') !== -1)   comSymbols += ...
-//		else if (com.overlay)           overlaySymbols += ...
-//		else                            interfaceSymbols += ...
-//		if (com.overlay)                interfaceSymbols += ...   // "temporary: until compiler updates"
+//	const com = Component.get(id);
+//	const name = com.comName || componentInfo.map[id];
+//	interfaceInfo.add(id, name);
+//	if (com.overlay) {
+//	    overlayInfo.add(id, name);
+//	}
 //
-//	  - name contains ':' → component, and only there
-//	  - com.Overlay       → overlayinterface; ALSO added to interface
-//	  - else              → interface
-//
-// componentInfo is cut down in place to the first group: a name without a
-// ':' is not a `component` symbol. goscape used to leave every interface.pack
-// entry in it, so `inventory` — an interface — also resolved where a component
-// was wanted: `def_component $v = inventory;` compiled, and the pinned jar
-// (RUN, testdata/vectors244 y-if-03) says "Type mismatch: 'interface' was
-// given but 'component' was expected."; `def_int $v = inventory;` named
-// 'component' in its diagnostic where the jar names 'interface'.
+// EVERY entry of interface.pack is an `interface` symbol, the `a:b` names of
+// components included; the overlays are `overlayinterface` symbols as well.
+// goscape used to leave the `a:b` names out of `interface` (the three-way
+// split of a tools/pack/CompilerSymbols.ts that this pin does not have), so
+// a component name was refused where an interface is wanted —
+// `def_interface $v = inventory:inv;`, `~u(inventory:inv)` for an interface
+// parameter, `if ($interface = inventory:inv)` — which the reference
+// compiles (RUN, testdata/literals244).
 //
 // NAI-212-D-INTERFACE-FALLBACK-FROM-COMPONENTINFO: defensive fallback
 // when loaders.comp is empty or missing entries. When compile runs
@@ -647,12 +674,11 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 // `goscape-cli compile` via compiler.LoadCompilerSymbols
 // (cmd_compile.go:91) — do NOT run clientinterface.Pack first, and
 // LoadComponentTypes returns empty configs when the client/interface
-// jagfile is missing (componenttype.go:133-134). In that state the
-// fallback uses the base name's colon-presence to classify (no ComName
-// override, no overlay flag) so `interface`-typed identifier lookups
-// still resolve to a BasicSymbol for non-component entries. Permanent —
-// removing the fallback would break `goscape-cli compile` on a fresh
-// dataPackDir.
+// jagfile is missing (componenttype.go:133-134). In that state every
+// entry keeps its interface.pack name (no ComName override, no overlay
+// flag), so `interface`-typed identifier lookups still resolve.
+// Permanent — removing the fallback would break `goscape-cli compile` on
+// a fresh dataPackDir.
 func populateInterfaceOverlay(
 	componentInfo, interfaceInfo, overlayInfo *TypeInfo,
 	components *objtype.ComponentTypeConfigs,
@@ -670,35 +696,9 @@ func populateInterfaceOverlay(
 		if com != nil && com.ComName != "" {
 			name = com.ComName
 		}
-
-		// Three-way split mirroring CompilerSymbols.ts:137-148.
-		if strings.Contains(name, ":") {
-			componentInfo.Map[id] = name
-			continue
-		}
-		delete(componentInfo.Map, id)
+		interfaceInfo.Add(id, name, true)
 		if com != nil && com.Overlay {
 			overlayInfo.Add(id, name, true)
-			// Temporary duplication into interface (CompilerSymbols.ts:145-148).
-			interfaceInfo.Add(id, name, true)
-		} else {
-			interfaceInfo.Add(id, name, true)
 		}
 	}
-}
-
-// followRootSymlink returns what dir points at when dir is a symbolic link to
-// a directory, and dir itself otherwise. filepath.WalkDir lstat()s its root
-// and so visits nothing below a symlinked one; TS loadDir lists the root with
-// fs.readdirSync (tools/pack/NameMap.ts:36 → FsCache.listDir @9aadcec4),
-// which reads what the link points at. RUN: with content/scripts a symlink
-// the pinned packer writes all 1,419 constants to constant.sym; goscape
-// wrote none and the compile then failed on the first constant.
-func followRootSymlink(dir string) string {
-	if li, err := os.Lstat(dir); err == nil && li.Mode()&os.ModeSymlink != 0 {
-		if real, err := filepath.EvalSymlinks(dir); err == nil {
-			return real
-		}
-	}
-	return dir
 }

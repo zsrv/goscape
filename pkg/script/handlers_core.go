@@ -20,7 +20,7 @@ func handleGosub(s *ScriptState) error {
 	// (script-core-2) then aborts gracefully where the pre-fix GosubCall's
 	// raw panic would have crashed the host goroutine.
 	if s.FrameSP >= FrameCapacity {
-		return errStackOverflow
+		return errStackOverflow()
 	}
 	if s.Provider == nil {
 		return ErrNoProvider
@@ -28,7 +28,7 @@ func handleGosub(s *ScriptState) error {
 	scriptID := uint32(s.PopInt())
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return errNoProc
+		return errNoProc()
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.GosubCall(target, intArgs, stringArgs)
@@ -46,7 +46,7 @@ func handleJump(s *ScriptState) error {
 	scriptID := uint32(s.PopInt())
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return errNoProc
+		return errNoProc()
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.JumpCall(target, intArgs, stringArgs)
@@ -63,7 +63,7 @@ func handleJumpWithParams(s *ScriptState) error {
 	scriptID := uint32(s.Script.IntOperands[s.PC])
 	target := s.Provider.GetByID(scriptID)
 	if target == nil {
-		return errNoProc
+		return errNoProc()
 	}
 	intArgs, stringArgs := popArgsForTarget(s, target)
 	s.JumpCall(target, intArgs, stringArgs)

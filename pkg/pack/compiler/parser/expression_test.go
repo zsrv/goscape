@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
@@ -17,113 +16,32 @@ func parseSingleExprStmt(t *testing.T, src string) ast.Expression {
 	return es.Expression
 }
 
-func TestParseExpression_IntegerDecimal(t *testing.T) {
-	e := parseSingleExprStmt(t, "42")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 42 {
-		t.Errorf("Value = %d, want 42", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerNegative(t *testing.T) {
-	e := parseSingleExprStmt(t, "-5")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != -5 {
-		t.Errorf("Value = %d, want -5", il.Value)
-	}
-}
-
-func TestParseExpression_IntegerHex(t *testing.T) {
-	e := parseSingleExprStmt(t, "0xff")
-	il, ok := e.(*ast.IntegerLiteral)
-	if !ok {
-		t.Fatalf("expr = %T, want *IntegerLiteral", e)
-	}
-	if il.Value != 0xff {
-		t.Errorf("Value = %d, want 0xff", il.Value)
-	}
-}
-
-// TestIntegerLiteral_PinnedJarVectors: what the RuneScriptCompiler.jar of
-// this pin makes of an integer or coord literal — the value it pushes, the
-// NumberFormatException it dies with, or (no binary literals in its grammar)
-// an identifier. Every row was RUN through the jar (testdata/vectors244
-// x-int-ret-*, y-big-*-int, p-int-hex-17, n-norm-25..32, z-hex-*).
-func TestIntegerLiteral_PinnedJarVectors(t *testing.T) {
-	const nfe = "java.lang.NumberFormatException: For input string: "
+// The parser keeps an integer literal as written — text plus radix, the
+// `0x` / `0b` prefix dropped (TS AstBuilder.ts:297-307 @ runescript 0.9.7).
+// Its value is type checking's business, so a literal too large for any type
+// still parses.
+func TestParseExpression_IntegerLiteralIsTextAndRadix(t *testing.T) {
 	for _, tc := range []struct {
-		text   string
-		value  int32
-		throws string
+		src, value string
+		radix      int
 	}{
-		{text: "00", value: 0},
-		{text: "-0", value: 0},
-		{text: "007", value: 7},
-		{text: "-007", value: -7},
-		{text: "01", value: 1},
-		{text: "-2147483648", value: -2147483648},
-		{text: "0x0", value: 0},
-		{text: "0XaB", value: 171},
-		{text: "0x7FFFFFFF", value: 2147483647},
-		{text: "0xffffffff", value: -1},
-		{text: "0x00000000ffffffff", value: -1},
-		{text: "0x100000000", value: 0},
-		{text: "0x100000001", value: 1},
-		{text: "0xfffffffff", value: -1},
-		{text: "0x7fffffffffffffff", value: -1},
-		{text: "0x123456789abcdef0", value: -1698898192},
-		{text: "2147483648", throws: nfe + `"2147483648"`},
-		{text: "4294967296", throws: nfe + `"4294967296"`},
-		{text: "-4294967295", throws: nfe + `"-4294967295"`},
-		{text: "-99999999999", throws: nfe + `"-99999999999"`},
-		{text: "9007199254740993", throws: nfe + `"9007199254740993"`},
-		{text: "99999999999999999999", throws: nfe + `"99999999999999999999"`},
-		{text: "1234567890123456789012345678901234567890", throws: nfe + `"1234567890123456789012345678901234567890"`},
-		{text: "0x8000000000000000", throws: nfe + `"8000000000000000" under radix 16`},
-		{text: "0xffffffffffffffff", throws: nfe + `"ffffffffffffffff" under radix 16`},
-		{text: "0x1ffffffffffffffff", throws: nfe + `"1ffffffffffffffff" under radix 16`},
-		{text: "0_50_50_0_0", value: 52432000},
-		{text: "0_50_50_0_64", value: 52432064},
-		{text: "4_50_50_0_0", value: 52432000},
-		{text: "0_256_256_63_63", value: 1032255},
-		{text: "9_999_999_99_99", value: 511244771},
-		{text: "99999999999_50_50_0_0", throws: nfe + `"99999999999"`},
+		{"42", "42", ast.RadixDecimal},
+		{"-5", "-5", ast.RadixDecimal},
+		{"007", "007", ast.RadixDecimal},
+		{"0xff", "ff", ast.RadixHexadecimal},
+		{"0XaB", "aB", ast.RadixHexadecimal},
+		{"0b1010", "1010", ast.RadixBinary},
+		{"99999999999999999999999999", "99999999999999999999999999", ast.RadixDecimal},
+		{"0x1ffffffffffffffffffff", "1ffffffffffffffffffff", ast.RadixHexadecimal},
 	} {
-		t.Run(tc.text, func(t *testing.T) {
-			var thrown string
-			var got int32
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						thrown = fmt.Sprint(r)
-					}
-				}()
-				switch e := parseSingleExprStmt(t, tc.text).(type) {
-				case *ast.IntegerLiteral:
-					got = e.Value
-				case *ast.CoordLiteral:
-					got = e.Value
-				default:
-					t.Fatalf("expr = %T, want a literal", e)
-				}
-			}()
-			if thrown != tc.throws {
-				t.Fatalf("thrown %q, want %q", thrown, tc.throws)
-			}
-			if got != tc.value {
-				t.Errorf("value = %d, want %d", got, tc.value)
-			}
-		})
-	}
-	for _, text := range []string{"0b101", "0B11", "0b1", "0b11111111111111111111111111111111", "0b100000000000000000000000000000001", "1e5", "5L", "0x", "0xg"} {
-		if e, ok := parseSingleExprStmt(t, text).(*ast.Identifier); !ok || e.Text != text {
-			t.Errorf("%s: parsed as %T, want the identifier", text, parseSingleExprStmt(t, text))
+		e := parseSingleExprStmt(t, tc.src)
+		il, ok := e.(*ast.IntegerLiteral)
+		if !ok {
+			t.Fatalf("%s: expr = %T, want *IntegerLiteral", tc.src, e)
+		}
+		if il.Value != tc.value || il.Radix != tc.radix || il.NumberValue != nil {
+			t.Errorf("%s: got {%q radix %d number %v}, want {%q radix %d number <nil>}",
+				tc.src, il.Value, il.Radix, il.NumberValue, tc.value, tc.radix)
 		}
 	}
 }
@@ -340,5 +258,37 @@ func TestParseExpression_StringWithPTagIsJoinedWithPTagPart(t *testing.T) {
 	}
 	if _, ok := js.Parts[0].(*ast.PTagStringPart); !ok {
 		t.Fatalf("Parts[0] = %T, want *PTagStringPart", js.Parts[0])
+	}
+}
+
+// TestParse_StarCallNeedsItsSecondList: `name*(…)` is a star command only
+// with its second argument list (starCallAhead). Every row is from a RUN of
+// the bundled runescript 0.9.7 over the statement on line 2 of a proc
+// (fixture vectors n-star-*): the sources without a syntax error there must
+// parse here, and the first syntax error of the others must be at the same
+// column — the `*`, where goscape reported the token after the first list.
+func TestParse_StarCallNeedsItsSecondList(t *testing.T) {
+	for _, stmt := range []string{"foo*(1)(2);", "def_int $x = foo*(1)(2);", "(foo*(1)(2));", "def_int $x = calc(foo*(1));"} {
+		p, cl := newTestParserCollecting(t, "[proc,t]\n"+stmt+"\n")
+		if sf := p.ParseScriptFile(); sf == nil || len(cl.Errors) != 0 {
+			t.Errorf("%s: errors %+v, want none", stmt, cl.Errors)
+		}
+	}
+	for _, tc := range []struct {
+		stmt   string
+		column int
+	}{
+		{"foo*(1);", 4},
+		{"def_int $x = foo*(1);", 17},
+		{"mes(foo*(1));", 8},
+		{"(foo*(1));", 5},
+		{"if (foo*(1) = 1) {\n    return;\n}", 8},
+		{"foo*;", 4},
+	} {
+		p, cl := newTestParserCollecting(t, "[proc,t]\n"+tc.stmt+"\n")
+		p.ParseScriptFile()
+		if len(cl.Errors) == 0 || cl.Errors[0].Line != 2 || cl.Errors[0].Column != tc.column {
+			t.Errorf("%s: errors %+v, want the first at 2:%d", tc.stmt, cl.Errors, tc.column)
+		}
 	}
 }

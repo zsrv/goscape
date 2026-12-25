@@ -3,7 +3,7 @@ package rsbuf
 import "github.com/zsrv/goscape/pkg/coordgrid"
 
 // A note on the references in this package. At this branch's pin (Engine-TS
-// 9aadcec4, rev 244) rsbuf is not part of the TS tree: it is the
+// aade159f, rev 244) rsbuf is not part of the TS tree: it is the
 // @2004scape/rsbuf 244.1.0 crate (build.rs, grid.rs, info.rs, renderer.rs),
 // compiled to wasm. Comments that cite `rsbuf/build.ts`, `rsbuf/info.ts` or
 // `rsbuf/grid.ts` refer to Engine-TS's later in-tree TypeScript port of that
@@ -13,8 +13,8 @@ import "github.com/zsrv/goscape/pkg/coordgrid"
 // the candidate walks below — and there it follows the crate. The parity
 // test (tsparity_test.go) checks the result against the wasm build itself.
 
-// Sizing constants: TS BuildArea statics (rsbuf/build.ts:54-57 in the
-// rev-274 tree).
+// Sizing constants: BuildArea's (build.rs:75-78 on the crate's 244 branch;
+// rsbuf/build.ts:54-57 in the rev-274 TypeScript).
 const (
 	// resizeInterval is how many consecutive ticks below the player cap
 	// must pass before the view distance grows back by one tile
@@ -34,8 +34,8 @@ const (
 
 // BuildArea is one observer's encoder state: the players and npcs its
 // client currently tracks, which appearances it has been sent, and the view
-// distance it is currently allowed. A port of TS BuildArea
-// (rsbuf/build.ts:53-261 in the rev-274 tree).
+// distance it is currently allowed. A port of BuildArea (build.rs:65-328 on
+// the crate's 244 branch; rsbuf/build.ts:53-261 in the rev-274 TypeScript).
 //
 // Concurrency: tick-goroutine-owned. Allocated by *Buf.AddPlayer;
 // cleaned by *Buf.RemovePlayer at logout.

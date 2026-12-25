@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -193,6 +194,7 @@ func TestScriptVarTypeName_KnownCodes(t *testing.T) {
 		{objtype.ScriptVarTypeNpcStat, "npc_stat"},
 		{objtype.ScriptVarTypeIdkit, "idkit"},
 		{objtype.ScriptVarTypeDbrow, "dbrow"},
+		{objtype.ScriptVarTypeMidi, "midi"}, // 254 (2dc4a811)
 	}
 	for _, c := range cases {
 		if got := scriptVarTypeName(c.t); got != c.want {
@@ -310,7 +312,13 @@ func TestPopulateCommandInfoFrom_Conditional(t *testing.T) {
 // behavior at TS Compiler.ts:147: the corrupt2 arm assigns to
 // commandInfo.corrupt[opcode], overwriting the value written by the
 // corrupt arm one line above. commandInfo.corrupt2 is never populated.
-func TestPopulateCommandInfoFrom_Corrupt2OverwritesCorrupt(t *testing.T) {
+// TestPopulateCommandInfoFrom_Corrupt2WritesCorrupt2 pins the one-line fix
+// Engine-TS 8139461a made at Compiler.ts:144. The corrupt2 arm used to be
+// written to commandInfo.corrupt[opcode], clobbering the corrupt arm assigned
+// one line above and leaving corrupt2 permanently empty; it now lands in
+// corrupt2. goscape had reproduced the bug faithfully, so this test is the
+// inverse of the one it replaces.
+func TestPopulateCommandInfoFrom_Corrupt2WritesCorrupt2(t *testing.T) {
 	op := script.Opcode(7)
 	opmap := map[string]script.Opcode{"OP": op}
 	pointers := map[script.Opcode]script.Pointers{
@@ -323,11 +331,11 @@ func TestPopulateCommandInfoFrom_Corrupt2OverwritesCorrupt(t *testing.T) {
 	info := newTypeInfo()
 	populateCommandInfoFrom(info, opmap, pointers)
 
-	if got, want := info.Corrupt[7], "corrupt2_x,corrupt2_y"; got != want {
-		t.Errorf("Corrupt[7] = %q, want %q (TS-faithful: corrupt2 arm overwrites Corrupt)", got, want)
+	if got, want := info.Corrupt[7], "corrupt_a,corrupt_b"; got != want {
+		t.Errorf("Corrupt[7] = %q, want %q (must survive the corrupt2 assignment)", got, want)
 	}
-	if _, present := info.Corrupt2[7]; present {
-		t.Errorf("Corrupt2[7] present; want absent (TS-faithful: Corrupt2 is never written)")
+	if got, want := info.Corrupt2[7], "corrupt2_x,corrupt2_y"; got != want {
+		t.Errorf("Corrupt2[7] = %q, want %q", got, want)
 	}
 }
 
@@ -468,41 +476,37 @@ func TestPopulateInterfaceOverlay_OverlayOnlyOnTrue(t *testing.T) {
 	}
 }
 
-// TestPopulateInterfaceOverlay_ColonSplitsComponentFromInterface pins the
-// three-way split of CompilerSymbols.ts:135-148 @9aadcec4 on both sides: a
-// name with a ':' is a `component` symbol and nothing else — under
-// `com.comName || coms[i]`, so the cache's name when it has one — and a name
-// without one is an `interface` (and `overlayinterface`) symbol and not a
-// `component`. RUN: the reference tree's component.sym holds only `a:b`
-// names (7,863) and interface.sym none; the pinned jar refuses
-// `def_component $v = inventory;` (testdata/vectors244 y-if-03).
-func TestPopulateInterfaceOverlay_ColonSplitsComponentFromInterface(t *testing.T) {
+// TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces: every entry of
+// interface.pack is an `interface` symbol, an `a:b` component name too, and
+// an overlay is an `overlayinterface` symbol as well — tools/pack/Compiler.ts
+// :213-227 @ Engine-TS@1d25566c (`interfaceInfo.add(id, name); if (com.overlay)
+// overlayInfo.add(id, name);`). RUN: the reference compiles
+// `def_interface $v = inventory:inv;` (testdata/literals244, y-if-00);
+// goscape, which left the `a:b` names out, reported a type mismatch.
+func TestPopulateInterfaceOverlay_ComponentNamesAreInterfaces(t *testing.T) {
 	componentInfo := newTypeInfo()
+	componentInfo.Add(0, "inv", true)
 	componentInfo.Add(1, "inv:com_0", true)
-	componentInfo.Add(2, "inventory", true)
-	componentInfo.Add(3, "controls", true)
-	componentInfo.Add(4, "inv:com_3", true)
+	componentInfo.Add(2, "over:com_0", true)
 
 	components := &objtype.ComponentTypeConfigs{
 		Configs: make([]*objtype.ComponentType, 10),
 	}
-	components.Configs[1] = &objtype.ComponentType{ComName: "inv:com_0", Overlay: false}
-	components.Configs[2] = &objtype.ComponentType{ComName: "inventory", Overlay: false}
-	components.Configs[3] = &objtype.ComponentType{ComName: "controls", Overlay: true}
-	components.Configs[4] = &objtype.ComponentType{ComName: "inv:named", Overlay: false}
+	components.Configs[0] = &objtype.ComponentType{ComName: "inv"}
+	components.Configs[1] = &objtype.ComponentType{ComName: "inv:com_0"}
+	components.Configs[2] = &objtype.ComponentType{ComName: "over:com_0", Overlay: true}
 
 	interfaceInfo := newTypeInfo()
 	overlayInfo := newTypeInfo()
 	populateInterfaceOverlay(componentInfo, interfaceInfo, overlayInfo, components)
 
-	if want := map[int]string{1: "inv:com_0", 4: "inv:named"}; !maps.Equal(componentInfo.Map, want) {
-		t.Errorf("component = %v, want %v", componentInfo.Map, want)
+	for id, want := range map[int]string{0: "inv", 1: "inv:com_0", 2: "over:com_0"} {
+		if got := interfaceInfo.Map[id]; got != want {
+			t.Errorf("interface.Map[%d] = %q, want %q", id, got, want)
+		}
 	}
-	if want := map[int]string{2: "inventory", 3: "controls"}; !maps.Equal(interfaceInfo.Map, want) {
-		t.Errorf("interface = %v, want %v", interfaceInfo.Map, want)
-	}
-	if want := map[int]string{3: "controls"}; !maps.Equal(overlayInfo.Map, want) {
-		t.Errorf("overlayinterface = %v, want %v", overlayInfo.Map, want)
+	if len(overlayInfo.Map) != 1 || overlayInfo.Map[2] != "over:com_0" {
+		t.Errorf("overlay.Map = %v, want only 2:over:com_0", overlayInfo.Map)
 	}
 }
 
@@ -569,7 +573,8 @@ func writeConstantFile(t *testing.T, dir, rel, content string) {
 }
 
 // TestBuildSymbolsCore_AllCategoriesPresent pins §5.8: the returned map
-// has exactly 32 keys covering the TS symbols dict at Compiler.ts:330-365.
+// has exactly 33 keys covering the TS symbols dict of Compiler.ts
+// @aade159f (there is no "varbit" at this revision).
 func TestBuildSymbolsCore_AllCategoriesPresent(t *testing.T) {
 	dir := t.TempDir()
 	// Seed a few .pack files so Load returns non-nil TypeInfo; absent ones
@@ -589,8 +594,8 @@ func TestBuildSymbolsCore_AllCategoriesPresent(t *testing.T) {
 		"idk", "spotanim", "loc", "component", "interface",
 		"overlayinterface", "varp", "varn", "vars", "param", "struct",
 		"enum", "hunt", "mesanim", "synth", "category", "runescript",
-		"dbtable", "dbcolumn", "dbrow", "stat", "npc_stat", "npc_mode",
-		"fontmetrics", "locshape",
+		"dbtable", "dbcolumn", "dbrow", "midi", "stat", "npc_stat",
+		"npc_mode", "fontmetrics", "locshape",
 	}
 	if got, want := len(symbols), len(wantKeys); got != want {
 		t.Errorf("len(symbols) = %d, want %d", got, want)
@@ -725,22 +730,6 @@ func TestBuildSymbolsCore_CommandPopulated(t *testing.T) {
 	cmd := symbols["command"]
 	if got, want := len(cmd.Map), len(script.ScriptOpcodeMap); got != want {
 		t.Errorf("len(command.Map) = %d, want %d", got, want)
-	}
-}
-
-// emptyConfigLoaders returns a *configLoaders with every field set to an
-// empty (but non-nil) Configs slice — exercises the
-// inclusive-<=Max-with-presence-guard pattern for the case where no
-// entity-type data is available.
-func emptyConfigLoaders() *configLoaders {
-	return &configLoaders{
-		inv:     &objtype.InvTypeConfigs{Configs: []*objtype.InvType{}},
-		comp:    &objtype.ComponentTypeConfigs{Configs: []*objtype.ComponentType{}},
-		varp:    &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{}},
-		varn:    &objtype.VarnTypeConfigs{Configs: []*objtype.VarNpcType{}},
-		varsCfg: &objtype.VarsTypeConfigs{Configs: []*objtype.VarSharedType{}},
-		param:   &objtype.ParamTypeConfigs{Configs: []*objtype.ParamType{}},
-		dbtable: &objtype.DbTableTypeConfigs{Configs: []*objtype.DbTableType{}},
 	}
 }
 
@@ -1108,30 +1097,32 @@ func TestEnrich_SkipsIdsAbsentFromMap(t *testing.T) {
 	}
 }
 
-// TestLoadCompilerConstants_SymlinkedScriptsRoot: TS loadDir lists the
-// scripts root with fs.readdirSync, which reads what a symlinked root points
-// at. RUN at this pin: with content/scripts a symlink the pinned packer
-// writes every constant to constant.sym. filepath.WalkDir on the link itself
-// visits nothing.
-func TestLoadCompilerConstants_SymlinkedScriptsRoot(t *testing.T) {
-	tmp := t.TempDir()
-	realDir := filepath.Join(tmp, "real")
-	if err := os.MkdirAll(filepath.Join(realDir, "sub"), 0o755); err != nil {
-		t.Fatal(err)
+// TestLoadCompilerConstants_ReadsThroughLoadFileFull pins the reader of
+// the compiler-side constants (Compiler.ts:150 loadDirExtFull → Parse.ts
+// loadFileFull): lines are trimmed, and `//` and `/* */` comments are
+// stripped wherever they appear, before the name/value split. The loader
+// used to read raw lines: the first two values kept their comment text and
+// the indented and whitespace-only lines were "line missing '='" errors.
+func TestLoadCompilerConstants_ReadsThroughLoadFileFull(t *testing.T) {
+	dir := t.TempDir()
+	writeConstantFile(t, dir, "a.constant",
+		"^a = 5 // five\n^b = 6 /* six */\n   \n  // indented comment\n/* block\n^hidden = 1\n*/\n\t^c = \"q\" \n")
+
+	m, err := loadCompilerConstants(filepath.Join(dir, "scripts"))
+	if err != nil {
+		t.Fatalf("loadCompilerConstants: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(realDir, "sub", "a.constant"), []byte("^one = 1\n"), 0o644); err != nil {
-		t.Fatal(err)
+	want := map[string]string{"a": "5", "b": "6", "c": "q"}
+	if !maps.Equal(m, want) {
+		t.Errorf("constants = %q, want %q", m, want)
 	}
-	link := filepath.Join(tmp, "scripts")
-	if err := os.Symlink(realDir, link); err != nil {
-		t.Skip("symlinks unavailable:", err)
+
+	ordered, err := loadCompilerConstantsOrdered(filepath.Join(dir, "scripts"))
+	if err != nil {
+		t.Fatalf("loadCompilerConstantsOrdered: %v", err)
 	}
-	got, err := loadCompilerConstants(link)
-	if err != nil || got["one"] != "1" {
-		t.Errorf("loadCompilerConstants: %v, %v; want one=1", got, err)
-	}
-	ordered, err := loadCompilerConstantsOrdered(link)
-	if err != nil || len(ordered) != 1 || ordered[0] != [2]string{"one", "1"} {
-		t.Errorf("loadCompilerConstantsOrdered: %v, %v; want [[one 1]]", ordered, err)
+	wantOrdered := [][2]string{{"a", "5"}, {"b", "6"}, {"c", "q"}}
+	if !slices.Equal(ordered, wantOrdered) {
+		t.Errorf("ordered constants = %q, want %q", ordered, wantOrdered)
 	}
 }

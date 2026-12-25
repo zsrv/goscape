@@ -83,7 +83,7 @@ func requireConfigs(s *ScriptState, op string) error {
 // checkParamType mirrors TS ParamTypeValid (ScriptValidators.ts:110).
 func checkParamType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.ParamType(id) == nil {
-		return errConfigType("Param", id)
+		return errConfigInput("Param", id)
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func checkParamType(s *ScriptState, id int, op string) error {
 // checkEnumType mirrors TS EnumTypeValid (ScriptValidators.ts:119).
 func checkEnumType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.EnumType(id) == nil {
-		return errConfigType("Enum", id)
+		return errConfigInput("Enum", id)
 	}
 	return nil
 }
@@ -99,7 +99,7 @@ func checkEnumType(s *ScriptState, id int, op string) error {
 // checkStructType mirrors TS StructTypeValid (ScriptValidators.ts:133).
 func checkStructType(s *ScriptState, id int, op string) error {
 	if s.Configs == nil || s.Configs.StructType(id) == nil {
-		return errConfigType("Struct", id)
+		return errConfigInput("Struct", id)
 	}
 	return nil
 }
@@ -194,9 +194,8 @@ func handleEnum(s *ScriptState) error {
 	}
 	et := s.Configs.EnumType(enumID)
 	if int(et.InputType) != inputType || int(et.OutputType) != outputType {
-		// EnumOps.ts:14
-		return fmt.Errorf("Type validation error: %s key: %d. Expected input: %d got: %d. Expected output: %d got: %d",
-			nameText(et.DebugName), key, inputType, int(et.InputType), outputType, int(et.OutputType))
+		return throwf("Type validation error: %s key: %d. Expected input: %d got: %d. Expected output: %d got: %d",
+			et.DebugName, key, inputType, int(et.InputType), outputType, int(et.OutputType))
 	}
 
 	// TS EnumOps.ts:17-22 dispatches by the VALUE's runtime type:
@@ -262,7 +261,7 @@ func handleStructParam(s *ScriptState) error {
 	}
 	paramID := s.PopInt()
 	structID := s.PopInt()
-	// TS checks the PARAM first, then the struct (ServerOps.ts:257-258) — the
+	// TS checks the PARAM first, then the struct (StructOps.ts:12-13) — the
 	// reverse of the *C_PARAM config ops, which check their type first. It
 	// only decides which error a script passing two bad ids gets.
 	if err := checkParamType(s, paramID, "STRUCT_PARAM"); err != nil {
@@ -362,7 +361,7 @@ func handleNcName(s *ScriptState) error {
 	if err != nil {
 		return err
 	}
-	// `npcType.name ?? npcType.debugname ?? 'null'` (NpcConfigOps.ts:12 @9aadcec4): an
+	// `npcType.name ?? npcType.debugname ?? 'null'` (NpcConfigOps.ts:12): an
 	// npc whose name is the empty string answers that, not its debugname.
 	if nt.NameSet {
 		s.PushString(nt.Name)
@@ -394,10 +393,15 @@ func handleNpcParam(s *ScriptState) error {
 	if err := requireConfigs(s, "NPC_PARAM"); err != nil {
 		return err
 	}
+	// `check(state.popInt(), ParamTypeValid)` comes before
+	// `check(state.activeNpc.type, NpcTypeValid)`.
+	paramID := s.PopInt()
+	if err := checkParamType(s, paramID, "NPC_PARAM"); err != nil {
+		return err
+	}
 	if err := requireActiveNpc(s, "NPC_PARAM"); err != nil {
 		return err
 	}
-	paramID := s.PopInt()
 	npcID := s.activeNpc().NpcType()
 	if err := checkNpcType(s, npcID, "NPC_PARAM"); err != nil {
 		return err

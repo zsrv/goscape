@@ -1,0 +1,11 @@
+start: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 13 objs 646c5a64 | 84 npcs f31b04f8 | timer -
+n of 50_51: 4628 tiles 8bb5d08e | 430 locs 3b7050c3 | 13 objs 646c5a64 | 43 npcs c2badc7b | timer -
+n back: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 13 objs 646c5a64 | 84 npcs a4daa4e9 | timer -
+o of 50_51: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 3 objs 04d3d848 | 84 npcs a4daa4e9 | timer -
+o back: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 13 objs 646c5a64 | 84 npcs a4daa4e9 | timer -
+ml of 50_51: 2558 tiles c76bda8f | 309 locs 1964157e | 13 objs 646c5a64 | 84 npcs a4daa4e9 | timer 9
+ml back: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 13 objs 646c5a64 | 84 npcs a4daa4e9 | timer 9
+mlno of 50_51: 2532 tiles c30c05df | 309 locs 1964157e | 3 objs 04d3d848 | 43 npcs 5fdd13f3 | timer 9
+mlno back: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 13 objs 646c5a64 | 84 npcs ddd78cd4 | timer 9
+gone: 921 tiles a8b6d2d8 | 0 locs 00000000 | 0 objs 00000000 | 0 npcs 00000000 | timer 9
+back: 4660 tiles 6ecf6ff7 | 430 locs 3b7050c3 | 13 objs 646c5a64 | 84 npcs 96b3d005 | timer 9

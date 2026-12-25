@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -204,51 +203,51 @@ func TestBaseDiagnosticsHandler_NoOsExit(t *testing.T) {
 	// If we got here, the deviation is honored.
 }
 
-// TestBaseDiagnosticsHandler_ExcerptLinesAreJavas: the line printed under a
-// diagnostic is taken from the source split the way the jar splits it for
-// printing (Files.readAllLines: "\n", "\r" and "\r\n" each end a line, and no
-// line follows the file's last line end), not the way the lexer counts lines
-// (only "\n"). Every expected excerpt is what the pinned jar PRINTED for the
-// same source and position (RUN, the sources r-cr-* of testdata/vectors244):
-// nil is a diagnostic with no lines under it.
-func TestBaseDiagnosticsHandler_ExcerptLinesAreJavas(t *testing.T) {
-	cases := []struct {
-		src       string
-		line, col int
-		want      []string
-	}{
-		// r-cr-03: the lexer has `foo` on line 2, column 11; Java's line 2 ends at the '\r'
-		{"[proc,a]\nmes(\"x\");\rfoo(1);\nfoo(2);\n", 2, 11, []string{`    > mes("x");`, `    >           ^`}},
-		{"[proc,a]\nmes(\"x\");\rfoo(1);\nfoo(2);\n", 3, 1, []string{`    > foo(1);`, `    > ^`}},
-		// r-cr-05: three lone carriage returns before the reported column
-		{"[proc,a]\ndef_int $x = \r\r 1;\r mes(tostring($x));\rfoo(3);\n", 2, 40, []string{`    > def_int $x = `, `    >                                        ^`}},
-		// r-cr-06: a comment over a '\r' and a "\r\n"
-		{"[proc,a]\n/* a\rb\r\nc */ foo(1);\rfoo(2);\n", 3, 6, []string{`    > b`, `    >      ^`}},
-		// r-cr-02: "\r\n" is one line end to both
-		{"[proc,a]\r\nmes(\"x\");\r\nfoo(1);\r\n", 3, 1, []string{`    > foo(1);`, `    > ^`}},
-		// r-cr-10, -13: the last line has no line end
-		{"[proc,a]\nmes(\"x\");\nfoo(", 3, 5, []string{`    > foo(`, `    >     ^`}},
-		// r-cr-15, -16: a diagnostic at the end of a file that ends in a line end
-		{"[proc,a]\nmes(\"x\"\n", 3, 1, nil},
-		{"[proc,a]\nif (1 = 1) {\n\n", 4, 1, nil},
-		// r-cr-11: a tab is printed as four spaces and moves the caret by three more
-		{"[proc,a]\nmes(\"x\");\n\tif (1 = 1) {\tfoo(2); }\n", 3, 15, []string{`    >     if (1 = 1) {    foo(2); }`, `    >                     ^`}},
+// TestBaseDiagnosticsHandler_MacroLookup: a diagnostic the macro lookup
+// places inside an expansion is printed at the macro's use — the header and
+// the source line — and followed by a NOTE at the place in the macro's
+// file, with that line; a column below 1 is printed as 1, and an empty
+// line is not printed. Mirrors TS handleShared L84-90 and L112-141; the
+// printed form as a whole is RUN in pkg/pack/compiler/runescript
+// (TestCompile_MacroDiagnosticsPrinted).
+func TestBaseDiagnosticsHandler_MacroLookup(t *testing.T) {
+	dir := t.TempDir()
+	src, mac := filepath.Join(dir, "f.rs2"), filepath.Join(dir, "m.macro")
+	if err := writeFile(t, src, "line1\n  #use\nline3\n"); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range cases {
-		tmp := filepath.Join(t.TempDir(), "t.rs2")
-		if err := writeFile(t, tmp, tc.src); err != nil {
-			t.Fatal(err)
+	if err := writeFile(t, mac, "#define use,\n\tbody\n\n#enddef\n"); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	h := &BaseDiagnosticsHandler{Out: &buf}
+	h.SetMacroLookup(func(name string, line, column int) *MacroExpansion {
+		switch {
+		case name != src || line != 2:
+			return nil
+		case column == 9:
+			return &MacroExpansion{CallSiteLine: 2, CallSiteColumn: 3, Name: "use", File: mac, Line: 3, Column: 0}
 		}
-		var buf bytes.Buffer
-		d := &Diagnostics{}
-		d.Report(Diagnostic{Type: DiagnosticError, SourceLocation: lexer.NodeSourceLocation{Name: tmp, Line: tc.line, Column: tc.col}, Message: "m"})
-		(&BaseDiagnosticsHandler{Out: &buf}).HandleParse(d)
-		lines := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")[1:]
-		if len(lines) == 0 {
-			lines = nil
-		}
-		if !slices.Equal(lines, tc.want) {
-			t.Errorf("%q at %d:%d\n  goscape: %q\n  the jar: %q", tc.src, tc.line, tc.col, lines, tc.want)
-		}
+		return &MacroExpansion{CallSiteLine: 2, CallSiteColumn: 3, Name: "use", File: mac, Line: 2, Column: 2}
+	})
+	d := &Diagnostics{}
+	for _, at := range [][2]int{{2, 5}, {2, 9}, {3, 1}} {
+		d.Report(Diagnostic{Type: DiagnosticError, SourceLocation: lexer.NodeSourceLocation{Name: src, Line: at[0], Column: at[1]}, Message: "boom"})
+	}
+	h.HandleTypeChecking(d)
+	want := src + ":2:3: ERROR: boom\n    >   #use\n    >   ^\n" +
+		mac + ":2:2: NOTE: expanded from macro 'use'\n    >     body\n    >     ^\n" +
+		src + ":2:3: ERROR: boom\n    >   #use\n    >   ^\n" +
+		mac + ":3:1: NOTE: expanded from macro 'use'\n" +
+		src + ":3:1: ERROR: boom\n    > line3\n    > ^\n"
+	if got := buf.String(); got != want {
+		t.Errorf("printed\n%s\nwant\n%s", got, want)
+	}
+	// without a lookup the positions are printed as they are
+	buf.Reset()
+	h.SetMacroLookup(nil)
+	h.HandleTypeChecking(d)
+	if got := buf.String(); !strings.HasPrefix(got, src+":2:5: ERROR: boom\n") || strings.Contains(got, "NOTE") {
+		t.Errorf("without a lookup:\n%s", got)
 	}
 }

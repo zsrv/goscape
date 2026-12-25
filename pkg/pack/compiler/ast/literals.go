@@ -2,14 +2,31 @@ package ast
 
 import "github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 
-// IntegerLiteral covers TS IntegerLiteral, HEX_LITERAL, BIN_LITERAL
-// (lexer disambiguates the source-text shape, but AstBuilder collapses
-// them into one IntegerLiteral with a parsed numeric Value — parity
-// with AstBuilder.visitIntegerLiteral lines 296-303).
+// Radixes of an IntegerLiteral (TS IntegerLiteral.RADIX_*).
+const (
+	RadixBinary      = 2
+	RadixDecimal     = 10
+	RadixHexadecimal = 16
+)
+
+// IntegerLiteral covers the INTEGER_LITERAL, HEX_LITERAL and BIN_LITERAL
+// tokens. As in @lostcityrs/runescript 0.9.7 (RuneScriptTS dfa9910,
+// IntegerLiteral.ts / AstBuilder.ts:297-307) the parser keeps the literal as
+// written and type checking gives it a number:
+//
+//   - Value is the text: the whole token for a decimal literal (sign and
+//     leading zeros included), the digits after `0x` / `0b` otherwise.
+//   - Radix is RadixDecimal, RadixHexadecimal or RadixBinary.
+//   - NumberValue is TS `numberValue`: nil until type checking, then an
+//     int32 for a literal typed int or boolean, an int64 for one typed long.
+//     It stays nil for a literal that is used as a string, that resolved to a
+//     symbol (Reference), or whose value is out of range.
 type IntegerLiteral struct {
-	SrcLoc    lexer.NodeSourceLocation
-	Value     int32
-	Reference SymbolRef // NAI-206-owned (TS Literal.reference)
+	SrcLoc      lexer.NodeSourceLocation
+	Value       string
+	Radix       int
+	NumberValue any
+	Reference   SymbolRef // NAI-206-owned (TS Literal.reference)
 	ExpressionBase
 }
 

@@ -12,13 +12,20 @@ import (
 
 // updateHiscores exports a logged-out player's enabled-stat XP and levels into
 // the hiscore (per-stat) and hiscore_large (total) tables. Mirrors TS
-// LoginServer.updateHiscores (Engine-TS/src/server/login/LoginServer.ts:19-109):
-// staff above mod-level-1 and actively-banned accounts are skipped; the total
-// (type 0) goes to hiscore_large; per-stat rows (type = stat+1) go to hiscore
-// only when the base level is >= 15. XP is the ×10 fixed-point value read
-// straight from the save (same scaling as TS). Best-effort: PlayerLogout logs
-// any error and still reports success (TS sends the logout response before
-// awaiting this), so a hiscore failure never blocks logout.
+// LoginServer.updateHiscores (Engine-TS/src/server/login/LoginServer.ts:19-30
+// @2e3bcf43): staff above mod-level-1 are skipped, and the 254 pin
+// RE-ADDS a currently-banned gate (245.2 had reverted 244's variant):
+//
+//	if (account.banned_until !== null && new Date(account.banned_until) >= new Date()) {
+//	    return;
+//	}
+//
+// The total (type 0) goes to hiscore_large; per-stat rows (type = stat+1)
+// go to hiscore only when the base level is >= 15. XP is the ×10
+// fixed-point value read straight from the save (same scaling as TS).
+// Best-effort: PlayerLogout logs any error and still reports success (TS sends
+// the logout response before awaiting this), so a hiscore failure never blocks
+// logout.
 func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, save []byte, profile string) error {
 	if account == nil {
 		return nil
@@ -27,8 +34,8 @@ func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, sav
 		return nil
 	}
 	now := time.Now().UTC()
-	// Active ban = ban end >= now (TS: banned_until >= new Date()). Expired
-	// bans export normally.
+	// TS LoginServer.ts:27-29 @2e3bcf43 — skip accounts whose ban is
+	// still active (banned_until >= now). Expired bans export normally.
 	if account.BannedUntil.Valid && !account.BannedUntil.Time.Before(now) {
 		return nil
 	}

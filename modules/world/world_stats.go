@@ -28,17 +28,16 @@ const (
 // goscape's tick pipeline splits several TS sections into multiple passes
 // (documented deviations NAI-93/NAI-122/NAI-217 et al.), so the Go shape
 // zeroes the timing stats at tick start (resetCycleTimes) and ACCUMULATES
-// per pass — the per-section total is the same sum TS measures. The
-// counters are plain numbers at this pin and do not wrap (see
-// Server.cycleStats).
+// per pass — the per-section total is the same sum TS measures. uint16
+// arithmetic wraps mod 65536, matching TS Uint16Array truncation.
 func (s *Server) addCycleTime(stat int, start time.Time) {
-	s.cycleStats[stat] += int(time.Since(start).Milliseconds())
+	s.cycleStats[stat] += uint16(time.Since(start).Milliseconds())
 }
 
 // resetCycleTimes zeroes the ten timing entries at tick start. The two
 // bandwidth counters are NOT touched here: each resets where TS resets it,
-// BANDWIDTH_IN at the head of client-in (World.ts:629 @9aadcec4) and
-// BANDWIDTH_OUT at the head of client-out (World.ts:1111).
+// BANDWIDTH_IN at the head of client-in (World.ts:604 @1d25566c) and
+// BANDWIDTH_OUT at the head of client-out (World.ts:1099).
 func (s *Server) resetCycleTimes() {
 	for i := statCycle; i <= statCleanup; i++ {
 		s.cycleStats[i] = 0
@@ -58,7 +57,7 @@ func (s *Server) LastCycleStat(stat int) int {
 	if stat < 0 || stat >= numWorldStats {
 		return 0
 	}
-	return s.lastCycleStats[stat]
+	return int(s.lastCycleStats[stat])
 }
 
 // HealthSnapshot is a point-in-time liveness/observability snapshot
@@ -89,13 +88,11 @@ func (s *Server) stampTick() {
 }
 
 // HealthSnapshot returns a HealthSnapshot built entirely from atomics —
-// LastTick/CurrentTick/LastCycleMillis from stampTick, and PlayersOnline from
-// playerList.count, which is an atomic.Int32 mutated only at the two guarded
-// write sites (playerList.set/remove, called from addPlayer /
-// removePlayerInternal; the latter's slot-identity check makes the decrement
-// idempotent under double-removal). Safe to call from any goroutine, with no
-// locks — HealthSnapshot runs on the ondemand HTTP handlers, never the tick
-// goroutine.
+// LastTick/CurrentTick/LastCycleMillis from stampTick, and PlayersOnline
+// from playerList.count, which is already atomic and only mutated at the
+// two guarded sites (playerList.add/remove; the latter's slot-identity
+// check makes removePlayerInternal's decrement idempotent under
+// double-removal). Safe to call from any goroutine.
 func (s *Server) HealthSnapshot() HealthSnapshot {
 	return HealthSnapshot{
 		LastTick:        time.Unix(0, s.lastTickNano.Load()),
@@ -105,35 +102,39 @@ func (s *Server) HealthSnapshot() HealthSnapshot {
 	}
 }
 
+// profileInterval is how often, in ticks, a debug-profile world whose ticks
+// are on time says how it is doing.
+const profileInterval = 100
+
 // logCycleProfile is the block that closes TS World.cycle on a debug-profile
-// world (World.ts:521-527 @9aadcec4):
-//
-//	if (Environment.NODE_DEBUG_PROFILE) {
-//	    printInfo(`tick ${this.currentTick}: ${cycle}/${this.tickRate} ms, ${heapTotal >> 20} MB heap`);
-//	    printDebug(`${players}/${World.PLAYERS} players | ${npcs}/${World.NPCS} npcs | ${zones} zones | ${locs} locs | ${objs} objs`);
-//	    printDebug(`${world} ms world | ${clientIn} ms client in | ... | ${cleanup} ms cleanup`);
-//	}
-//
-// One info record for the tick and one debug record each for the population
-// and the per-phase times. The zone, loc and obj totals of the second TS line
-// are not included: the zone map has no counters for them.
+// world (World.ts:506-518 @fba2f4a3): a warning with the time of every phase
+// for a tick that took longer than the tick rate, and every 100th tick
+// otherwise a debug line with the size of the world.
 func (s *Server) logCycleProfile() {
+	st := &s.cycleStats
+	rate := s.tickRate.Milliseconds()
+	if rate > 0 && int64(st[statCycle]) > rate {
+		s.logTick.Warn("slow tick",
+			"tick", s.currentTick, "cycle_ms", st[statCycle], "tick_rate_ms", rate,
+			"world_ms", st[statWorld], "client_in_ms", st[statClientIn], "npc_ms", st[statNpc],
+			"player_ms", st[statPlayer], "logout_ms", st[statLogout], "login_ms", st[statLogin],
+			"zone_ms", st[statZone], "client_out_ms", st[statClientOut], "cleanup_ms", st[statCleanup],
+		)
+		return
+	}
+	if s.currentTick%profileInterval != 0 {
+		return
+	}
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
-	st := &s.cycleStats
-	s.logTick.Info("tick profile",
-		"tick", s.currentTick,
-		"cycle_ms", st[statCycle],
-		"tick_rate_ms", s.tickRate.Milliseconds(),
+	var zones, locs, objs int
+	if s.zoneMap != nil {
+		zones, locs, objs = s.zoneMap.Totals()
+	}
+	s.logTick.Debug("tick profile",
+		"tick", s.currentTick, "cycle_ms", st[statCycle], "tick_rate_ms", rate,
 		"heap_mb", mem.HeapSys>>20,
-	)
-	s.logTick.Debug("tick profile: population",
-		"players", s.getTotalPlayers(), "max_players", playerListSize(s.cfg.NodeMaxPlayers), // World.PLAYERS
-		"npcs", len(s.npcLoop), "max_npcs", npcSlots(s.cfg.NodeMaxNPCs),
-	)
-	s.logTick.Debug("tick profile: phases",
-		"world_ms", st[statWorld], "client_in_ms", st[statClientIn], "npc_ms", st[statNpc],
-		"player_ms", st[statPlayer], "logout_ms", st[statLogout], "login_ms", st[statLogin],
-		"zone_ms", st[statZone], "client_out_ms", st[statClientOut], "cleanup_ms", st[statCleanup],
+		"players", s.getTotalPlayers(), "npcs", len(s.npcLoop),
+		"zones", zones, "locs", locs, "objs", objs,
 	)
 }

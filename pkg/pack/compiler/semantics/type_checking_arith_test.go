@@ -10,9 +10,9 @@ import (
 
 func TestVisitArithmetic_IntInt(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	left := &ast.IntegerLiteral{Value: 1}
+	left := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	left.Type = typ.PrimitiveInt
-	right := &ast.IntegerLiteral{Value: 2}
+	right := &ast.IntegerLiteral{Value: "2", Radix: ast.RadixDecimal}
 	right.Type = typ.PrimitiveInt
 	a := &ast.ArithmeticExpression{
 		Left:     left,
@@ -30,7 +30,7 @@ func TestVisitArithmetic_StringRejected(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	left := &ast.StringLiteral{Value: "x"}
 	left.Type = typ.PrimitiveString
-	right := &ast.IntegerLiteral{Value: 2}
+	right := &ast.IntegerLiteral{Value: "2", Radix: ast.RadixDecimal}
 	right.Type = typ.PrimitiveInt
 	a := &ast.ArithmeticExpression{
 		Left:     left,
@@ -57,7 +57,7 @@ func TestVisitArithmetic_StringRejected(t *testing.T) {
 func TestVisitCalc_FeatureDisabled(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	tc.features.DisableCalc = true
-	inner := &ast.IntegerLiteral{Value: 1}
+	inner := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	inner.Type = typ.PrimitiveInt
 	c := &ast.CalcExpression{Expression: inner}
 	tc.Visit(c)
@@ -79,7 +79,7 @@ func TestVisitCalc_FeatureDisabled(t *testing.T) {
 
 func TestVisitCalc_IntPasses(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
-	inner := &ast.IntegerLiteral{Value: 1}
+	inner := &ast.IntegerLiteral{Value: "1", Radix: ast.RadixDecimal}
 	inner.Type = typ.PrimitiveInt
 	c := &ast.CalcExpression{Expression: inner}
 	tc.Visit(c)

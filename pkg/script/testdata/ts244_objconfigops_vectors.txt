@@ -1,5 +1,5 @@
-# One line per call of a real command handler of Engine-TS 9aadcec4 (the
-# rev-244 pin), RUN under bun on a real ScriptState. Tab-separated:
+# One line per call of a real command handler of Engine-TS 6a3536c5 (the
+# rev-254 pin), RUN under node on a real ScriptState. Tab-separated:
 # 
 #   COMMAND  operand  set-up  prep  ints pushed  strings pushed (JSON)
 #   outcome  ints left  strings left (JSON)  effects  thrown message
@@ -39,25 +39,25 @@
 #tok OBJSTACK 114
 #tok OBJWORN 74
 #tok OBJWORN3 284
-#tok OPINT 68
+#tok OPINT 72
 #tok OPINTDEF 1
 #tok OPSTRDEF 0
-#tok OPSTRNULL 50
-#tok PARAMCOUNT 208
+#tok OPSTRNULL 54
+#tok PARAMCOUNT 213
 #tok X 99999
-#cfg obj {"id":35,"name":"Excalibur","debugname":"excalibur","desc":"This used to belong to King Arthur.","category":125,"members":true,"weight":2267,"wearpos":3,"wearpos2":-1,"wearpos3":-1,"cost":200,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":null,"params":[[68,20],[69,29],[70,-2],[74,3],[75,2],[76,1],[78,25],[83,5],[87,390],[85,386],[91,388],[88,396],[86,398],[104,1]]}
-#cfg obj {"id":599,"name":null,"debugname":"obj_599","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":null,"params":[]}
-#cfg obj {"id":79,"name":"Ice arrow 4","debugname":"ice_arrow_4","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":true,"certtemplate":-1,"certlink":-1,"dummyitem":2,"op":null,"params":[]}
-#cfg obj {"id":7,"name":"Cannon base","debugname":"cert_twpart1","desc":"Swap this note at any bank for a Cannon base.","category":-1,"members":true,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":true,"certtemplate":799,"certlink":6,"dummyitem":0,"op":null,"params":[]}
-#cfg obj {"id":6,"name":"Cannon base","debugname":"twpart1","desc":"The cannon is built on this.","category":170,"members":true,"weight":10000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":false,"certtemplate":-1,"certlink":7,"dummyitem":0,"op":null,"params":[]}
-#cfg obj {"id":74,"name":"Khazard helmet","debugname":"khazard_helmet","desc":"A helmet, as worn by the minions of General Khazard.","category":145,"members":true,"weight":2721,"wearpos":0,"wearpos2":8,"wearpos3":-1,"cost":10,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":null,"params":[[73,4],[74,5],[75,3]]}
-#cfg obj {"id":284,"name":"Plague jacket","debugname":"plague_jacket","desc":"A thick heavy leather top.","category":-1,"members":true,"weight":2721,"wearpos":4,"wearpos2":6,"wearpos3":9,"cost":50,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":null,"params":[]}
-#cfg obj {"id":0,"name":"Dwarf remains","debugname":"mcannonremains","desc":"The body of a Dwarf savaged by Goblins.","category":-1,"members":true,"weight":16000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":null,"params":[]}
-#cfg obj {"id":114,"name":"Strength potion(4)","debugname":"cert_strength4","desc":"Swap this note at any bank for a Strength potion(4).","category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":14,"tradeable":true,"stackable":true,"certtemplate":799,"certlink":113,"dummyitem":0,"op":null,"params":[]}
-#cfg param {"id":68,"debugname":"stabattack","type":105,"defaultInt":0,"defaultString":null}
+#cfg obj {"id":35,"name":"Excalibur","debugname":"excalibur","desc":"This used to belong to King Arthur.","category":133,"members":true,"weight":2267,"wearpos":3,"wearpos2":-1,"wearpos3":-1,"cost":200,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[[72,20],[73,29],[74,-2],[78,3],[79,2],[80,1],[82,25],[87,5],[91,390],[89,386],[95,388],[92,396],[90,398],[108,1]]}
+#cfg obj {"id":599,"name":null,"debugname":"obj_599","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":79,"name":"Ice arrow 4","debugname":"ice_arrow_4","desc":null,"category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":true,"certtemplate":-1,"certlink":-1,"dummyitem":2,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":7,"name":"Cannon base","debugname":"cert_twpart1","desc":"Swap this note at any bank for a Cannon base.","category":-1,"members":true,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":true,"certtemplate":799,"certlink":6,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":6,"name":"Cannon base","debugname":"twpart1","desc":"The cannon is built on this.","category":178,"members":true,"weight":10000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":187500,"tradeable":true,"stackable":false,"certtemplate":-1,"certlink":7,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":74,"name":"Khazard helmet","debugname":"khazard_helmet","desc":"A helmet, as worn by the minions of General Khazard.","category":154,"members":true,"weight":2721,"wearpos":0,"wearpos2":8,"wearpos3":-1,"cost":10,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[[77,4],[78,5],[79,3]]}
+#cfg obj {"id":284,"name":"Plague jacket","debugname":"plague_jacket","desc":"A thick heavy leather top.","category":-1,"members":true,"weight":2721,"wearpos":4,"wearpos2":6,"wearpos3":9,"cost":50,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":0,"name":"Dwarf remains","debugname":"mcannonremains","desc":"The body of a Dwarf savaged by Goblins.","category":-1,"members":true,"weight":16000,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":1,"tradeable":false,"stackable":false,"certtemplate":-1,"certlink":-1,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg obj {"id":114,"name":"Strength potion(4)","debugname":"cert_strength4","desc":"Swap this note at any bank for a Strength potion(4).","category":-1,"members":false,"weight":0,"wearpos":-1,"wearpos2":-1,"wearpos3":-1,"cost":14,"tradeable":true,"stackable":true,"certtemplate":799,"certlink":113,"dummyitem":0,"op":[null,null,"Take",null,null],"params":[]}
+#cfg param {"id":72,"debugname":"stabattack","type":105,"defaultInt":0,"defaultString":null}
 #cfg param {"id":1,"debugname":"next_loc_stage","type":108,"defaultInt":-1,"defaultString":null}
 #cfg param {"id":0,"debugname":"lose_cape_message","type":115,"defaultInt":-1,"defaultString":"The gods reclaim the game as it touches the ground."}
-#cfg param {"id":50,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
+#cfg param {"id":54,"debugname":"game_message2","type":115,"defaultInt":-1,"defaultString":null}
 OC_NAME	0	-		OBJP	[]	ok		["Excalibur"]		
 OC_NAME	0	-		OBJNONAME	[]	ok		["obj_599"]		
 OC_NAME	0	-		OBJNODESC	[]	ok		["Ice arrow 4"]		
@@ -70,12 +70,12 @@ OC_NAME	0	-		OBJSTACK	[]	ok		["Strength potion(4)"]
 OC_NAME	0	-		X	[]	throw:bad:obj		[]		An input for a Obj type was not valid to use. Input was 99999.
 OC_NAME	0	-		N	[]	throw:bad:obj		[]		An input for a Obj type was not valid to use. Input was -1.
 OC_NAME	0	-		OBJCOUNT	[]	throw:bad:obj		[]		An input for a Obj type was not valid to use. Input was 2894.
-OC_CATEGORY	0	-		OBJP	[]	ok	125	[]		
+OC_CATEGORY	0	-		OBJP	[]	ok	133	[]		
 OC_CATEGORY	0	-		OBJNONAME	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJNODESC	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJCERT	[]	ok	-1	[]		
-OC_CATEGORY	0	-		OBJLINK	[]	ok	170	[]		
-OC_CATEGORY	0	-		OBJWORN	[]	ok	145	[]		
+OC_CATEGORY	0	-		OBJLINK	[]	ok	178	[]		
+OC_CATEGORY	0	-		OBJWORN	[]	ok	154	[]		
 OC_CATEGORY	0	-		OBJWORN3	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJMEM	[]	ok	-1	[]		
 OC_CATEGORY	0	-		OBJSTACK	[]	ok	-1	[]		
@@ -232,63 +232,63 @@ OC_PARAM	0	-		OBJP,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the
 OC_PARAM	0	-		OBJP,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJP,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJP,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJP,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJNONAME,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJNONAME,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJNONAME,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJNONAME,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJNONAME,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJNONAME,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJNONAME,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJNONAME,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJNODESC,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJNODESC,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJNODESC,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJNODESC,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJNODESC,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJNODESC,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJNODESC,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJCERT,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJCERT,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJCERT,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJCERT,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJCERT,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJCERT,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJCERT,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJCERT,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJLINK,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJLINK,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJLINK,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJLINK,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJLINK,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJLINK,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJLINK,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJLINK,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJWORN,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJWORN,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJWORN,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJWORN,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJWORN,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJWORN,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJWORN,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJWORN,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJWORN3,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJWORN3,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJWORN3,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJWORN3,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJWORN3,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJWORN3,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJWORN3,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJWORN3,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJMEM,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJMEM,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJMEM,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJMEM,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJMEM,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJMEM,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJMEM,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJMEM,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		OBJSTACK,OPINT	[]	ok	0	[]		
 OC_PARAM	0	-		OBJSTACK,OPINTDEF	[]	ok	-1	[]		
 OC_PARAM	0	-		OBJSTACK,OPSTRDEF	[]	ok		["The gods reclaim the game as it touches the ground."]		
 OC_PARAM	0	-		OBJSTACK,OPSTRNULL	[]	ok		["null"]		
 OC_PARAM	0	-		OBJSTACK,X	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 99999.
 OC_PARAM	0	-		OBJSTACK,N	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was -1.
-OC_PARAM	0	-		OBJSTACK,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 208.
+OC_PARAM	0	-		OBJSTACK,PARAMCOUNT	[]	throw:bad:param		[]		An input for a Param type was not valid to use. Input was 213.
 OC_PARAM	0	-		X,OPINT	[]	throw:bad:obj		[]		An input for a Obj type was not valid to use. Input was 99999.
 OC_PARAM	0	-		X,OPINTDEF	[]	throw:bad:obj		[]		An input for a Obj type was not valid to use. Input was 99999.
 OC_PARAM	0	-		X,OPSTRDEF	[]	throw:bad:obj		[]		An input for a Obj type was not valid to use. Input was 99999.

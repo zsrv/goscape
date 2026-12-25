@@ -69,49 +69,22 @@ func vecUseFlags(fx *vecFixture, flags *collision.FlagMap) {
 }
 
 // vecWorldPrep is the `world` prep: the bound players and npcs take their
-// places in their zones and the npcs in the npc list. The zone lists are in
-// the order TS walks them for scripts — newest first.
+// places in their zones and the npcs in the npc list.
 func vecWorldPrep(fx *vecFixture, _ string) {
 	// PlayerLookup.ZonePlayers answers in the order TS walks a zone's list for
 	// scripts — getAllPlayersSafe(true), newest first — so the second player,
 	// who entered last, comes first.
-	zones := map[[2]int]bool{} // the zones the world now has (ZONECOUNT)
 	for _, p := range []*recPlayer{fx.p2, fx.p1} {
 		if p != nil {
 			key := zoneKey{vecLevel, p.x >> 3 << 3, p.z >> 3 << 3}
 			fx.plrs.byZone[key] = append(fx.plrs.byZone[key], p)
-			zones[[2]int{p.x >> 3, p.z >> 3}] = true
 		}
 	}
-	defer func() { fx.world.totalZones = len(zones) }()
-	fx.npcs.byUID = map[int]ActiveNpc{}
-	fx.npcs.byZone = map[uint64][]ActiveNpc{}
-	for _, n := range []*recNpc{fx.n2, fx.n1} {
+	for _, n := range []*recNpc{fx.n1, fx.n2} {
 		if n != nil {
 			fx.world.npcsBySlot[n.nid] = n
-			fx.world.totalNpcs++
-			fx.npcs.byUID[n.uid] = n
-			key := mockZoneKey(vecLevel, n.x>>3<<3, n.z>>3<<3)
-			fx.npcs.byZone[key] = append(fx.npcs.byZone[key], n)
-			zones[[2]int{n.x >> 3, n.z >> 3}] = true
 		}
 	}
-}
-
-// vecRun runs another opcode on the fixture's state, with the given ints
-// pushed and the int operand forced to operand, and discards what it pushes.
-func vecRun(fx *vecFixture, op Opcode, operand int32, ints ...int) {
-	fx.t.Helper()
-	saved := fx.s.Script.IntOperands[0]
-	fx.s.Script.IntOperands[0] = operand
-	for _, v := range ints {
-		fx.s.PushInt(v)
-	}
-	if err := handlers[op](fx.s); err != nil {
-		fx.t.Fatalf("%s: prep %s: %v", fx.row, op, err)
-	}
-	fx.s.ISP = 0
-	fx.s.Script.IntOperands[0] = saved
 }
 
 // vecCommonPreps are the preps every entity-reading file shares.
@@ -153,12 +126,6 @@ func TestServerOps_ReferenceVectors(t *testing.T) {
 			}
 			locs = append(locs, &mockActiveLoc{locType: l.Type, x: l.X, z: l.Z, level: l.Level, shape: l.Shape, angle: l.Angle, layer: layer, active: l.Active, width: l.Width, length: l.Length})
 		}
-		// what LOCCOUNT and ZONECOUNT count: every loc, and the zones holding them
-		zones := map[[2]int]bool{}
-		for _, l := range locs {
-			zones[[2]int{l.x >> 3, l.z >> 3}] = true
-		}
-		fx.world.totalLocs, fx.world.totalZones = len(locs), len(zones)
 		fx.locops.zoneFn = func(level, x, z int, safe bool) []ActiveLoc {
 			var out []ActiveLoc
 			for _, l := range locs {
@@ -169,36 +136,20 @@ func TestServerOps_ReferenceVectors(t *testing.T) {
 			return out
 		}
 	}
-	preps["hunted"] = func(fx *vecFixture, _ string) { vecRun(fx, OpHuntAll, 0, vecX<<14|vecZ, 5, 0) }
-	preps["npchunted"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcHuntAll, 0, vecX<<14|vecZ, 5, 0) }
-	preps["huntnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpHuntNext, 0) }
-	preps["npchuntnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcHuntNext, 0) }
-	preps["npcnoop"] = func(fx *vecFixture, _ string) {
-		if fx.n2 != nil {
-			fx.n2.typeID = fx.file.toks["NPCNOOP2"]
-		}
-	}
-	preps["split"] = func(fx *vecFixture, arg string) {
-		fx.s.SplitMesanim = int32(fx.file.toks["MESANIM"])
-		switch arg {
-		case "two":
-			fx.s.SplitPages = [][]string{{"a", "b"}, {"c"}}
-		case "four":
-			fx.s.SplitPages = [][]string{{"a", "b", "c", "d"}}
-		case "emptypage":
-			fx.s.SplitPages = [][]string{{}}
-		default:
-			fx.s.SplitPages = nil
-			fx.s.SplitMesanim = -1
-		}
-	}
-	preps["splitanim"] = func(fx *vecFixture, arg string) { fx.s.SplitMesanim = int32(fx.file.tok(fx.t, arg)) }
 	replayVectors(t, serverOpsVectors, &vecOptions{
-		rows:  3245,
+		rows:  2017,
 		preps: preps,
 		setup: func(fx *vecFixture) {
 			// no zone is allocated until `terrain` says so
 			vecUseFlags(fx, vecEmptyFlags())
+			fx.world.midiTickLengths = map[int]int{}
+			for _, raw := range fx.file.cfg.extra["midi"] {
+				var m struct{ ID, Ticks int }
+				if err := json.Unmarshal(raw, &m); err != nil {
+					t.Fatal(err)
+				}
+				fx.world.midiTickLengths[m.ID] = m.Ticks
+			}
 		},
 	})
 }

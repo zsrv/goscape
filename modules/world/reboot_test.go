@@ -64,7 +64,7 @@ func TestRebootTimer_SetsShutdownTickAndBroadcasts(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
@@ -93,7 +93,7 @@ func TestRebootTimer_DurationZero(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	s := newTestServer(t)
 	p.client.server = s
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	enc, _ := isaacPair([4]uint32{1, 2, 3, 4})
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
@@ -141,7 +141,7 @@ func TestIsPendingShutdown_AndTicksRemaining(t *testing.T) {
 }
 
 // TestProcessShutdown_LogsOutAndClosesEveryClient pins TS
-// World.processShutdown (World.ts:1222-1227 @9aadcec4): every connected
+// World.processShutdown (World.ts:1208-1214 @1d25566c): every connected
 // client is sent the logout packet and has its socket closed. It does NOT
 // set loggingOut — removing the player is processLogouts' job (next test).
 func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
@@ -149,7 +149,7 @@ func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 	s := newTestServer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	drained := drainConn(t, cc)
 
@@ -169,7 +169,7 @@ func TestProcessShutdown_LogsOutAndClosesEveryClient(t *testing.T) {
 
 // TestProcessLogouts_ShutdownForcesPastPreventLogout pins TS
 // World.processLogouts' `if (this.shutdown || ...) { player.loggingOut =
-// true; force = true; }` (World.ts:782-785): once the world is shutting down
+// true; force = true; }` (World.ts:743-746): once the world is shutting down
 // a player's preventLogoutUntil no longer protects them.
 func TestProcessLogouts_ShutdownForcesPastPreventLogout(t *testing.T) {
 	p, cc := newTestPlayer(t)
@@ -209,7 +209,7 @@ func TestProcessShutdown_ForceRemoveAfter1024Ticks(t *testing.T) {
 	}
 	go io.Copy(io.Discard, cc)
 
-	slot := p.pid
+	slot := p.slot
 	p.loggingOut = true
 	s.shutdownTick = s.currentTick - 1024
 
@@ -232,7 +232,7 @@ func TestProcessShutdown_ForceRemoveNotSetBeforeDuration(t *testing.T) {
 	}
 	go io.Copy(io.Discard, cc)
 
-	slot := p.pid
+	slot := p.slot
 	p.loggingOut = true
 	s.shutdownTick = s.currentTick - 1023
 
@@ -278,7 +278,7 @@ func TestProcessShutdown_AcceleratesTickRateAfterDuration2(t *testing.T) {
 	// doesn't fire before the tickRate=0 line — TS sets tickRate AFTER
 	// the online==0 check, so a zero-player world graceful-exits without
 	// touching tickRate.
-	s.players.set(1, &Player{pid: 1})
+	s.players.set(1, &Player{slot: 1})
 
 	if s.tickRate != defaultTickRate {
 		t.Fatalf("precondition: tickRate=%v, want defaultTickRate (%v)", s.tickRate, defaultTickRate)
@@ -298,7 +298,7 @@ func TestProcessShutdown_LeavesTickRateAloneWithinDuration2(t *testing.T) {
 	s := newTestServer(t)
 	// duration = 2 — boundary; TS uses `>` so this stays at normal rate.
 	s.shutdownTick = -2
-	s.players.set(1, &Player{pid: 1})
+	s.players.set(1, &Player{slot: 1})
 
 	s.processShutdown()
 
@@ -319,14 +319,14 @@ func TestProcessShutdown_ForceRemovesStuckPlayerAfter1024(t *testing.T) {
 	p.client.server = s
 	// Register the player in a real slot so removal is observable
 	// (newPlayer leaves slot=-1, which removePlayerInternal's slot guard
-	// would skip). addPlayer assigns a slot via getNextPid and
-	// calls s.players.set(slot, p).
+	// would skip). addPlayer assigns a slot via nextSlot and
+	// calls s.players.add(slot, key, p).
 	if err := s.addPlayer(p); err != nil {
 		t.Fatalf("addPlayer: %v", err)
 	}
 	go io.Copy(io.Discard, cc)
 
-	slot := p.pid
+	slot := p.slot
 
 	// Make the player fail processLogouts' inner gate: !CanAccess(). This is
 	// exactly the stuck-player case that the buggy forceRemove path never

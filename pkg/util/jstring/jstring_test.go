@@ -30,11 +30,11 @@ func TestFromBase37ValidNameDecodes(t *testing.T) {
 }
 
 func TestToDisplayName(t *testing.T) {
-	// A name whose encoding ends in a zero digit does not round-trip at
-	// this pin: toBase37 has no divide-out loop (JString.ts:1-22
-	// @9aadcec4), the value is a multiple of 37 and fromBase37 answers
-	// "invalid_name". "alice_smith_jr" is 14 chars; only the first 12 are
-	// encoded (JString.ts:5), and the 12th is the '_'.
+	// Trailing-underscore inputs round-trip post-NAI-105 divide-out-37
+	// loop in ToBase37 (TS JString.ts:21-23). "alice_smith_jr" is 14
+	// chars; the 12-char encode truncation (shared with TS, JString.ts:5)
+	// drops the trailing "jr" before the divide-out runs, so the
+	// post-fix round-trip is "Alice Smith", not "Alice Smith Jr".
 	cases := []struct {
 		in   string
 		want string
@@ -42,11 +42,11 @@ func TestToDisplayName(t *testing.T) {
 		{"", "Invalid Name"},
 		{"alice", "Alice"},
 		{"user_two", "User Two"},
-		{"USER_TWO", "User Two"},           // case-insensitive via base37 round-trip
-		{"player1", "Player1"},             // digits inside a token
-		{"alice_", "Invalid Name"},         // trailing '_': a multiple of 37
-		{"alice_smith_", "Invalid Name"},   // multi-word + trailing '_'
-		{"alice_smith_jr", "Invalid Name"}, // 14-char input, truncated at the 12th char, a '_'
+		{"USER_TWO", "User Two"},          // case-insensitive via base37 round-trip
+		{"player1", "Player1"},            // digits inside a token
+		{"alice_", "Alice"},               // single trailing '_'
+		{"alice_smith_", "Alice Smith"},   // multi-word + trailing '_'
+		{"alice_smith_jr", "Alice Smith"}, // 14-char input, truncated at 12
 	}
 	for _, c := range cases {
 		if got := ToDisplayName(c.in); got != c.want {
@@ -55,39 +55,32 @@ func TestToDisplayName(t *testing.T) {
 	}
 }
 
-// TestToBase37KeepsTrailingZeroDigits pins TS toBase37 at this pin
-// (util/JString.ts:1-22 @9aadcec4), which has no divide-out loop: a
-// character the table maps to 0 at the END of the name ('_' or other
-// punctuation; spaces are trimmed first) leaves the value a multiple of 37,
-// and fromBase37 turns every such value into "invalid_name"
-// (JString.ts:42-44). Expected values are 37-multiples of the encoding of
-// "alice", as `l *= 37n` produces them.
-func TestToBase37KeepsTrailingZeroDigits(t *testing.T) {
+func TestToBase37DividesOutTrailing37(t *testing.T) {
+	// TS JString.ts:21-23 — after encoding, trailing factors of 37 are
+	// divided out so the stored value is never divisible by 37 (except 0).
+	// The base37 lookup maps '_' → 0; any trailing '_' makes the raw
+	// encoding divisible by 37.
 	base := ToBase37("alice")
 	if base%37 == 0 {
 		t.Fatalf("test fixture invariant: ToBase37(%q) = %d unexpectedly divisible by 37", "alice", base)
 	}
 	cases := []struct {
 		in   string
-		want uint64
+		want uint64 // expected ToBase37 output post-divide-out
 	}{
 		{"alice", base},
-		{"alice ", base},      // trailing space: trimmed before encoding
-		{"alice_", base * 37}, // trailing '_' is a zero digit and stays
-		{"alice__", base * 37 * 37},
-		{"alice-", base * 37}, // so is any character outside a-z, 0-9
+		{"alice_", base},  // single trailing '_' divided out
+		{"alice__", base}, // multiple trailing '_' divided out iteratively
 	}
 	for _, c := range cases {
 		if got := ToBase37(c.in); got != c.want {
 			t.Errorf("ToBase37(%q): got %d, want %d", c.in, got, c.want)
 		}
 	}
-	for _, in := range []string{"alice_", "alice__", "alice-"} {
-		if got := ToSafeName(in); got != "invalid_name" {
-			t.Errorf("ToSafeName(%q): got %q, want \"invalid_name\"", in, got)
+	// Post-divide-out invariant: nonzero outputs are never divisible by 37.
+	for _, in := range []string{"alice_", "alice__", "alice_smith_"} {
+		if v := ToBase37(in); v != 0 && v%37 == 0 {
+			t.Errorf("ToBase37(%q) = %d post-divide-out invariant violated", in, v)
 		}
-	}
-	if got := ToSafeName("alice smith"); got != "alice_smith" {
-		t.Errorf("ToSafeName(\"alice smith\"): got %q, want \"alice_smith\" (an inner zero digit is fine)", got)
 	}
 }

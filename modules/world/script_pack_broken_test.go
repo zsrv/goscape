@@ -1,19 +1,21 @@
 package world
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/script"
 )
 
 // What the world does with a script pack that does not load, held to
-// ScriptProvider.parse and World.reload (ScriptProvider.ts:41-88,
-// World.ts:297-309 @9aadcec4) as RUN in pkg/script's
-// TestProviderLoad_ReferenceVectors. The packs are the reference's own
+// ScriptProvider.parse and World.reload (ScriptProvider.ts:41-91,
+// World.ts:272-285 @1d25566c) as RUN in pkg/script's
+// TestProviderParse_ReferenceBehaviour. The packs are the reference's own
 // (GOSCAPE_REF244_DIR), damaged here.
 
 // brokenScriptPack returns a copy of the reference cache whose script.dat is
@@ -53,7 +55,7 @@ func bootConfig(t *testing.T, cachePath string) Config {
 
 // One script that does not decode: the reference loads none of the pack and
 // runs ("There was an issue while reloading scripts."). So does goscape — the
-// other scripts of the pack are not loaded either.
+// 10,939 good scripts are not loaded either.
 func TestNewServer_OneBrokenScript_StartsWithNoScripts(t *testing.T) {
 	s, err := NewServer(bootConfig(t, brokenScriptPack(t, oneBadScript)), nil, nil, discardLogger(), nil)
 	if err != nil {
@@ -64,38 +66,20 @@ func TestNewServer_OneBrokenScript_StartsWithNoScripts(t *testing.T) {
 	}
 }
 
-// Scripts from another compiler version: the reference exits at startup
-// ("Fatal: Scripts were compiled with an incompatible RuneScript compiler.",
-// status 1 — RUN at the pin).
+// Scripts from another compiler version: the reference exits at startup.
 func TestNewServer_OtherCompilerVersion_DoesNotStart(t *testing.T) {
 	_, err := NewServer(bootConfig(t, brokenScriptPack(t, otherCompilerVersion)), nil, nil, discardLogger(), nil)
-	if !errors.Is(err, script.ErrScriptPackFatal) {
-		t.Fatalf("NewServer = %v, want script.ErrScriptPackFatal", err)
+	if !errors.Is(err, script.ErrCompilerVersion) {
+		t.Fatalf("NewServer = %v, want script.ErrCompilerVersion", err)
 	}
 }
 
 // An empty script.dat: the reference exits at startup ("No server cache
-// found. Please build the cache first.", status 1 — RUN at the pin).
+// found").
 func TestNewServer_EmptyScriptPack_DoesNotStart(t *testing.T) {
 	_, err := NewServer(bootConfig(t, brokenScriptPack(t, func([]byte) []byte { return nil })), nil, nil, discardLogger(), nil)
-	if !errors.Is(err, script.ErrScriptPackFatal) {
-		t.Fatalf("NewServer = %v, want script.ErrScriptPackFatal", err)
-	}
-}
-
-// DEVIATION (crash): a missing script.dat kills the reference with an
-// uncaught ENOENT (RUN at the pin); goscape starts, without scripts.
-func TestNewServer_MissingScriptPack_StartsWithNoScripts(t *testing.T) {
-	dir := brokenScriptPack(t, oneBadScript)
-	if err := os.Remove(filepath.Join(dir, "server", "script.dat")); err != nil {
-		t.Fatal(err)
-	}
-	s, err := NewServer(bootConfig(t, dir), nil, nil, discardLogger(), nil)
-	if err != nil {
-		t.Fatalf("NewServer: %v; goscape starts without scripts", err)
-	}
-	if s.scriptProvider != nil && s.scriptProvider.Count() != 0 {
-		t.Errorf("%d scripts loaded with no script.dat", s.scriptProvider.Count())
+	if !errors.Is(err, script.ErrNoServerCache) {
+		t.Fatalf("NewServer = %v, want script.ErrNoServerCache", err)
 	}
 }
 
@@ -133,5 +117,98 @@ func TestReload_OneBrokenScript_KeepsThePreviousScripts(t *testing.T) {
 		if s.scriptProvider.GetByName("[login,_]") != login {
 			t.Errorf("%s: [login,_] is not the script of the last good load", name)
 		}
+	}
+}
+
+// withoutScripts returns a copy of the reference cache from whose script pack
+// the named scripts are deleted: their sizes in script.idx set to 0, their
+// bytes cut out of script.dat.
+func withoutScripts(t *testing.T, names ...string) string {
+	t.Helper()
+	src := ref244CacheDir(t)
+	dir := copyCacheExcept(t, src, "server/script.dat", "server/script.idx")
+	dat, err := os.ReadFile(filepath.Join(src, "server", "script.dat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx, err := os.ReadFile(filepath.Join(src, "server", "script.idx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, pos, deleted := append([]byte(nil), dat[:8]...), 8, 0
+	for id := range int(binary.BigEndian.Uint32(idx)) {
+		size := int(binary.BigEndian.Uint32(idx[4+4*id:]))
+		blob := dat[pos : pos+size]
+		pos += size
+		name, _, _ := bytes.Cut(blob, []byte{0})
+		if size != 0 && slices.Contains(names, string(name)) {
+			binary.BigEndian.PutUint32(idx[4+4*id:], 0)
+			deleted++
+			continue
+		}
+		out = append(out, blob...)
+	}
+	if deleted != len(names) {
+		t.Fatalf("deleted %d of the %d scripts named", deleted, len(names))
+	}
+	for name, data := range map[string][]byte{"script.dat": out, "script.idx": idx} {
+		if err := os.WriteFile(filepath.Join(dir, "server", name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// A script deleted from the pack is gone after a ::reload — by name (a
+// debugproc typed as a cheat) and by trigger (an interface button) — and is
+// back after a reload of the whole pack.
+//
+// RUN on both servers at 1d25566c, the pack swapped under them between two
+// `::reload`s for one without [debugproc,bank] and
+// [if_button,controls:com_15]: `::~bank` then does nothing and the button is
+// answered "No trigger for [if_button,controls:com_15]"; after the reload of
+// the whole pack both work again. 655 packets, identical.
+func TestReload_DeletedScriptsAreGone(t *testing.T) {
+	const proc, button = "[debugproc,bank]", "[if_button,controls:com_15]"
+	good := ref244CacheDir(t)
+	s := newTestServerWithCachePath(t, good)
+	s.broadcastMesFunc = func(msg string) { t.Errorf("broadcast %q", msg) }
+	reload := func(dir string) int {
+		t.Helper()
+		s.cfg.CachePath = dir
+		if err := s.Reload(true); err != nil {
+			t.Fatalf("Reload: %v", err)
+		}
+		return s.scriptProvider.Count()
+	}
+
+	all := reload(good)
+	b := s.scriptProvider.GetByName(button)
+	if s.scriptProvider.GetByName(proc) == nil || b == nil {
+		t.Fatal("the whole pack does not have the two scripts")
+	}
+	key := b.LookupKey
+	if s.scriptProvider.GetByLookupKey(key) != b {
+		t.Fatalf("%s is not found by its trigger key", button)
+	}
+
+	if n := reload(withoutScripts(t, proc, button)); n != all-2 {
+		t.Errorf("%d scripts without the two, want %d", n, all-2)
+	}
+	if f := s.scriptProvider.GetByName(proc); f != nil {
+		t.Errorf("%s is still found by name after the reload that deleted it", proc)
+	}
+	if f := s.scriptProvider.GetByName(button); f != nil {
+		t.Errorf("%s is still found by name after the reload that deleted it", button)
+	}
+	if f := s.scriptProvider.GetByLookupKey(key); f != nil {
+		t.Errorf("%s is still found by its trigger key after the reload that deleted it", button)
+	}
+
+	if n := reload(good); n != all {
+		t.Errorf("%d scripts after the reload of the whole pack, want %d", n, all)
+	}
+	if s.scriptProvider.GetByName(proc) == nil || s.scriptProvider.GetByLookupKey(key) == nil {
+		t.Error("the two scripts are not back after the reload of the whole pack")
 	}
 }

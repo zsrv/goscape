@@ -30,7 +30,7 @@ func makeOpNpcFixture(t *testing.T) (*Server, *Player, *Npc) {
 	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
 	p.x, p.z, p.level = 99, 100, 0
 
-	p.pid = 1
+	p.slot = 1
 	s.players.set(1, p)
 	s.rsbuf.AddPlayer(1)
 	s.rsbuf.SubscribeNpcForTest(1, int32(npc.nid)) // nid=1
@@ -107,26 +107,27 @@ func TestHandleOpNpc1DeadNpcSendsUnsetMapFlag(t *testing.T) {
 	}
 }
 
-// TestHandleOpNpc1HiddenOpAccepted244 pins the 244 op-gate change: at 225 the
-// gate was `Op[i]=="" || Op[i]=="hidden"`; at 244 it is simply `Op[i]==""` (the
-// explicit "hidden" comparison was removed from TS OpNpcHandler.ts:35).
-// "hidden" is a non-empty truthy string → the gate passes and interaction is set.
-// TS OpNpcHandler.ts:35 (244): `!npcType.op || !npcType.op[message.op - 1]`
+// TestHandleOpNpc1HiddenOpAccepted244 RE-PINNED at 2e3bcf43: the explicit
+// 'hidden' comparison is BACK in the op gate (TS OpNpcHandler.ts:40:
+// `!npcType.op || npcType.op[message.op - 1] === null ||
+// npcType.op[message.op - 1] === 'hidden'`) — a 'hidden' op REJECTS
+// with no interaction. (244 had dropped the comparison, making 'hidden'
+// truthy/accepted; the test name is kept for history greppability.)
 func TestHandleOpNpc1HiddenOpAccepted244(t *testing.T) {
-	s, _, npc := makeOpNpcFixture(t)
+	s, _, _ := makeOpNpcFixture(t)
 	s.npcs[1].typ.Op[0] = "hidden"
 
 	p2, _ := newTestPlayer(t)
 	p2.client.server = s
 	p2.client.encryptor = io2.New([4]uint32{4, 5, 6, 7})
-	p2.pid = 2
+	p2.slot = 2
 	rsbufSeesNpc(t, s, 2, 1)
 
 	if _, err := handleOpNpc1(p2, p2Payload(1)); err != nil {
 		t.Fatalf("handleOpNpc1: %v", err)
 	}
-	if p2.target != npc {
-		t.Error("244: 'hidden' op is truthy — gate must pass and set interaction")
+	if p2.target != nil {
+		t.Error("254 @2e3bcf43: 'hidden' op must REJECT — no interaction set")
 	}
 }
 
@@ -140,14 +141,14 @@ func TestHandleOpNpc1EmptyOpClearsPendingAction(t *testing.T) {
 	p2, _ := newTestPlayer(t)
 	p2.client.server = s
 	p2.client.encryptor = io2.New([4]uint32{4, 5, 6, 7})
-	p2.pid = 2
+	p2.slot = 2
 	rsbufSeesNpc(t, s, 2, 1)
 	p2.target = p2 // sentinel: clearPendingAction will nil this
 
 	_, _ = handleOpNpc1(p2, p2Payload(1))
 
-	if p2.target != nil {
-		t.Error("244: empty-op reject must call clearPendingAction (target→nil)")
+	if p2.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -243,13 +244,13 @@ func TestHandleOpNpc1NilNpcClearsPendingAction(t *testing.T) {
 
 	_, _ = handleOpNpc1(p, p2Payload(1))
 
-	if p.target != nil {
-		t.Error("244: nil-npc reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
 // TestHandleOpNpc1NotVisibleClearsPendingAction pins the 244 rsbuf-reject change:
-// !hasNpc(player.pid, npc.nid) → UnsetMapFlag + clearPendingAction.
+// !hasNpc(player.slot, npc.nid) → UnsetMapFlag + clearPendingAction.
 // TS OpNpcHandler.ts:27-30 (244).
 func TestHandleOpNpc1NotVisibleClearsPendingAction(t *testing.T) {
 	s, _, _ := makeOpNpcFixture(t)
@@ -258,15 +259,15 @@ func TestHandleOpNpc1NotVisibleClearsPendingAction(t *testing.T) {
 	p2, _ := newTestPlayer(t)
 	p2.client.server = s
 	p2.client.encryptor = io2.New([4]uint32{10, 11, 12, 13})
-	p2.pid = 2
+	p2.slot = 2
 	s.players.set(2, p2)
 	s.rsbuf.AddPlayer(2) // registered but NOT subscribed to npc nid=1
 	p2.target = p2       // sentinel
 
 	_, _ = handleOpNpc1(p2, p2Payload(1))
 
-	if p2.target != nil {
-		t.Error("244: rsbuf-invisible reject must call clearPendingAction (target sentinel should be nil)")
+	if p2.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -361,7 +362,7 @@ func TestHandleOpNpcTShortPayloadRejected(t *testing.T) {
 func TestHandleOpNpcTInvalidSlotRejected(t *testing.T) {
 	_, p, _ := makeOpNpcFixture(t)
 
-	_, _ = handleOpNpcT(p, p2x2Payload(9999, 7777)) // slot 9999 > len(s.npcs)
+	_, _ = handleOpNpcT(p, p2x2Payload(20000, 7777)) // slot 20000 > len(s.npcs)
 
 	if p.target != nil {
 		t.Error("target should remain nil for invalid slot")
@@ -383,8 +384,8 @@ func TestHandleOpNpcTDeadNpcRejected(t *testing.T) {
 
 	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
-	if p.target != nil {
-		t.Error("244: dead-npc reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -399,8 +400,8 @@ func TestHandleOpNpcTComponentClearsPendingAction(t *testing.T) {
 
 	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
-	if p.target != nil {
-		t.Error("244: component-fail reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -420,8 +421,8 @@ func TestHandleOpNpcTNilNpcClearsPendingAction(t *testing.T) {
 
 	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
-	if p.target != nil {
-		t.Error("244: nil-npc reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 
 }
@@ -450,7 +451,7 @@ func TestHandleOpNpcUSetsInteraction(t *testing.T) {
 	// Seed component so the component gate passes.
 	// 244: gate checks com.interactable (TS OpNpcUHandler.ts:24), not com.usable.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 
@@ -523,7 +524,7 @@ func TestHandleOpNpcUInvalidSlotRejected(t *testing.T) {
 	s, p, _ := makeOpNpcFixture(t)
 	// Seed component and listener so gates pass and the NPC slot OOB gate fires.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -534,7 +535,7 @@ func TestHandleOpNpcUInvalidSlotRejected(t *testing.T) {
 	s.invs[93] = inv
 	p.invListenOnCom(93, 149, -1)
 
-	_, _ = handleOpNpcU(p, p2x4NpcUPayload(9999, 1511, 3, 149)) // slot 9999 OOB
+	_, _ = handleOpNpcU(p, p2x4NpcUPayload(20000, 1511, 3, 149)) // slot 20000 OOB
 
 	if p.target != nil {
 		t.Error("target should remain nil for invalid slot")
@@ -547,7 +548,7 @@ func TestHandleOpNpcUDeadNpcRejected(t *testing.T) {
 	s, p, _ := makeOpNpcFixture(t)
 	// Seed component and listener so gates pass and the dead-NPC gate fires.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -562,8 +563,8 @@ func TestHandleOpNpcUDeadNpcRejected(t *testing.T) {
 
 	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
-	if p.target != nil {
-		t.Error("244: dead-npc reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -582,8 +583,8 @@ func TestHandleOpNpcUComponentInteractableClearsPendingAction(t *testing.T) {
 
 	_, _ = handleOpNpcU(p, p2x4NpcUPayload(1, 1511, 3, 149))
 
-	if p.target != nil {
-		t.Error("244: !interactable reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -593,7 +594,7 @@ func TestHandleOpNpcUMissingListenerRejected(t *testing.T) {
 	s, p, _ := makeOpNpcFixture(t)
 	// Seed component so the component gate passes; listener-missing gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -619,7 +620,7 @@ func TestHandleOpNpcUInvalidInvSlotRejected(t *testing.T) {
 	s, p, _ := makeOpNpcFixture(t)
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -646,7 +647,7 @@ func TestHandleOpNpcUItemMismatchRejected(t *testing.T) {
 	s, p, _ := makeOpNpcFixture(t)
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -675,19 +676,19 @@ func TestHandleOpNpcUHappyPathWithOtherPlayerInv(t *testing.T) {
 
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 
 	other, _ := newTestPlayer(t)
-	other.pid = 2
+	other.slot = 2
 	other.uid = 0xDEADBEEF // arbitrary UID; must use UID not slot in invListenOnCom
 	other.active = true
 	other.invs = map[int]*inventory.Inventory{}
 	inv := inventory.New(93, 28, inventory.StackNormal)
 	inv.Items[3] = &inventory.Item{Id: 1511, Count: 1}
 	other.invs[93] = inv
-	other.pid = 2
+	other.slot = 2
 	s.players.set(2, other)
 
 	p.invListenOnCom(93, 149, 0xDEADBEEF)
@@ -705,7 +706,7 @@ func TestHandleOpNpcUMembersOnFreeWorldRejected(t *testing.T) {
 	s, p, _ := makeOpNpcFixture(t)
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	s.cfg.NodeMembers = false
@@ -736,7 +737,7 @@ func TestHandleOpNpcUMembersOnMembersWorldAllowed(t *testing.T) {
 	s, p, npc := makeOpNpcFixture(t)
 	// Seed component so the component gate passes.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	s.cfg.NodeMembers = true
@@ -801,8 +802,8 @@ func TestHandleOpNpcTDelayedNpcRejected(t *testing.T) {
 
 	_, _ = handleOpNpcT(p, p2x2Payload(1, 7777))
 
-	if p.target != nil {
-		t.Error("244: delayed-npc reject must call clearPendingAction (target sentinel should be nil)")
+	if p.target == nil {
+		t.Error("254 @2e3bcf43: rejection branches no longer clearPendingAction — sentinel target must survive")
 	}
 }
 
@@ -815,7 +816,7 @@ func TestHandleOpNpcUDelayedNpcRejected(t *testing.T) {
 	// Seed component so the component gate passes; register listener + populate inv
 	// so the delayed-npc gate fires (not the component/listener gate).
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p.tabs[0] = 149
 	if s.invs == nil {
@@ -841,7 +842,7 @@ func TestHandleOpNpcNpcNotVisibleRejected(t *testing.T) {
 	p2, cc2 := newTestPlayer(t)
 	p2.client.server = s
 	p2.client.encryptor = io2.New([4]uint32{10, 11, 12, 13})
-	p2.pid = 2
+	p2.slot = 2
 	s.players.set(2, p2)
 	s.rsbuf.AddPlayer(2) // registered but NOT subscribed to npc nid=1
 
@@ -865,7 +866,7 @@ func TestHandleOpNpcTNpcNotVisibleRejected(t *testing.T) {
 	p2, _ := newTestPlayer(t)
 	p2.client.server = s
 	p2.client.encryptor = io2.New([4]uint32{14, 15, 16, 17})
-	p2.pid = 2
+	p2.slot = 2
 	s.players.set(2, p2)
 	s.rsbuf.AddPlayer(2)
 
@@ -883,12 +884,12 @@ func TestHandleOpNpcUNpcNotVisibleRejected(t *testing.T) {
 	p2, _ := newTestPlayer(t)
 	p2.client.server = s
 	p2.client.encryptor = io2.New([4]uint32{18, 19, 20, 21})
-	p2.pid = 2
+	p2.slot = 2
 	s.players.set(2, p2)
 	s.rsbuf.AddPlayer(2)
 	// Seed component so the component gate passes; rsbuf-visibility gate fires next.
 	seedComponentTypes(t, s, map[int]*objtype.ComponentType{
-		149: {RootLayer: 149, Interactable: true},
+		149: {RootLayer: 149, Interactable: true, Usable: true},
 	})
 	p2.tabs[0] = 149
 	if s.invs == nil {
@@ -965,7 +966,7 @@ func TestHandleOpNpcOpIndexOutOfRange(t *testing.T) {
 	p, cc := newTestPlayer(t)
 	p.client.server = s
 	p.client.encryptor = io2.New([4]uint32{1, 1, 1, 1})
-	p.pid = 1
+	p.slot = 1
 	rsbufSeesNpc(t, s, 1, 1)
 
 	received := drainConn(t, cc)
@@ -984,7 +985,7 @@ func TestHandleOpNpcOpIndexOutOfRange(t *testing.T) {
 // TestHandleOpNpc_DelayedFlagOnExpiryTickStillRejects pins the handler gates
 // to the bare `delayed` flag, as in TS (`if (player.delayed)`,
 // OpNpcHandler.ts:16; `npc.delayed`, :22-31). The flag is cleared later in the
-// same tick — in processPlayers (World.ts:738) and Npc.turn (Npc.ts:113), both
+// same tick — in processPlayers (World.ts:692) and Npc.turn (Npc.ts:112), both
 // AFTER client input is decoded — so on the tick where currentTick ==
 // delayedUntil a click is still rejected. goscape's gates also compared
 // currentTick with delayedUntil and let that click through one tick early.

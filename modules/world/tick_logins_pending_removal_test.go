@@ -11,7 +11,7 @@ import (
 
 // newPendingLoginClient builds a client that has completed queueLogin: the
 // tick's buffer ref is taken and the Player is queued in s.newPlayers, but
-// processLogins has not registered it yet (pid still -1).
+// processLogins has not registered it yet (slot still -1).
 func newPendingLoginClient(t *testing.T, s *Server) *client {
 	t.Helper()
 	serverConn, clientConn := net.Pipe()
@@ -31,12 +31,12 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 }
 
 // TestRemovePlayerOnTick_PendingLoginIsNoOp pins the TS
-// World.removePlayer guard (`if (player.pid === -1) return;`,
-// World.ts:1629-1632 @9aadcec4) for a Player that is still only queued in
+// World.removePlayer guard (`if (player.slot === -1) return;`,
+// World.ts:1602-1605 @1d25566c) for a Player that is still only queued in
 // s.newPlayers.
 //
 // Regression: a removal that reached a still-pending Player made
-// removePlayerInternal's pid-identity guard a no-op but dropTickRef still
+// removePlayerInternal's slot-identity guard a no-op but dropTickRef still
 // returned c.bufw/c.bufr/c.in to their pools; processLogins then registered
 // the player anyway and the same tick's processClientsOut wrote into and
 // flushed a bufio.Writer whose underlying writer had been Reset(nil) —

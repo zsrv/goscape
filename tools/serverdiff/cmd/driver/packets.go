@@ -7,7 +7,7 @@ import (
 )
 
 // Client packet payloads, laid out as the reference's decoders read them
-// (src/network/game/client/codec/*Decoder.ts @9aadcec4).
+// (src/network/game/client/codec/*Decoder.ts @aade159f).
 
 func p2(v int) []byte { return []byte{byte(v >> 8), byte(v)} }
 
@@ -145,10 +145,10 @@ func (s *session) friendAdd(name string) { s.send("FRIENDLIST_ADD", name37(name)
 func (s *session) friendDel(name string) { s.send("FRIENDLIST_DEL", name37(name)) }
 func (s *session) ignoreAdd(name string) { s.send("IGNORELIST_ADD", name37(name)) }
 
-// design sends IF_PLAYERDESIGN with the default male look (IfPlayerDesignDecoder:
+// design sends IDK_SAVEDESIGN with the default male look (IdkSaveDesignDecoder:
 // g1 gender, 7 x g1 idkit, 5 x g1 colour).
 func (s *session) design() {
-	s.send("IF_PLAYERDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0})
+	s.send("IDK_SAVEDESIGN", []byte{0, 0, 10, 18, 26, 33, 36, 42, 0, 0, 0, 0, 0})
 }
 
 // invButtonD sends INV_BUTTOND, an item dragged onto another slot of the

@@ -1086,8 +1086,8 @@ func TestResumeOrFinishNpc_WorldSuspended_EnqueuesAndClearsActiveScript(t *testi
 	if got, want := len(s.worldScriptQueue), 1; got != want {
 		t.Fatalf("worldScriptQueue length: got %d, want %d", got, want)
 	}
-	if got := s.worldScriptQueue[0].delay; got != 8 {
-		t.Errorf("enqueued delay: got %d, want 8 (popped 7 from script stack, stored as 7+1=8 per TS World.enqueueScript)", got)
+	if got, want := s.worldScriptQueue[0].executionTick, s.currentTick+8; got != want {
+		t.Errorf("enqueued for tick %d, want %d (popped 7 from the script stack: 7+1 ticks on)", got, want)
 	}
 	if got := s.worldScriptQueue[0].script; got != state {
 		t.Errorf("enqueued script identity: got %p, want %p", got, state)
