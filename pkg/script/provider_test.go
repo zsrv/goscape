@@ -70,10 +70,10 @@ func TestProviderLoadDiagnosticsUseInjectedLogger(t *testing.T) {
 }
 
 // TestProviderParse_ReferenceBehaviour: what ScriptProvider.parse of
-// Engine-TS 1d25566c does with a pack, one case after the other on ONE
+// Engine-TS fba2f4a3 does with a pack, one case after the other on ONE
 // provider (the tables of a failed load are those of the load before). The
 // expected values are from RUNNING parse under node on the same bytes, and
-// then asking getByName / get.
+// then asking getByName / get (testdata/ts274gen/providerparse.mts).
 func TestProviderParse_ReferenceBehaviour(t *testing.T) {
 	be := func(n int) []byte { return binary.BigEndian.AppendUint32(nil, uint32(n)) }
 	mk := func(name string) []byte {
@@ -103,13 +103,13 @@ func TestProviderParse_ReferenceBehaviour(t *testing.T) {
 		{"reload: one script, another name", 1, []int{len(c)}, [][]byte{c}, 1, false, "c", script{"[proc,c]", 1}, none},
 		{"a size of zero is no script", 2, []int{0, len(b)}, [][]byte{b}, 1, false, "b", none, script{"[proc,b]", 1}},
 		{"negative size", 2, []int{len(a), -5}, [][]byte{a}, -1, true, "b", none, script{"[proc,b]", 1}},
-		{"dat ends 6 bytes into the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:6]}, 2, false, "a", script{"[proc,a]", 1}, script{"[proc,", 2}},
-		{"dat ends 6 bytes before the end of the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:len(b)-6]}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 2}},
-		{"dat holds no blob at all, size 40", 1, []int{40}, nil, 1, false, "_", script{"", 3}, none},
+		{"dat ends 6 bytes into the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:6]}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"dat ends 6 bytes before the end of the second script", 2, []int{len(a), len(b)}, [][]byte{a, b[:len(b)-6]}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"dat holds no blob at all, size 40", 1, []int{40}, nil, -1, true, "b", none, script{"[proc,b]", 1}},
 		// DEVIATION: the reference throws a RangeError out of parse here;
 		// Load fails the load, tables untouched.
-		{"idx has fewer sizes than the dat has entries", 3, []int{len(a), len(b)}, [][]byte{a, b}, -1, true, "_", script{"", 3}, none},
-		{"negative entry count", -1, []int{len(a)}, [][]byte{a}, -1, true, "_", script{"", 3}, none},
+		{"idx has fewer sizes than the dat has entries", 3, []int{len(a), len(b)}, [][]byte{a, b}, -1, true, "b", none, script{"[proc,b]", 1}},
+		{"negative entry count", -1, []int{len(a)}, [][]byte{a}, -1, true, "b", none, script{"[proc,b]", 1}},
 		{"good pack again", 2, []int{len(a), len(b)}, [][]byte{a, b}, 2, false, "ab", script{"[proc,a]", 1}, script{"[proc,b]", 1}},
 	}
 	p := NewProvider(slog.New(slog.DiscardHandler))

@@ -66,7 +66,7 @@ func TestThrowSites_Coverage(t *testing.T) {
 			t.Errorf("%s %q: a reason for a throw that does not exist or is reached", unreachedThrowSites[i].file, unreachedThrowSites[i].message)
 		}
 	}
-	if throws != 143 || reached != 109 {
-		t.Errorf("%d throw statements, %d reached; want 143, 109", throws, reached)
+	if throws != 144 || reached != 109 {
+		t.Errorf("%d throw statements, %d reached; want 144, 109", throws, reached)
 	}
 }

@@ -42,7 +42,7 @@ export function report(out: string) {
     for (const sub of ['', 'handlers']) {
         for (const f of fs.readdirSync(path.join(dir, sub)).sort()) if (f.endsWith('.ts')) FILES.push(path.posix.join('engine/script', sub, f));
     }
-    const lines = ['# file:line, calls that threw there, the statement; Engine-TS 1d25566c, written by ts274gen/sites.mts'];
+    const lines = ['# file:line, calls that threw there, the statement; Engine-TS fba2f4a3, written by ts274gen/sites.mts'];
     for (const f of FILES) {
         fs.readFileSync(path.join('src', f), 'utf8')
             .split('\n')

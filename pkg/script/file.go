@@ -136,7 +136,7 @@ func Decode(data []byte) (f *ScriptFile, err error) {
 
 	r.pos = trailerPos
 	f = &ScriptFile{}
-	f.InstructionCount = r.g4() // `_instructions`: read, never used
+	f.InstructionCount = r.g4()
 	f.IntLocalCount = uint16(r.g2())
 	f.StringLocalCount = uint16(r.g2())
 	f.IntArgCount = uint16(r.g2())
@@ -188,6 +188,12 @@ func Decode(data []byte) (f *ScriptFile, err error) {
 		f.Opcodes = append(f.Opcodes, op)
 		f.IntOperands = append(f.IntOperands, intOperand)
 		f.StringOperands = append(f.StringOperands, stringOperand)
+	}
+
+	// A file cut short or put together wrongly (ScriptFile.ts:132-134
+	// @fba2f4a3).
+	if uint64(len(f.Opcodes)) != uint64(f.InstructionCount) {
+		return nil, errors.New("script: invalid script file (instruction count)")
 	}
 
 	return f, nil

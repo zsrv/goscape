@@ -57,8 +57,9 @@ func decodeCanon(data []byte) string {
 
 // TestDecode_ReferenceCorpus replays testdata/ts274_scriptdecode.txt.gz: script
 // blobs — well-formed ones, every truncation of them, bit flips, overwritten
-// trailers, random bytes — each with what ScriptFile.decode of Engine-TS
-// 1d25566c made of it, RUN under node (testdata/ts274gen/scriptdecode.mts).
+// trailers, random bytes, and each of those that decodes with the right
+// instruction count in its trailer — each with what ScriptFile.decode of Engine-TS
+// fba2f4a3 made of it, RUN under node (testdata/ts274gen/scriptdecode.mts).
 // Decode must return the same script, field for field, or fail where the
 // reference throws; and must never panic.
 func TestDecode_ReferenceCorpus(t *testing.T) {
@@ -104,8 +105,8 @@ func TestDecode_ReferenceCorpus(t *testing.T) {
 	if _, err := Decode(nil); err == nil {
 		t.Error("Decode(nil) succeeded")
 	}
-	if cases != 7117 {
-		t.Errorf("%d cases, want 7117", cases)
+	if cases != 9422 {
+		t.Errorf("%d cases, want 9422", cases)
 	}
 }
 
