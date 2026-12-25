@@ -31,27 +31,50 @@ import (
 // sprite/title.ts @1d25566c), so they are omitted here rather than carried as
 // dead API.
 func ConvertImage(index *packet.Packet, srcDir, name string) (*packet.Packet, error) {
-	data := packet.Alloc(4)
-	// TS: data.p2(index.pos) — record the current write-position of
-	// the shared index buffer (where this image's headers will begin)
-	// at the head of this image's payload.
-	data.P2(uint16(index.Length()))
-
 	img, err := decodePNG(filepath.Join(srcDir, name+".png"))
 	if err != nil {
-		data.Release()
 		return nil, err
 	}
-
-	tileX, tileY, err := loadTiling(srcDir, name, img.Width, img.Height)
+	colors, err := paletteOf(img, name)
 	if err != nil {
-		data.Release()
-		return nil, fmt.Errorf("ConvertImage(%q): %w", name, err)
+		return nil, err
 	}
+	return convert(index, srcDir, name, img, colors)
+}
 
-	index.P2(uint16(tileX))
-	index.P2(uint16(tileY))
+// A Region is a named part of an image.
+type Region struct {
+	Name       string
+	X, Y, W, H int
+}
 
+// ConvertRegions converts parts of the image srcDir/name.png, each to an image
+// of its own name but all with the palette of the whole. TS Images.ts
+// backPieces (@fba2f4a3).
+func ConvertRegions(index *packet.Packet, srcDir, name string, regions []Region) ([]*packet.Packet, error) {
+	img, err := decodePNG(filepath.Join(srcDir, name+".png"))
+	if err != nil {
+		return nil, err
+	}
+	colors, err := paletteOf(img, name)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*packet.Packet, len(regions))
+	for i, r := range regions {
+		if r.X+r.W > img.Width || r.Y+r.H > img.Height {
+			return nil, fmt.Errorf("ConvertRegions(%q): %dx%d has no room for %s", name, img.Width, img.Height, r.Name)
+		}
+		if out[i], err = convert(index, srcDir, r.Name, cropBitmap(img, r.X, r.Y, r.W, r.H), colors); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// paletteOf is the palette an image is stored with, which has at most 255
+// entries.
+func paletteOf(img *Bitmap, name string) ([]int32, error) {
 	// TS PixPack.ts @2e3bcf43 removed the rev-244-era meta/<name>.pal.png
 	// CRC-preserving palette workaround — the palette always derives from
 	// the source image now (a stray pal.png file is ignored). Caught by
@@ -62,9 +85,26 @@ func ConvertImage(index *packet.Packet, srcDir, name string) (*packet.Packet, er
 	if len(colors) > 255 {
 		// NAI-213-D-PIXPACK-QUANTIZE-MISSING: TS calls img.quantize({ colors: 255 });
 		// goscape stdlib has no equivalent — surface error instead of silent truncate.
-		data.Release()
 		return nil, fmt.Errorf("ConvertImage(%q): palette size %d > 255 and stdlib quantize not implemented", name, len(colors))
 	}
+	return colors, nil
+}
+
+func convert(index *packet.Packet, srcDir, name string, img *Bitmap, colors []int32) (*packet.Packet, error) {
+	data := packet.Alloc(4)
+	// TS: data.p2(index.pos) — record the current write-position of
+	// the shared index buffer (where this image's headers will begin)
+	// at the head of this image's payload.
+	data.P2(uint16(index.Length()))
+
+	tileX, tileY, err := loadTiling(srcDir, name, img.Width, img.Height)
+	if err != nil {
+		data.Release()
+		return nil, fmt.Errorf("ConvertImage(%q): %w", name, err)
+	}
+
+	index.P2(uint16(tileX))
+	index.P2(uint16(tileY))
 
 	index.P1(uint8(len(colors)))
 	for j := 1; j < len(colors); j++ {

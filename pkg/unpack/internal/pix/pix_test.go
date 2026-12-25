@@ -57,6 +57,13 @@ type spriteSpec struct {
 // All sprites must share the same palette (merged into the first sprite's palette).
 func buildJag(t *testing.T, name string, sprites []spriteSpec) *jagfile.Jagfile {
 	t.Helper()
+	return buildJagWith(t, name, sprites, "", nil)
+}
+
+// buildJagWith is buildJag with a second member, whose sprites have the crops
+// and the palette of the first.
+func buildJagWith(t *testing.T, name string, sprites []spriteSpec, second string, secondSprites []spriteSpec) *jagfile.Jagfile {
+	t.Helper()
 
 	// All sprites must have the same palette; use the first sprite's palette.
 	palette := sprites[0].palette
@@ -114,6 +121,14 @@ func buildJag(t *testing.T, name string, sprites []spriteSpec) *jagfile.Jagfile 
 	jag := jagfile.NewEmptyJagfile(true)
 	jag.Write("index.dat", idxBuf)
 	jag.Write(name+".dat", datBuf)
+	if second != "" {
+		datBuf := packet.Alloc(256)
+		datBuf.P2(uint16(idxOffset))
+		for _, s := range secondSprites {
+			datBuf.PData(s.pixels)
+		}
+		jag.Write(second+".dat", datBuf)
+	}
 
 	// Save + reload to get a properly constructed Jagfile that Read() can use.
 	dir := t.TempDir()
@@ -780,7 +795,9 @@ func TestUnpackFull_SheetDimFailure_WritesOptSkipsPNG(t *testing.T) {
 	_, _, ok := sheetDimensions(spriteCount)
 	require.False(t, ok, "precondition: sheetDimensions(14) must return ok=false")
 
-	palette := []int32{0, 0xFF0000}
+	// A colour that no sprite uses: no layout gives this palette, so the layout
+	// is a guess from the count (TS @fba2f4a3 looks at the palette first).
+	palette := []int32{0, 0xFF0000, 0x00FF00}
 	specs := make([]spriteSpec, spriteCount)
 	for i := range specs {
 		specs[i] = spriteSpec{
@@ -851,4 +868,38 @@ func TestUnpackFull_4Sprite2x2Sheet(t *testing.T) {
 	assert.Equal(t, color.NRGBA{R: 0x00, G: 0x00, B: 0xFF, A: 0xFF}, pixelAt(img, 0, 2))
 	// sprite3 (yellow) at (2,2)..(3,3)
 	assert.Equal(t, color.NRGBA{R: 0xFF, G: 0xFF, B: 0x00, A: 0xFF}, pixelAt(img, 2, 2))
+}
+
+// TestUnpackFull_LayoutOfThePalette: a sheet comes out with the rows and
+// columns it was packed with when the order of its palette tells, and a sheet
+// that continues another one takes its width where both would fit.
+// TS Pix.unpackJagToPng @fba2f4a3.
+func TestUnpackFull_LayoutOfThePalette(t *testing.T) {
+	const red, green, blue, white = 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF
+	palette := []int32{0, red, green, blue, white}
+	// Cells of two rows, the colour of the first and of the second.
+	sheet := func(colours ...[2]uint8) []spriteSpec {
+		specs := make([]spriteSpec, len(colours))
+		for i, c := range colours {
+			specs[i] = spriteSpec{width: 1, height: 2, cropRight: 1, cropBottom: 2, pixels: c[:], palette: palette}
+		}
+		return specs
+	}
+	size := func(t *testing.T, jag *jagfile.Jagfile, name string) image.Point {
+		t.Helper()
+		dir := t.TempDir()
+		require.NoError(t, UnpackFull(jag, dir, name, "", nil))
+		return loadPNG(t, filepath.Join(dir, name+".png")).Bounds().Size()
+	}
+
+	// Red and green on top, blue and white below: only a sheet two wide meets
+	// them in this order. By their number, six sprites are three wide.
+	two := sheet([2]uint8{1, 3}, [2]uint8{2, 4}, [2]uint8{4, 4}, [2]uint8{1, 1}, [2]uint8{1, 1}, [2]uint8{1, 1})
+	assert.Equal(t, image.Pt(2, 6), size(t, buildJag(t, "icons", two), "icons"))
+
+	// Here two and three wide are both right. Three comes first, unless the
+	// sheet continues one that is two wide.
+	either := sheet([2]uint8{1, 1}, [2]uint8{2, 2}, [2]uint8{3, 3}, [2]uint8{4, 4}, [2]uint8{1, 1}, [2]uint8{1, 1})
+	assert.Equal(t, image.Pt(3, 4), size(t, buildJag(t, "icons2", either), "icons2"))
+	assert.Equal(t, image.Pt(2, 6), size(t, buildJagWith(t, "icons", two, "icons2", either), "icons2"))
 }

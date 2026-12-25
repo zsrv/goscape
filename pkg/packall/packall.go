@@ -162,7 +162,7 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	if err := sprites.PackTitle(srcDir, outDir, cache, verify); err != nil {
 		return &StageError{"Title", err}
 	}
-	if err := sprites.PackMedia(srcDir, outDir, cache); err != nil {
+	if err := sprites.PackMedia(srcDir, outDir, cache, verify); err != nil {
 		return &StageError{"Media", err}
 	}
 	if err := sprites.PackTexture(reg, srcDir, outDir, cache); err != nil {

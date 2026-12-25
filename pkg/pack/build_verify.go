@@ -110,11 +110,12 @@ func BuildVerify(data []uint8, length int, expected int32) error {
 // before. The superseded pre-save values are recorded in the history comment
 // on TestBuildVerifyMagicNumbers_AppearExactlyOnce.
 //
-// All five values were confirmed empirically against goscape's own byte-parity
+// The values were confirmed empirically against goscape's own byte-parity
 // output at Engine-TS 1d25566c / Content 2b62ae68d.
 const (
 	TitleCRCMagic     int32 = 410306098  // archive (0, 1) — TS sprite/title.ts:48
 	InterfaceCRCMagic int32 = 2135735991 // archive (0, 3) — TS interface/PackClient.ts:45
+	MediaCRCMagic     int32 = 1861649167 // archive (0, 4) — TS sprite/Images.ts packMedia @fba2f4a3
 	TextureCRCMagic   int32 = 915347346  // archive (0, 6) — TS sprite/textures.ts:39
 	WordencCRCMagic   int32 = 1386621111 // archive (0, 7) — TS chat/pack.ts:9
 	SoundCRCMagic     int32 = -759577225 // archive (0, 8) — TS sound/pack.ts:64

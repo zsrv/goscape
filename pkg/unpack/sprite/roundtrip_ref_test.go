@@ -27,15 +27,14 @@ import (
 //     same set of names, each byte for byte.
 //  2. Round trip. Packing the unpacked tree with the pack pipeline
 //     (PixPack's reader of those sidecars) reproduces the three archives byte
-//     for byte, and under build.verify — title and textures have pinned
-//     checksums.
+//     for byte, and under build.verify, which has a checksum for each.
 //
 // Requires GOSCAPE_REF274_DIR (the engine directory of a Server274-ref
 // checkout); nothing is written there.
 func TestSpriteUnpackRoundTrip_Ref274(t *testing.T) {
-	refRoot := unpacktest.RefDir(t)
-	contentDir := unpacktest.ContentDir(t)
-	refPack := filepath.Join(refRoot, "engine", "data", "pack")
+	engineDir := unpacktest.EngineDir(t)
+	contentDir := filepath.Join(engineDir, "..", "content")
+	refPack := filepath.Join(engineDir, "data", "pack")
 
 	// A private copy of the reference cache: the unpack opens it read-only,
 	// but the reference tree is never opened from a test.
@@ -126,7 +125,7 @@ func TestSpriteUnpackRoundTrip_Ref274(t *testing.T) {
 	if err := packsprites.PackTitle(src, out, nil, pack.DefaultVerify()); err != nil {
 		t.Fatalf("PackTitle: %v", err)
 	}
-	if err := packsprites.PackMedia(src, out, nil); err != nil {
+	if err := packsprites.PackMedia(src, out, nil, pack.DefaultVerify()); err != nil {
 		t.Fatalf("PackMedia: %v", err)
 	}
 	if err := packsprites.PackTexture(reg, src, out, nil); err != nil {

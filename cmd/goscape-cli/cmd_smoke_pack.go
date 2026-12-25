@@ -420,7 +420,7 @@ func runStages(srcDir, outDir, dataPackDir, rawDir, refDir string, stopOnError b
 		}},
 		{"RunServerCompiler", func() error { return compiler.RunServerCompiler(srcDir, outDir, dataPackDir) }},
 		{"Title", func() error { return sprites.PackTitle(srcDir, outDir, cache, verify) }},
-		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, cache) }},
+		{"Media", func() error { return sprites.PackMedia(srcDir, outDir, cache, verify) }},
 		{"Texture", func() error { return sprites.PackTexture(reg, srcDir, outDir, cache) }},
 		{"Wordenc", func() error { return wordenc.Pack(rawDir, cache, verify) }},
 		{"Sound", func() error { return audio.PackSound(reg, srcDir, outDir, cache) }},

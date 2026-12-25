@@ -5,9 +5,11 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,33 +103,93 @@ func TestPackTitle_WritesToCache(t *testing.T) {
 	}
 }
 
-func TestPackMedia_SortsSpritesheetsLast(t *testing.T) {
-	tmp := t.TempDir()
-	src := filepath.Join(tmp, "src")
+// TestPackMedia_Members: the archive has the twelve pieces of the frame, the
+// sprites in the order of the original, the ones it does not know after them,
+// and the index last. TS packMedia (Images.ts @fba2f4a3).
+func TestPackMedia_Members(t *testing.T) {
+	src := t.TempDir()
 	spritesDir := filepath.Join(src, "sprites")
-	metaDir := filepath.Join(spritesDir, "meta")
-	_ = os.MkdirAll(metaDir, 0o755)
+	if err := os.MkdirAll(filepath.Join(spritesDir, "meta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"aaa_new", "backtop1", "compass", "mapback", "mapedge", "zzz_new"} {
+		writePNG(t, filepath.Join(spritesDir, name+".png"), 2, 2, color.RGBA{uint8(i), 2, 3, 255})
+	}
+	writeFrame(t, filepath.Join(spritesDir, "back.png"))
+	// 1x1 tiles over a 2x2 image: four sprites. It does not move the sheet.
+	if err := os.WriteFile(filepath.Join(spritesDir, "meta", "compass.opt"), []byte("1x1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	writePNG(t, filepath.Join(spritesDir, "plain.png"), 2, 2, color.RGBA{1, 2, 3, 255})
-	writePNG(t, filepath.Join(spritesDir, "sheet.png"), 2, 2, color.RGBA{4, 5, 6, 255})
-	// Tiling .opt — since Engine-TS 8139461a the sidecar holds only a
-	// "<tileX>x<tileY>" line. 1x1 tiles over a 2x2 image make "sheet" a real
-	// spritesheet for the sort-last comparator.
-	_ = os.WriteFile(filepath.Join(metaDir, "sheet.opt"), []byte("1x1\n"), 0o644)
-
-	out := filepath.Join(tmp, "out")
-	if err := PackMedia(src, out, nil); err != nil {
+	out := t.TempDir()
+	if err := PackMedia(src, out, nil, pack.NoVerify()); err != nil {
 		t.Fatalf("PackMedia: %v", err)
 	}
 	jag, err := jagfile.LoadJagfile(filepath.Join(out, "client", "media"))
 	if err != nil {
 		t.Fatalf("LoadJagfile: %v", err)
 	}
-	if _, err := jag.Read("plain.dat"); err != nil {
-		t.Errorf("Read plain.dat: %v", err)
+	want := strings.Fields(`
+		backbase1.dat backbase2.dat backhmid1.dat backhmid2.dat backleft1.dat backleft2.dat
+		backright1.dat backright2.dat backtop1.dat backvmid1.dat backvmid2.dat backvmid3.dat
+		mapback.dat compass.dat mapedge.dat`)
+	want = append(want, "", "", "index.dat") // the client knows no name for the new ones
+	if !slices.Equal(jag.FileName, want) {
+		t.Errorf("members %q, want %q", jag.FileName, want)
 	}
-	if _, err := jag.Read("sheet.dat"); err != nil {
-		t.Errorf("Read sheet.dat: %v", err)
+	for _, name := range []string{"aaa_new.dat", "zzz_new.dat"} {
+		if _, err := jag.Read(name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// The pieces share the palette of the whole frame, so each has the colour
+	// that only the corner of another one has.
+	index, err := jag.Read("index.dat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, piece := range BackPieces {
+		dat, err := jag.Read(piece.Name + ".dat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		index.Pos = int(dat.G2())
+		if w, h := int(index.G2()), int(index.G2()); w != piece.W || h != piece.H {
+			t.Errorf("%s is %dx%d, want %dx%d", piece.Name, w, h, piece.W, piece.H)
+		}
+		if n := index.G1(); n != 3 {
+			t.Errorf("%s has %d colours, want 3", piece.Name, n)
+		}
+	}
+}
+
+// TestPackMedia_Verify: under build.verify the archive has to be the original.
+func TestPackMedia_Verify(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "sprites"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFrame(t, filepath.Join(src, "sprites", "back.png"))
+	err := PackMedia(src, out, nil, pack.DefaultVerify())
+	if !errors.Is(err, pack.ErrVerify) || !strings.Contains(err.Error(), "media checksum mismatch!") {
+		t.Errorf("PackMedia = %v, want a checksum mismatch", err)
+	}
+}
+
+// writeFrame writes a frame of one colour with a pixel of another in a corner.
+func writeFrame(t *testing.T, path string) {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 765, 503))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{1, 2, 3, 255}), image.Point{}, draw.Src)
+	img.SetNRGBA(764, 502, color.NRGBA{9, 9, 9, 255})
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -137,6 +199,7 @@ func TestPackMedia_WritesToCache(t *testing.T) {
 	spritesDir := filepath.Join(src, "sprites")
 	_ = os.MkdirAll(spritesDir, 0o755)
 	writePNG(t, filepath.Join(spritesDir, "icon.png"), 2, 2, color.RGBA{1, 2, 3, 255})
+	writeFrame(t, filepath.Join(spritesDir, "back.png"))
 
 	out := filepath.Join(tmp, "out")
 	cacheDir := t.TempDir()
@@ -146,7 +209,7 @@ func TestPackMedia_WritesToCache(t *testing.T) {
 	}
 	defer fs.Close()
 
-	if err := PackMedia(src, out, fs); err != nil {
+	if err := PackMedia(src, out, fs, pack.NoVerify()); err != nil {
 		t.Fatalf("PackMedia: %v", err)
 	}
 	if !fs.Has(0, 4) {

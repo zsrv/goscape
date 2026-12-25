@@ -6,6 +6,7 @@
 package sprites
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -106,52 +107,87 @@ func PackTitle(srcDir, outDir string, cache *filestream.FileStream, verify pack.
 	return nil
 }
 
-// PackMedia ports tools/pack/sprite/media.ts (34 LOC).
+// BackPieces are the parts of sprites/back.png, the frame around the game, that
+// the client has as sprites of their own. TS BACK_PIECES (Images.ts @fba2f4a3).
+var BackPieces = []pixpack.Region{
+	{Name: "backbase1", X: 0, Y: 453, W: 496, H: 50},
+	{Name: "backbase2", X: 496, Y: 466, W: 269, H: 37},
+	{Name: "backhmid1", X: 516, Y: 160, W: 249, H: 45},
+	{Name: "backhmid2", X: 0, Y: 338, W: 553, H: 19},
+	{Name: "backleft1", X: 0, Y: 4, W: 4, H: 334},
+	{Name: "backleft2", X: 0, Y: 357, W: 17, H: 96},
+	{Name: "backright1", X: 722, Y: 4, W: 43, H: 156},
+	{Name: "backright2", X: 743, Y: 205, W: 22, H: 261},
+	{Name: "backtop1", X: 0, Y: 0, W: 765, H: 4},
+	{Name: "backvmid1", X: 516, Y: 4, W: 34, H: 156},
+	{Name: "backvmid2", X: 516, Y: 205, W: 37, H: 133},
+	{Name: "backvmid3", X: 496, Y: 357, W: 57, H: 109},
+}
+
+// mediaOrder is the order of the sprites in the original archive, after the
+// back pieces. TS MEDIA_ORDER (Images.ts @fba2f4a3).
+var mediaOrder = strings.Fields(`
+	mapback chatback invback
+	magicon magicoff prayeron prayeroff prayerglow
+	wornicons sideicons compass
+	miscgraphics miscgraphics2 miscgraphics3
+	staticons staticons2 combaticons combaticons2 combaticons3 combatboxes
+	tradebacking headicons hitmarks cross mapdots sworddecor
+	redstone1 redstone2 redstone3
+	leftarrow rightarrow steelborder steelborder2 scrollbar
+	mapscene mapfunction magicon2 magicoff2 gnomeball_buttons
+	mapmarker mod_icons mapedge
+`)
+
+// PackMedia ports packMedia of tools/pack/sprite/Images.ts (@fba2f4a3).
 //
-// Walks <srcDir>/sprites/*.png, sorts spritesheets (those with a
-// <srcDir>/sprites/meta/<name>.opt sidecar) last per TS line 16-20,
-// converts each, bundles into Jagfile at <outDir>/client/media.
+// It converts <srcDir>/sprites/*.png and the pieces of back.png and bundles
+// them into the jagfile <outDir>/client/media: the sprites of the original
+// archive in its order, then any others, and index.dat last.
 //
-// cache is an optional *filestream.FileStream. When non-nil, the packed
-// client/media jagfile bytes are written to cache.Write(0, 4, data, 0),
-// mirroring TS media.ts:37: `cache.write(0, 4, fs.readFileSync('data/pack/client/media'))`.
-// Real handle is wired in T15.
-func PackMedia(srcDir, outDir string, cache *filestream.FileStream) error {
+// Under `build.verify` the archive must be the original one
+// (pack.MediaCRCMagic). cache is optional; when non-nil the archive goes to
+// (0, 4) of it.
+//
+// A content tree without a sprites directory packs an archive without sprites
+// (goscape only: TS fails on the missing back.png).
+func PackMedia(srcDir, outDir string, cache *filestream.FileStream, verify pack.Verify) error {
 	index := packet.Alloc(3)
+	jag := jagfile.NewEmptyJagfile(false)
 
 	spritesDir := filepath.Join(srcDir, "sprites")
-	files := pack.ListFilesExt(spritesDir, ".png")
-	slices.SortStableFunc(files, func(a, b string) int {
-		aName := strings.TrimSuffix(filepath.Base(a), filepath.Ext(a))
-		bName := strings.TrimSuffix(filepath.Base(b), filepath.Ext(b))
-		aHas := pack.FileExists(filepath.Join(spritesDir, "meta", aName+".opt"))
-		bHas := pack.FileExists(filepath.Join(spritesDir, "meta", bName+".opt"))
-		if aHas == bHas {
-			return 0
+	var names []string
+	for _, file := range pack.ListFilesExt(spritesDir, ".png") {
+		if name := strings.TrimSuffix(filepath.Base(file), ".png"); name != "back" {
+			names = append(names, name)
 		}
-		if aHas {
-			return 1
+	}
+	if pack.FileExists(spritesDir) {
+		pieces, err := pixpack.ConvertRegions(index, spritesDir, "back", BackPieces)
+		if err != nil {
+			return err
 		}
-		return -1
-	})
-
-	results := map[string]*packet.Packet{}
-	names := make([]string, 0, len(files))
-	for _, file := range files {
-		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		for i, piece := range BackPieces {
+			jag.Write(piece.Name+".dat", pieces[i])
+			// A sprite with the name of a piece is not a sprite any more.
+			names = slices.DeleteFunc(names, func(name string) bool { return name == piece.Name })
+		}
+	}
+	rank := func(name string) int {
+		if i := slices.Index(mediaOrder, name); i >= 0 {
+			return i
+		}
+		return len(mediaOrder)
+	}
+	slices.SortStableFunc(names, func(a, b string) int { return cmp.Compare(rank(a), rank(b)) })
+	for _, name := range names {
 		p, err := pixpack.ConvertImage(index, spritesDir, name)
 		if err != nil {
 			return err
 		}
-		results[name] = p
-		names = append(names, name)
+		jag.Write(name+".dat", p)
 	}
-
-	jag := jagfile.NewEmptyJagfile(false)
 	jag.Write("index.dat", index)
-	for _, name := range names {
-		jag.Write(name+".dat", results[name])
-	}
 
 	dest := filepath.Join(outDir, "client", "media")
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -160,12 +196,14 @@ func PackMedia(srcDir, outDir string, cache *filestream.FileStream) error {
 	if err := jag.Save(dest); err != nil {
 		return err
 	}
-
+	data, err := os.ReadFile(dest)
+	if err != nil {
+		return fmt.Errorf("PackMedia: read client/media: %w", err)
+	}
+	if err := pack.VerifyChecksum(verify, "media", data, pack.MediaCRCMagic); err != nil {
+		return err
+	}
 	if cache != nil {
-		data, err := os.ReadFile(dest)
-		if err != nil {
-			return fmt.Errorf("PackMedia: read client/media for cache: %w", err)
-		}
 		cache.Write(0, 4, data, 0)
 	}
 	return nil
