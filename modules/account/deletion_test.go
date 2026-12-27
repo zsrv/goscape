@@ -93,6 +93,9 @@ func TestAccountDeletion_Flow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if ok, err := s.ClaimMailbox(ctx, id, "a@example.com", clock); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
 	mineChars, err := s.CharactersByAccount(ctx, id)
 	if err != nil {
 		t.Fatal(err)
