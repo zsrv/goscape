@@ -1,0 +1,100 @@
+package login
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path"
+	"time"
+
+	"github.com/zsrv/goscape/pkg/gamedb"
+)
+
+// Characters of a deleted portal account (goscape extension; TS deletes no
+// account).
+//
+// The account service deletes the account and marks its characters' rows
+// (account.deleted_at). The save files are here, and maybe on the disks of
+// other login services on the same database, so each one goes by the marks
+// and deletes what it has. It looks again every so often, for good: a world
+// that was still holding a character when it was deleted writes its save
+// afterwards.
+
+const deletedSweepEvery = time.Hour
+
+// deleteSaves deletes the save files of deleted characters under savePath, of
+// every profile, and returns how many files went.
+func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, error) {
+	rows, err := db.QueryContext(ctx, `SELECT username FROM account WHERE deleted_at IS NOT NULL`)
+	if err != nil {
+		return 0, fmt.Errorf("deleted characters: %w", err)
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return 0, fmt.Errorf("deleted characters: %w", err)
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("deleted characters: %w", err)
+	}
+	if len(names) == 0 {
+		return 0, nil
+	}
+	// A Root cannot be left by a name with a path in it.
+	root, err := os.OpenRoot(savePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil // nobody has saved here yet
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	profiles, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return 0, err
+	}
+	gone := 0
+	var errs []error
+	for _, profile := range profiles {
+		if !profile.IsDir() {
+			continue
+		}
+		for _, name := range names {
+			for _, file := range []string{name + ".sav", name + ".sav.rejected"} {
+				switch err := root.Remove(path.Join(profile.Name(), file)); {
+				case err == nil:
+					gone++
+				case !errors.Is(err, fs.ErrNotExist):
+					errs = append(errs, err)
+				}
+			}
+		}
+	}
+	return gone, errors.Join(errs...)
+}
+
+// sweepDeleted runs deleteSaves now and then every so often, until ctx ends.
+func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog.Logger, every time.Duration) {
+	tick := time.Tick(every)
+	for {
+		gone, err := deleteSaves(ctx, db, savePath)
+		if err != nil && ctx.Err() == nil {
+			log.Warn("saves of deleted characters", slog.Any("err", err))
+		}
+		if gone > 0 {
+			log.Info("deleted the saves of deleted characters", slog.Int("files", gone))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+	}
+}

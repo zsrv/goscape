@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -121,6 +122,15 @@ func (l *Login) running(ctx context.Context) error {
 	lis := l.lis
 	l.lis = nil // gRPC now owns the listener
 	go func() { serverDone <- l.srv.serve(lis) }()
+
+	// Over before the pool is closed, whichever way this returns.
+	sweepCtx, stopSweep := context.WithCancel(ctx)
+	var sweep sync.WaitGroup
+	sweep.Go(func() { sweepDeleted(sweepCtx, l.db, l.cfg.SavePath, l.log, deletedSweepEvery) })
+	defer func() {
+		stopSweep()
+		sweep.Wait()
+	}()
 
 	select {
 	case <-ctx.Done():

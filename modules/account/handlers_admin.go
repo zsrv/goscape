@@ -21,6 +21,9 @@ type adminAccountData struct {
 	Characters []Character
 	Audit      []AuditEntry
 	TwoFactor  bool
+
+	CanDelete   bool   // accounts can be deleted at all
+	DeletionDue string // when this one is, "" when nobody asked
 }
 
 type adminAuditData struct {
@@ -107,6 +110,7 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 	p.render(w, r, "admin_account.html", adminAccountData{
 		Acct: acct, Groups: groups, Approved: approved,
 		Identities: ids, Characters: chars, Audit: audit, TwoFactor: twoFactor,
+		CanDelete: p.cfg.Deletion.Wait > 0, DeletionDue: p.deletionDue(r.Context(), acct.ID),
 	})
 }
 
