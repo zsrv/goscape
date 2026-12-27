@@ -21,6 +21,7 @@ The binary is module-targeted (Grafana dskit-style service lifecycle; see `pkg/d
 | `friends`  | friends/private-message server (central DB: SQLite/Postgres) |
 | `account`  | player portal (server-rendered web app) + AccountService gRPC |
 | `hiscore`  | read-only public hiscores JSON API            |
+| `website`  | the game's website: news, hiscores, players online |
 | `all`      | all of the above (default)                    |
 
 Select with `--target` or `target:` in the config file. A target also pulls in the
@@ -32,9 +33,9 @@ precedence: defaults → config file → env vars → CLI flags. Verify a config
 starting: `--config.verify`. Every option is documented at its default in
 `examples/full-config-reference.yaml`.
 
-`account` and `hiscore` are **goscape extensions** — Engine-TS has no counterpart for
-either, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`). Both ship
-disabled (`enable: false`) and are inert until switched on:
+`account`, `hiscore` and `website` are **goscape extensions** — Engine-TS has no
+counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
+All ship disabled (`enable: false`) and are inert until switched on:
 
 - **`account`** (`modules/account/`) introduces a portal account as a container for
   game characters: registration with email verification, third-party identity linking,
@@ -50,6 +51,11 @@ disabled (`enable: false`) and are inert until switched on:
   read time as well as write time. Default listener `127.0.0.1:8082`. Endpoints,
   parameters and rate-limit knobs are documented in the Administrator's Guide's
   Hiscores API page on the docs site (source: `main:docs/admin/hiscores-api.md`).
+- **`website`** (`modules/website/`) is the game's website: news from a directory of
+  Markdown files, hiscores, and how many players are online. It has no accounts and
+  writes nothing; with `website.portal.url` set, people log in at the account portal and
+  the website shows who they are. Default listener `127.0.0.1:8084`;
+  `website.public_url` is required.
 
 ## Quick start
 
@@ -120,8 +126,8 @@ checks to run before opening a pull request.
 ## Security
 
 `login`, `friends` and `account` speak gRPC with no authentication between them —
-they assume a trusted network — while `world`, `ondemand`, `hiscore` and the
-account portal are the listeners meant to face players. Every module binds
+they assume a trusted network — while `world`, `ondemand`, `hiscore`, the account
+portal and the website are the listeners meant to face players. Every module binds
 `127.0.0.1` by default. [`SECURITY.md`](SECURITY.md) has the full trust model,
 the known weak defaults (including the public built-in login RSA key), and how to
 report a vulnerability.

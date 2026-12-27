@@ -85,7 +85,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website
 
 #############
 # Variables #
@@ -193,6 +193,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-internal-grpc
 	$(MAKE) helm-test-admin-pprof
 	$(MAKE) helm-test-production
+	$(MAKE) helm-test-website
 
 # The profiler shows what the process holds in memory, so it is opt-in: a
 # default render must not turn it on, the value must reach the config when it
@@ -349,6 +350,47 @@ helm-test-account: ## render the account-enabled chart variants, including the g
 		echo "    FAIL: goscape.account.gameLogin rendered without the portal enabled"; \
 		exit 1; \
 	fi
+
+# The website shares the portal's login through two settings of the portal's
+# that nobody misses until people complain they are always logged out, so the
+# chart sets one and insists on the other. The news must stay out of the pod
+# template: an item that restarts the pod logs every player out.
+helm-test-website: WEBSITE_ON := --set goscape.website.enabled=true \
+		--set goscape.website.publicUrl=https://www.example.test
+helm-test-website: PORTAL_ON := --set goscape.account.enabled=true \
+		--set goscape.account.publicUrl=https://account.example.test \
+		--set goscape.account.cookieDomain=example.test
+helm-test-website: ## render the website variants, including the guard rails
+	@set -e; \
+	T="helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml"; \
+	echo "  website alone"; \
+	$$T $(WEBSITE_ON) | grep -q 'public_url: https://www.example.test'; \
+	echo "  with the portal: it sends people back, and the cookie covers both"; \
+	$$T $(WEBSITE_ON) $(PORTAL_ON) | grep -A1 'origins:' | grep -q 'https://www.example.test'; \
+	$$T $(WEBSITE_ON) $(PORTAL_ON) | grep -q 'cookie_domain: example.test'; \
+	$$T $(WEBSITE_ON) $(PORTAL_ON) | grep -q 'internal_url: http://127.0.0.1:8081'; \
+	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
+		$(WEBSITE_ON) --set networkPolicy.enabled=true --set websiteIngress.enabled=true \
+		--set websiteIngress.hosts[0].host=www.example.test \
+		--set websiteIngress.hosts[0].paths[0].path=/ \
+		--set websiteIngress.hosts[0].paths[0].pathType=Prefix \
+		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8084$$' | grep -qx 4; \
+	echo "  news are mounted, and a new item does not restart the pod"; \
+	one="$$($$T $(WEBSITE_ON) -s templates/statefulset.yaml)"; \
+	two="$$($$T $(WEBSITE_ON) --set 'goscape.website.news.2026-12-27-a\.md=# A' -s templates/statefulset.yaml)"; \
+	echo "$$one" | grep -q 'mountPath: /etc/goscape-news'; \
+	[ "$$one" = "$$two" ] || { echo "    FAIL: a news item changes the pod template"; exit 1; }; \
+	$$T $(WEBSITE_ON) --set 'goscape.website.news.2026-12-27-a\.md=# A' -s templates/configmap.yaml | grep -q '2026-12-27-a.md: .# A'; \
+	echo "  default render has no website"; \
+	if $$T | grep -q 'website'; then echo "    FAIL: the default render mentions the website"; exit 1; fi; \
+	echo "  guards: public URL, cookie domain, World mode, Ingress"; \
+	if $$T --set goscape.website.enabled=true >/dev/null 2>&1; then echo "    FAIL: no publicUrl"; exit 1; fi; \
+	if $$T $(WEBSITE_ON) $(PORTAL_ON) --set goscape.account.cookieDomain= >/dev/null 2>&1; then echo "    FAIL: no cookieDomain"; exit 1; fi; \
+	if $$T --set websiteIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the website"; exit 1; fi; \
+	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
+		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
+		$(WEBSITE_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
 
 #############
 # Releasing #

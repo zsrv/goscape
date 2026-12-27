@@ -19,6 +19,7 @@ import (
 	"github.com/zsrv/goscape/modules/ondemand"
 	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
 	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
+	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
 	"github.com/zsrv/goscape/pkg/admin"
 	"github.com/zsrv/goscape/pkg/dskit/grpcutil"
@@ -48,6 +49,7 @@ type App struct {
 	world    *world.World
 	account  *account.Account
 	hiscore  *hiscore.Hiscore
+	website  *website.Website
 
 	telemetry     *telemetrymodule.Telemetry
 	packetcapture *packetcapturemodule.Module
