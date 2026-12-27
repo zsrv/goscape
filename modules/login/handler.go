@@ -143,10 +143,10 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 
 	// 3/4. Credential verification — mode-dispatched.
 	var account *accountRow
-	// The portal account that owns the character: known only with
-	// auth_mode: account, where the account service names it. It goes into
-	// the login event, and with the reply to the world for its logout event.
-	var portalAccountID int64
+	// What the account service said about the portal account that owns the
+	// character: only with auth_mode: account. It goes into the login event,
+	// and the account's id with the reply to the world for its logout event.
+	var owner *accountpb.VerifyGameLoginResponse
 	if h.cfg.AuthMode == AuthModeAccount {
 		// 3/4 (account mode): delegate credential verification to the
 		// account module. Password travels VERBATIM — the TS lowercase
@@ -166,7 +166,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		}
 		switch vresp.Result {
 		case accountpb.VerifyResult_VERIFY_RESULT_OK:
-			portalAccountID = vresp.PortalAccountId
+			owner = vresp
 			// fall through to row load below
 		case accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS:
 			return &loginpb.PlayerLoginResponse{
@@ -356,7 +356,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		// deleted Messages.ts/getUnreadMessageCount and the message
 		// tables (LoginServer.ts reconnect reply sends `messageCount: 0`).
 		resp := buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes, sessionUUID)
-		resp.PortalAccountId = portalAccountID
+		resp.PortalAccountId = owner.GetPortalAccountId()
 		resp.MessageCount = 0
 		return resp, nil
 	}
@@ -423,13 +423,13 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	}
 	committed = true
 
-	emitLogin(int64(account.ID), portalAccountID, req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
+	emitLogin(int64(account.ID), owner, req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
 
 	// 2e3bcf43: messageCount is the literal 0 on every reply (TS deleted
 	// Messages.ts/getUnreadMessageCount; LoginServer success replies send
 	// `messageCount: 0`).
 	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
-	resp.PortalAccountId = portalAccountID
+	resp.PortalAccountId = owner.GetPortalAccountId()
 	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		// TS LoginServer.ts:357-366 @1d25566c: the reply for an account
 		// with no save yet (response 4) carries account_id, staffmodlevel,

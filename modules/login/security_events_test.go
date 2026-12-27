@@ -287,8 +287,13 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 
 	// Admitted: the account service names both ids.
 	stub.resp = &accountpb.VerifyGameLoginResponse{
-		Result: accountpb.VerifyResult_VERIFY_RESULT_OK, GameAccountId: gameID, PortalAccountId: portalID}
+		Result: accountpb.VerifyResult_VERIFY_RESULT_OK, GameAccountId: gameID, PortalAccountId: portalID,
+		AccountAgeDays: new(uint32(0)), DisposableEmail: true}
 	env := login("zezima")
+	// What it says about the account goes along; "0 days" is not "not known".
+	if ev := env.GetLogin(); ev == nil || ev.AccountAgeDays == nil || *ev.AccountAgeDays != 0 || !ev.DisposableEmail || ev.DiscordAgeDays != nil {
+		t.Errorf("facts of the login event: %v", ev)
+	}
 	if env.GetLogin() == nil || env.AccountId != gameID || env.PortalAccountId != portalID {
 		t.Fatalf("login event: account %d portal %d payload %T; want %d, %d, a login", env.AccountId, env.PortalAccountId, env.Payload, gameID, portalID)
 	}

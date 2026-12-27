@@ -88,6 +88,63 @@ func TestDeleteSaves(t *testing.T) {
 	<-done
 }
 
+// Whoever keeps the event records of a deleted character is told, and told
+// again for a while.
+func TestDeletedCharactersAreAnnounced(t *testing.T) {
+	h, _ := newTestHandler(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	ids := map[string]int64{}
+	for name, ago := range map[string]time.Duration{"today": time.Hour, "last_week": 7 * 24 * time.Hour, "long_ago": 31 * 24 * time.Hour, "stays": 0} {
+		insertTestAccount(t, h.db, name, "pw")
+		var id int64
+		if err := h.db.QueryRowContext(t.Context(), h.db.Rebind(`SELECT id FROM account WHERE username = ?`), name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+		if ago > 0 {
+			if _, err := h.db.ExecContext(t.Context(), h.db.Rebind(`UPDATE account SET deleted_at = ? WHERE id = ?`), now.Add(-ago), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	notices := deletionNotices{}
+	send := func(at time.Time, want ...string) {
+		t.Helper()
+		cap := capture(t)
+		if err := notices.send(t.Context(), h.db, at); err != nil {
+			t.Fatal(err)
+		}
+		var got, wanted []int64
+		for _, env := range cap.envelopes {
+			ev := env.GetAccountDeleted()
+			if ev == nil || env.WorldId != 0 || env.Profile != "" || env.Revision == 0 || env.PortalAccountId != 0 {
+				t.Errorf("event %v", env)
+			}
+			if env.AccountId == ids["today"] && ev.GetDeletedUnixMs() != now.Add(-time.Hour).UnixMilli() {
+				t.Errorf("deleted at %d, want %d", ev.GetDeletedUnixMs(), now.Add(-time.Hour).UnixMilli())
+			}
+			got = append(got, env.AccountId)
+		}
+		for _, name := range want {
+			wanted = append(wanted, ids[name])
+		}
+		slices.Sort(got)
+		slices.Sort(wanted)
+		if !slices.Equal(got, wanted) {
+			t.Errorf("announced %v, want %v (%v)", got, wanted, want)
+		}
+	}
+	send(now, "today", "last_week")
+	send(now.Add(time.Hour))
+	send(now.Add(24*time.Hour), "today", "last_week")
+	send(now.Add(25 * time.Hour))
+	send(now.Add(25*24*time.Hour), "today") // the other one is more than 30 days gone
+	send(now.Add(31 * 24 * time.Hour))
+	if len(notices) != 0 {
+		t.Errorf("still remembers %v", notices)
+	}
+}
+
 // A character whose account is deleted while it is still in the game does not
 // come back to the hiscores when it leaves.
 func TestDeletedCharacter_StaysOffTheHiscores(t *testing.T) {
