@@ -216,10 +216,13 @@ goscape:
       # Players can turn two-factor login on for themselves either way.
       adminRequired: false
     gate:
-      # -- Character creation requires a linked identity from one of these
-      # providers, or membership of the manually_approved group. Empty means
-      # manual approval is the only route.
+      # -- What vouches for an account that creates characters: `email` (its
+      # verified address; not a throwaway one, and one account a mailbox),
+      # `discord` (a linked Discord account). One is enough, and membership of
+      # the manually_approved group always is. Empty means manual approval is
+      # the only route.
       providers:
+        - email
         - discord
     smtp:
       # -- SMTP relay host. Empty disables outbound mail and logs the links instead.
