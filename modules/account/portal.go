@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/clientip"
+	"github.com/zsrv/goscape/pkg/ratelimit"
 )
 
 //go:embed templates static
@@ -33,7 +36,7 @@ type portal struct {
 	mailer   Mailer
 	log      *slog.Logger
 	pages    map[string]*template.Template
-	rl       *rateLimiter
+	rl       *ratelimit.Limiter
 	guard    *loginGuard    // the per-account limit on password guessing; see throttle.go
 	gate     *addressGate   // the networks game logins are approved for; see gameaddress.go
 	games    *gameSessions  // logs an account's characters out of the game; nil when not wired
@@ -42,7 +45,7 @@ type portal struct {
 	mailWG   sync.WaitGroup // tracks fire-and-forget outbound-mail goroutines so tests and shutdown can wait for them
 	disc     *discordClient
 
-	trustedProxies []netip.Prefix // from cfg.TrustedProxies; see clientIPFrom
+	trustedProxies []netip.Prefix // from cfg.TrustedProxies; see clientip.From
 
 	box *secretBox       // authenticator secrets at rest; see totp.go
 	now func() time.Time // the clock codes are checked against (tests move it)
@@ -80,9 +83,9 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 	if err != nil {
 		return nil, fmt.Errorf("dummy hash: %w", err)
 	}
-	trusted, err := parseTrustedProxies(cfg.TrustedProxies)
+	trusted, err := clientip.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("account: %w", err)
 	}
 	box, err := newSecretBox(cfg.TwoFactor.EncryptionKey)
 	if err != nil {
@@ -91,7 +94,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 	p := &portal{
 		cfg: cfg, store: store, mailer: mailer, log: log,
 		pages:          pages,
-		rl:             newRateLimiter(),
+		rl:             ratelimit.New(),
 		guard:          newLoginGuard(cfg, store, log),
 		gate:           newAddressGate(cfg, store, log),
 		ghosts:         newGhostThrottle(),

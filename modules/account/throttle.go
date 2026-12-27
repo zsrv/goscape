@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/clientip"
 )
 
 // LoginThrottleConfig bounds how fast one account's password can be
@@ -96,7 +98,7 @@ func (c NetworkConfig) networkOf(remoteAddr string) string {
 	if s == "" {
 		return ""
 	}
-	addr, ok := normalizeAddr(s)
+	addr, ok := clientip.Normalize(s)
 	if !ok {
 		ap, err := netip.ParseAddrPort(s)
 		if err != nil {

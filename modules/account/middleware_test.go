@@ -1,13 +1,11 @@
 package account
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 // loginTestAccount creates an account + a live session, returning the
@@ -114,47 +112,5 @@ func TestMiddleware_AuthGuards(t *testing.T) {
 	}
 	if resp := post(url.Values{"csrf": {csrfToken(cookie.Value)}}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("POST with csrf: %d", resp.StatusCode)
-	}
-}
-
-func TestRateLimiter(t *testing.T) {
-	rl := newRateLimiter()
-	for i := range 3 {
-		if !rl.allow("k", 3, time.Minute) {
-			t.Fatalf("attempt %d must be allowed", i)
-		}
-	}
-	if rl.allow("k", 3, time.Minute) {
-		t.Fatal("4th attempt must be denied")
-	}
-	if !rl.allow("other", 3, time.Minute) {
-		t.Fatal("different key must be independent")
-	}
-}
-
-// TestRateLimiter_Eviction pins the unbounded-map fix: once the map
-// crosses rlEvictionThreshold, the next allow() call sweeps entries
-// whose own window has already expired, so a flood of distinct
-// attacker-controlled keys (IP/email on anonymous endpoints) doesn't
-// grow the map without bound.
-func TestRateLimiter_Eviction(t *testing.T) {
-	rl := newRateLimiter()
-	// The window must comfortably outlast the insertion loop itself (a
-	// few thousand map writes under one mutex), otherwise entries start
-	// expiring — and getting swept — before the map ever exceeds the
-	// threshold, which would make "before" below flaky.
-	tiny := 200 * time.Millisecond
-	for i := range rlEvictionThreshold + 1 {
-		rl.allow(fmt.Sprintf("evict-%d", i), 3, tiny)
-	}
-	before := len(rl.windows)
-	if before <= rlEvictionThreshold {
-		t.Fatalf("setup: expected map to exceed threshold, got %d", before)
-	}
-	time.Sleep(2 * tiny)
-	rl.allow("trigger-sweep", 3, time.Minute)
-	after := len(rl.windows)
-	if after >= before {
-		t.Fatalf("expected eviction to shrink the map: before=%d after=%d", before, after)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/clientip"
 )
 
 // A second factor for game logins.
@@ -215,7 +217,7 @@ func (g *addressGate) trustAfterMailbox(ctx context.Context, accountID int64, re
 // read: "203.0.113.9" from "203.0.113.9:4312".
 func displayAddr(remoteAddr string) string {
 	s := strings.TrimSpace(remoteAddr)
-	if addr, ok := normalizeAddr(s); ok {
+	if addr, ok := clientip.Normalize(s); ok {
 		return addr.String()
 	}
 	if ap, err := netip.ParseAddrPort(s); err == nil {
