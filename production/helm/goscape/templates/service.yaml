@@ -50,6 +50,12 @@ spec:
       targetPort: account-http
       protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.website.enabled }}
+    - name: website-http
+      port: {{ .Values.goscape.ports.websiteHTTP }}
+      targetPort: website-http
+      protocol: TCP
+    {{- end }}
     {{- end }}
 {{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
 ---

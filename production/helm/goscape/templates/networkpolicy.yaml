@@ -68,4 +68,10 @@ spec:
         - port: {{ .Values.goscape.ports.accountHTTP }}
           protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.website.enabled }}
+    # Game website, for browsers like the portal.
+    - ports:
+        - port: {{ .Values.goscape.ports.websiteHTTP }}
+          protocol: TCP
+    {{- end }}
 {{- end }}

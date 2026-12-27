@@ -16,6 +16,7 @@ import (
 	"github.com/zsrv/goscape/modules/ondemand"
 	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
 	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
+	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
 	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/modules"
@@ -38,6 +39,7 @@ const (
 	Database string = "database"
 	Account  string = "account"
 	Hiscore  string = "hiscore"
+	Website  string = "website"
 
 	Telemetry     string = "telemetry"
 	PacketCapture string = "packetcapture"
@@ -277,13 +279,57 @@ func (g *App) initHiscore() (services.Service, error) {
 	return hiscore.NewHiscoreService(h, serv), nil
 }
 
+func (g *App) initWebsite() (services.Service, error) {
+	if !g.cfg.Website.Enable {
+		// arch-29.8: see initOnDemand's disabled branch for rationale.
+		g.logger.Info("module disabled", "module", "website")
+		return nil, nil
+	}
+
+	logLevel := slog.Level(g.cfg.LogLevel)
+	if g.cfg.Website.Server.LogLevel != nil {
+		logLevel = *g.cfg.Website.Server.LogLevel
+	}
+	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create website logger: %w", err)
+	}
+	logger = logger.With("component", "website")
+
+	// The login the website shows is shared by two settings of the portal's
+	// that the website cannot see. When this process runs that portal too,
+	// say what is missing: each half looks complete by itself.
+	if g.cfg.Account.Enable && g.cfg.Account.PublicURL == g.cfg.Website.Portal.URL {
+		for _, hint := range g.cfg.Website.PortalHints(g.cfg.Account.Website.Origins, g.cfg.Account.Session.CookieDomain) {
+			logger.Warn("the website and the account portal do not share a login: " + hint)
+		}
+	}
+
+	g.cfg.Website.Server.Log = logger
+	server.DisableSignalHandling(&g.cfg.Website.Server)
+	serv, err := server.New(g.cfg.Website.Server)
+	if err != nil {
+		return nil, err
+	}
+
+	w, err := website.New(g.cfg.Website, g.cfg.Database, logger, serv)
+	if err != nil {
+		// server.New already bound the listener; see initHiscore.
+		_ = serv.Close()
+		return nil, fmt.Errorf("failed to create website: %w", err)
+	}
+	g.website = w
+
+	return website.NewWebsiteService(w, serv), nil
+}
+
 // initDatabase is the migration anchor: it brings the central-database
 // schema up to date before any DB-using module starts (login, friends,
-// account, and hiscore all depend on it in the graph). It holds no runtime
-// connection — login, friends, account, and hiscore each open their own
+// account, hiscore, and website all depend on it in the graph). It holds no
+// runtime connection — each of them opens its own
 // pool (independent-clients model, pkg/gamedb doc).
 func (g *App) initDatabase() (services.Service, error) {
-	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable {
+	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Website.Enable {
 		// No DB consumer in this target — contribute no service
 		// (arch-29.8 posture: a disabled module must not masquerade
 		// as Running).
@@ -411,6 +457,7 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 	mm.RegisterModule(Database, g.initDatabase, modules.UserInvisibleModule)
 	mm.RegisterModule(Account, g.initAccount)
 	mm.RegisterModule(Hiscore, g.initHiscore)
+	mm.RegisterModule(Website, g.initWebsite)
 	mm.RegisterModule(Telemetry, g.initTelemetry, modules.UserInvisibleModule)
 	mm.RegisterModule(PacketCapture, g.initPacketCapture, modules.UserInvisibleModule)
 
@@ -426,12 +473,13 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 		World:         {Common, Login, Friends, Telemetry, PacketCapture},
 		Account:       {Common, Database},
 		Hiscore:       {Common, Database},
+		Website:       {Common, Database},
 		Telemetry:     {Common},
 		PacketCapture: {Common, Telemetry},
 
 		// Telemetry and PacketCapture are not listed here: both are
 		// user-invisible and arrive as dependencies of login and world.
-		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore},
+		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Website},
 	}
 
 	for mod, targets := range deps {

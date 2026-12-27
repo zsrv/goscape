@@ -159,6 +159,44 @@ reaches it over loopback inside the same pod in both stateful modes, so a
 Service port would widen a bearer-token-guarded admin surface with no in-cluster
 consumer. Use `kubectl port-forward` when running `goscape-cli account`.
 
+### Game website
+
+`goscape.website.enabled=true` adds the game's website to a `SingleBinary` or
+`Management` release: news, hiscores and how many players are online. It has a
+host name of its own (`websiteIngress`), beside the portal's:
+
+```yaml
+goscape:
+  account:
+    enabled: true
+    publicUrl: https://account.example.com
+    cookieDomain: example.com
+  website:
+    enabled: true
+    publicUrl: https://www.example.com
+    news:
+      2026-12-27-new-world.md: |
+        # A new world
+
+        World 2 opened today.
+```
+
+The website has no accounts. With the portal in the same release, "Log in" on
+the website goes to the portal and comes back, and the website knows who is
+logged in. For that the browser has to send it the portal's session cookie,
+which is what `goscape.account.cookieDomain` is for: the parent domain of both
+host names. **Every site under that domain is sent the cookie**, so all of them
+have to be yours. The chart refuses to render the two together without it.
+
+News items are files named after their date and address. They are mounted from
+a ConfigMap of their own, and the website reads it again every few seconds: a
+new item is on the site about a minute after `helm upgrade`, and the pod, with
+the players on it, is not restarted. To keep the news out of your values, name
+your own ConfigMap in `goscape.website.existingNewsConfigMap`.
+
+Behind an Ingress set `goscape.website.trustedProxies` as well, for the reason
+given above for the portal: otherwise all visitors share one limit on requests.
+
 ### Security defaults
 
 Pods run as uid `65532` with a read-only root filesystem and all capabilities
@@ -302,4 +340,4 @@ Run the in-cluster connectivity test against a deployed release (requires a live
 helm test <release>
 ```
 
-For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account`, which renders the portal-enabled variants and asserts each of the account guard rails fires.
+For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account` and `helm-test-website`, which render the variants with the portal and the website and assert that each of their guard rails fires.
