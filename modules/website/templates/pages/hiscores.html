@@ -1,0 +1,15 @@
+{{define "title"}}{{if eq .Data.Skill "overall"}}Hiscores{{else}}{{skillname .Data.Skill}} hiscores{{end}}{{end}}
+{{define "content"}}
+<h1>{{if eq .Data.Skill "overall"}}Hiscores{{else}}{{skillname .Data.Skill}} hiscores{{end}}</h1>
+{{template "search" .}}
+<nav class="skills" aria-label="Skills">
+<a href="/hiscores"{{if eq .Data.Skill "overall"}} aria-current="page"{{end}}>Overall</a>
+{{range .Data.Skills}}<a href="/hiscores/{{.Name}}"{{if eq .Name $.Data.Skill}} aria-current="page"{{end}}>{{skillname .Name}}</a>
+{{end}}</nav>
+{{if .Data.Rows}}<div class="scroll"><table>
+<tr><th class="num">Rank</th><th>Player</th><th class="num">Level</th><th class="num">Experience</th></tr>
+{{range .Data.Rows}}<tr><td class="num">{{commas .Rank}}</td><td><a href="/hiscores/player/{{.Slug}}">{{.Name}}</a></td><td class="num">{{commas .Level}}</td><td class="num">{{commas .XP}}</td></tr>
+{{end}}</table></div>
+{{else}}<p class="muted">Nobody is ranked here{{if gt .Data.Page 1}}; the table ends on an earlier page{{end}}.</p>{{end}}
+{{template "pager" .Data}}
+{{end}}

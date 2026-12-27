@@ -1,0 +1,50 @@
+{{define "base"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{template "title" .}} — {{.Site}}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="brand" href="/">{{.Site}}</a>
+    <nav aria-label="Site">
+      <a href="/"{{if eq .Section "home"}} aria-current="page"{{end}}>Home</a>
+      <a href="/news"{{if eq .Section "news"}} aria-current="page"{{end}}>News</a>
+      <a href="/hiscores"{{if eq .Section "hiscores"}} aria-current="page"{{end}}>Hiscores</a>
+      {{with .PlayURL}}<a class="play" href="{{.}}">Play now</a>{{end}}
+    </nav>
+    {{with .Portal}}<nav class="account" aria-label="Account">
+      {{if $.Visitor.LoggedIn}}
+      <a href="{{.Dashboard}}">Your account</a>
+      <form method="post" action="{{.Logout}}">
+        <input type="hidden" name="csrf" value="{{$.Visitor.CSRF}}">
+        <input type="hidden" name="return_to" value="{{$.Here}}">
+        <button type="submit">Log out</button>
+      </form>
+      {{else}}
+      <a href="{{.Login}}">Log in</a>
+      <a href="{{.Register}}">Create an account</a>
+      {{end}}
+    </nav>{{end}}
+  </div>
+</header>
+<main>
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "pager"}}{{if or .Prev .Next}}<nav class="pager" aria-label="Pages">
+{{if .Prev}}<a rel="prev" href="?page={{.Prev}}">Previous</a>{{end}}
+{{if .Next}}<a rel="next" href="?page={{.Next}}">Next</a>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "search"}}<form class="search" method="get" action="/hiscores/player">
+  <label for="name">Find a player</label>
+  <input id="name" name="name" maxlength="12" autocomplete="off" required>
+  <button type="submit">Search</button>
+</form>{{end}}
