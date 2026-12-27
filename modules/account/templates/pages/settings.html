@@ -13,6 +13,17 @@
   <button type="submit">Change password</button>
 </form>
 
+<h2>Your name on this site</h2>
+<p class="muted">The name you go by outside the game: on the website, and on other sites that share this login. It is the name of one of your characters.</p>
+{{if .Data.Names}}
+{{if not .Data.DisplayName}}<p>You have not picked one yet.</p>{{end}}
+<form class="stack" method="post" action="/settings/name">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Name <select name="name">{{range .Data.Names}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <button type="submit">Use this name</button>
+</form>
+{{else}}<p>You have no characters yet. <a href="/characters/new">Create one</a> first.</p>{{end}}
+
 <h2>Email address</h2>
 <p>Your address is <strong>{{.Account.Email}}</strong>. It is what you log in to this site with, and where password-reset links are sent.</p>
 {{if .Data.PendingEmail}}

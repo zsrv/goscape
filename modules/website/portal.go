@@ -34,6 +34,7 @@ const (
 // visitor is who is looking at a page.
 type visitor struct {
 	LoggedIn   bool
+	Name       string // the name they go by, "" when they have not picked one
 	Characters []character
 	CSRF       string // for the portal's logout form
 }
@@ -124,7 +125,10 @@ func (c *portalClient) session(ctx context.Context, token string) (visitor, erro
 	var body struct {
 		Authenticated bool   `json:"authenticated"`
 		CSRFToken     string `json:"csrf_token"`
-		Characters    []struct {
+		Account       struct {
+			DisplayName string `json:"display_name"`
+		} `json:"account"`
+		Characters []struct {
 			Name string `json:"name"`
 		} `json:"characters"`
 	}
@@ -134,7 +138,7 @@ func (c *portalClient) session(ctx context.Context, token string) (visitor, erro
 	if !body.Authenticated {
 		return visitor{}, nil
 	}
-	v := visitor{LoggedIn: true, CSRF: body.CSRFToken}
+	v := visitor{LoggedIn: true, Name: body.Account.DisplayName, CSRF: body.CSRFToken}
 	for _, ch := range body.Characters {
 		v.Characters = append(v.Characters, character{Name: jstring.ToDisplayName(ch.Name), Slug: jstring.ToSafeName(ch.Name)})
 	}
