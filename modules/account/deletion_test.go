@@ -117,7 +117,13 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	if err := s.LinkIdentity(ctx, id, "discord", discordID, "BobOnDiscord"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.TouchKnownNetwork(ctx, id, network, now); err != nil {
+	if _, err := s.TouchKnownNetwork(ctx, id, network, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnableMailStep(ctx, id, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutMailCode(ctx, id, "123456", now.Add(24*365*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AppendAudit(ctx, id, "identity.link", accountTarget(id), "discord:"+discordID+"; ip="+address); err != nil {
@@ -156,7 +162,10 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		t.Fatal("the wrong password scheduled a deletion")
 	}
 
-	resp = postForm(t, client, srv.URL+"/settings/delete", deletionForm(raw, url.Values{"current": {"hunter22!"}}))
+	resp = postForm(t, client, srv.URL+"/settings/delete", deletionForm(raw, url.Values{"current": {"hunter22!"}, "code": {"123456"}}))
+	if err := s.PutMailCode(ctx, id, "123456", now.Add(24*365*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	wantDue := clock.Add(30 * 24 * time.Hour)
 	date := deletionDate(wantDue)
 	if body := readBody(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(body, date) || strings.Contains(body, `action="/settings/delete"`) {

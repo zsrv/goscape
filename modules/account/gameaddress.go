@@ -25,12 +25,14 @@ import (
 // How a network becomes trusted depends on what the account has besides its
 // password:
 //
-//   - With two-factor login: by completing a website login from it (the
+//   - With two-factor login by an app: by completing a website login from it (the
 //     second factor is part of that), by turning two-factor login on from
 //     it, or by approving the waiting request on the dashboard from
 //     anywhere. Mail alone never approves: the mailbox is how the password
 //     is reset, and an account with a second factor is one that decided the
 //     mailbox and the password are not enough.
+//   - With two-factor login by mail (mailstep.go): in all of these ways, and
+//     by the mailed link as well. The mailbox is that account's second factor.
 //   - Without it (mode "all" only): by the link mailed to the account's
 //     address. The mailbox is the only other thing such an account has.
 //     Nothing a password-only website session can do approves a network,
@@ -85,9 +87,9 @@ type approvalNotice struct {
 	Network   string
 	Address   string
 	Character string
-	// TwoFactor says how it can be approved: on the website (true) or by
-	// the mailed link (false).
-	TwoFactor bool
+	// OnWebsite says how it can be approved: only on the website, behind the
+	// app's second factor (true), or by the mailed link (false).
+	OnWebsite bool
 }
 
 // addressGate decides whether a game login whose password was right may
@@ -107,25 +109,26 @@ func newAddressGate(cfg Config, store *Store, log *slog.Logger) *addressGate {
 }
 
 // applies reports whether the account's game logins are held for approval,
-// and whether the account has two-factor login.
-func (g *addressGate) applies(ctx context.Context, accountID int64) (held, twoFactor bool, err error) {
+// and which second factor the account has.
+func (g *addressGate) applies(ctx context.Context, accountID int64) (held bool, step secondStep, err error) {
 	mode := g.cfg.GameLogin.ConfirmNewAddress
 	if mode == ConfirmOff || mode == "" {
-		return false, false, nil
+		return false, stepNone, nil
 	}
-	twoFactor, err = g.store.TwoFactorEnabled(ctx, accountID)
+	step, err = g.store.SecondStep(ctx, accountID)
 	if err != nil {
-		return false, false, err
+		return false, stepNone, err
 	}
-	return twoFactor || mode == ConfirmAll, twoFactor, nil
+	return step != stepNone || mode == ConfirmAll, step, nil
 }
 
 // admit reports whether a game login as character, from remoteAddr, may go
-// ahead. When it may not, the login is on record as waiting for the owner.
-func (g *addressGate) admit(ctx context.Context, accountID int64, character, remoteAddr string) (bool, error) {
-	held, twoFactor, err := g.applies(ctx, accountID)
+// ahead, and whether that is because the owner approved the place. When it
+// may not, the login is on record as waiting for the owner.
+func (g *addressGate) admit(ctx context.Context, accountID int64, character, remoteAddr string) (admitted, approved bool, err error) {
+	held, step, err := g.applies(ctx, accountID)
 	if err != nil || !held {
-		return err == nil, err
+		return err == nil, false, err
 	}
 	now := g.now().UTC()
 	network := g.cfg.Network.networkOf(remoteAddr)
@@ -135,16 +138,16 @@ func (g *addressGate) admit(ctx context.Context, accountID int64, character, rem
 		// since no login of such an account can succeed while it lasts.
 		g.log.Warn("game login refused: the player's address did not reach the account service, so there is no network to check or approve (account.game_login.confirm_new_address)",
 			slog.Int64("account", accountID), slog.String("remote_address", remoteAddr))
-		return false, nil
+		return false, false, nil
 	}
 	trusted, err := g.store.UseTrustedNetwork(ctx, accountID, network, now, g.cfg.GameLogin.TrustTTL)
 	if err != nil || trusted {
-		return trusted, err
+		return trusted, trusted, err
 	}
 	address := displayAddr(remoteAddr)
 	created, err := g.store.RecordLoginApproval(ctx, accountID, network, address, character, now, g.cfg.GameLogin.ApprovalTTL)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if created {
 		if err := g.store.AppendAudit(ctx, 0, "game_login.unconfirmed", accountTarget(accountID),
@@ -157,17 +160,17 @@ func (g *addressGate) admit(ctx context.Context, accountID int64, character, rem
 	// back by its limit): without the link such a request cannot be
 	// approved at all.
 	tell := created
-	if !created && !twoFactor {
+	if !created && step != stepApp {
 		mailed, err := g.store.LoginApprovalMailed(ctx, accountID, network)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		tell = !mailed
 	}
 	if tell && g.notify != nil {
-		g.notify(approvalNotice{AccountID: accountID, Network: network, Address: address, Character: character, TwoFactor: twoFactor})
+		g.notify(approvalNotice{AccountID: accountID, Network: network, Address: address, Character: character, OnWebsite: step == stepApp})
 	}
-	return false, nil
+	return false, false, nil
 }
 
 // trust makes the network of remoteAddr one the account may log in to the
@@ -187,12 +190,12 @@ func (g *addressGate) trust(ctx context.Context, accountID int64, remoteAddr, vi
 // two-factor login it does nothing: there the password would be approving
 // itself.
 func (g *addressGate) trustAfterSecondFactor(ctx context.Context, accountID int64, remoteAddr, via string) {
-	held, twoFactor, err := g.applies(ctx, accountID)
+	held, step, err := g.applies(ctx, accountID)
 	if err != nil {
 		g.log.Warn("network not trusted", slog.Int64("account", accountID), slog.Any("err", err))
 		return
 	}
-	if !held || !twoFactor {
+	if !held || step == stepNone {
 		return
 	}
 	g.trust(ctx, accountID, remoteAddr, via)
@@ -200,14 +203,14 @@ func (g *addressGate) trustAfterSecondFactor(ctx context.Context, accountID int6
 
 // trustAfterMailbox is called where a visitor at remoteAddr has just proved
 // to hold a link from the account's mailbox. That approves a network only
-// for an account without two-factor login; see the top of this file.
+// for an account whose second factor is not an app; see the top of this file.
 func (g *addressGate) trustAfterMailbox(ctx context.Context, accountID int64, remoteAddr, via string) {
-	held, twoFactor, err := g.applies(ctx, accountID)
+	held, step, err := g.applies(ctx, accountID)
 	if err != nil {
 		g.log.Warn("network not trusted", slog.Int64("account", accountID), slog.Any("err", err))
 		return
 	}
-	if !held || twoFactor {
+	if !held || step == stepApp {
 		return
 	}
 	g.trust(ctx, accountID, remoteAddr, via)

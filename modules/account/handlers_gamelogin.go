@@ -17,14 +17,14 @@ const approveLoginInvalidMsg = "That approval link is invalid or expired. Log in
 
 // gameLoginsData is the dashboard's "Game logins" section.
 type gameLoginsData struct {
-	Held      bool // the account's game logins are held for approval at all
-	TwoFactor bool // requests are approved here (true) or by the mailed link (false)
-	Pending   []LoginApproval
-	Trusted   []TrustedNetwork
+	Held    bool // the account's game logins are held for approval at all
+	Here    bool // requests can be approved on the dashboard, and not only by the mailed link
+	Pending []LoginApproval
+	Trusted []TrustedNetwork
 }
 
 func (p *portal) gameLogins(ctx context.Context, accountID int64) gameLoginsData {
-	held, twoFactor, err := p.gate.applies(ctx, accountID)
+	held, step, err := p.gate.applies(ctx, accountID)
 	if err != nil || !held {
 		if err != nil {
 			p.log.Warn("game login state not read", slog.Any("err", err))
@@ -32,7 +32,7 @@ func (p *portal) gameLogins(ctx context.Context, accountID int64) gameLoginsData
 		return gameLoginsData{}
 	}
 	now := p.gate.now().UTC()
-	d := gameLoginsData{Held: true, TwoFactor: twoFactor}
+	d := gameLoginsData{Held: true, Here: step != stepNone}
 	if d.Pending, err = p.store.LoginApprovals(ctx, accountID, now); err != nil {
 		p.log.Warn("login approvals not read", slog.Any("err", err))
 	}
@@ -61,7 +61,7 @@ func (p *portal) notifyLoginApproval(n approvalNotice) {
 			"Address: %s\r\n\r\nThe login was refused.\r\n\r\n", n.Character, n.Address)
 		tail := fmt.Sprintf("\r\nIf it was not you, somebody knows your password. Set a new one now:\r\n\r\n%s/forgot-password\r\n", p.cfg.PublicURL)
 		var how string
-		if n.TwoFactor {
+		if n.OnWebsite {
 			how = fmt.Sprintf("If it was you, log in here and approve it on your dashboard:\r\n\r\n%s/login\r\n\r\n"+
 				"Logging in from that same place approves it by itself. Then log in to the game again.\r\n", p.cfg.PublicURL)
 		} else {
@@ -90,13 +90,13 @@ func (p *portal) gameLoginDone(w http.ResponseWriter, r *http.Request, msg strin
 func (p *portal) handleGameLoginApprove(w http.ResponseWriter, r *http.Request) {
 	acct := ctxAccount(r)
 	network := r.FormValue("network")
-	_, twoFactor, err := p.gate.applies(r.Context(), acct.ID)
+	_, step, err := p.gate.applies(r.Context(), acct.ID)
 	if err != nil {
 		p.log.Error("game login state not read", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if !twoFactor {
+	if step == stepNone {
 		http.Error(w, "this account approves game logins by the link in its mail", http.StatusForbidden)
 		return
 	}
@@ -196,7 +196,7 @@ func (p *portal) handleApproveLogin(w http.ResponseWriter, r *http.Request) {
 
 // mailedApproval resolves a mailed link to its request. It answers the
 // visitor itself, and returns ok false, when the link is no good. A link
-// mailed to an account that has since turned two-factor login on is no good
+// mailed to an account that has since turned an app on is no good
 // either: such an account approves on the website.
 func (p *portal) mailedApproval(w http.ResponseWriter, r *http.Request, raw string) (int64, *LoginApproval, bool) {
 	if raw == "" {
@@ -213,13 +213,13 @@ func (p *portal) mailedApproval(w http.ResponseWriter, r *http.Request, raw stri
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return 0, nil, false
 	}
-	held, twoFactor, err := p.gate.applies(r.Context(), accountID)
+	held, step, err := p.gate.applies(r.Context(), accountID)
 	if err != nil {
 		p.log.Error("game login state not read", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return 0, nil, false
 	}
-	if !held || twoFactor {
+	if !held || step == stepApp {
 		p.render(w, r, "message.html", approveLoginInvalidMsg)
 		return 0, nil, false
 	}
