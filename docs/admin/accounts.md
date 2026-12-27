@@ -5,7 +5,9 @@ the website they register and manage it on (the *portal*), the game, and the
 game website that shares the portal's login. It is a **goscape extension** with
 no equivalent in upstream Engine-TS, where the only account is the row a first
 game login creates. This page covers turning it on, routing game logins through
-it, what protects an account's password, and how a website shares the login.
+it, who may create characters, what protects an account's password, and how a
+website shares the login. Logging in to a forum or a wiki with the account is on
+a [page of its own](single-sign-on.md).
 
 ## What an account is
 
@@ -25,6 +27,10 @@ up to `account.character_limit` of them.
   page, or `goscape-cli account disable`). No character of a disabled account
   can log in, and those that are in the game are logged out
   ([when the portal is told where the friends service is](#changing-the-password-or-disabling-the-account-logs-characters-out)).
+- **It goes by the name of one of its characters** outside the game: on the
+  game website, and in [other software](single-sign-on.md) that shares the login.
+  The owner picks which, under *Settings*. No other name can be picked, so nobody
+  can call themselves what somebody else is called in the game.
 
 ## Enabling it
 
@@ -92,6 +98,37 @@ this page.
     and there is no flow for claiming them into an account. Decide before
     players arrive.
 
+## Who may create characters
+
+Something has to stand between a script and an unlimited number of characters.
+`account.gate.providers` says what does, and any one of them is enough:
+
+```yaml
+account:
+  gate:
+    providers: [email, discord]    # the default
+```
+
+- **`email`**: the account's verified address. One mailbox vouches for one
+  account; `some.one+game@…` is the same mailbox as `some.one@…`. An address at a
+  provider of throwaway mailboxes vouches for none.
+- **`discord`**: a linked Discord account, each good for one account, ever. It
+  needs `account.providers.discord`; without it, the default comes down to
+  `email`.
+
+An admin can approve an account by hand whatever the setting is. Nobody needs
+Discord with the default. To ask for it as before, set `providers: [discord]`.
+
+The list of throwaway-mail providers is built in and has several thousand
+entries. Correct it with bare domains; each covers what is below it too:
+
+```yaml
+account:
+  disposable_email:
+    extra: [mailbox-of-the-day.example]    # also throwaway
+    allow: [students.example.edu]          # not throwaway, whatever the list says
+```
+
 ## What protects an account's password
 
 One password opening both the website and the game makes that password worth
@@ -134,6 +171,28 @@ While an account waits, the website answers `429` and the game client shows
 "Login attempts exceeded." The owner is mailed once per run and the audit log
 gets one `login.throttled` row. `threshold: 0` turns the limit off.
 
+### Two-factor login
+
+An owner can have the website ask for a code as well as the password, under
+*Settings*. There are two kinds:
+
+- **An authenticator app**, with recovery codes for the day the phone is lost.
+- **A code by mail**, for people without such an app. It needs `smtp.host`. It
+  stops somebody who has the password and not the mailbox, which is what a
+  guessed or reused password is. It does nothing against somebody who reads the
+  mailbox, because the mailbox also resets the password.
+
+Where this page says two-factor login is **required** — for staff characters, and
+for admins with `account.two_factor.admin_required` — it means the app.
+
+### Mail about the account
+
+The owner is mailed when somebody logs in to the website or the game from a
+network the account has not been used from before, and after every change to how
+the account is got into: the password, two-factor login, recovery codes, linked
+identities. The mail says when and from what address, and what to do if it was
+somebody else. There is nothing to configure.
+
 ### A second factor for game logins: the place
 
 The game client can send a name and a password and nothing else — there is
@@ -148,14 +207,14 @@ which is what the player does once the place is approved.
 | Value | Whose game logins are held | How a place is approved |
 |---|---|---|
 | `off` | Nobody's. The password alone. | — |
-| `two_factor` (default) | Accounts with two-factor login. | Completing a website login from that place (code included), turning two-factor login on from it, or the button on the dashboard, from anywhere. |
+| `two_factor` (default) | Accounts with two-factor login. | Completing a website login from that place (code included), turning two-factor login on from it, or the button on the dashboard, from anywhere. Where the codes come by mail, the link in the mail about the refused login does it too. |
 | `all` | Every account. | As above for accounts with two-factor login. For the others: a link mailed to the account's address, or verifying that address (so a new account's first login works). Needs `smtp.host`. |
 
-The rule underneath is that **a place is approved only by something besides
-the password**. For an account with two-factor login that is the second factor,
-and never the mailbox; for an account without it, the mailbox, and never
-anything a password alone can do. Somebody who has learned a password therefore
-cannot approve their own address.
+The rule underneath is that **a place is approved only by something besides the
+password**. For an account with an authenticator app that is the app, and never
+the mailbox; for any other account it is the mailbox, and never anything a
+password alone can do. Somebody who has learned a password therefore cannot
+approve their own address.
 
 An approved network lapses after `trust_ttl` (90 days) without a game login
 from it; a refused login can be approved for `approval_ttl` (1h). The
@@ -176,11 +235,12 @@ requests, and lets the owner refuse a request or forget a place.
 
 ### Staff characters need two-factor login
 
-A character with a staff level (`account.staff_mod_level` above 0 in the
-central database) can log in to the game only while its account has two-factor
-login on. The game client shows "Login server rejected session. Please try
-again."; the portal's dashboard says why and links to the setting. Turning
-two-factor login off logs the account's staff characters out of the game.
+A character with a staff level (`account.staff_mod_level` above 0 in the central
+database) can log in to the game only while its account has two-factor login on,
+**with an authenticator app**: codes by mail are not enough here. The game
+client shows "Login server rejected session. Please try again."; the portal's
+dashboard says why and links to the setting. Turning two-factor login off logs
+the account's staff characters out of the game.
 
 This is about that one character: the account's other characters log in as
 before. `account.two_factor.staff_required: false` switches the rule off.
@@ -222,13 +282,16 @@ cancels a change that has not been confirmed.
 
 *Settings* lists the browsers an account is logged in to the website with: the
 browser and system, the address it logged in from, when, and when it was last
-used. The owner can log out one of them, or every one but the browser they are
-using. Neither asks for the password. The browser's name is what the browser
-says about itself, so it is a label and not evidence.
+used. The owner can log out one of them, every one but the browser they are
+using, or all of those and the account's characters in the game with them (which
+needs `account.friends_server_addresses`). None of it asks for the password. The
+browser's name is what the browser says about itself, so it is a label and not
+evidence.
 
-This ends website logins only. Characters in the game stay in it, and somebody
-who knows the password can log in again; changing the password is what ends
-both.
+Somebody who knows the password can log in again, so changing it is what an owner
+should do who does not recognise a login; that ends all of them as well. None of
+this reaches [other software](single-sign-on.md#logging-out-banning-and-deleting)
+the account is logged in to.
 
 ## Sharing the login with the game website
 
@@ -265,7 +328,7 @@ account:
     {
       "authenticated": true,
       "account": {"id": 42, "email": "someone@example.com", "email_verified": true,
-                  "two_factor": false, "admin": false,
+                  "display_name": "Some Name", "two_factor": false, "admin": false,
                   "created_at": "2026-12-23T10:00:00Z"},
       "characters": [{"name": "some_name", "created_at": "2026-12-23T10:05:00Z"}],
       "csrf_token": "…",
@@ -276,7 +339,9 @@ account:
 
     It answers `200` whether or not anybody is logged in; `authenticated` says
     which. `account.id` is the stable identifier of the person — an email
-    address can change, the id does not, so key stored data on it. `admin`
+    address can change, the id does not, so key stored data on it.
+    `display_name` is the name to show: that of the character the owner picked,
+    or empty until they have picked one. It can change too. `admin`
     means the portal's admin group and says nothing about staff rights in the
     game, which belong to a character.
 - **To log out**, post a form to `urls.logout` with the field `csrf` (the
@@ -295,10 +360,9 @@ The full contract is OpenAPI 3.0, served by the portal itself at
     The website has to be on the same registrable domain as the portal
     (`www.example.com` and `account.example.com`): browsers do not send the
     session cookie along with a request from another site. Software on
-    **another** site cannot share the login this way; that needs an OpenID
-    Connect provider over the same accounts, which is not built yet. The
-    session call is shaped as that provider's userinfo answer would be, with
-    `account.id` as the subject.
+    **another** site, and software you did not write yourself, uses
+    [OpenID Connect](single-sign-on.md) instead. Both name a person by the same
+    number: `account.id` here is the subject (`sub`) there.
 
 All three settings are off by default: with `website.origins` empty, only the
 portal's own pages can read the session and `return_to` can only point at the
@@ -359,9 +423,14 @@ within an hour, on the disk it keeps them on.
 
 !!! warning "What a deletion does not reach"
     **Backups** still hold the account until they are thrown away, and restoring
-    one brings the account back. **Events already sent to Kafka** and whatever
-    was built from them stay too: they carry character names, account ids and
-    addresses. If you promise people a deletion, give both an end as well.
+    one brings the account back. **Events already sent to Kafka** stay too, and
+    they carry character names, account ids and addresses. For those the `login`
+    service announces every deleted character as an event of its own
+    (`account_deleted`), once a day for 30 days, so that whatever keeps the
+    records can erase what it has about the character; the events themselves go
+    when the topic's retention ends. If you promise people a deletion, see to it
+    that both happen. **Other software** the account was used on keeps what it
+    has.
 
 ## Behind a reverse proxy
 
@@ -377,12 +446,18 @@ looks like one network to the guessing limit.
   `login.throttled`, `game_login.unconfirmed`, `game_login.approve` /
   `refuse` / `forget`, `account.email_change_request` / `email_change` /
   `email_change_cancel`, `account.password_change`, `account.password_reset`,
-  `account.game_logout`, `account.session_end` / `session_end_others`,
-  `account.delete_request` / `delete_cancel` / `delete`.
+  `account.game_logout`, `account.session_end` / `session_end_others` /
+  `session_end_all`, `account.display_name`, `account.mail_step_enable`,
+  `account.delete_request` / `delete_cancel` / `delete`, `oidc.connect` /
+  `disconnect`.
 - **Events.** With event export on, every auth event (login, refused login,
   ban or mute) carries `portal_account_id` beside the character's
   `account_id` — the person, where the character is one of theirs — so a
   consumer can group a person's characters. It is `0` under `auth_mode: local`.
+  A login also says how many days old the portal account is, whether its address
+  is at a provider of throwaway mailboxes, and how many days old the linked
+  Discord account is. The address itself and the Discord account's id are not
+  sent.
   A refused login's reason says when it was the guessing limit
   (`REASON_RATE_LIMITED`), an unapproved place (`REASON_ADDRESS_UNCONFIRMED`) or
   a staff character without two-factor login
@@ -392,6 +467,8 @@ looks like one network to the guessing limit.
 
 | Key | Default | What it does |
 |---|---|---|
+| `account.gate.providers` | `[email, discord]` | What lets an account create characters; any one is enough. |
+| `account.disposable_email.extra` / `allow` | `[]` | Corrections to the list of throwaway-mail providers. |
 | `account.login_throttle.threshold` | `5` | Wrong passwords in a row before waits begin; `0` turns the limit off. |
 | `account.login_throttle.base_delay` / `max_delay` | `30s` / `15m` | The first wait, and the longest. |
 | `account.login_throttle.reset_after` | `24h` | A run of wrong passwords is forgotten after this long without an attempt. |
@@ -399,13 +476,14 @@ looks like one network to the guessing limit.
 | `account.game_login.confirm_new_address` | `two_factor` | Whose game logins need an approved place: `off`, `two_factor`, `all`. |
 | `account.game_login.trust_ttl` | `2160h` | An approved place lapses after this long unused; `0` never. |
 | `account.game_login.approval_ttl` | `1h` | How long a refused login can be approved for. |
-| `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on. |
+| `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on, with an app. |
 | `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
 | `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
 | `account.website.origins` | `[]` | Origins that may read the session and be a `return_to` target. |
+| `account.oidc.signing_keys` / `clients` | `[]` | [Other software](single-sign-on.md) that logs people in with their account. |
 
 Every `account.*` key at its default, with its command-line flag, is in the
 [Config reference](config-reference.md).

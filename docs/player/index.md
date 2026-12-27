@@ -74,7 +74,8 @@ with an email address and create your characters. On such a server:
 - You log in to the game with a **character's name** and **your account's
   password** — the same password as the website's, and this one is
   case-sensitive. Nothing is created by a first login; make the character on the
-  website first, and verify your email address.
+  website first, and verify your email address. An address at a provider of
+  throwaway mailboxes is not enough for that.
 - After several wrong passwords in a row the server makes you wait, and the
   client says "Login attempts exceeded." By default the wait starts at half a
   minute and grows; the right password, once the wait is over, ends it.
@@ -82,19 +83,28 @@ with an email address and create your characters. On such a server:
   waiting for you to **approve the place you are logging in from**. Log in to
   the website from there — or, if you were mailed a link, open it — and try
   again. By default this applies to accounts with two-factor login.
+- *Settings* is where you turn **two-factor login** on, with an authenticator app
+  or with codes sent by mail.
+- You are mailed when your account is used from a new place. If it was not you,
+  set a new password.
+- Outside the game you go by the **name of one of your characters**, and
+  *Settings* is where you pick which. The operator may let you log in to a forum
+  or a wiki with the same account; it shows that name there, and is never given
+  your password.
 - Pick a password nobody would guess: common words, runs like `qwerty123`, and
   your own address or character names are refused. Two or three short unrelated
   words are easy to remember and make a good one.
 - Changing your password, or resetting it, normally logs your characters out of
   the game.
 - *Settings* on the website shows where you are logged in to it, and can log
-  those browsers out — one you left logged in somewhere, for example.
+  those browsers out — one you left logged in somewhere, for example — and your
+  characters in the game with them.
 - *Settings* is also where you can **delete your account**. By default you have
   30 days to change your mind: log in and take it back. After that your
   characters, their progress and their hiscores are gone for good, and nobody
   gets their names, you included.
 - A character with a staff level can log in only while its account has two-factor
-  login on. Your other characters are not affected.
+  login on with an authenticator app. Your other characters are not affected.
 
 The operator's side of this is [Accounts and the portal](../admin/accounts.md).
 

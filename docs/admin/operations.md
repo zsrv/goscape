@@ -358,7 +358,7 @@ same config and cache. Watch for these couplings:
 
 #### Upgrading to the version with the game's website
 
-Four things behave differently from the version before it, on every revision:
+These things behave differently from the version before it, on every revision:
 
 - **The Helm chart turns production mode on** (`goscape.node.production: true`).
   Until now a chart-installed world gave every player staff level 4. After the
@@ -377,6 +377,16 @@ Four things behave differently from the version before it, on every revision:
 - **Owners can delete their portal account**, with 30 days to change their mind.
   `account.deletion.wait: 0` leaves it out; see
   [Deleting an account](accounts.md#deleting-an-account).
+- **A verified email address is enough to create characters**
+  (`account.gate.providers: [email, discord]`). Until now it took a linked
+  Discord account or an admin's approval. Set `providers: [discord]` to keep it
+  that way; see [Who may create characters](accounts.md#who-may-create-characters).
+- **Owners are mailed about logins from new places** and about changes to how
+  their account is got into; see
+  [Mail about the account](accounts.md#mail-about-the-account).
+- **There is a new kind of auth event**, `account_deleted`, and login events have
+  three more fields. Only with event export on. Software that reads the events
+  has to pass over a kind it does not know.
 
 #### Upgrading to the engine of December 2026
 

@@ -79,21 +79,22 @@ and see the chart README for what the policy does and does not cover.
   first login by default (`login.auto_register`). The portal path
   (`auth_mode: account`) uses argon2id and does not auto-register.
 - **Two-factor login is off until an account turns it on, and in the game it is
-  the place, not a code.** A portal account can add a code from an authenticator
-  app (TOTP) to its website login under Settings. The game client can send a
-  name and a password and nothing else, so for such an account a game login is
-  let through only from a network its owner has approved
-  (`account.game_login.confirm_new_address`, default `two_factor`; `all`
-  extends it to every account, by mailed link; `off` is the password alone).
-  This needs the world to see the player's real address: behind a TCP load
-  balancer that hides it, every player is one network and nothing is gained. A
-  password reset by email sets a new game password without a code, but does not
-  approve a place.
-  `account.two_factor.admin_required` makes it a condition for the portal's
-  admin pages; `account.two_factor.encryption_key` encrypts the stored secrets.
-  Someone who has lost the authenticator and the recovery codes is let back in
-  by an admin (the account's admin page turns it off), and the only admin by
-  deleting the account's row from `portal_totp`.
+  the place, not a code.** A portal account can add a code to its website login
+  under Settings, from an authenticator app (TOTP) or by mail. A mailed code
+  stops somebody who has the password alone, not somebody who reads the mailbox,
+  so it does not count where two-factor login is required (staff characters, the
+  admin pages). The game client can send a name and a password and nothing else,
+  so for such an account a game login is let through only from a network its
+  owner has approved (`account.game_login.confirm_new_address`, default
+  `two_factor`; `all` extends it to every account, by mailed link; `off` is the
+  password alone). This needs the world to see the player's real address: behind
+  a TCP load balancer that hides it, every player is one network and nothing is
+  gained. A password reset by email sets a new game password without a code, but
+  does not approve a place. `account.two_factor.admin_required` makes it a
+  condition for the portal's admin pages; `account.two_factor.encryption_key`
+  encrypts the stored secrets. Someone who has lost the authenticator and the
+  recovery codes is let back in by an admin (the account's admin page turns it
+  off), and the only admin by deleting the account's row from `portal_totp`.
 - **`account.trusted_proxies` is empty by default.** The portal then takes the
   connection's peer address for the client's. Behind a reverse proxy that is the
   proxy for every visitor, and the per-address limits (registrations, logins,
@@ -110,6 +111,11 @@ and see the chart README for what the policy does and does not cover.
   visitor's cookie and may be the target of a post-login redirect; a cookie
   domain sends the session cookie to every host under it. Both are empty by
   default. List only origins, and name only a domain, that you control all of.
+- **`account.oidc` lets other software log people in**, and is off without
+  `clients`. Whoever has the signing key (`signing_keys`) can log in to every
+  one of those sites as anybody, so keep the file readable by the server alone.
+  A site keeps its own login after the portal's has ended: disabling an account
+  or changing its password does not log it out there.
 - **`website.trusted_proxies` is empty by default**, with the same consequence for
   the website's limit on requests as `account.trusted_proxies` above.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information

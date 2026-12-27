@@ -152,7 +152,8 @@ All are safe to enable alongside everything else: `2006` was chosen so the accou
 module does not collide with the friends server on `2005`. What the account module
 does, how game logins are routed through it and how a website shares its login are
 in [Accounts and the portal](accounts.md); the website is described in
-[The game's website](website.md).
+[The game's website](website.md), and logging in to a forum or a wiki with the
+same account in [Logging in to other software](single-sign-on.md).
 
 The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a

@@ -316,7 +316,9 @@ operators:
   `publicUrl`, since that URL is the base of every emailed link and the OAuth
   redirect. Switching game login over to portal passwords is a separate flag,
   `goscape.account.gameLogin` — a change to how every player authenticates, so the
-  chart never implies it from the portal being on.
+  chart never implies it from the portal being on. Letting a forum or a wiki log
+  people in with the same account is `goscape.account.oidc`, with a Secret of its
+  own; see [Logging in to other software](single-sign-on.md).
 - **The game's website is opt-in too.** Set `goscape.website.enabled=true` with
   `goscape.website.publicUrl` on a `SingleBinary` or `Management` release;
   `websiteIngress` publishes it on its own host name. With the portal in the same

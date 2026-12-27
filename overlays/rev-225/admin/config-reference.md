@@ -564,11 +564,24 @@ account:
   admin_token: ""
   # Character-creation gate: an account may create characters iff it is
   # active, email-verified, under the character limit, AND (member of
-  # manually_approved OR holds a non-revoked identity whose provider is
-  # listed here). Empty = manual approval only. YAML-only (list); no CLI flag.
+  # manually_approved OR one of the providers listed here vouches for it).
+  #   email    its verified address is enough. One mailbox vouches for one
+  #            account ("bob+two@..." is bob's mailbox), a throwaway one for
+  #            none; see disposable_email.
+  #   discord  a linked Discord account, each good for one account
+  #            (providers.discord). Take "email" out to insist on it.
+  # Empty = manual approval only. YAML-only (list); no CLI flag.
   gate:
     providers:
+      - email
       - discord
+  # Corrections to the built-in list of throwaway-mail providers, as bare
+  # domains; each covers what is below it too. YAML-only (lists); no CLI flag.
+  disposable_email:
+    # Also throwaway.
+    extra: []
+    # Not throwaway, whatever the lists say.
+    allow: []
   # argon2id password hashing parameters (RFC 9106).
   argon2:
     # CLI: --account.argon2-memory-kib (default: 65536)
@@ -595,23 +608,27 @@ account:
   # characters' saves and hiscores. What stays: the characters' names, so that
   # nobody else is given them, bans and mutes, a hash of a linked Discord
   # account, so that it cannot vouch for another account here, and the audit
-  # log's rows without their details. Backups and event records that were
-  # already sent to Kafka are not reached.
+  # log's rows without their details. Backups are not reached. Event records
+  # that were already sent to Kafka (telemetry) are not either: for those, each
+  # deleted character is announced there (AuthEnvelope.account_deleted), again
+  # every day for 30 days, and whatever keeps the records has to act on it.
   deletion:
     # How long after the request the account is deleted: at least 24h, or 0 to
     # offer no deletion. CLI: --account.deletion-wait (default: 720h, 30 days)
     wait: 720h
-  # Two-factor login for the portal (TOTP: a code from an authenticator app as
-  # well as the password). Any account can turn it on under Settings; these keys
-  # are not needed for that. It covers the website only: the game client sends a
-  # password and nothing else.
+  # Two-factor login for the portal: a code as well as the password, from an
+  # authenticator app (TOTP) or mailed to the account's address (needs smtp).
+  # Any account can turn on either under Settings; these keys are not needed for
+  # that. It covers the website only: the game client sends a password and
+  # nothing else. "Required" below always means the app, because whoever is in
+  # the mailbox can also reset the password.
   two_factor:
     # Close the portal's admin pages to an admin account that has not turned
-    # two-factor login on. The admin gRPC surface (admin_token) is not affected.
+    # it on with an app. The admin gRPC surface (admin_token) is not affected.
     # CLI: --account.two-factor-admin-required (default: false)
     admin_required: false
     # A character with a staff level (account.staff_mod_level above 0) can log
-    # in to the game only while its account has two-factor login on. The
+    # in to the game only while its account has it on with an app. The
     # account's other characters are not affected. The game client shows "Login
     # server rejected session. Please try again."; the website's dashboard says
     # why. Only takes effect with login.auth_mode: account.
@@ -675,8 +692,9 @@ account:
     #   two_factor  accounts with two-factor login. A place is approved by
     #               completing a website login from it (second factor
     #               included), by turning two-factor login on from it, or
-    #               with the button on the dashboard, from anywhere. Mail
-    #               never approves for these accounts.
+    #               with the button on the dashboard, from anywhere. The
+    #               link in the mail approves only where the codes come by
+    #               mail too, never for an account with an app.
     #   all         every account. One without two-factor login approves
     #               with a link mailed to its address, so this needs
     #               smtp.host; verifying the address approves the place it
@@ -721,6 +739,44 @@ account:
     # from another site. Empty: nobody but the portal's own pages.
     # Example: ["https://www.example.com"]
     origins: []
+  # OpenID Connect: other software (a forum, a wiki, a chat server) logs people
+  # in with their portal account. It never sees the password. Point it at
+  # public_url as the issuer; the rest it reads from
+  # <public_url>/.well-known/openid-configuration. The first time, people are
+  # asked whether they want that, and which of their characters' names they go
+  # by. Without clients there is no provider. YAML-only; no CLI flags.
+  #
+  # What the software is told, by the scopes it asks for:
+  #   openid    sub: the account's number. It never changes and never comes
+  #             back: this is what the software has to know people by.
+  #   profile   preferred_username ("mod_ash"), name and nickname ("Mod Ash").
+  #             The name can change.
+  #   email     email, email_verified. Only for a client with email: true.
+  #   groups    groups: ["staff", "staff-2"] when the character whose name the
+  #             person goes by has staff level 2, otherwise empty. Needs what
+  #             the game needs of a staff character (two_factor.staff_required).
+  oidc:
+    # RSA private keys, as PEM files, of at least 2048 bits
+    # (openssl genrsa -out oidc.pem 2048). The first one signs, the others are
+    # only published. To replace one: add the new key as the second, swap the
+    # two a day later, remove the old one a day after that.
+    signing_keys: []
+    clients: []
+    # clients:
+    #   - id: forum
+    #     # Shown to people.
+    #     name: The Forum
+    #     # At least 32 characters (openssl rand -hex 32). Software that runs in
+    #     # the browser or on people's machines has none: public: true.
+    #     secret: ${FORUM_OIDC_SECRET}
+    #     public: false
+    #     # Where people come back to, to the letter; the software's own
+    #     # documentation says which address that is. https, but for loopback.
+    #     redirect_uris: ["https://forum.example.com/auth/oidc/callback"]
+    #     # Where the software may send people after logging out.
+    #     post_logout_redirect_uris: ["https://forum.example.com/"]
+    #     # Whether it may be told people's email address.
+    #     email: true
   # SMTP relay for verification/reset email. Empty host disables outbound
   # mail (links are logged instead).
   smtp:
