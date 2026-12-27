@@ -1,0 +1,11 @@
+{{define "title"}}Log out — goscape{{end}}
+{{define "content"}}
+<h1>Log out?</h1>
+<p>{{if .Data.Client}}{{.Data.Client}}{{else}}A site{{end}} sent you here to log out. You are logged in as {{.Account.Email}}.</p>
+<form method="post" action="/oidc/logout/confirm">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="request" value="{{.Data.Request}}">
+  <button type="submit">Log out</button>
+</form>
+<p><a href="{{.Data.To}}">Stay logged in</a></p>
+{{end}}

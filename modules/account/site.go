@@ -33,11 +33,9 @@ import (
 //
 // This is the same-site half of "one login". A website on another site, or
 // software that is not the operator's own, cannot be given the session
-// cookie; that takes an OpenID Connect provider on top of the same accounts,
-// which is not built. What is here is shaped so that one can be added
-// without changing it: the session call is what a userinfo endpoint answers,
-// account.id is the subject, and website.origins is the first kind of
-// registered client.
+// cookie; the OpenID Connect provider over the same accounts is for that
+// (oidc.go). The two agree on who somebody is: account.id here is the subject
+// there, account.display_name is the name.
 
 // openAPISpec is the OpenAPI description of the account API, served as it is
 // at GET /api/v1/openapi.yaml.
@@ -53,7 +51,7 @@ type WebsiteConfig struct {
 }
 
 // maxReturnTo bounds a return_to address.
-const maxReturnTo = 2048
+const maxReturnTo = 4096
 
 // validateSharedLogin checks session.cookie_domain and website.origins.
 func (c *Config) validateSharedLogin() error {
