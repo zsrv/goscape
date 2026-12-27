@@ -15,8 +15,9 @@ Two choices shape every layout:
   the modules, the [dependency graph](index.md#module-dependency-graph), and the
   [network listeners](index.md#network-surfaces-and-ports) they expose.
 - **Which database backend the central database uses.** `login`, `friends`,
-  `account` and `hiscore` are the modules that use the central database (`hiscore`
-  only reads it, and `account` runs only when you enable it); `sqlite` keeps it in
+  `account`, `hiscore` and `website` are the modules that use the central database
+  (`hiscore` and `website` only read it, and `account` and `website` run only when
+  you enable them); `sqlite` keeps it in
   a local file, while `postgres` makes it a network service. See
   [Configuration](configuration.md#choosing-a-database-backend) for the
   `database:` section.
@@ -25,6 +26,25 @@ Throughout this page the ports `8080` (OnDemand HTTP), `43594` (world TCP), `200
 (login gRPC), `2005` (friends gRPC), and `8082` (hiscores HTTP) are the values from the overview's
 [listener table](index.md#network-surfaces-and-ports); every port and bind address
 is configurable through the [Config reference](config-reference.md).
+
+## Before you let other people in
+
+The defaults suit a server on your own machine. Three of them have to change
+before a world is open to others, whatever the layout:
+
+- **`world.node_production: true`.** While it is `false`, the default and
+  upstream's, **every player who logs in gets staff level 4**: they can give
+  themselves items, move anywhere and use every developer command. With `true`
+  a character has the staff level stored for it (`account.staff_mod_level` in
+  the central database, `0` for a new one). It also turns on the login rate
+  limits and `::reboot`, and logs a player out whose script fails. A world that
+  listens on more than the loopback address with it off says so in a warning at
+  startup. The Helm chart sets it to `true`.
+- **Your own login RSA key.** The built-in one is public; see
+  [Login RSA keys](operations.md#login-rsa-keys).
+- **The gRPC ports stay private**: `2004`, `2005` and `2006`. If they have to
+  leave the host, set `internal_grpc.token`
+  ([scenario 3](#3-multi-host-central-management-plus-world-hosts)).
 
 ## 1. Single binary with SQLite (development and small deployments)
 
@@ -235,8 +255,12 @@ layouts for Kubernetes. You install it **once per role**, choosing the role with
 | `Management` | StatefulSet | login + friends + hiscore | PVC |
 | `World` | Deployment | ondemand + world (dials Management) | none |
 
-The `account` module rides on the two stateful modes but is off unless you turn
-it on — see the account portal bullet below.
+The `account` and `website` modules ride on the two stateful modes but are off
+unless you turn them on — see the two bullets below.
+
+The chart renders `world.node_production: true` (`goscape.node.production`),
+unlike the server's own default; set it to `false` only for a development
+cluster ([why](#before-you-let-other-people-in)).
 
 `SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a
 single `Management` release (a StatefulSet with a PersistentVolumeClaim for its
@@ -293,6 +317,14 @@ operators:
   redirect. Switching game login over to portal passwords is a separate flag,
   `goscape.account.gameLogin` — a change to how every player authenticates, so the
   chart never implies it from the portal being on.
+- **The game's website is opt-in too.** Set `goscape.website.enabled=true` with
+  `goscape.website.publicUrl` on a `SingleBinary` or `Management` release;
+  `websiteIngress` publishes it on its own host name. With the portal in the same
+  release the two share the login, and the chart then asks for
+  `goscape.account.cookieDomain`, the domain both host names are under. News
+  items go in `goscape.website.news` (file name to Markdown) or in a ConfigMap of
+  your own named by `goscape.website.existingNewsConfigMap`; changing them does
+  not restart the pod. See [The game's website](website.md).
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with

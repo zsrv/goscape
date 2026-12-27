@@ -28,6 +28,7 @@ likely way to be compromised, so it is written out here rather than left implied
 | `ondemand` HTTP | 8080 | Public — serves the game cache |
 | `hiscore` HTTP | 8082 | Public — read-only JSON, coarse rate limit |
 | `account` portal HTTP | 8081 | Public when enabled — the player portal |
+| `website` HTTP | 8084 | Public when enabled — the game's website, read-only |
 | `login` gRPC | 2004 | **Internal only** |
 | `friends` gRPC | 2005 | **Internal only** |
 | `account` gRPC | 2006 | **Internal only** |
@@ -69,6 +70,11 @@ and see the chart README for what the policy does and does not cover.
   login block of a server using it. Generate your own with `goscape-cli rsa gen`,
   point `world.rsa_private_key_path` at it, and rebuild your client with the
   matching public key.
+- **`world.node_production` is `false` by default, and then every player who logs
+  in gets staff level 4**, the developer commands included. That is upstream's
+  behaviour and suits a world on your own machine. Set it to `true` before other
+  people can reach the world. The server warns at startup when the world listens
+  on more than the loopback address without it, and the Helm chart sets it.
 - **`login.auth_mode: local` hashes with bcrypt** and auto-registers accounts on
   first login by default (`login.auto_register`). The portal path
   (`auth_mode: account`) uses argon2id and does not auto-register.
@@ -104,6 +110,8 @@ and see the chart README for what the policy does and does not cover.
   visitor's cookie and may be the target of a post-login redirect; a cookie
   domain sends the session cookie to every host under it. Both are empty by
   default. List only origins, and name only a domain, that you control all of.
+- **`website.trusted_proxies` is empty by default**, with the same consequence for
+  the website's limit on requests as `account.trusted_proxies` above.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`

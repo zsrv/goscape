@@ -9,7 +9,8 @@ Example values files from `rev-274:production/helm/goscape/`.
 ```yaml
 ---
 # Run ondemand + world + login + friends + hiscore in one StatefulSet.
-# (The account module is not rendered by this chart; see the chart README.)
+# (The account portal and the game website are off unless switched on; see the
+# chart README.)
 deploymentMode: SingleBinary
 
 singleBinary:

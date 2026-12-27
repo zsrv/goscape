@@ -296,7 +296,9 @@ higher **and** production mode.
 !!! warning "Reboot commands are inert unless production mode is on"
     `::reboot` and `::slowreboot` only take effect when `world.node_production` is
     `true`. Under the default `world.node_production: false` they do nothing — the
-    operator path for stopping the server is the OS signal above.
+    operator path for stopping the server is the OS signal above. (The Helm chart
+    sets it to `true`.) A world other people can reach should have it on for
+    [a more important reason](deployment.md#before-you-let-other-people-in).
 
 When production mode is enabled:
 
@@ -353,6 +355,28 @@ same config and cache. Watch for these couplings:
 3. **Repack the cache when the engine expects a newer one.** The cache format is tied
    to the engine revision. When you upgrade across revisions, repack the cache from
    source with the new revision's tooling — see below.
+
+#### Upgrading to the version with the game's website
+
+Four things behave differently from the version before it, on every revision:
+
+- **The Helm chart turns production mode on** (`goscape.node.production: true`).
+  Until now a chart-installed world gave every player staff level 4. After the
+  upgrade a character has the staff level stored for it, so set your staff's
+  first (`account.staff_mod_level` in the central database). The login rate
+  limits come on with it; if your load balancer hides the players' addresses,
+  read the chart README's upgrade note. Outside the chart nothing changes:
+  `world.node_production` still defaults to `false`, and the server now
+  [warns about it](deployment.md#before-you-let-other-people-in).
+- **Staff characters need two-factor login** on their portal account
+  (`account.two_factor.staff_required`). Only with `login.auth_mode: account`;
+  see [Staff characters need two-factor login](accounts.md#staff-characters-need-two-factor-login).
+- **Audit log rows older than a year are deleted**, and networks an account has
+  not logged in from for 180 days. Set `account.retention` before the upgrade to
+  keep them; see [What is kept, and for how long](accounts.md#what-is-kept-and-for-how-long).
+- **Owners can delete their portal account**, with 30 days to change their mind.
+  `account.deletion.wait: 0` leaves it out; see
+  [Deleting an account](accounts.md#deleting-an-account).
 
 #### Upgrading to the engine of December 2026
 

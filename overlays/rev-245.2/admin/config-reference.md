@@ -39,9 +39,9 @@ Every option at its default, as shipped on `rev-245.2`.
 # NOTE: every value below is the built-in DEFAULT, with one exception — the
 # `enable:` keys of ondemand, world, login and friends are set to `true` so this
 # file is a coherent "run the game server" config (the code default for each is
-# `false`). The two extension modules, `account` and `hiscore`, are left at their
-# code default of `false`: neither is needed to run the game, and `account`
-# additionally requires `public_url` before it will validate. The two
+# `false`). The three extension modules, `account`, `hiscore` and `website`, are
+# left at their code default of `false`: none is needed to run the game, and
+# `account` and `website` need a `public_url` before they will validate. The two
 # event-export modules, `telemetry` and `packetcapture`, spell their switch
 # `enabled:` rather than `enable:` and are likewise left off. A module runs only
 # when BOTH its switch is true AND it is included by the active `target`.
@@ -61,6 +61,7 @@ Every option at its default, as shipped on `rev-245.2`.
 #   friends   friends server
 #   account   player portal + AccountService gRPC
 #   hiscore   read-only hiscores JSON API
+#   website   the game's website: news, hiscores, players online
 #   all       run everything (default)
 # CLI: --target
 target: all
@@ -296,9 +297,11 @@ internal_grpc:
 
 
 # ----------------------------------------------------------------------------
-# database — central database shared by login + friends + account + hiscore
+# database — central database shared by login + friends + account + hiscore +
+#            website
 # ----------------------------------------------------------------------------
-# Central database shared by the login, friends, account and hiscore services.
+# Central database shared by the login, friends, account, hiscore and website
+# services.
 # Each is an independent client of it with its own pool — with the sqlite
 # backend they must share a filesystem; postgres lifts that to a network
 # database.
@@ -477,7 +480,10 @@ world:
   # A drop or pickup worth less than this is not recorded as a wealth event.
   # CLI: --world.node-minimum-wealth-value-event (default: 10)
   node_minimum_wealth_value_event: 10
-  # Run in production mode (gates the login rate limits below).
+  # Production mode. While it is off, EVERY player who logs in gets staff level
+  # 4, the developer commands included: turn it on for a world other people can
+  # reach. It also turns on the login rate limits below and ::reboot, and logs a
+  # player out when a script fails.
   # CLI: --world.node-production (default: false)
   node_production: false
   # Max op-14 login attempts per remote IP in a sliding 60s window (production
@@ -570,6 +576,30 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+  # How long records are kept that have no end of their own. The portal deletes
+  # what is older when it starts and once an hour. 0 keeps them for good;
+  # anything else must be at least 24h.
+  retention:
+    # Rows of the audit log, bans and mutes given in the game included (the
+    # ban itself is on the character and stays in force without its row).
+    # CLI: --account.retention-audit-log (default: 8760h, a year)
+    audit_log: 8760h
+    # Networks an account has logged in from, counted from the last login.
+    # CLI: --account.retention-known-networks (default: 4320h, 180 days)
+    known_networks: 4320h
+  # Deleting an account. Its owner asks for it under Settings (an admin can for
+  # an owner who cannot log in), is mailed at once and again three days before
+  # the end, and can take it back until then. What is deleted: the address, the
+  # password and everything else the portal has about the account, and its
+  # characters' saves and hiscores. What stays: the characters' names, so that
+  # nobody else is given them, bans and mutes, a hash of a linked Discord
+  # account, so that it cannot vouch for another account here, and the audit
+  # log's rows without their details. Backups and event records that were
+  # already sent to Kafka are not reached.
+  deletion:
+    # How long after the request the account is deleted: at least 24h, or 0 to
+    # offer no deletion. CLI: --account.deletion-wait (default: 720h, 30 days)
+    wait: 720h
   # Two-factor login for the portal (TOTP: a code from an authenticator app as
   # well as the password). Any account can turn it on under Settings; these keys
   # are not needed for that. It covers the website only: the game client sends a
@@ -579,6 +609,13 @@ account:
     # two-factor login on. The admin gRPC surface (admin_token) is not affected.
     # CLI: --account.two-factor-admin-required (default: false)
     admin_required: false
+    # A character with a staff level (account.staff_mod_level above 0) can log
+    # in to the game only while its account has two-factor login on. The
+    # account's other characters are not affected. The game client shows "Login
+    # server rejected session. Please try again."; the website's dashboard says
+    # why. Only takes effect with login.auth_mode: account.
+    # CLI: --account.two-factor-staff-required (default: true)
+    staff_required: true
     # Encrypt authenticator secrets at rest (AES-256-GCM): 32 random bytes,
     # base64 (openssl rand -base64 32). Empty = stored as they are. Secrets
     # stored before the key was set stay readable. Once secrets are stored with
@@ -772,6 +809,92 @@ hiscore:
   log_source_ips_regex: ""
   # Log all matched source IPs instead of only the first.
   # CLI: --hiscore.log-source-ips-full (default: false)
+  log_source_ips_full: false
+  # Per-module log level override (yaml-only; no CLI flag); falls back to the
+  # top-level log_level. Valid levels: trace, debug, info, warn, error.
+  #log_level: info
+
+
+# ----------------------------------------------------------------------------
+# website — the game's website: news, hiscores, how many players are online.
+#           It has no accounts and writes nothing. People log in at the account
+#           portal, and the website asks the portal who is looking at it. Give
+#           it a host name of its own beside the portal's (www.example.com and
+#           account.example.com).
+# ----------------------------------------------------------------------------
+website:
+  # CLI: --website.enable (default: false)
+  enable: false
+  # Address people reach the website under: a lower-case scheme and host, no
+  # path and no trailing slash, such as https://www.example.com. Required when
+  # enabled. For a shared login, name the same value in account.website.origins.
+  # CLI: --website.public-url (default: "")
+  public_url: ""
+  # Name of the site. CLI: --website.title (default: goscape)
+  title: goscape
+  # Where "Play now" leads. Empty leaves the link out.
+  # CLI: --website.play-url (default: "")
+  play_url: ""
+  # Game profile whose hiscores and players online are shown.
+  # CLI: --website.profile (default: main)
+  profile: main
+  # Directory with the news, one Markdown file an item. Empty means no news.
+  # A file is named after its date and its address, 2026-12-27-new-world.md,
+  # and starts with its title ("# A new world"); its first paragraph also
+  # stands on the front page. An item dated in the future appears on its day
+  # (UTC). The directory is read again every 15 seconds, so nothing has to be
+  # restarted; a file that cannot be used is named in the log. HTML in a file is
+  # left out, and pictures are not shown.
+  # CLI: --website.news-dir (default: "")
+  news_dir: ""
+  portal:
+    # Public address of the account portal: its account.public_url. Empty means
+    # a site nobody logs in to. The portal needs two settings of its own for
+    # this: account.website.origins, to send people back to the website, and
+    # account.session.cookie_domain, so that the website is sent the session
+    # (not needed when both are on one host name, as on a development machine).
+    # CLI: --website.portal-url (default: "")
+    url: ""
+    # Address this process reaches the portal under, when that is not the public
+    # one, such as http://127.0.0.1:8081. CLI: --website.portal-internal-url
+    # (default: "", meaning url)
+    internal_url: ""
+  # Reverse proxies in front of the website, as CIDRs: only on connections from
+  # these is the visitor's address taken from X-Forwarded-For. Empty means the
+  # connection's own address, which behind a proxy is one address, and so one
+  # request_limit, for every visitor. (No CLI flag.)
+  trusted_proxies: []
+  # Pages one address may ask for in a minute. 0 switches the limit off.
+  # CLI: --website.request-limit (default: 120)
+  request_limit: 120
+
+  # --- HTTP listener (inlined dskit server.Config) ---
+  # CLI: --website.http-listen-network (default: tcp)
+  http_listen_network: tcp
+  # CLI: --website.http-listen-address (default: 127.0.0.1)
+  http_listen_address: 127.0.0.1
+  # CLI: --website.http-listen-port (default: 8084)
+  http_listen_port: 8084
+
+  # --- HTTP server timeouts (inlined dskit server.Config) ---
+  # CLI: --website.graceful-shutdown-timeout (default: 30s)
+  graceful_shutdown_timeout: 30s
+  # CLI: --website.http-read-timeout (default: 30s)
+  http_server_read_timeout: 30s
+  # CLI: --website.http-write-timeout (default: 30s)
+  http_server_write_timeout: 30s
+  # CLI: --website.http-idle-timeout (default: 120s)
+  http_server_idle_timeout: 120s
+
+  # --- Source-IP logging (inlined dskit server.Config) ---
+  # For the request log only; request_limit goes by trusted_proxies.
+  # CLI: --website.log-source-ips-enabled (default: true)
+  log_source_ips_enabled: true
+  # CLI: --website.log-source-ips-header (default: "")
+  log_source_ips_header: ""
+  # CLI: --website.log-source-ips-regex (default: "")
+  log_source_ips_regex: ""
+  # CLI: --website.log-source-ips-full (default: false)
   log_source_ips_full: false
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.

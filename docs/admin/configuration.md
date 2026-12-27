@@ -103,8 +103,8 @@ before the server starts.
 ## Choosing which modules run: `target`
 
 The `target` key (or the `--target` flag) selects which modules the process runs:
-`ondemand`, `world`, `login`, `friends`, `account`, `hiscore`, or `all` (the
-default). Selecting a target pulls in the modules it depends on automatically. The
+`ondemand`, `world`, `login`, `friends`, `account`, `hiscore`, `website`, or `all`
+(the default). Selecting a target pulls in the modules it depends on automatically. The
 [Administrator's Guide overview](index.md#modules-and-the-target-flag) explains
 each target and the dependency graph between modules.
 
@@ -112,14 +112,15 @@ each target and the dependency graph between modules.
 both its `enable` is set to `true` and it is included by the active `target`.** The
 bundled preset sets `target: all` and enables `ondemand`, `world`, `login`,
 `friends` and `hiscore`, so the whole game server runs in one process. It leaves
-`account` at its default `enable: false`, so the player portal does not start
-even though `all` covers it — see [the portal's listeners](index.md#network-surfaces-and-ports). To split the server across hosts — for example, to run
+`account` and `website` at their default `enable: false`, so the player portal and
+the game's website do not start even though `all` covers them — see
+[their listeners](index.md#network-surfaces-and-ports). To split the server across hosts — for example, to run
 only the login service on its own machine — set `target: login` there and enable
 just that module; see [Deployment scenarios](deployment.md).
 
 ## Choosing a database backend
 
-The `login`, `friends`, `account` and `hiscore` modules share one **central
+The `login`, `friends`, `account`, `hiscore` and `website` modules share one **central
 database** — each is an independent client of it with its own connection pool. The
 `database:` section selects the backend with `database.backend`, which is one of:
 

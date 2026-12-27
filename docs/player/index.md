@@ -89,6 +89,12 @@ with an email address and create your characters. On such a server:
   the game.
 - *Settings* on the website shows where you are logged in to it, and can log
   those browsers out — one you left logged in somewhere, for example.
+- *Settings* is also where you can **delete your account**. By default you have
+  30 days to change your mind: log in and take it back. After that your
+  characters, their progress and their hiscores are gone for good, and nobody
+  gets their names, you included.
+- A character with a staff level can log in only while its account has two-factor
+  login on. Your other characters are not affected.
 
 The operator's side of this is [Accounts and the portal](../admin/accounts.md).
 

@@ -47,8 +47,9 @@ separate database server) are required** to run it.
 ## What the bundled preset starts
 
 The bundled file sets `target: all`, so a single process runs the whole game
-server. (`all` also covers the `account` module, but the portal stays off: its
-`enable` key defaults to `false` and the bundled file does not set it.)
+server. (`all` also covers the `account` and `website` modules, but the portal and
+the website stay off: their `enable` key defaults to `false` and the bundled file
+does not set it.)
 It opens the following network listeners:
 
 | Port | Module | Protocol | What it is for |
@@ -68,6 +69,13 @@ because the bundled file does not override them. Every port and bind address is 
 On first run the server creates its state under a local `data` directory:
 `data/goscape.db` (the SQLite database) and `data/players/` (player save files).
 The overview page describes the [data layout](index.md#data-layout) in full.
+
+!!! warning "Everybody who logs in is a developer"
+    The bundled preset leaves `world.node_production` at its default, `false`,
+    and then **every** player gets staff level 4, the developer commands
+    included. That is what you want on your own machine. Set it to `true` before
+    other people can reach the world — see
+    [Before you let other people in](deployment.md#before-you-let-other-people-in).
 
 ## Verify a config before booting
 

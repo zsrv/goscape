@@ -22,6 +22,7 @@ file). The selectable targets are:
 | `friends` | Friends server only |
 | `account` | Player portal (SSR web app) + AccountService gRPC only |
 | `hiscore` | HTTP hiscores API only |
+| `website` | The game's website only (news, hiscores, players online) |
 | `all` | All of the above (this is the default) |
 
 Running `all` in one process gives you a self-contained server that needs no
@@ -45,6 +46,7 @@ graph TD
     all --> world
     all --> account
     all --> hiscore
+    all --> website
 
     ondemand[ondemand] --> world
     ondemand --> common
@@ -64,6 +66,9 @@ graph TD
 
     hiscore[hiscore] --> database
     hiscore --> common
+
+    website[website] --> database
+    website --> common
 
     database[database] --> common
 
@@ -133,19 +138,21 @@ from built-in defaults. Every port and bind address is configurable.
 | Game world | `world` | TCP | 43594 |
 | Hiscores API | `hiscore` | HTTP | 8082 |
 
-The `account` module is part of the `all` target but ships **disabled**
-(`account.enable` defaults to `false`), so it is not in the bundled example and adds
-no listener until you turn it on. When enabled it opens two:
+The `account` and `website` modules are part of the `all` target but ship
+**disabled** (their `enable` defaults to `false`), so they are not in the bundled
+example and add no listener until you turn them on. When enabled they open three:
 
 | Listener | Module | Protocol | Default port |
 |----------|--------|----------|--------------|
 | Player portal | `account` | HTTP | 8081 |
 | AccountService | `account` | gRPC | 2006 |
+| The game's website | `website` | HTTP | 8084 |
 
-Both are safe to enable alongside everything else: `2006` was chosen so the account
-module does not collide with the friends server on `2005`. What the module does,
-how game logins are routed through it and how a website shares its login are in
-[Accounts and the portal](accounts.md).
+All are safe to enable alongside everything else: `2006` was chosen so the account
+module does not collide with the friends server on `2005`. What the account module
+does, how game logins are routed through it and how a website shares its login are
+in [Accounts and the portal](accounts.md); the website is described in
+[The game's website](website.md).
 
 The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a

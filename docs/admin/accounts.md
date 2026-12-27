@@ -19,7 +19,8 @@ up to `account.character_limit` of them.
 - **Bans, mutes and staff level belong to the character**, not to the account.
   A ban earned on one character does not touch the owner's other characters,
   and a staff character's rights do not carry over to the same person's
-  ordinary characters.
+  ordinary characters. A staff character does need its account to have
+  [two-factor login](#staff-characters-need-two-factor-login).
 - **The account-wide control is disabling the account** (the portal's admin
   page, or `goscape-cli account disable`). No character of a disabled account
   can log in, and those that are in the game are logged out
@@ -173,6 +174,21 @@ requests, and lets the owner refuse a request or forget a place.
     in to the website from, until its owner approves it. Set `off` to keep the
     password-only behaviour.
 
+### Staff characters need two-factor login
+
+A character with a staff level (`account.staff_mod_level` above 0 in the
+central database) can log in to the game only while its account has two-factor
+login on. The game client shows "Login server rejected session. Please try
+again."; the portal's dashboard says why and links to the setting. Turning
+two-factor login off logs the account's staff characters out of the game.
+
+This is about that one character: the account's other characters log in as
+before. `account.two_factor.staff_required: false` switches the rule off.
+
+!!! note "This changes behaviour on upgrade"
+    Have your staff turn two-factor login on before you upgrade, or their staff
+    characters are refused until they do.
+
 ### Changing the password or disabling the account logs characters out
 
 A character in the game is a connection a world holds, so it used to stay
@@ -189,7 +205,8 @@ account:
 
 Empty (the default) asks nobody. The Helm chart sets it for you. The request
 carries [`internal_grpc.token`](deployment.md#3-multi-host-central-management-plus-world-hosts)
-when one is set.
+when one is set. [Deleting an account](#deleting-an-account) uses the same way:
+its characters are asked to leave the game first.
 
 ### Changing the email address
 
@@ -217,6 +234,8 @@ both.
 
 The game website does not log anybody in. The portal keeps the login pages and
 the session, and the website asks the portal whose session the browser has.
+goscape has [a website of its own](website.md) that does this; what follows is
+for any other.
 
 ```yaml
 account:
@@ -295,9 +314,54 @@ passwords. All of these had stopped counting already; deleting them only keeps
 addresses and names from piling up in the database. There is nothing to
 configure, and several account services on one database may all do it.
 
-The **audit log is never deleted**, and neither are the networks an account is
-known to log in from (`portal_known_network`) or the accounts themselves. How
-long to keep those is for whoever runs the server to decide.
+Two records have no end of their own, so they are given one:
+
+| Setting | Default | What is deleted |
+|---|---|---|
+| `account.retention.audit_log` | `8760h` (a year) | Rows of the audit log that are older. A ban or mute stays in force without its row. |
+| `account.retention.known_networks` | `4320h` (180 days) | Networks an account has not logged in from for that long. |
+
+`0` keeps them for good. Any other value must be at least 24 hours.
+
+!!! note "This changes behaviour on upgrade"
+    Until now both were kept for good. At the first start after the upgrade,
+    audit rows older than a year are deleted. Set `audit_log: 0` first if you
+    want to keep them.
+
+Accounts are kept until their owner deletes them.
+
+## Deleting an account
+
+An owner can ask for their account to be deleted, under *Settings*, with the
+current password (and the second factor where there is one). Then
+`account.deletion.wait` begins, 30 days by default. During it the account works
+as before, its pages say when the end is, and the owner can take the request
+back with one button. Setting a new password by mailed link takes it back too:
+that is what the mail tells an owner to do who did not ask. The owner is mailed
+at once, three days before the end, and when it has happened. An admin can start
+and stop the same thing on the account's admin page, for an owner who cannot log
+in.
+
+| Deleted | Kept |
+|---|---|
+| The email address, the password, the two-factor secret, linked identities, website logins, known and approved networks | The characters' **names**, so that nobody else is given them |
+| The characters' save files, in every profile, and their hiscores, friend and ignore lists and login history | **Bans and mutes** on the characters |
+| The details of the audit log's rows about the account | Those rows themselves, without details, until `retention.audit_log` |
+| | A **hash** of a linked Discord account, so that it cannot vouch for another account here. An admin can release it. |
+
+A character that is in the game when the time comes is logged out first, which
+needs `account.friends_server_addresses`; without it the deletion waits up to a
+day for the player to leave. Save files are deleted by each `login` service,
+within an hour, on the disk it keeps them on.
+
+`account.deletion.wait: 0` offers no deletion; any other value must be at least
+24 hours.
+
+!!! warning "What a deletion does not reach"
+    **Backups** still hold the account until they are thrown away, and restoring
+    one brings the account back. **Events already sent to Kafka** and whatever
+    was built from them stay too: they carry character names, account ids and
+    addresses. If you promise people a deletion, give both an end as well.
 
 ## Behind a reverse proxy
 
@@ -313,13 +377,16 @@ looks like one network to the guessing limit.
   `login.throttled`, `game_login.unconfirmed`, `game_login.approve` /
   `refuse` / `forget`, `account.email_change_request` / `email_change` /
   `email_change_cancel`, `account.password_change`, `account.password_reset`,
-  `account.game_logout`, `account.session_end` / `session_end_others`.
+  `account.game_logout`, `account.session_end` / `session_end_others`,
+  `account.delete_request` / `delete_cancel` / `delete`.
 - **Events.** With event export on, every auth event (login, refused login,
   ban or mute) carries `portal_account_id` beside the character's
   `account_id` — the person, where the character is one of theirs — so a
   consumer can group a person's characters. It is `0` under `auth_mode: local`.
   A refused login's reason says when it was the guessing limit
-  (`REASON_RATE_LIMITED`) or an unapproved place (`REASON_ADDRESS_UNCONFIRMED`).
+  (`REASON_RATE_LIMITED`), an unapproved place (`REASON_ADDRESS_UNCONFIRMED`) or
+  a staff character without two-factor login
+  (`REASON_STAFF_NEEDS_TWO_FACTOR`).
 
 ## Settings at a glance
 
@@ -332,6 +399,10 @@ looks like one network to the guessing limit.
 | `account.game_login.confirm_new_address` | `two_factor` | Whose game logins need an approved place: `off`, `two_factor`, `all`. |
 | `account.game_login.trust_ttl` | `2160h` | An approved place lapses after this long unused; `0` never. |
 | `account.game_login.approval_ttl` | `1h` | How long a refused login can be approved for. |
+| `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on. |
+| `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
+| `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
+| `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
 | `account.website.origins` | `[]` | Origins that may read the session and be a `return_to` target. |
