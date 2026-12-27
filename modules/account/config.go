@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
@@ -40,7 +41,7 @@ type Config struct {
 	CharacterLimit int    `yaml:"character_limit"`
 	// TrustedProxies lists the reverse proxies in front of the portal, as
 	// CIDRs. Only a request whose peer address is in the list has its
-	// X-Forwarded-For header read (see clientIPFrom). Empty = the peer
+	// X-Forwarded-For header read (see clientip.From). Empty = the peer
 	// address is the client. YAML-only (list).
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// TwoFactor configures two-factor login (TOTP) for the portal.
@@ -255,8 +256,8 @@ func (c *Config) Validate() error {
 	if c.Session.IdleTTL > c.Session.AbsoluteTTL {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
 	}
-	if _, err := parseTrustedProxies(c.TrustedProxies); err != nil {
-		return err
+	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
+		return fmt.Errorf("account: %w", err)
 	}
 	if err := validateFriendsAddresses(c.FriendsServerAddresses); err != nil {
 		return err

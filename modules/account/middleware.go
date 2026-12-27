@@ -10,8 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/clientip"
 )
 
 const sessionCookieName = "goscape_session"
@@ -218,56 +219,8 @@ func (p *portal) clearSessionCookie(w http.ResponseWriter) {
 	}
 }
 
-// rateLimiter is a fixed-window in-memory counter: cheap, per-process,
-// good enough for portal abuse control (spec: in-memory token buckets).
-type rateLimiter struct {
-	mu      sync.Mutex
-	windows map[string]*rlWindow
-}
-
-type rlWindow struct {
-	start  time.Time
-	count  int
-	window time.Duration // the window duration this entry was created with, for eviction
-}
-
-// rlEvictionThreshold bounds rateLimiter.windows: keys come from
-// attacker-controlled input (IP/email on anonymous endpoints like
-// /login and /register), so without a bound a sustained flood of
-// distinct keys grows the map without limit. Once the map reaches this
-// size, allow() sweeps every entry whose own window has already
-// expired before proceeding — cheap relative to the flood that would
-// be needed to keep the map above the threshold.
-const rlEvictionThreshold = 4096
-
-func newRateLimiter() *rateLimiter {
-	return &rateLimiter{windows: make(map[string]*rlWindow)}
-}
-
-// forget drops a key's count: the limits on wrong codes count the wrong
-// ones in a row, so a right one clears them.
-func (rl *rateLimiter) forget(key string) {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	delete(rl.windows, key)
-}
-
-func (rl *rateLimiter) allow(key string, limit int, window time.Duration) bool {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	now := time.Now()
-	if len(rl.windows) >= rlEvictionThreshold {
-		for k, w := range rl.windows {
-			if now.Sub(w.start) >= w.window {
-				delete(rl.windows, k)
-			}
-		}
-	}
-	w, ok := rl.windows[key]
-	if !ok || now.Sub(w.start) >= window {
-		rl.windows[key] = &rlWindow{start: now, count: 1, window: window}
-		return true
-	}
-	w.count++
-	return w.count <= limit
+// clientIP is the address the portal takes for the caller's: it keys the
+// rate limiters and is written to audit rows and sessions.
+func (p *portal) clientIP(r *http.Request) string {
+	return clientip.From(r, p.trustedProxies)
 }
