@@ -188,6 +188,12 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			return &loginpb.PlayerLoginResponse{
 				Result: loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED,
 			}, nil
+		case accountpb.VerifyResult_VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR:
+			// The password was right, but a staff character may log in only
+			// while its account has two-factor login. The website says so.
+			return &loginpb.PlayerLoginResponse{
+				Result: loginpb.LoginResult_LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR,
+			}, nil
 		case accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED,
 			accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED:
 			// Both render as the client's "account disabled" screen; the

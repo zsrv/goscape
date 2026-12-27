@@ -98,7 +98,8 @@ type dashboardData struct {
 	CharacterLimit    int
 	DiscordConfigured bool
 	GameLogins        gameLoginsData
-	DeletionDue       string // when the account is deleted, "" when nobody asked
+	DeletionDue       string   // when the account is deleted, "" when nobody asked
+	StaffHeld         []string // staff characters that need two-factor login to log in to the game
 }
 
 func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -129,6 +130,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		DiscordConfigured: p.disc.configured(),
 		GameLogins:        p.gameLogins(r.Context(), acct.ID),
 		DeletionDue:       p.deletionDue(r.Context(), acct.ID),
+		StaffHeld:         p.staffWithoutTwoFactor(r.Context(), acct.ID),
 	})
 }
 

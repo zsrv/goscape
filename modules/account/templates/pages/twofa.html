@@ -2,7 +2,7 @@
 {{define "content"}}
 <h1>Two-factor login</h1>
 {{if .Data.Err}}<p class="flash error">{{.Data.Err}}</p>{{end}}
-<p class="muted">With two-factor login on, logging in to this website asks for a code from an authenticator app as well as your password. It protects the website only: the game client logs in with your password alone.</p>
+<p class="muted">With two-factor login on, logging in to this website asks for a code from an authenticator app as well as your password. The game itself cannot ask for a code.{{if .Data.PlacesHeld}} Instead, a game login from a place you have not approved is refused until you approve it on your <a href="/dashboard">dashboard</a>.{{end}}</p>
 
 {{if .Data.RecoveryCodes}}
 <h2>Your recovery codes</h2>
