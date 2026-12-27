@@ -142,6 +142,7 @@ func TestPlayerLogin_AccountMode(t *testing.T) {
 		// from this network. Its own result, so that neither the client
 		// nor the event stream takes it for a wrong password or a ban.
 		{accountpb.VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED, loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED},
+		{accountpb.VerifyResult_VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR, loginpb.LoginResult_LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR},
 	}
 	for _, tc := range cases {
 		stub.resp = &accountpb.VerifyGameLoginResponse{Result: tc.verify}

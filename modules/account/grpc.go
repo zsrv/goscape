@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -166,6 +167,18 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 	}
 	if !acct.EmailVerified {
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_EMAIL_UNVERIFIED), nil
+	}
+	// A staff character is worth more to somebody who has the password than
+	// the account's other ones, which this does not touch.
+	if h.cfg.TwoFactor.StaffRequired {
+		blocked, err := h.store.StaffWithoutTwoFactor(ctx, acct.ID)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "staff check: %v", err)
+		}
+		if slices.Contains(blocked, ch.Username) {
+			h.log.Info("staff character refused: its account has no two-factor login", slog.Int64("account", acct.ID), slog.String("character", ch.Username))
+			return fail(accountpb.VerifyResult_VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR), nil
+		}
 	}
 	// The password is right and the account may play. What is left is the
 	// second factor of a game login: whether the owner has approved the
