@@ -580,6 +580,19 @@ account:
     # Networks an account has logged in from, counted from the last login.
     # CLI: --account.retention-known-networks (default: 4320h, 180 days)
     known_networks: 4320h
+  # Deleting an account. Its owner asks for it under Settings (an admin can for
+  # an owner who cannot log in), is mailed at once and again three days before
+  # the end, and can take it back until then. What is deleted: the address, the
+  # password and everything else the portal has about the account, and its
+  # characters' saves and hiscores. What stays: the characters' names, so that
+  # nobody else is given them, bans and mutes, a hash of a linked Discord
+  # account, so that it cannot vouch for another account here, and the audit
+  # log's rows without their details. Backups and event records that were
+  # already sent to Kafka are not reached.
+  deletion:
+    # How long after the request the account is deleted: at least 24h, or 0 to
+    # offer no deletion. CLI: --account.deletion-wait (default: 720h, 30 days)
+    wait: 720h
   # Two-factor login for the portal (TOTP: a code from an authenticator app as
   # well as the password). Any account can turn it on under Settings; these keys
   # are not needed for that. It covers the website only: the game client sends a
