@@ -557,11 +557,24 @@ account:
   admin_token: ""
   # Character-creation gate: an account may create characters iff it is
   # active, email-verified, under the character limit, AND (member of
-  # manually_approved OR holds a non-revoked identity whose provider is
-  # listed here). Empty = manual approval only. YAML-only (list); no CLI flag.
+  # manually_approved OR one of the providers listed here vouches for it).
+  #   email    its verified address is enough. One mailbox vouches for one
+  #            account ("bob+two@..." is bob's mailbox), a throwaway one for
+  #            none; see disposable_email.
+  #   discord  a linked Discord account, each good for one account
+  #            (providers.discord). Take "email" out to insist on it.
+  # Empty = manual approval only. YAML-only (list); no CLI flag.
   gate:
     providers:
+      - email
       - discord
+  # Corrections to the built-in list of throwaway-mail providers, as bare
+  # domains; each covers what is below it too. YAML-only (lists); no CLI flag.
+  disposable_email:
+    # Also throwaway.
+    extra: []
+    # Not throwaway, whatever the lists say.
+    allow: []
   # argon2id password hashing parameters (RFC 9106).
   argon2:
     # CLI: --account.argon2-memory-kib (default: 65536)

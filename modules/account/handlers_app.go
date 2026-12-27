@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -94,7 +95,8 @@ func (p *portal) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 type dashboardData struct {
 	Characters        []Character
 	Identities        []Identity
-	Eligible          bool
+	Gate              gateResult
+	EmailVouches      bool // a verified address is enough to create characters here
 	CharacterLimit    int
 	DiscordConfigured bool
 	GameLogins        gameLoginsData
@@ -117,7 +119,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	eligible, err := p.store.GateEligible(r.Context(), acct.ID, p.cfg.Gate.Providers)
+	gate, err := p.creationGate(r.Context(), acct)
 	if err != nil {
 		p.log.Error("dashboard gate", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -130,7 +132,8 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	p.render(w, r, "dashboard.html", dashboardData{
 		Characters:        chars,
 		Identities:        ids,
-		Eligible:          eligible && acct.EmailVerified,
+		Gate:              gate,
+		EmailVouches:      slices.Contains(p.cfg.Gate.Providers, gateEmail),
 		CharacterLimit:    p.cfg.CharacterLimit,
 		DiscordConfigured: p.disc.configured(),
 		GameLogins:        p.gameLogins(r.Context(), acct.ID),
@@ -148,23 +151,32 @@ func (p *portal) handleCharacterForm(w http.ResponseWriter, r *http.Request) {
 func (p *portal) handleCharacterCreate(w http.ResponseWriter, r *http.Request) {
 	acct := ctxAccount(r)
 	fail := func(msg string) { p.render(w, r, "character_new.html", msg) }
-	if !acct.EmailVerified {
-		fail("verify your email address before creating characters")
-		return
-	}
-	eligible, err := p.store.GateEligible(r.Context(), acct.ID, p.cfg.Gate.Providers)
+	gate, err := p.creationGate(r.Context(), acct)
 	if err != nil {
+		p.log.Error("creation gate", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if !eligible {
-		fail("your account is not eligible yet — link a Discord account or ask an admin for approval")
+	if gate.Why != "" {
+		fail(gate.Why)
 		return
 	}
 	name, err := NormalizeCharacterName(r.FormValue("name"))
 	if err != nil {
 		fail(err.Error())
 		return
+	}
+	if gate.ViaEmail {
+		mine, err := p.store.ClaimMailbox(r.Context(), acct.ID, acct.Email, p.now())
+		if err != nil {
+			p.log.Error("claim mailbox", slog.Any("err", err))
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if !mine { // another account of the same mailbox was faster
+			fail("your mailbox already belongs to another account here, and it can vouch for only one")
+			return
+		}
 	}
 	ch, err := p.store.CreateCharacter(r.Context(), acct.ID, name, p.cfg.CharacterLimit)
 	switch {

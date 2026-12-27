@@ -24,9 +24,9 @@ const (
 	GroupAdmin            = "admin"
 )
 
-// knownProviders is the closed set of third-party providers this build
-// implements. gate.providers entries must come from it.
-var knownProviders = []string{"discord"}
+// knownProviders is the closed set of what can vouch for an account.
+// gate.providers entries must come from it; see gate.go.
+var knownProviders = []string{gateEmail, gateDiscord}
 
 type Config struct {
 	LogLevel          *log.Level `yaml:"log_level"` // optional per-module override; nil = inherit global
@@ -55,6 +55,9 @@ type Config struct {
 	// VerifyGameLogin is open to any caller, as before the section existed.
 	InternalToken string     `yaml:"-"`
 	Gate          GateConfig `yaml:"gate"`
+	// DisposableEmail corrects the list of throwaway-mail providers, whose
+	// addresses do not vouch for an account. See disposable.go.
+	DisposableEmail DisposableEmailConfig `yaml:"disposable_email"`
 	// FriendsServerAddresses are the friends services ("host:port") this
 	// module asks to log an account's characters out of the game when the
 	// account is disabled or its password replaced. Empty: nobody is asked,
@@ -85,8 +88,8 @@ type Config struct {
 
 // GateConfig controls the character-creation gate. An account may create
 // characters iff it is active, email-verified, under the character
-// limit, AND (member of manually_approved OR holds a non-revoked
-// identity whose provider is listed here). Empty = manual approval only.
+// limit, AND (member of manually_approved OR one of the providers listed
+// here vouches for it). Empty = manual approval only. See gate.go.
 type GateConfig struct {
 	Providers []string `yaml:"providers"` // YAML-only (list)
 }
@@ -213,10 +216,10 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
 
 	f.StringVar(&c.Session.CookieDomain, "account.session-cookie-domain", "", "Domain of the portal's session cookie: its own host or a parent of it. A parent domain lets the game website's server on a sibling host see the session. Empty: the portal's host alone.")
-	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, smtp
+	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, disposable_email, smtp
 	// credentials, providers.discord.* — lists and secrets follow the
 	// ondemand.pub_pem precedent.
-	c.Gate.Providers = []string{"discord"}
+	c.Gate.Providers = []string{gateEmail, gateDiscord}
 }
 
 // Validate enforces runtime invariants; errors self-prefix "account: "
@@ -278,6 +281,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateSharedLogin(); err != nil {
+		return err
+	}
+	if err := c.DisposableEmail.validate(); err != nil {
 		return err
 	}
 	if _, err := newSecretBox(c.TwoFactor.EncryptionKey); err != nil {

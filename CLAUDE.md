@@ -170,6 +170,8 @@ and the portal migrations are kept byte-identical on all five revision branches;
 protocols differ (the kick request's `profile` field) the difference is handled inside the file rather
 than by forking it.
 
+Creating characters needs somebody to vouch for the account (`modules/account/gate.go`, `gate.providers`): its verified email address (`email`, one account a mailbox, no throwaway providers) or a linked Discord account (`discord`); either is enough, both are on by default, and Discord is never required while `email` is listed. `creationGate` is the only place that decides it.
+
 The name an account goes by outside the game (`modules/account/displayname.go`, `portal_display_name`) is always one of its characters, picked by the owner: `account.display_name` in the session call, the header of the website, `preferred_username` for software that shares the login. Never let it be free text: that nobody else can carry a character's name is what the name is worth.
 
 Website sessions are rows (`portal_session`), listed and ended by their owner under Settings (`modules/account/handlers_sessions.go`). A form names a session by its row id, always together with the account (`DeleteSessionByID`); the token hash never reaches a page. Ending one is deliberately not a `gameSessions.end`: the password has not changed.
