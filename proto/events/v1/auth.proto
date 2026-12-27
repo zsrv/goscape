@@ -126,6 +126,9 @@ message LoginFailedEvent {
     // The password was right, but the login came from a network the portal
     // account's owner has not approved for game logins.
     REASON_ADDRESS_UNCONFIRMED = 9;
+    // The password was right, but the character has a staff level and its
+    // portal account has no two-factor login.
+    REASON_STAFF_NEEDS_TWO_FACTOR = 10;
   }
   string ip = 1;
   // uid is the raw client login-protocol UID, as on LoginEvent.

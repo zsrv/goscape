@@ -1126,6 +1126,11 @@ func TestLoginResultToRS2_AddressUnconfirmed(t *testing.T) {
 	if got := loginResultToRS2(loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED); got != loginresp.OpLoginServerRejected.Opcode || got != 11 {
 		t.Errorf("ADDRESS_UNCONFIRMED: got byte %d, want %d", got, loginresp.OpLoginServerRejected.Opcode)
 	}
+	// Nor is a staff character without two-factor login banned, or its
+	// password wrong.
+	if got := loginResultToRS2(loginpb.LoginResult_LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR); got != loginresp.OpLoginServerRejected.Opcode {
+		t.Errorf("STAFF_NEEDS_TWO_FACTOR: got byte %d, want %d", got, loginresp.OpLoginServerRejected.Opcode)
+	}
 }
 
 // A player has no orientation from login until their first focus():

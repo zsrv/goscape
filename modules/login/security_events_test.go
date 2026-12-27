@@ -314,6 +314,7 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 		{accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS, eventspb.LoginFailedEvent_REASON_INVALID_CREDENTIALS},
 		{accountpb.VerifyResult_VERIFY_RESULT_THROTTLED, eventspb.LoginFailedEvent_REASON_RATE_LIMITED},
 		{accountpb.VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED, eventspb.LoginFailedEvent_REASON_ADDRESS_UNCONFIRMED},
+		{accountpb.VerifyResult_VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR, eventspb.LoginFailedEvent_REASON_STAFF_NEEDS_TWO_FACTOR},
 		{accountpb.VerifyResult_VERIFY_RESULT_ACCOUNT_DISABLED, eventspb.LoginFailedEvent_REASON_ACCOUNT_DISABLED},
 	} {
 		stub.resp = &accountpb.VerifyGameLoginResponse{Result: tc.verify}

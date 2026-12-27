@@ -87,6 +87,8 @@ func loginFailedReason(result loginpb.LoginResult) (eventspb.LoginFailedEvent_Re
 		return eventspb.LoginFailedEvent_REASON_HOP_TIMER, true
 	case loginpb.LoginResult_LOGIN_RESULT_ADDRESS_UNCONFIRMED:
 		return eventspb.LoginFailedEvent_REASON_ADDRESS_UNCONFIRMED, true
+	case loginpb.LoginResult_LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR:
+		return eventspb.LoginFailedEvent_REASON_STAFF_NEEDS_TWO_FACTOR, true
 	default:
 		return eventspb.LoginFailedEvent_REASON_UNSPECIFIED, true
 	}
