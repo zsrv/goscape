@@ -794,6 +794,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 func (s *Server) Listen() error {
 	if s.cfg.Listener != nil {
 		s.log.Info("tcp server listening", "addr", s.cfg.Listener.Addr())
+		s.logDeveloperLogins(s.cfg.Listener.Addr())
 		s.tcpListener = s.cfg.Listener
 		return nil
 	}
@@ -802,8 +803,27 @@ func (s *Server) Listen() error {
 		return fmt.Errorf("failed to create tcp listener: %w", err)
 	}
 	s.log.Info("tcp server listening", "addr", tcpListener.Addr())
+	s.logDeveloperLogins(tcpListener.Addr())
 	s.tcpListener = tcpListener
 	return nil
+}
+
+// logDeveloperLogins says at startup what world.node_production: false means
+// for the people who can log in: all of them get staff level 4, the developer
+// commands included (server_login.go). That is TS's
+// default and what a local world wants, so it is a warning only where the
+// world listens on an address other machines can reach. An embedder's own
+// listener that is not TCP (an in-memory one) reaches nobody else.
+func (s *Server) logDeveloperLogins(addr net.Addr) {
+	if s.cfg.NodeProduction {
+		return
+	}
+	if a, ok := addr.(*net.TCPAddr); ok && !a.IP.IsLoopback() {
+		s.log.Warn("EVERY PLAYER WHO LOGS IN GETS STAFF LEVEL 4, the developer commands included, because world.node_production is false. Set it to true on a world other people can reach.",
+			"addr", addr)
+		return
+	}
+	s.log.Info("development mode: every login gets staff level 4 (world.node_production is false)")
 }
 
 // startWorldEventsSubscriber spawns the friends-bridge world-events

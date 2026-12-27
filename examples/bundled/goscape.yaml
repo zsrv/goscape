@@ -35,6 +35,10 @@ friends:
 
 world:
   enable: true
+  # Every login gets staff level 4 (all developer commands) while this is
+  # false. That suits this file, which listens on your own machine only; set
+  # it to true before you let anybody else reach the world.
+  node_production: false
   tcp_keepalive_period: 30s
   node_debug: false
   friends_server_enabled: true

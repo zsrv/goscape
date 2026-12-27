@@ -471,7 +471,10 @@ world:
   # A drop or pickup worth less than this is not recorded as a wealth event.
   # CLI: --world.node-minimum-wealth-value-event (default: 10)
   node_minimum_wealth_value_event: 10
-  # Run in production mode (gates the login rate limits below).
+  # Production mode. While it is off, EVERY player who logs in gets staff level
+  # 4, the developer commands included: turn it on for a world other people can
+  # reach. It also turns on the login rate limits below and ::reboot, and logs a
+  # player out when a script fails.
   # CLI: --world.node-production (default: false)
   node_production: false
   # Max op-14 login attempts per remote IP in a sliding 60s window (production
