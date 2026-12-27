@@ -43,7 +43,9 @@ type gameLogin struct {
 //
 // It is used where the account's password stops being the way in: when an
 // admin disables the account, and when the password is replaced (changed by
-// the owner, or reset by emailed link). Until then a character that was
+// the owner, or reset by emailed link). endOnly is used for the staff
+// characters of an account whose two-factor login goes off (endStaff in
+// handlers_2fa.go). Until then a character that was
 // already in the game stayed there — for as long as it liked, with the
 // account disabled or the password it logged in with no longer valid.
 //
@@ -98,24 +100,28 @@ func validateFriendsAddresses(addrs []string) error {
 
 // end logs the account's characters out of the game, off the request path.
 // reason is for the audit row ("account disabled", "password changed").
-func (g *gameSessions) end(accountID int64, reason string) {
+func (g *gameSessions) end(accountID int64, reason string) { g.endOnly(accountID, reason, nil) }
+
+// endOnly is end for the characters named; nil is all of them.
+func (g *gameSessions) endOnly(accountID int64, reason string, characters []string) {
 	if g == nil || len(g.relays) == 0 {
 		return
 	}
 	g.wg.Go(func() {
-		first := g.sweep(accountID, reason, nil)
+		first := g.sweep(accountID, reason, characters, nil)
 		select {
 		case <-time.After(g.again):
 		case <-g.closing:
 			return
 		}
-		g.sweep(accountID, reason, first)
+		g.sweep(accountID, reason, characters, first)
 	})
 }
 
-// sweep kicks every character of the account that is in the game and
-// returns their names. Those not in already are written to the audit log.
-func (g *gameSessions) sweep(accountID int64, reason string, already []string) []string {
+// sweep kicks every character of the account that is in the game (of those in
+// only, unless that is nil) and returns their names. Those not in already are
+// written to the audit log.
+func (g *gameSessions) sweep(accountID int64, reason string, only, already []string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	logins, err := g.store.LiveGameLogins(ctx, accountID)
@@ -125,6 +131,9 @@ func (g *gameSessions) sweep(accountID int64, reason string, already []string) [
 	}
 	var names, fresh []string
 	for _, l := range logins {
+		if only != nil && !slices.Contains(only, l.Username) {
+			continue
+		}
 		req := kickRequest(l)
 		// Every friends service is asked. One that does not know the world
 		// drops the request; one that serves another profile with a world

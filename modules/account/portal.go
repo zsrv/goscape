@@ -284,6 +284,7 @@ func (p *portal) routes() http.Handler {
 			if err := p.store.DeleteTwoFactor(r.Context(), target.ID); err != nil {
 				return "", err
 			}
+			p.endStaff(r.Context(), target.ID)
 			return "", p.store.DeleteAccountSessions(r.Context(), target.ID)
 		})))
 	// For an owner who cannot log in to do it: the same wait, the same mails.

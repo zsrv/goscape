@@ -38,6 +38,10 @@ enum VerifyResult {
   // owner has not approved (account.game_login.confirm_new_address). The
   // login is on record as waiting for the owner, who has been told.
   VERIFY_RESULT_ADDRESS_UNCONFIRMED = 6;
+  // The password was right, but the character has a staff level and its
+  // account has no two-factor login (account.two_factor.staff_required).
+  // The account's other characters are not affected.
+  VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR = 7;
 }
 
 message VerifyGameLoginRequest {

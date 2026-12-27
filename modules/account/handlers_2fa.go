@@ -188,6 +188,7 @@ func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 // only while a setup waits to be confirmed; RecoveryCodes only on the
 // reply that made them.
 type twoFactorData struct {
+	PlacesHeld    bool // game logins from places that are not approved are refused
 	Enabled       bool
 	Pending       bool
 	Secret        string
@@ -199,7 +200,7 @@ type twoFactorData struct {
 
 func (p *portal) renderTwoFactor(w http.ResponseWriter, r *http.Request, errMsg string, codes []string) {
 	acct := ctxAccount(r)
-	data := twoFactorData{Err: errMsg, RecoveryCodes: codes}
+	data := twoFactorData{Err: errMsg, RecoveryCodes: codes, PlacesHeld: p.cfg.GameLogin.ConfirmNewAddress != ConfirmOff}
 	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -370,6 +371,27 @@ func (p *portal) secondFactorForm(w http.ResponseWriter, r *http.Request, allowR
 	return true
 }
 
+// staffWithoutTwoFactor lists the account's characters that cannot log in to
+// the game because they are staff and the account has no two-factor login.
+func (p *portal) staffWithoutTwoFactor(ctx context.Context, accountID int64) []string {
+	if !p.cfg.TwoFactor.StaffRequired {
+		return nil
+	}
+	names, err := p.store.StaffWithoutTwoFactor(ctx, accountID)
+	if err != nil {
+		p.log.Warn("staff characters not read", slog.Any("err", err))
+	}
+	return names
+}
+
+// endStaff logs the account's staff characters out of the game once its
+// two-factor login is off: they could not log in now either.
+func (p *portal) endStaff(ctx context.Context, accountID int64) {
+	if names := p.staffWithoutTwoFactor(ctx, accountID); len(names) > 0 {
+		p.games.endOnly(accountID, "two-factor login turned off", names)
+	}
+}
+
 func (p *portal) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 	if !p.secondFactorForm(w, r, true) {
 		return
@@ -381,6 +403,7 @@ func (p *portal) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p.auditSelf(r, acct, "account.2fa_disable")
+	p.endStaff(r.Context(), acct.ID)
 	http.Redirect(w, r, "/settings/2fa?msg="+url.QueryEscape("Two-factor login is off."), http.StatusFound)
 }
 
