@@ -54,18 +54,6 @@ func (s *Store) TwoFactor(ctx context.Context, accountID int64) (*TwoFactor, err
 	return &tf, nil
 }
 
-// TwoFactorEnabled reports whether login asks the account for a code.
-func (s *Store) TwoFactorEnabled(ctx context.Context, accountID int64) (bool, error) {
-	tf, err := s.TwoFactor(ctx, accountID)
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return tf.Enabled, nil
-}
-
 // SetPendingTwoFactor stores a secret that is not confirmed yet, in place
 // of any earlier one that was not confirmed either. It never touches a
 // secret that is in use: ErrTwoFactorEnabled.
@@ -88,7 +76,8 @@ func (s *Store) SetPendingTwoFactor(ctx context.Context, accountID int64, stored
 	})
 }
 
-// EnableTwoFactor turns a pending secret on, records the step of the code
+// EnableTwoFactor turns a pending secret on, in place of codes by mail where
+// the account had those (mailstep.go), records the step of the code
 // that confirmed it (that code cannot be used again), and stores the
 // recovery codes. ErrNotFound when there is no pending secret.
 func (s *Store) EnableTwoFactor(ctx context.Context, accountID, step int64, codeHashes []string) error {
@@ -101,6 +90,10 @@ func (s *Store) EnableTwoFactor(ctx context.Context, accountID, step int64, code
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`DELETE FROM portal_mail_step WHERE account_id = ?`), accountID); err != nil {
+			return fmt.Errorf("account: replace mail step: %w", err)
 		}
 		return s.replaceRecoveryCodes(ctx, tx, accountID, codeHashes)
 	})
@@ -121,10 +114,14 @@ func (s *Store) AdvanceTwoFactorStep(ctx context.Context, accountID, step int64)
 	return n == 1, nil
 }
 
-// DeleteTwoFactor turns two-factor login off: the secret and every
-// recovery code go. Nothing to delete is not an error.
+// DeleteTwoFactor turns two-factor login off, whichever kind it is: the
+// secret and every recovery code go. Nothing to delete is not an error.
 func (s *Store) DeleteTwoFactor(ctx context.Context, accountID int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`DELETE FROM portal_mail_step WHERE account_id = ?`), accountID); err != nil {
+			return fmt.Errorf("account: delete mail step: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
 			`DELETE FROM portal_totp WHERE account_id = ?`), accountID); err != nil {
 			return fmt.Errorf("account: delete two-factor: %w", err)

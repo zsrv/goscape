@@ -1,6 +1,7 @@
 package account
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/url"
@@ -36,6 +37,12 @@ func enableTwoFactor(t *testing.T, p *portal, s *Store, accountID int64) *twoFac
 		t.Fatal(err)
 	}
 	return f
+}
+
+// TwoFactorEnabled is SecondStep for the tests of two-factor login with an app.
+func (s *Store) TwoFactorEnabled(ctx context.Context, accountID int64) (bool, error) {
+	step, err := s.SecondStep(ctx, accountID)
+	return step == stepApp, err
 }
 
 // code is what the authenticator shows now.

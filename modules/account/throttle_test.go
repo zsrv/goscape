@@ -338,10 +338,10 @@ func TestStore_KnownNetworks(t *testing.T) {
 	if known, err := s.KnownNetwork(ctx, id, "203.0.113.0/24"); err != nil || known {
 		t.Fatalf("before any login: known=%v err=%v", known, err)
 	}
-	if err := s.TouchKnownNetwork(ctx, id, "203.0.113.0/24", now); err != nil {
+	if _, err := s.TouchKnownNetwork(ctx, id, "203.0.113.0/24", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.TouchKnownNetwork(ctx, id, "203.0.113.0/24", now.Add(time.Hour)); err != nil {
+	if _, err := s.TouchKnownNetwork(ctx, id, "203.0.113.0/24", now.Add(time.Hour)); err != nil {
 		t.Fatalf("a second login from the same network: %v", err)
 	}
 	if known, _ := s.KnownNetwork(ctx, id, "203.0.113.0/24"); !known {
@@ -353,7 +353,7 @@ func TestStore_KnownNetworks(t *testing.T) {
 	// The list is bounded: the networks logged in from longest ago go.
 	for i := range maxKnownNetworks + 5 {
 		network := (&NetworkConfig{IPv4Prefix: 24, IPv6Prefix: 64}).networkOf("198.51." + strconv.Itoa(i) + ".1")
-		if err := s.TouchKnownNetwork(ctx, id, network, now.Add(time.Duration(2+i)*time.Hour)); err != nil {
+		if _, err := s.TouchKnownNetwork(ctx, id, network, now.Add(time.Duration(2+i)*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -14,8 +14,8 @@ import (
 // Neither asks for the password. The worst somebody holding a stolen session
 // can do with them is make the owner log in again, and the owner should not
 // have to look a password up to end the one on a machine they no longer have.
-// Characters in the game stay in it: the password that let them in has not
-// changed.
+// Characters in the game stay in it, unless the owner asks for that too: the
+// password that let them in has not changed.
 
 // sessionRow is a session as the page shows it.
 type sessionRow struct {
@@ -75,6 +75,24 @@ func (p *portal) handleSessionEndOthers(w http.ResponseWriter, r *http.Request) 
 	}
 	p.auditSelf(r, acct, "account.session_end_others")
 	p.sessionsDone(w, r, "Every other browser is logged out.")
+}
+
+// handleSessionEndAll is handleSessionEndOthers and the game as well: every
+// character of the account leaves it.
+func (p *portal) handleSessionEndAll(w http.ResponseWriter, r *http.Request) {
+	acct := ctxAccount(r)
+	c, err := r.Cookie(sessionCookieName)
+	if err == nil {
+		err = p.store.DeleteAccountSessionsExcept(r.Context(), acct.ID, HashToken(c.Value))
+	}
+	if err != nil {
+		p.log.Error("other sessions not ended", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	p.games.end(acct.ID, "logged out everywhere")
+	p.auditSelf(r, acct, "account.session_end_all")
+	p.sessionsDone(w, r, "Every other browser is logged out, and your characters are being logged out of the game.")
 }
 
 func (p *portal) sessionsDone(w http.ResponseWriter, r *http.Request, msg string) {

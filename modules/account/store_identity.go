@@ -289,8 +289,8 @@ func (s *Store) CharactersByAccount(ctx context.Context, accountID int64) ([]Cha
 }
 
 // StaffWithoutTwoFactor lists the account's characters that have a staff
-// level, by name, while the account has no two-factor login; none once it
-// has. The level is the character's (account.staff_mod_level), given in the
+// level, by name, while the account has no two-factor login with an app; none
+// once it has. Codes by mail do not count (mailstep.go). The level is the character's (account.staff_mod_level), given in the
 // game's own table, so the answer can change without the portal's doing.
 func (s *Store) StaffWithoutTwoFactor(ctx context.Context, accountID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, s.db.Rebind(

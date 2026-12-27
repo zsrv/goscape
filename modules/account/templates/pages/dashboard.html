@@ -14,7 +14,7 @@
 {{else if .Data.Characters}}<p>You have not picked the name you go by on this site. <a href="/settings/password">Pick one</a></p>{{end}}
 
 {{if .Data.StaffHeld}}
-<p class="flash error">{{range $i, $name := .Data.StaffHeld}}{{if $i}}, {{end}}<strong>{{$name}}</strong>{{end}}: a staff character can log in to the game only while two-factor login is on for its account. <a href="/settings/2fa">Turn it on</a>. Your other characters are not affected.</p>
+<p class="flash error">{{range $i, $name := .Data.StaffHeld}}{{if $i}}, {{end}}<strong>{{$name}}</strong>{{end}}: a staff character can log in to the game only while its account has two-factor login with an authenticator app. <a href="/settings/2fa">Turn it on</a>. Your other characters are not affected.</p>
 {{end}}
 
 {{if or .Data.Identities .Data.DiscordConfigured}}
@@ -40,7 +40,7 @@
 {{range .Data.GameLogins.Pending}}
 <tr><td>{{.Character}}</td><td>{{.Address}}</td><td class="nowrap">{{.LastAttemptAt.Format "2006-01-02 15:04"}} UTC</td>
 <td>
-{{if $.Data.GameLogins.TwoFactor}}
+{{if $.Data.GameLogins.Here}}
 <form class="inline" method="post" action="/game-logins/approve">
   <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Network}}">
   <button type="submit">It was me — approve</button>
@@ -52,14 +52,14 @@
 </form>
 </td></tr>
 {{end}}</table></div>
-{{if .Data.GameLogins.TwoFactor}}
+{{if .Data.GameLogins.Here}}
 <p class="muted">After approving, log in to the game again. If a login was not yours, somebody knows your password: <a href="/settings/password">change it</a>.</p>
 {{else}}
 <p class="muted">Approve it with the link we sent to your email address, then log in to the game again. If a login was not yours, somebody knows your password: <a href="/settings/password">change it</a>.</p>
 {{end}}
 {{end}}
 {{if .Data.GameLogins.Trusted}}
-<p>The game accepts your password from these places. A login from anywhere else is refused until you approve it{{if .Data.GameLogins.TwoFactor}} here{{else}} with a link we mail you{{end}}.</p>
+<p>The game accepts your password from these places. A login from anywhere else is refused until you approve it{{if .Data.GameLogins.Here}} here{{else}} with a link we mail you{{end}}.</p>
 <div class="scroll"><table><tr><th>Network</th><th>Approved</th><th>Last game login</th><th></th></tr>
 {{range .Data.GameLogins.Trusted}}
 <tr><td>{{.Network}}</td><td class="nowrap">{{.ApprovedAt.Format "2006-01-02"}}</td><td class="nowrap">{{.LastUsedAt.Format "2006-01-02"}}</td>
@@ -69,7 +69,7 @@
 </form></td></tr>
 {{end}}</table></div>
 {{else}}
-<p class="muted">No place is approved for game logins yet. Your first login to the game will be refused, and you approve it {{if .Data.GameLogins.TwoFactor}}here{{else}}with a link we mail you{{end}}.</p>
+<p class="muted">No place is approved for game logins yet. Your first login to the game will be refused, and you approve it {{if .Data.GameLogins.Here}}here{{else}}with a link we mail you{{end}}.</p>
 {{end}}
 {{end}}
 
