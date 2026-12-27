@@ -154,7 +154,8 @@ func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAcc
 func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 	// A browser that is already logged in and was sent here by the website
 	// to log in goes straight back.
-	if ctxAccount(r) != nil {
+	// again: it was sent here to log in anew all the same (oidc_authorize.go).
+	if ctxAccount(r) != nil && r.FormValue("again") == "" {
 		if to := p.returnTarget(r.FormValue("return_to")); to != "" {
 			http.Redirect(w, r, to, http.StatusFound)
 			return
@@ -268,7 +269,7 @@ func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *Port
 	// proved from here: game logins from this network need not ask again.
 	p.gate.trustAfterSecondFactor(r.Context(), acct.ID, p.clientIP(r), trustViaWebLogin)
 	p.setSessionCookie(w, raw)
-	http.Redirect(w, r, p.returnOr(r, "/dashboard"), http.StatusFound)
+	p.goOn(w, r, p.returnOr(r, "/dashboard"))
 }
 
 // notifyLoginLock tells an account's owner, once for a run of wrong
@@ -296,10 +297,7 @@ func (p *portal) notifyLoginLock(accountID int64, via string) {
 }
 
 func (p *portal) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookieName); err == nil {
-		_ = p.store.DeleteSession(r.Context(), HashToken(c.Value))
-	}
-	p.clearSessionCookie(w)
+	p.endSession(w, r)
 	http.Redirect(w, r, p.returnOr(r, "/?msg=Logged+out"), http.StatusFound)
 }
 

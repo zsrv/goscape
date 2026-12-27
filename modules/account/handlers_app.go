@@ -196,7 +196,7 @@ func (p *portal) handleCharacterCreate(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("account:%d", acct.ID), "name="+ch.Username); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
-	http.Redirect(w, r, "/dashboard?msg="+url.QueryEscape("Character "+ch.Username+" created. Log into the game with that name and your account password."), http.StatusFound)
+	p.goOn(w, r, p.returnOr(r, "/dashboard?msg="+url.QueryEscape("Character "+ch.Username+" created. Log into the game with that name and your account password.")))
 }
 
 // characterNames are the account's characters for the password check, which
