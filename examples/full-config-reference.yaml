@@ -569,6 +569,17 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+  # How long records are kept that have no end of their own. The portal deletes
+  # what is older when it starts and once an hour. 0 keeps them for good;
+  # anything else must be at least 24h.
+  retention:
+    # Rows of the audit log, bans and mutes given in the game included (the
+    # ban itself is on the character and stays in force without its row).
+    # CLI: --account.retention-audit-log (default: 8760h, a year)
+    audit_log: 8760h
+    # Networks an account has logged in from, counted from the last login.
+    # CLI: --account.retention-known-networks (default: 4320h, 180 days)
+    known_networks: 4320h
   # Two-factor login for the portal (TOTP: a code from an authenticator app as
   # well as the password). Any account can turn it on under Settings; these keys
   # are not needed for that. It covers the website only: the game client sends a
