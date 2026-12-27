@@ -253,3 +253,16 @@ func TestMigration000010_AccountDeletion(t *testing.T) {
 		}
 	}
 }
+
+func TestHasTable(t *testing.T) {
+	hasTable(t, openMigratedSQLite(t))
+}
+
+func hasTable(t *testing.T, db *gamedb.DB) {
+	t.Helper()
+	for name, want := range map[string]bool{"portal_account": true, "no_such_table": false, "": false} {
+		if got, err := db.HasTable(t.Context(), name); got != want || err != nil {
+			t.Errorf("HasTable(%q) = %v, %v; want %v", name, got, err, want)
+		}
+	}
+}
