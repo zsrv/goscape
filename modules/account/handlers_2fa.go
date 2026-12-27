@@ -48,7 +48,7 @@ func cleanCode(code string) string { return strings.Join(strings.Fields(code), "
 // against the account, whichever page they come from.
 func (p *portal) checkSecondFactor(ctx context.Context, accountID int64, code string, allowRecovery bool) (secondFactor, error) {
 	key := twoFactorLimitKey(accountID)
-	if !p.rl.allow(key, twoFactorLimit, twoFactorWindow) {
+	if !p.rl.Allow(key, twoFactorLimit, twoFactorWindow) {
 		return factorNone, errTooManyCodes
 	}
 	tf, err := p.store.TwoFactor(ctx, accountID)
@@ -63,7 +63,7 @@ func (p *portal) checkSecondFactor(ctx context.Context, accountID int64, code st
 	}
 	used, err := p.matchSecondFactor(ctx, accountID, tf, cleanCode(code), allowRecovery)
 	if err == nil && used != factorNone {
-		p.rl.forget(key)
+		p.rl.Forget(key)
 	}
 	return used, err
 }
@@ -308,7 +308,7 @@ func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := twoFactorLimitKey(acct.ID)
-	if !p.rl.allow(key, twoFactorLimit, twoFactorWindow) {
+	if !p.rl.Allow(key, twoFactorLimit, twoFactorWindow) {
 		http.Error(w, "too many wrong codes — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -333,7 +333,7 @@ func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	p.rl.forget(key)
+	p.rl.Forget(key)
 	if c, err := r.Cookie(sessionCookieName); err == nil {
 		if err := p.store.DeleteAccountSessionsExcept(r.Context(), acct.ID, HashToken(c.Value)); err != nil {
 			p.log.Warn("session sweep failed", slog.Any("err", err))
