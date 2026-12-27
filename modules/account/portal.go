@@ -105,6 +105,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 		now:            time.Now,
 	}
 	p.guard.onLock = p.notifyLoginLock
+	p.guard.onNewPlace = p.notifyNewPlace
 	p.gate.notify = p.notifyLoginApproval
 	return p, nil
 }
@@ -208,17 +209,22 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("POST /settings/name", p.authed(p.handleSettingsName))
 	mux.HandleFunc("POST /settings/sessions/end", p.authed(p.handleSessionEnd))
 	mux.HandleFunc("POST /settings/sessions/end-others", p.authed(p.handleSessionEndOthers))
+	mux.HandleFunc("POST /settings/sessions/end-all", p.authed(p.handleSessionEndAll))
 	mux.HandleFunc("POST /settings/delete", p.authed(p.handleSettingsDelete))
 	mux.HandleFunc("POST /settings/delete/cancel", p.authed(p.handleSettingsDeleteCancel))
 	mux.HandleFunc("GET /confirm-email", p.public(p.handleConfirmEmailForm))
 	mux.HandleFunc("POST /confirm-email", p.publicForm(p.handleConfirmEmail))
 	mux.HandleFunc("GET /login/2fa", p.public(p.handleLogin2FAForm))
 	mux.HandleFunc("POST /login/2fa", p.publicForm(p.handleLogin2FA))
+	mux.HandleFunc("POST /login/2fa/resend", p.publicForm(p.handleLogin2FAResend))
 	mux.HandleFunc("GET /settings/2fa", p.authed(p.handleTwoFactorPage))
 	mux.HandleFunc("POST /settings/2fa/setup", p.authed(p.handleTwoFactorSetup))
 	mux.HandleFunc("POST /settings/2fa/enable", p.authed(p.handleTwoFactorEnable))
 	mux.HandleFunc("POST /settings/2fa/disable", p.authed(p.handleTwoFactorDisable))
 	mux.HandleFunc("POST /settings/2fa/recovery-codes", p.authed(p.handleTwoFactorRecoveryCodes))
+	mux.HandleFunc("POST /settings/2fa/mail/code", p.authed(p.handleMailStepCode))
+	mux.HandleFunc("POST /settings/2fa/mail/enable", p.authed(p.handleMailStepEnable))
+	mux.HandleFunc("POST /settings/code", p.authed(p.handleSettingsCode))
 	mux.HandleFunc("GET /admin", p.admin(p.handleAdminSearch))
 	mux.HandleFunc("GET /admin/accounts/{id}", p.admin(p.handleAdminAccount))
 	mux.HandleFunc("GET /admin/audit", p.admin(p.handleAdminAudit))
@@ -289,6 +295,7 @@ func (p *portal) routes() http.Handler {
 				return "", err
 			}
 			p.endStaff(r.Context(), target.ID)
+			p.tellOwner(r, target, "Two-factor login was turned off for your account.")
 			return "", p.store.DeleteAccountSessions(r.Context(), target.ID)
 		})))
 	// For an owner who cannot log in to do it: the same wait, the same mails.

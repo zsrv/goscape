@@ -33,6 +33,7 @@ const (
 	factorNone secondFactor = iota
 	factorTOTP
 	factorRecovery
+	factorMail
 )
 
 var errTooManyCodes = errors.New("account: too many wrong codes")
@@ -43,25 +44,32 @@ func twoFactorLimitKey(accountID int64) string { return fmt.Sprintf("2fa:%d", ac
 func cleanCode(code string) string { return strings.Join(strings.Fields(code), "") }
 
 // checkSecondFactor checks a code against the account's authenticator,
-// or, where allowed, its recovery codes, and uses the code up. It reports
-// which of the two matched; factorNone is a wrong code. Wrong codes count
+// or, where allowed, its recovery codes, or against the code last mailed to
+// an account that has its codes by mail, and uses the code up. It reports
+// which of them matched; factorNone is a wrong code. Wrong codes count
 // against the account, whichever page they come from.
 func (p *portal) checkSecondFactor(ctx context.Context, accountID int64, code string, allowRecovery bool) (secondFactor, error) {
 	key := twoFactorLimitKey(accountID)
 	if !p.rl.Allow(key, twoFactorLimit, twoFactorWindow) {
 		return factorNone, errTooManyCodes
 	}
-	tf, err := p.store.TwoFactor(ctx, accountID)
-	if errors.Is(err, ErrNotFound) {
-		return factorNone, nil
-	}
-	if err != nil {
+	step, err := p.store.SecondStep(ctx, accountID)
+	if err != nil || step == stepNone {
 		return factorNone, err
 	}
-	if !tf.Enabled {
-		return factorNone, nil
+	used := factorNone
+	if step == stepMail {
+		var ok bool
+		if ok, err = p.store.ConsumeMailCode(ctx, accountID, cleanCode(code), p.now()); ok {
+			used = factorMail
+		}
+	} else {
+		var tf *TwoFactor
+		if tf, err = p.store.TwoFactor(ctx, accountID); err != nil {
+			return factorNone, err
+		}
+		used, err = p.matchSecondFactor(ctx, accountID, tf, cleanCode(code), allowRecovery)
 	}
-	used, err := p.matchSecondFactor(ctx, accountID, tf, cleanCode(code), allowRecovery)
 	if err == nil && used != factorNone {
 		p.rl.Forget(key)
 	}
@@ -104,20 +112,53 @@ func (p *portal) twoFactorCookie(value string, maxAge int) *http.Cookie {
 // beginSecondFactor is where handleLogin sends a login whose password is
 // right when the account has two-factor login on. No session exists yet:
 // the browser holds a pending-login token, good for a few minutes and for
-// one accepted code.
-func (p *portal) beginSecondFactor(w http.ResponseWriter, r *http.Request, acct *PortalAccount) {
+// one accepted code. An account that has its codes by mail is sent one.
+func (p *portal) beginSecondFactor(w http.ResponseWriter, r *http.Request, acct *PortalAccount, step secondStep) {
+	ttl := twoFactorPendingTTL
+	if step == stepMail {
+		ttl = mailCodeTTL
+		if err := p.sendMailCode(r, acct, true); errors.Is(err, errTooManyCodes) {
+			http.Error(w, "too many codes were asked for — try again later", http.StatusTooManyRequests)
+			return
+		} else if err != nil {
+			p.log.Error("mail code not sent", slog.Any("err", err))
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+	}
 	raw, err := NewRawToken()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if err := p.store.CreateToken(r.Context(), acct.ID, TokenPurposeLogin2FA, HashToken(raw), twoFactorPendingTTL); err != nil {
+	if err := p.store.CreateToken(r.Context(), acct.ID, TokenPurposeLogin2FA, HashToken(raw), ttl); err != nil {
 		p.log.Error("create pending login failed", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	http.SetCookie(w, p.twoFactorCookie(raw, int(twoFactorPendingTTL/time.Second)))
+	http.SetCookie(w, p.twoFactorCookie(raw, int(ttl/time.Second)))
 	http.Redirect(w, r, p.withReturn(r, "/login/2fa"), http.StatusFound)
+}
+
+// login2FAPage is what login_2fa.html shows.
+type login2FAPage struct {
+	Err  string
+	Mail bool // the code was mailed; otherwise it is the app's
+}
+
+func (p *portal) renderLogin2FA(w http.ResponseWriter, r *http.Request, accountID int64, errMsg string) {
+	step, err := p.store.SecondStep(r.Context(), accountID)
+	if err != nil {
+		p.log.Error("two-factor lookup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	p.render(w, r, "login_2fa.html", login2FAPage{Err: errMsg, Mail: step == stepMail})
+}
+
+func (p *portal) loginExpired(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, p.twoFactorCookie("", -1))
+	http.Redirect(w, r, p.withReturn(r, "/login?msg="+url.QueryEscape("That login took too long. Please log in again.")), http.StatusFound)
 }
 
 func (p *portal) handleLogin2FAForm(w http.ResponseWriter, r *http.Request) {
@@ -125,33 +166,65 @@ func (p *portal) handleLogin2FAForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, p.withReturn(r, "/login"), http.StatusFound)
 		return
 	}
-	p.render(w, r, "login_2fa.html", nil)
+	acct, _, ok := p.pendingLogin(w, r)
+	if !ok {
+		return
+	}
+	p.renderLogin2FA(w, r, acct.ID, "")
 }
 
-func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
-	expired := func() {
-		http.SetCookie(w, p.twoFactorCookie("", -1))
-		http.Redirect(w, r, p.withReturn(r, "/login?msg="+url.QueryEscape("That login took too long. Please log in again.")), http.StatusFound)
+// handleLogin2FAResend mails another code to a login that waits for one.
+func (p *portal) handleLogin2FAResend(w http.ResponseWriter, r *http.Request) {
+	acct, _, ok := p.pendingLogin(w, r)
+	if !ok {
+		return
 	}
+	step, err := p.store.SecondStep(r.Context(), acct.ID)
+	if err == nil && step == stepMail {
+		err = p.sendMailCode(r, acct, true)
+	}
+	if errors.Is(err, errTooManyCodes) {
+		http.Error(w, "too many codes were asked for — try again later", http.StatusTooManyRequests)
+		return
+	}
+	if err != nil {
+		p.log.Error("mail code not sent", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, p.withReturn(r, "/login/2fa?msg="+url.QueryEscape("We mailed you another code. The one before it no longer works.")), http.StatusFound)
+}
+
+// pendingLogin resolves the browser's pending login to its account. It
+// answers the request itself when it returns false.
+func (p *portal) pendingLogin(w http.ResponseWriter, r *http.Request) (acct *PortalAccount, pending string, ok bool) {
 	c, err := r.Cookie(twoFactorCookieName)
 	if err != nil {
-		expired()
-		return
+		p.loginExpired(w, r)
+		return nil, "", false
 	}
-	pending := HashToken(c.Value)
+	pending = HashToken(c.Value)
 	accountID, err := p.store.PeekToken(r.Context(), TokenPurposeLogin2FA, pending)
 	if errors.Is(err, ErrNotFound) {
-		expired()
-		return
+		p.loginExpired(w, r)
+		return nil, "", false
 	}
 	if err != nil {
 		p.log.Error("pending login lookup failed", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+		return nil, "", false
 	}
-	acct, err := p.store.AccountByID(r.Context(), accountID)
+	acct, err = p.store.AccountByID(r.Context(), accountID)
 	if err != nil || acct.Status != StatusActive {
-		expired()
+		p.loginExpired(w, r)
+		return nil, "", false
+	}
+	return acct, pending, true
+}
+
+func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
+	acct, pending, ok := p.pendingLogin(w, r)
+	if !ok {
 		return
 	}
 	used, err := p.checkSecondFactor(r.Context(), acct.ID, r.FormValue("code"), true)
@@ -164,13 +237,13 @@ func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	case used == factorNone:
-		p.render(w, r, "login_2fa.html", "error: that code is not right")
+		p.renderLogin2FA(w, r, acct.ID, "error: that code is not right")
 		return
 	}
 	// The pending login is used up with the code: one accepted code, one
 	// session.
 	if _, err := p.store.ConsumeToken(r.Context(), TokenPurposeLogin2FA, pending); err != nil {
-		expired()
+		p.loginExpired(w, r)
 		return
 	}
 	http.SetCookie(w, p.twoFactorCookie("", -1))
@@ -181,7 +254,11 @@ func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 			p.log.Warn("audit failed", slog.Any("err", err))
 		}
 	}
-	p.startSession(w, r, acct)
+	via := viaWeb
+	if used == factorMail {
+		via = "" // the code's mail told the owner already
+	}
+	p.startSession(w, r, acct, via)
 }
 
 // twoFactorData is what the settings page shows. Secret and URL are set
@@ -189,7 +266,8 @@ func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 // reply that made them.
 type twoFactorData struct {
 	PlacesHeld    bool // game logins from places that are not approved are refused
-	Enabled       bool
+	Enabled       bool // with an app
+	ByMail        bool // with codes by mail
 	Pending       bool
 	Secret        string
 	URL           template.URL
@@ -200,7 +278,13 @@ type twoFactorData struct {
 
 func (p *portal) renderTwoFactor(w http.ResponseWriter, r *http.Request, errMsg string, codes []string) {
 	acct := ctxAccount(r)
-	data := twoFactorData{Err: errMsg, RecoveryCodes: codes, PlacesHeld: p.cfg.GameLogin.ConfirmNewAddress != ConfirmOff}
+	step, err := p.store.SecondStep(r.Context(), acct.ID)
+	if err != nil {
+		p.log.Error("two-factor lookup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	data := twoFactorData{ByMail: step == stepMail, Err: errMsg, RecoveryCodes: codes, PlacesHeld: p.cfg.GameLogin.ConfirmNewAddress != ConfirmOff}
 	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -334,16 +418,7 @@ func (p *portal) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.rl.Forget(key)
-	if c, err := r.Cookie(sessionCookieName); err == nil {
-		if err := p.store.DeleteAccountSessionsExcept(r.Context(), acct.ID, HashToken(c.Value)); err != nil {
-			p.log.Warn("session sweep failed", slog.Any("err", err))
-		}
-	}
-	p.auditSelf(r, acct, "account.2fa_enable")
-	// From now on the account's game logins are held for approval. The
-	// place two-factor login was turned on from is approved with it, or the
-	// owner would be turned away from the game where they sit.
-	p.gate.trustAfterSecondFactor(r.Context(), acct.ID, p.clientIP(r), trustViaTwoFactorSetup)
+	p.secondStepOn(r, acct, "account.2fa_enable", "Two-factor login was turned on: logging in now takes a code from your authenticator app as well as your password.")
 	p.renderTwoFactor(w, r, "", codes)
 }
 
@@ -403,6 +478,7 @@ func (p *portal) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p.auditSelf(r, acct, "account.2fa_disable")
+	p.tellOwner(r, acct, "Two-factor login was turned off: your password alone is enough to log in now.")
 	p.endStaff(r.Context(), acct.ID)
 	http.Redirect(w, r, "/settings/2fa?msg="+url.QueryEscape("Two-factor login is off."), http.StatusFound)
 }
@@ -422,5 +498,6 @@ func (p *portal) handleTwoFactorRecoveryCodes(w http.ResponseWriter, r *http.Req
 		return
 	}
 	p.auditSelf(r, acct, "account.2fa_recovery_codes")
+	p.tellOwner(r, acct, "New recovery codes were made for your two-factor login. The old ones no longer work.")
 	p.renderTwoFactor(w, r, "", codes)
 }

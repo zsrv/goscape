@@ -606,17 +606,19 @@ account:
     # How long after the request the account is deleted: at least 24h, or 0 to
     # offer no deletion. CLI: --account.deletion-wait (default: 720h, 30 days)
     wait: 720h
-  # Two-factor login for the portal (TOTP: a code from an authenticator app as
-  # well as the password). Any account can turn it on under Settings; these keys
-  # are not needed for that. It covers the website only: the game client sends a
-  # password and nothing else.
+  # Two-factor login for the portal: a code as well as the password, from an
+  # authenticator app (TOTP) or mailed to the account's address (needs smtp).
+  # Any account can turn on either under Settings; these keys are not needed for
+  # that. It covers the website only: the game client sends a password and
+  # nothing else. "Required" below always means the app, because whoever is in
+  # the mailbox can also reset the password.
   two_factor:
     # Close the portal's admin pages to an admin account that has not turned
-    # two-factor login on. The admin gRPC surface (admin_token) is not affected.
+    # it on with an app. The admin gRPC surface (admin_token) is not affected.
     # CLI: --account.two-factor-admin-required (default: false)
     admin_required: false
     # A character with a staff level (account.staff_mod_level above 0) can log
-    # in to the game only while its account has two-factor login on. The
+    # in to the game only while its account has it on with an app. The
     # account's other characters are not affected. The game client shows "Login
     # server rejected session. Please try again."; the website's dashboard says
     # why. Only takes effect with login.auth_mode: account.
@@ -680,8 +682,9 @@ account:
     #   two_factor  accounts with two-factor login. A place is approved by
     #               completing a website login from it (second factor
     #               included), by turning two-factor login on from it, or
-    #               with the button on the dashboard, from anywhere. Mail
-    #               never approves for these accounts.
+    #               with the button on the dashboard, from anywhere. The
+    #               link in the mail approves only where the codes come by
+    #               mail too, never for an account with an app.
     #   all         every account. One without two-factor login approves
     #               with a link mailed to its address, so this needs
     #               smtp.host; verifying the address approves the place it

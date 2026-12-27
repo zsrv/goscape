@@ -131,7 +131,8 @@ type Argon2Config struct {
 // SessionConfig bounds portal cookie sessions: a session expires
 // IdleTTL after last use, and unconditionally AbsoluteTTL after login.
 // TwoFactorConfig configures two-factor login. Any account can turn it
-// on for itself; nothing here is needed for that.
+// on for itself; nothing here is needed for that. What is required here is
+// an authenticator app: codes by mail (mailstep.go) do not count.
 type TwoFactorConfig struct {
 	// AdminRequired closes the portal's admin pages to an admin account
 	// that has not turned two-factor login on.
@@ -195,8 +196,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Argon2.MemoryKiB, "account.argon2-memory-kib", 65536, "argon2id memory cost in KiB.")
 	f.IntVar(&c.Argon2.Time, "account.argon2-time", 2, "argon2id time cost (passes).")
 	f.IntVar(&c.Argon2.Parallelism, "account.argon2-parallelism", 1, "argon2id parallelism (lanes).")
-	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login.")
-	f.BoolVar(&c.TwoFactor.StaffRequired, "account.two-factor-staff-required", true, "Refuse a game login of a character with a staff level while its account has no two-factor login.")
+	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login with an authenticator app.")
+	f.BoolVar(&c.TwoFactor.StaffRequired, "account.two-factor-staff-required", true, "Refuse a game login of a character with a staff level while its account has no two-factor login with an authenticator app.")
 	f.IntVar(&c.LoginThrottle.Threshold, "account.login-throttle-threshold", 5, "Wrong passwords in a row for one account, on the website and in the game together, after which further attempts must wait. 0 turns the limit off.")
 	f.DurationVar(&c.LoginThrottle.BaseDelay, "account.login-throttle-base-delay", 30*time.Second, "The wait after the threshold is reached; it doubles with each further wrong password.")
 	f.DurationVar(&c.LoginThrottle.MaxDelay, "account.login-throttle-max-delay", 15*time.Minute, "The longest wait between password attempts.")
