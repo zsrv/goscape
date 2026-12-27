@@ -17,7 +17,9 @@
 <p class="flash error">{{range $i, $name := .Data.StaffHeld}}{{if $i}}, {{end}}<strong>{{$name}}</strong>{{end}}: a staff character can log in to the game only while two-factor login is on for its account. <a href="/settings/2fa">Turn it on</a>. Your other characters are not affected.</p>
 {{end}}
 
+{{if or .Data.Identities .Data.DiscordConfigured}}
 <h2>Linked accounts</h2>
+{{end}}
 {{if .Data.Identities}}
 <div class="scroll"><table><tr><th>Provider</th><th>Account</th><th>Status</th></tr>
 {{range .Data.Identities}}
@@ -25,9 +27,9 @@
 <td>{{if .RevokedAt.Valid}}revoked{{else}}linked{{end}}</td></tr>
 {{end}}</table></div>
 <p class="muted">Linked accounts cannot be removed. Contact an admin if you need a link changed.</p>
-{{else}}
-<p>No linked accounts.
-{{if .Data.DiscordConfigured}}<a class="button" href="/link/discord">Link Discord</a>{{end}}</p>
+{{else if .Data.DiscordConfigured}}
+<p>No linked accounts.{{if .Data.EmailVouches}} You do not need one: your email address is enough.{{end}}
+<a class="button" href="/link/discord">Link Discord</a></p>
 {{end}}
 
 {{if .Data.GameLogins.Held}}
@@ -77,9 +79,9 @@
 {{range .Data.Characters}}<tr><td>{{.Username}}</td><td class="nowrap">{{.CreatedAt.Format "2006-01-02"}}</td></tr>{{end}}
 </table></div>
 {{else}}<p>No characters yet.</p>{{end}}
-{{if .Data.Eligible}}
+{{if not .Data.Gate.Why}}
 <p><a class="button" href="/characters/new">Create a character</a></p>
 {{else}}
-<p class="muted">Your account is not eligible to create characters yet — link a Discord account, or ask an admin for manual approval.</p>
+<p class="muted">To create characters: {{.Data.Gate.Why}}.</p>
 {{end}}
 {{end}}

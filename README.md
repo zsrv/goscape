@@ -39,8 +39,8 @@ All ship disabled (`enable: false`) and are inert until switched on:
 
 - **`account`** (`modules/account/`) introduces a portal account as a container for
   game characters: registration with email verification, third-party identity linking,
-  a configurable character-creation gate (default: a linked Discord identity or manual
-  approval), role-gated admin pages, and the `AccountService` gRPC surface consumed by
+  a configurable character-creation gate (default: a verified email address, a linked
+  Discord identity or manual approval), role-gated admin pages, and the `AccountService` gRPC surface consumed by
   the login module and `goscape-cli account`. Game login only delegates to it once
   `login.auth_mode: account` (with `login.account_grpc_address`) is set; the default
   `local` mode preserves the standalone login behaviour. Defaults: portal on
