@@ -161,13 +161,14 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 }
 
 // DeleteAccountSessions implements "log out everywhere" (used by
-// password reset and admin disable).
+// password reset and admin disable). What other software was given on those
+// logins goes with them (oidc.go).
 func (s *Store) DeleteAccountSessions(ctx context.Context, accountID int64) error {
 	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM portal_session WHERE account_id = ?`), accountID); err != nil {
 		return fmt.Errorf("account: delete account sessions: %w", err)
 	}
-	return nil
+	return s.deleteOIDCTokens(ctx, accountID)
 }
 
 func (s *Store) CreateToken(ctx context.Context, accountID int64, purpose, tokenHash string, ttl time.Duration) error {
@@ -231,5 +232,5 @@ func (s *Store) DeleteAccountSessionsExcept(ctx context.Context, accountID int64
 		`DELETE FROM portal_session WHERE account_id = ? AND token_hash <> ?`), accountID, keepTokenHash); err != nil {
 		return fmt.Errorf("account: delete other sessions: %w", err)
 	}
-	return nil
+	return s.deleteOIDCTokens(ctx, accountID)
 }

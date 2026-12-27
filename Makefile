@@ -325,6 +325,20 @@ helm-test-account: ## render the account-enabled chart variants, including the g
 		--set accountIngress.hosts[0].host=portal.example.test \
 		--set accountIngress.hosts[0].paths[0].path=/ \
 		--set accountIngress.hosts[0].paths[0].pathType=Prefix | grep -q 'kind: Ingress'; \
+	echo "  OpenID Connect clients, their secrets by reference and the signing key as a file"; \
+	OIDC="--set goscape.account.oidc.clients[0].id=forum --set goscape.account.oidc.clients[0].name=Forum \
+		--set goscape.account.oidc.clients[0].redirectUris[0]=https://forum.example.test/cb"; \
+	out=$$(helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml \
+		$(ACCOUNT_ON) $$OIDC --set goscape.account.oidc.existingSecret=goscape-oidc); \
+	for want in 'secret: $${GOSCAPE_ACCOUNT_OIDC_CLIENT_0}' '/etc/goscape-oidc/signing-key.pem' 'key: client-forum' 'secretName: "goscape-oidc"'; do \
+		echo "$$out" | grep -qF "$$want" || { echo "    FAIL: no $$want"; exit 1; }; \
+	done; \
+	echo "  guard: OpenID Connect needs its Secret"; \
+	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml \
+		$(ACCOUNT_ON) $$OIDC >/dev/null 2>&1; then \
+		echo "    FAIL: clients rendered without goscape.account.oidc.existingSecret"; \
+		exit 1; \
+	fi; \
 	echo "  default render still has no account block"; \
 	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml \
 		| grep -qE '^ +account:$$'; then \

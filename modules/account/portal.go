@@ -44,6 +44,7 @@ type portal struct {
 	dummyPHC string         // anti-enumeration timing pad; see handleLogin
 	mailWG   sync.WaitGroup // tracks fire-and-forget outbound-mail goroutines so tests and shutdown can wait for them
 	disc     *discordClient
+	oidc     *oidcProvider // nil without account.oidc.clients; see oidc.go
 
 	trustedProxies []netip.Prefix // from cfg.TrustedProxies; see clientip.From
 
@@ -91,6 +92,10 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 	if err != nil {
 		return nil, err
 	}
+	oidc, err := newOIDCProvider(cfg)
+	if err != nil {
+		return nil, err
+	}
 	p := &portal{
 		cfg: cfg, store: store, mailer: mailer, log: log,
 		pages:          pages,
@@ -100,6 +105,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 		ghosts:         newGhostThrottle(),
 		dummyPHC:       dummy,
 		disc:           newDiscordClient(cfg.Providers.Discord),
+		oidc:           oidc,
 		trustedProxies: trusted,
 		box:            box,
 		now:            time.Now,
@@ -175,6 +181,7 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/session", p.public(p.handleAPISession))
 	mux.HandleFunc("OPTIONS /api/v1/session", p.handleAPISessionPreflight)
 	mux.HandleFunc("GET /api/v1/openapi.yaml", p.handleAPIOpenAPI)
+	p.oidcRoutes(mux)
 	mux.HandleFunc("GET /{$}", p.public(p.handleHome))
 	mux.HandleFunc("GET /register", p.public(p.handleRegisterForm))
 	mux.HandleFunc("POST /register", p.publicForm(p.handleRegister))

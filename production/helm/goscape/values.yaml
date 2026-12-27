@@ -224,6 +224,27 @@ goscape:
       providers:
         - email
         - discord
+    # -- Corrections to the built-in list of throwaway-mail providers (sets
+    # account.disposable_email): `extra` domains are throwaway too, `allow`
+    # ones are not.
+    disposableEmail: {}
+    oidc:
+      # -- Software that logs people in with their portal account, through
+      # OpenID Connect: a forum, a wiki. Each has an `id`, a `name` (people are
+      # asked whether to log in to it), its `redirectUris` to the letter, and
+      # optionally `postLogoutRedirectUris`, `email: true` (it may be told the
+      # person's address) and `public: true` (it runs in the browser and has no
+      # secret). See account.oidc in the configuration reference.
+      clients: []
+      # -- Existing Secret with the key that signs logins (`signing-key.pem`,
+      # from `openssl genrsa 2048`) and, for every client that is not public,
+      # its secret under `client-<id>` (`openssl rand -hex 32`). Required with
+      # clients.
+      existingSecret: ""
+      # -- Names in that Secret of the signing keys. The first signs; the
+      # others are only published, for replacing one.
+      signingKeys:
+        - signing-key.pem
     smtp:
       # -- SMTP relay host. Empty disables outbound mail and logs the links instead.
       host: ""
