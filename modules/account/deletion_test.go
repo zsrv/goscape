@@ -125,6 +125,14 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		exec(`INSERT INTO hiscore (account_id, profile, type, level, value, date) VALUES (?, 'main', 1, 50, 1013330, ?)`, who, now)
 		exec(`INSERT INTO hiscore_large (account_id, profile, type, level, value, date) VALUES (?, 'main', 0, 50, 1013330, ?)`, who, now)
 	}
+	// Only some revisions have the old log of login attempts.
+	attempts, err := s.db.HasTable(ctx, "login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attempts {
+		exec(`INSERT INTO login (uuid, account_id, world, timestamp, ip) VALUES ('u1', ?, 1, ?, ?)`, mine, now, address)
+	}
 	exec(`INSERT INTO friendlist (profile, account_id, friend_account_id) VALUES ('main', ?, ?)`, mine, theirs)
 	exec(`INSERT INTO friendlist (profile, account_id, friend_account_id) VALUES ('main', ?, ?)`, theirs, mine)
 	exec(`INSERT INTO ignorelist (profile, account_id, value) VALUES ('main', ?, 'someone')`, mine)
