@@ -71,6 +71,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and $acct.enabled (not $stateful) -}}
 {{- fail "goscape.account.enabled requires deploymentMode SingleBinary or Management: the portal is a client of the central database, which World mode does not render" -}}
 {{- end -}}
+{{- $web := $g.website -}}
+{{- if and $web.enabled (not $stateful) -}}
+{{- fail "goscape.website.enabled requires deploymentMode SingleBinary or Management: the website reads the central database, which World mode does not render" -}}
+{{- end -}}
 {{- if and $acct.gameLogin (not $acct.enabled) -}}
 {{- fail "goscape.account.gameLogin requires goscape.account.enabled: login would be pointed at an AccountService that this release does not run" -}}
 {{- end -}}
@@ -158,6 +162,17 @@ account:
   grpc_listen_port: {{ $g.ports.accountGRPC }}
   public_url: {{ required "goscape.account.publicUrl is required when goscape.account.enabled (it is the base of every emailed link and the OAuth redirect)" $acct.publicUrl | quote }}
   character_limit: {{ $acct.characterLimit }}
+  {{- if $web.enabled }}
+  # Share the login with the website: send people back to it, and set the
+  # session cookie for a domain that covers both.
+  website:
+    origins:
+      - {{ $web.publicUrl | quote }}
+  {{- end }}
+  {{- if or $acct.cookieDomain $web.enabled }}
+  session:
+    cookie_domain: {{ required "goscape.account.cookieDomain is required when goscape.website.enabled runs with the portal: without it the website never sees who is logged in. Set it to the parent domain of both host names." $acct.cookieDomain | quote }}
+  {{- end }}
   # The friends service runs in this same pod (both need SingleBinary or
   # Management): it is what tells a world to log a character out when the
   # character's account is disabled or its password replaced.
@@ -193,6 +208,29 @@ account:
   admin_token: "${GOSCAPE_ACCOUNT_ADMIN_TOKEN}"
   {{- end }}
 {{- end }}
+{{- if $web.enabled }}
+website:
+  enable: true
+  http_listen_network: tcp
+  http_listen_address: 0.0.0.0
+  http_listen_port: {{ $g.ports.websiteHTTP }}
+  public_url: {{ required "goscape.website.publicUrl is required when goscape.website.enabled" $web.publicUrl | quote }}
+  title: {{ $web.title | quote }}
+  play_url: {{ $web.playUrl | quote }}
+  profile: {{ $g.node.profile | quote }}
+  news_dir: /etc/goscape-news
+  {{- if $acct.enabled }}
+  # The portal of this same pod, asked over loopback whose session a visitor
+  # has.
+  portal:
+    url: {{ $acct.publicUrl | quote }}
+    internal_url: {{ printf "http://127.0.0.1:%d" (int $g.ports.accountHTTP) | quote }}
+  {{- end }}
+  {{- with $web.trustedProxies }}
+  trusted_proxies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
 world:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "World") }}
   tcp_listen_network: tcp
@@ -218,6 +256,12 @@ world:
   friends_server_enabled: true
   friends_server_address: {{ required "goscape.friendsServerAddress is required when deploymentMode=World" $g.friendsServerAddress | quote }}
 {{- end }}
+{{- end -}}
+
+{{/* The ConfigMap with the website's news. There is one even without news, so
+     that the first item does not change the pod and restart it. */}}
+{{- define "goscape.newsConfigMap" -}}
+{{- .Values.goscape.website.existingNewsConfigMap | default (printf "%s-news" (include "goscape.fullname" .)) -}}
 {{- end -}}
 
 {{/* goscape.config — baseConfig with extraConfig deep-merged over it */}}
@@ -347,6 +391,10 @@ spec:
         - name: account-grpc
           containerPort: {{ $ctx.Values.goscape.ports.accountGRPC }}
         {{- end }}
+        {{- if $g.website.enabled }}
+        - name: website-http
+          containerPort: {{ $ctx.Values.goscape.ports.websiteHTTP }}
+        {{- end }}
         {{- if $ctx.Values.admin.enabled }}
         {{- /* Every mode gets this one: the admin listener is owned by the
                process root, not by a module, so it exists even in Management
@@ -419,6 +467,13 @@ spec:
           mountPath: /etc/goscape
         - name: tmp
           mountPath: /tmp
+        {{- if $g.website.enabled }}
+        {{- /* The directory, not single files (subPath): that is what lets a
+               changed ConfigMap reach a running pod. */}}
+        - name: news
+          mountPath: /etc/goscape-news
+          readOnly: true
+        {{- end }}
         {{- if and $ctx.Values.goscape.loginRsaKey.existingSecret (or (eq $mode "SingleBinary") (eq $mode "World")) }}
         - name: login-rsa
           mountPath: /etc/goscape-login-rsa
@@ -446,6 +501,11 @@ spec:
         name: {{ include "goscape.fullname" $ctx }}
     - name: tmp
       emptyDir: {}
+    {{- if $g.website.enabled }}
+    - name: news
+      configMap:
+        name: {{ include "goscape.newsConfigMap" $ctx }}
+    {{- end }}
     {{- if and $ctx.Values.goscape.loginRsaKey.existingSecret (or (eq $mode "SingleBinary") (eq $mode "World")) }}
     - name: login-rsa
       secret:
