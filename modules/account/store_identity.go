@@ -288,6 +288,32 @@ func (s *Store) CharactersByAccount(ctx context.Context, accountID int64) ([]Cha
 	return out, rows.Err()
 }
 
+// StaffWithoutTwoFactor lists the account's characters that have a staff
+// level, by name, while the account has no two-factor login; none once it
+// has. The level is the character's (account.staff_mod_level), given in the
+// game's own table, so the answer can change without the portal's doing.
+func (s *Store) StaffWithoutTwoFactor(ctx context.Context, accountID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(
+		`SELECT pc.username FROM portal_character pc
+		 JOIN account a ON a.id = pc.game_account_id
+		 WHERE pc.account_id = ? AND a.staff_mod_level > 0
+		   AND NOT EXISTS (SELECT 1 FROM portal_totp t WHERE t.account_id = pc.account_id AND t.enabled = 1)
+		 ORDER BY pc.username`), accountID)
+	if err != nil {
+		return nil, fmt.Errorf("account: staff characters: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("account: staff characters: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
 // LiveGameLogins lists the account's characters that are in the game now:
 // one entry per (character, profile) the login service has marked logged
 // in, with the world it is on. account_login is the login service's table;

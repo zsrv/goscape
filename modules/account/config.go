@@ -132,6 +132,10 @@ type TwoFactorConfig struct {
 	// AdminRequired closes the portal's admin pages to an admin account
 	// that has not turned two-factor login on.
 	AdminRequired bool `yaml:"admin_required"`
+	// StaffRequired refuses a game login of a character that has a staff
+	// level while its account has no two-factor login. The account's other
+	// characters are not affected.
+	StaffRequired bool `yaml:"staff_required"`
 	// EncryptionKey, when set, encrypts authenticator secrets at rest
 	// (AES-256-GCM): 32 random bytes, base64. Secrets stored before it
 	// was set stay readable; once secrets are stored with it, it must
@@ -188,6 +192,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Argon2.Time, "account.argon2-time", 2, "argon2id time cost (passes).")
 	f.IntVar(&c.Argon2.Parallelism, "account.argon2-parallelism", 1, "argon2id parallelism (lanes).")
 	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login.")
+	f.BoolVar(&c.TwoFactor.StaffRequired, "account.two-factor-staff-required", true, "Refuse a game login of a character with a staff level while its account has no two-factor login.")
 	f.IntVar(&c.LoginThrottle.Threshold, "account.login-throttle-threshold", 5, "Wrong passwords in a row for one account, on the website and in the game together, after which further attempts must wait. 0 turns the limit off.")
 	f.DurationVar(&c.LoginThrottle.BaseDelay, "account.login-throttle-base-delay", 30*time.Second, "The wait after the threshold is reached; it doubles with each further wrong password.")
 	f.DurationVar(&c.LoginThrottle.MaxDelay, "account.login-throttle-max-delay", 15*time.Minute, "The longest wait between password attempts.")

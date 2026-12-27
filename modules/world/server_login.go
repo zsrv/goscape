@@ -448,6 +448,11 @@ func loginResultToRS2(result loginpb.LoginResult) byte {
 		// the account is banned, and "try again" is what the player does
 		// once they have approved the login on the website.
 		return loginresp.OpLoginServerRejected.Opcode
+	case loginpb.LoginResult_LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR:
+		// goscape extension, as above and for the same reasons: a staff
+		// character whose account has no two-factor login. The website's
+		// dashboard says what to do about it.
+		return loginresp.OpLoginServerRejected.Opcode
 	default:
 		// UNSPECIFIED / unknown future values
 		return loginresp.OpIPLimit.Opcode
