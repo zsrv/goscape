@@ -115,6 +115,19 @@ func TestSharedLogin(t *testing.T) {
 	if got := resp.Request.URL.String(); got != page {
 		t.Fatalf("after logging in the browser is at %s, want %s: %s", got, page, body)
 	}
+	if !strings.Contains(body, ">Your account</a>") {
+		t.Errorf("no name has been picked: %s", body)
+	}
+	chars, err := store.CharactersByAccount(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDisplayName(t.Context(), id, chars[0].ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, named := get(t, c, page); !strings.Contains(named, ">Some One</a>") {
+		t.Errorf("the header does not say the name: %s", named)
+	}
 	if !strings.Contains(body, "Log out") {
 		t.Fatalf("the website does not know who logged in: %s", body)
 	}

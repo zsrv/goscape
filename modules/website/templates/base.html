@@ -19,7 +19,7 @@
     </nav>
     {{with .Portal}}<nav class="account" aria-label="Account">
       {{if $.Visitor.LoggedIn}}
-      <a href="{{.Dashboard}}">Your account</a>
+      <a href="{{.Dashboard}}">{{with $.Visitor.Name}}{{.}}{{else}}Your account{{end}}</a>
       <form method="post" action="{{.Logout}}">
         <input type="hidden" name="csrf" value="{{$.Visitor.CSRF}}">
         <input type="hidden" name="return_to" value="{{$.Here}}">
