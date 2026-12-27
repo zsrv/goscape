@@ -208,6 +208,12 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			// character, so this indicates DB divergence — refuse.
 			return nil, status.Errorf(codes.Internal, "account row %d missing for verified character %q", vresp.GameAccountId, req.Username)
 		}
+		if account.Deleted {
+			// Deleted between the account service's answer and here.
+			return &loginpb.PlayerLoginResponse{
+				Result: loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS,
+			}, nil
+		}
 	} else {
 		// 3/4 (local mode): UNCHANGED existing lookup / auto-register /
 		// bcrypt-compare block, verbatim.

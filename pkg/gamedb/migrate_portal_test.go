@@ -215,3 +215,41 @@ func TestMigration000003_PortalTables(t *testing.T) {
 		t.Fatal("duplicate (provider, provider_user_id) must violate UNIQUE")
 	}
 }
+
+// 000010: a request to delete an account goes with the account; what the
+// account leaves behind (the hash of an identity, the mark on a character's
+// row) does not.
+func TestMigration000010_AccountDeletion(t *testing.T) {
+	db := openMigratedSQLite(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
+		 VALUES ('a@example.com', 1, 'x', 'active', '2026-12-27 00:00:00', '2026-12-27 00:00:00')`,
+		`INSERT INTO portal_account_deletion (account_id, requested_at, due_at) VALUES (1, '2026-12-27 00:00:00', '2027-01-26 00:00:00')`,
+		`INSERT INTO portal_burned_identity (provider, user_hash, burned_at) VALUES ('discord', 'h', '2026-12-27 00:00:00')`,
+		`INSERT INTO account (username, password) VALUES ('zezima', 'x')`,
+		`UPDATE account SET deleted_at = '2026-12-27 00:00:00' WHERE username = 'zezima'`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO portal_account_deletion (account_id, requested_at, due_at) VALUES (1, '2026-12-27 00:00:00', '2027-01-26 00:00:00')`,
+		`INSERT INTO portal_account_deletion (account_id, requested_at, due_at) VALUES (999, '2026-12-27 00:00:00', '2027-01-26 00:00:00')`,
+		`INSERT INTO portal_burned_identity (provider, user_hash, burned_at) VALUES ('discord', 'h', '2026-12-27 00:00:00')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err == nil {
+			t.Errorf("accepted: %s", q)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM portal_account WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]int{"portal_account_deletion": 0, "portal_burned_identity": 1, "account": 1} {
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&n); err != nil || n != want {
+			t.Errorf("%s after the account was deleted: n=%d err=%v, want %d", table, n, err, want)
+		}
+	}
+}

@@ -57,8 +57,18 @@ func NormalizeCharacterName(raw string) (string, error) {
 //     identity vouches for at most one portal account, ever (a revoked
 //     row still occupies the slot: the anti-bot "burn").
 //   - (account_id, provider) is unique — one link per provider.
+//
+// A third is that an identity stays used up when the account it vouched for
+// is deleted: ErrIdentityBurned (see DeleteAccount).
 func (s *Store) LinkIdentity(ctx context.Context, accountID int64, provider, providerUserID, providerUsername string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(
+	burned, err := s.identityBurned(ctx, provider, providerUserID)
+	if err != nil {
+		return err
+	}
+	if burned {
+		return ErrIdentityBurned
+	}
+	_, err = s.db.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO portal_identity (account_id, provider, provider_user_id, provider_username, linked_at)
 		 VALUES (?, ?, ?, ?, ?)`), accountID, provider, providerUserID, providerUsername, time.Now().UTC())
 	if isUniqueViolation(err) {
@@ -126,14 +136,22 @@ func (s *Store) RevokeIdentity(ctx context.Context, accountID int64, provider st
 
 // ReleaseIdentity hard-deletes a link, freeing the third-party identity
 // for use on another account (support flow: player lost their old
-// portal account). Admin-only; the caller audits it.
+// portal account, or deleted it and is back). Admin-only; the caller
+// audits it.
 func (s *Store) ReleaseIdentity(ctx context.Context, provider, providerUserID string) error {
 	res, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM portal_identity WHERE provider = ? AND provider_user_id = ?`), provider, providerUserID)
 	if err != nil {
 		return fmt.Errorf("account: release identity: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	burned, err := s.db.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM portal_burned_identity WHERE provider = ? AND user_hash = ?`), provider, burnedIdentityHash(provider, providerUserID))
+	if err != nil {
+		return fmt.Errorf("account: release burned identity: %w", err)
+	}
+	linked, _ := res.RowsAffected()
+	kept, _ := burned.RowsAffected()
+	if linked+kept == 0 {
 		return ErrNotFound
 	}
 	return nil
