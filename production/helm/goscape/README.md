@@ -246,6 +246,11 @@ is the gate on `/rs2.cgi` serving the Java applet bootstrap for `plugin=1`. The
 chart defaults it **off**, unlike the engine, whose `true` default suits
 development rather than a public server. Set it `true` if you serve the applet.
 
+`goscape.node.production` is `world.node_production`. The chart defaults it
+**on**, unlike the engine: with it off, *every* player who logs in gets staff
+level 4, which includes the developer commands. It also switches on the login
+rate limits and `::reboot`, and a player whose script fails is logged out.
+
 `image.digest` pins the image by digest (`repo@sha256:...`); when set, `image.tag` is ignored.
 
 `hiscoreGateway.proxyNamespace` / `hiscoreGateway.proxyPodSelector` scope the
@@ -275,6 +280,15 @@ so in-cluster callers cannot bypass Kong's key-auth and rate limiting.
   bootstrap for `plugin=1`, since the engine gates the applet template on the
   same flag. If your players use the applet rather than the JS/WebSocket client,
   set `goscape.node.debug=true` before upgrading.
+- **`goscape.node.production` now defaults to `true`.** Earlier releases left
+  `world.node_production` at the engine's `false`, which gave every player staff
+  level 4. After the upgrade a character has the staff level stored for it, so
+  give your staff theirs first (`account.staff_mod_level` in the central
+  database). The login rate limits come on with it: 30 logins a minute from one
+  address, 5 in 15 seconds from one device. If your load balancer hides the
+  players' addresses (`externalTrafficPolicy: Cluster`), all players share one:
+  keep the addresses (`externalTrafficPolicy: Local`), or set
+  `world.node_ratelimit_address_login: 0` in `goscape.extraConfig`.
 - **`world.content_watch`.** It writes a stamp file into `cache_path`, which is
   incompatible with the `readOnlyRootFilesystem: true` container default (and
   with a read-only cache mount). Leave it off in Kubernetes, or mount the cache
