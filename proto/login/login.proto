@@ -38,6 +38,11 @@ enum LoginResult {
   // client is sent byte 11, "Login server rejected session. Please try
   // again." — the nearest thing it can say.
   LOGIN_RESULT_ADDRESS_UNCONFIRMED = 12;
+  // goscape extension (auth_mode: account): the password was right, but the
+  // character has a staff level and its account has no two-factor login. The
+  // client is sent byte 11, as for ADDRESS_UNCONFIRMED; the website says
+  // which it was.
+  LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR = 13;
 }
 
 message WorldStartupRequest {

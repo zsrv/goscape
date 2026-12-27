@@ -10,6 +10,10 @@
 </form>
 {{end}}</p>
 
+{{if .Data.StaffHeld}}
+<p class="flash error">{{range $i, $name := .Data.StaffHeld}}{{if $i}}, {{end}}<strong>{{$name}}</strong>{{end}}: a staff character can log in to the game only while two-factor login is on for its account. <a href="/settings/2fa">Turn it on</a>. Your other characters are not affected.</p>
+{{end}}
+
 <h2>Linked accounts</h2>
 {{if .Data.Identities}}
 <div class="scroll"><table><tr><th>Provider</th><th>Account</th><th>Status</th></tr>
