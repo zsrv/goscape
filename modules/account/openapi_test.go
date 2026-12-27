@@ -279,7 +279,7 @@ func TestAccountOpenAPI_SessionMatchesTheSchema(t *testing.T) {
 func TestAccountOpenAPI_ValidatorCatchesDrift(t *testing.T) {
 	doc := loadAPISpec(t)
 	schema := doc.at(t, "components", "schemas", "Session")
-	good := `{"authenticated":true,"account":{"id":1,"email":"a@example.com","email_verified":true,"two_factor":false,"admin":false,"created_at":"2026-12-23T00:00:00Z"},
+	good := `{"authenticated":true,"account":{"id":1,"email":"a@example.com","email_verified":true,"display_name":"Zezima","two_factor":false,"admin":false,"created_at":"2026-12-23T00:00:00Z"},
 	          "characters":[{"name":"zezima","created_at":"2026-12-23T00:00:00Z"}],"csrf_token":"x",
 	          "urls":{"login":"l","logout":"o","register":"r","dashboard":"d","settings":"s"}}`
 	for name, edit := range map[string]func(string) string{

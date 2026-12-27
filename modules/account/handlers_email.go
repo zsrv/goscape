@@ -34,9 +34,11 @@ type settingsPage struct {
 	PendingEmail string // an address change waiting to be confirmed
 	TwoFactor    bool   // the address form asks for a code as well
 	Sessions     []sessionRow
-	OtherLogins  bool   // there is a session besides this one
-	DeletionWait string // how long after asking for it the account is deleted, "" when that is not offered
-	DeletionDue  string // when the account is deleted, "" when nobody asked
+	OtherLogins  bool         // there is a session besides this one
+	DeletionWait string       // how long after asking for it the account is deleted, "" when that is not offered
+	DeletionDue  string       // when the account is deleted, "" when nobody asked
+	Names        []nameChoice // the characters to pick a display name from
+	DisplayName  string       // the one picked, "" when there is none
 }
 
 // renderSettings renders the settings page with the account's current
@@ -55,6 +57,9 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 	data.Sessions, data.OtherLogins = p.sessionRows(r, acct.ID)
 	data.DeletionWait = p.cfg.Deletion.waitInWords()
 	data.DeletionDue = p.deletionDue(r.Context(), acct.ID)
+	if data.Names, data.DisplayName, err = p.nameChoices(r.Context(), acct.ID); err != nil {
+		p.log.Warn("display name not read", slog.Any("err", err))
+	}
 	p.render(w, r, "settings.html", data)
 }
 

@@ -157,7 +157,7 @@ components:
     Account:
       type: object
       additionalProperties: false
-      required: [id, email, email_verified, two_factor, admin, created_at]
+      required: [id, email, email_verified, display_name, two_factor, admin, created_at]
       properties:
         id:
           type: integer
@@ -168,6 +168,12 @@ components:
           description: The address the account logs in with. It can change.
         email_verified:
           type: boolean
+        display_name:
+          type: string
+          description: |
+            The name the person goes by outside the game, as it is shown: the
+            name of one of their characters, which they picked. Empty until
+            they have picked one. It can change; `id` is what to key on.
         two_factor:
           type: boolean
           description: Whether the account has two-factor login turned on.
