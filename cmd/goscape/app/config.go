@@ -13,6 +13,7 @@ import (
 	"github.com/zsrv/goscape/modules/ondemand"
 	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
 	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
+	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
 	"github.com/zsrv/goscape/pkg/admin"
 	"github.com/zsrv/goscape/pkg/gamedb"
@@ -51,6 +52,7 @@ type Config struct {
 	World    world.Config    `yaml:"world,omitempty"`
 	Account  account.Config  `yaml:"account,omitempty"`
 	Hiscore  hiscore.Config  `yaml:"hiscore,omitempty"`
+	Website  website.Config  `yaml:"website,omitempty"`
 
 	// Telemetry and PacketCapture are user-invisible modules: they are never
 	// a --target, they run whenever their own `enabled:` is true, and both
@@ -71,7 +73,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 
 	// Global settings
 
-	f.StringVar(&c.Target, "target", SingleBinary, "Target module: ondemand, world, login, friends, account, hiscore, or all. Dependencies are pulled in (world pulls in login and friends; ondemand pulls in world), and each module still runs only if its <module>.enable is true.")
+	f.StringVar(&c.Target, "target", SingleBinary, "Target module: ondemand, world, login, friends, account, hiscore, website, or all. Dependencies are pulled in (world pulls in login and friends; ondemand pulls in world), and each module still runs only if its <module>.enable is true.")
 	f.TextVar(&c.LogLevel, "log.level", log.Level(slog.LevelInfo), "Only log messages with the given severity or above. Valid levels: [trace, debug, info, warn, error]")
 	f.StringVar(&c.LogFormat, "log.format", "text", "Output log messages in the given format. Valid formats: [text, json]")
 	f.TextVar(&c.LogSource, "log.source", log.SourceRelative, "Render the source attribute as a path. relative (default): module-root-relative, e.g. modules/world/file.go:42 (clickable from the repo root). short: filename only. full: the compiler's path.")
@@ -87,6 +89,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	c.World.RegisterFlagsAndApplyDefaults(f)
 	c.Account.RegisterFlagsAndApplyDefaults(f)
 	c.Hiscore.RegisterFlagsAndApplyDefaults(f)
+	c.Website.RegisterFlagsAndApplyDefaults(f)
 	c.Telemetry.RegisterFlagsAndApplyDefaults(f)
 	packetcapturemodule.RegisterFlagsAndApplyDefaults(&c.PacketCapture, f)
 }
@@ -143,6 +146,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Hiscore.Validate(); err != nil {
+		return err
+	}
+	if err := c.Website.Validate(); err != nil {
 		return err
 	}
 	if err := telemetrymodule.Validate(&c.Telemetry); err != nil {

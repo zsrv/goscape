@@ -193,6 +193,7 @@ func TestDefaultListenPortsDoNotCollide(t *testing.T) {
 		{"account portal HTTP", c.Account.HTTPListenAddress, c.Account.HTTPListenPort},
 		{"account gRPC", c.Account.GRPCListenAddress, c.Account.GRPCListenPort},
 		{"hiscore HTTP", c.Hiscore.Server.HTTPListenAddress, c.Hiscore.Server.HTTPListenPort},
+		{"website HTTP", c.Website.Server.HTTPListenAddress, c.Website.Server.HTTPListenPort},
 	}
 
 	seen := make(map[string]string, len(listeners))
