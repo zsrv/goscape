@@ -229,22 +229,23 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	// Two-factor login: the password is only the first half. No session
 	// is made here; see beginSecondFactor.
-	twoFactor, err := p.store.TwoFactorEnabled(r.Context(), acct.ID)
+	step, err := p.store.SecondStep(r.Context(), acct.ID)
 	if err != nil {
 		p.log.Error("two-factor lookup failed", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if twoFactor {
-		p.beginSecondFactor(w, r, acct)
+	if step != stepNone {
+		p.beginSecondFactor(w, r, acct, step)
 		return
 	}
-	p.startSession(w, r, acct)
+	p.startSession(w, r, acct, viaWeb)
 }
 
 // startSession logs the browser in as acct: the last step of a login,
-// after the password and, where the account has one, the second factor.
-func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *PortalAccount) {
+// after the password and, where the account has one, the second factor. via is
+// for the guard: "" when the owner need not be told of a new place.
+func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *PortalAccount, via string) {
 	// SEC1 M-8: rotate — any session the browser already holds is
 	// dropped so a login cannot be fixated onto a pre-set cookie.
 	if c, err := r.Cookie(sessionCookieName); err == nil {
@@ -262,7 +263,7 @@ func (p *portal) startSession(w http.ResponseWriter, r *http.Request, acct *Port
 	}
 	// A completed login: this visitor's network is one the account has
 	// logged in from, which the guessing limit counts apart from the rest.
-	p.guard.seen(r.Context(), acct.ID, p.clientIP(r))
+	p.guard.seen(r.Context(), acct.ID, p.clientIP(r), via)
 	// For an account with two-factor login the second factor has just been
 	// proved from here: game logins from this network need not ask again.
 	p.gate.trustAfterSecondFactor(r.Context(), acct.ID, p.clientIP(r), trustViaWebLogin)
@@ -505,9 +506,12 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.ClearAllLoginThrottles(r.Context(), accountID); err != nil {
 		p.log.Warn("login counter not cleared", slog.Any("err", err))
 	}
-	p.guard.seen(r.Context(), accountID, p.clientIP(r))
+	p.guard.seen(r.Context(), accountID, p.clientIP(r), "")
 	if err := p.store.AppendAudit(r.Context(), 0, "account.password_reset", fmt.Sprintf("account:%d", accountID), "self-service"); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
+	}
+	if acct, err := p.store.AccountByID(r.Context(), accountID); err == nil {
+		p.tellOwner(r, acct, "Your password was reset with a link mailed to this address.")
 	}
 	msg := "Password changed. Log in with your new password."
 	if kept {

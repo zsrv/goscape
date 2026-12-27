@@ -226,7 +226,7 @@ func (p *portal) handleAPISession(w http.ResponseWriter, r *http.Request) {
 			fail("characters", err)
 			return
 		}
-		twoFactor, err := p.store.TwoFactorEnabled(r.Context(), acct.ID)
+		step, err := p.store.SecondStep(r.Context(), acct.ID)
 		if err != nil {
 			fail("two-factor", err)
 			return
@@ -244,7 +244,7 @@ func (p *portal) handleAPISession(w http.ResponseWriter, r *http.Request) {
 		out.Authenticated = true
 		out.Account = &apiAccount{
 			ID: acct.ID, Email: acct.Email, EmailVerified: acct.EmailVerified, DisplayName: name,
-			TwoFactor: twoFactor, Admin: admin, CreatedAt: apiTime(acct.CreatedAt),
+			TwoFactor: step != stepNone, Admin: admin, CreatedAt: apiTime(acct.CreatedAt),
 		}
 		for _, c := range chars {
 			out.Characters = append(out.Characters, apiCharacter{Name: c.Username, CreatedAt: apiTime(c.CreatedAt)})

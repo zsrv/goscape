@@ -89,6 +89,7 @@ func (p *portal) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("account:%d", acct.ID), "discord:"+discordID); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
+	p.tellOwner(r, acct, "A Discord account was linked to your account: "+discordName+".")
 	http.Redirect(w, r, "/dashboard?msg=Discord+linked", http.StatusFound)
 }
 
@@ -256,6 +257,7 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 		fmt.Sprintf("account:%d", acct.ID), ""); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
+	p.tellOwner(r, acct, "Your password was changed.")
 	p.clearSessionCookie(w)
 	http.Redirect(w, r, "/login?msg="+url.QueryEscape("Password changed - log in again (this is also your game password)"), http.StatusFound)
 }

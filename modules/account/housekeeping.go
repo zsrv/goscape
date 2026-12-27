@@ -35,6 +35,7 @@ func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (m
 	sweeps := []sweep{
 		{"portal_session", `expires_at <= ? OR created_at <= ?`, []any{now, now.Add(-cfg.Session.AbsoluteTTL)}},
 		{"portal_token", `expires_at <= ?`, []any{now}}, // used ones too: a link is no good twice until then
+		{"portal_mail_code", `expires_at <= ?`, []any{now}},
 		{"portal_email_change", `expires_at <= ?`, []any{now}},
 		{"portal_login_approval", `expires_at <= ?`, []any{now}},
 		{"portal_login_throttle", `last_failure_at <= ? AND (locked_until IS NULL OR locked_until <= ?)`,

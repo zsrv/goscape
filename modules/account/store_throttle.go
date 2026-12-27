@@ -27,22 +27,32 @@ func (s *Store) KnownNetwork(ctx context.Context, accountID int64, network strin
 }
 
 // TouchKnownNetwork records a login from network at now, and forgets the
-// account's oldest networks beyond maxKnownNetworks.
-func (s *Store) TouchKnownNetwork(ctx context.Context, accountID int64, network string, now time.Time) error {
+// account's oldest networks beyond maxKnownNetworks. It reports whether the
+// account had logged in before, and never from there.
+func (s *Store) TouchKnownNetwork(ctx context.Context, accountID int64, network string, now time.Time) (newPlace bool, err error) {
 	res, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`UPDATE portal_known_network SET last_seen_at = ? WHERE account_id = ? AND network = ?`),
 		now, accountID, network)
 	if err != nil {
-		return fmt.Errorf("account: touch known network: %w", err)
+		return false, fmt.Errorf("account: touch known network: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		return nil
+		return false, nil
 	}
-	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
+	res, err = s.db.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO portal_known_network (account_id, network, first_seen_at, last_seen_at)
 		 VALUES (?, ?, ?, ?)
-		 ON CONFLICT (account_id, network) DO NOTHING`), accountID, network, now, now); err != nil {
-		return fmt.Errorf("account: add known network: %w", err)
+		 ON CONFLICT (account_id, network) DO NOTHING`), accountID, network, now, now)
+	if err != nil {
+		return false, fmt.Errorf("account: add known network: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 { // of two logins at once, one adds it
+		var known int
+		if err := s.db.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT COUNT(*) FROM portal_known_network WHERE account_id = ?`), accountID).Scan(&known); err != nil {
+			return false, fmt.Errorf("account: count known networks: %w", err)
+		}
+		newPlace = known > 1
 	}
 	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM portal_known_network
@@ -50,9 +60,9 @@ func (s *Store) TouchKnownNetwork(ctx context.Context, accountID int64, network 
 		     SELECT network FROM portal_known_network
 		     WHERE account_id = ? ORDER BY last_seen_at DESC LIMIT ?)`),
 		accountID, accountID, maxKnownNetworks); err != nil {
-		return fmt.Errorf("account: prune known networks: %w", err)
+		return newPlace, fmt.Errorf("account: prune known networks: %w", err)
 	}
-	return nil
+	return newPlace, nil
 }
 
 // LoginThrottleState returns the counter for (account, scope): how many
