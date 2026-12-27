@@ -179,3 +179,7 @@ func TestPostgres_SchemaCleanupActuallyDrops(t *testing.T) {
 		t.Errorf("schema %s survived cleanup (leak); want dropped", schema)
 	}
 }
+
+func TestPostgres_HasTable(t *testing.T) {
+	hasTable(t, postgresTestDB(t))
+}

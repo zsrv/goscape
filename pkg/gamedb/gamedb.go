@@ -1,6 +1,7 @@
 package gamedb
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -134,6 +135,22 @@ func IsForeignKeyViolation(err error) bool {
 	}
 	// modernc.org/sqlite: SQLITE_CONSTRAINT_FOREIGNKEY surfaces as text.
 	return strings.Contains(err.Error(), "FOREIGN KEY constraint failed")
+}
+
+// HasTable reports whether the database has a table of this name. The
+// revisions' schemas are not all the same, so shared code asks before it
+// touches a table that only some of them have. Do not call it while holding a
+// transaction: a SQLite pool has one connection, and the transaction has it.
+func (d *DB) HasTable(ctx context.Context, name string) (bool, error) {
+	q := `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`
+	if d.dialect == dialectPostgres {
+		q = `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?`
+	}
+	var n int
+	if err := d.QueryRowContext(ctx, d.Rebind(q), name).Scan(&n); err != nil {
+		return false, fmt.Errorf("gamedb: look for table %s: %w", name, err)
+	}
+	return n > 0, nil
 }
 
 // Rebind converts `?` placeholders to the dialect's form: identity on
