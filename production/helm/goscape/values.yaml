@@ -116,6 +116,11 @@ goscape:
     # server. Set it true if you serve the Java applet — /rs2.cgi only answers
     # `plugin=1` with the applet bootstrap while debug is on.
     debug: false
+    # -- Production mode (sets world.node_production). The engine's own default
+    # is false, and with that EVERY player who logs in gets staff level 4, the
+    # developer commands included. This chart turns it on. Set it false only on
+    # a cluster where everybody who can reach the world may do anything to it.
+    production: true
   # -- World mode only: address of the Management login gRPC, e.g. goscape-mgmt:2004
   loginServerAddress: ""
   # -- World mode only: address of the Management friends gRPC, e.g. goscape-mgmt:2005

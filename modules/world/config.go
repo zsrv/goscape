@@ -147,7 +147,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.NodeID, "world.node-id", 10, "World ID, offset by 9")
 	f.BoolVar(&c.NodeMembers, "world.node-members", true, "Whether members content is available on this world")
 	f.IntVar(&c.NodeXPRate, "world.node-xp-rate", 1, "addxp multiplier")
-	f.BoolVar(&c.NodeProduction, "world.node-production", false, "Whether to run in production mode")
+	f.BoolVar(&c.NodeProduction, "world.node-production", false, "Production mode. While it is off, EVERY player who logs in gets staff level 4, the developer commands included: turn it on for a world other people can reach. It also turns on the login rate limits and ::reboot, and logs a player out when a script fails.")
 	f.IntVar(&c.NodeMinimumWealthValueEvent, "world.node-minimum-wealth-value-event", 10, "A drop or pickup worth less than this is not recorded as a wealth event")
 	f.BoolVar(&c.NodeDebug, "world.node-debug", true, "Extra debug info, e.g. missing triggers")
 	f.BoolVar(&c.NodeDebugProfile, "world.node-debug-profile", false, "Warn about slow ticks and about scripts that take more than 1ms, and log the size of the world every 100 ticks")
