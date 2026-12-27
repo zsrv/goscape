@@ -202,6 +202,7 @@ world:
   node_members: {{ $g.node.members }}
   node_profile: {{ $g.node.profile | quote }}
   node_debug: {{ $g.node.debug }}
+  node_production: {{ $g.node.production }}
   cache_path: {{ $g.cachePath | quote }}
 {{- if and $g.loginRsaKey.existingSecret (or (eq $mode "SingleBinary") (eq $mode "World")) }}
   rsa_private_key_path: {{ printf "/etc/goscape-login-rsa/%s" $g.loginRsaKey.key | quote }}
