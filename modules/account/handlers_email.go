@@ -32,6 +32,8 @@ type settingsPage struct {
 	Err          string // a refused form
 	Notice       string // a form that went through
 	PendingEmail string // an address change waiting to be confirmed
+	CodeByMail   bool   // the code the forms ask for is one we mail
+	GameLogout   bool   // characters can be logged out of the game from here
 	TwoFactor    bool   // the address form asks for a code as well
 	Sessions     []sessionRow
 	OtherLogins  bool         // there is a session besides this one
@@ -51,9 +53,10 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 		p.log.Warn("pending email change not read", slog.Any("err", err))
 	}
 	data.PendingEmail = pending
-	if tf, err := p.store.TwoFactor(r.Context(), acct.ID); err == nil {
-		data.TwoFactor = tf.Enabled
+	if step, err := p.store.SecondStep(r.Context(), acct.ID); err == nil {
+		data.TwoFactor, data.CodeByMail = step != stepNone, step == stepMail
 	}
+	data.GameLogout = len(p.cfg.FriendsServerAddresses) > 0
 	data.Sessions, data.OtherLogins = p.sessionRows(r, acct.ID)
 	data.DeletionWait = p.cfg.Deletion.waitInWords()
 	data.DeletionDue = p.deletionDue(r.Context(), acct.ID)
@@ -74,8 +77,8 @@ func (p *portal) ownerConfirms(w http.ResponseWriter, r *http.Request, fail func
 		fail(msg)
 		return false
 	}
-	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
-	if errors.Is(err, ErrNotFound) || (err == nil && !tf.Enabled) {
+	step, err := p.store.SecondStep(r.Context(), acct.ID)
+	if err == nil && step == stepNone {
 		return true
 	}
 	if err != nil {

@@ -2,7 +2,7 @@
 {{define "content"}}
 <h1>Two-factor login</h1>
 {{if .Data.Err}}<p class="flash error">{{.Data.Err}}</p>{{end}}
-<p class="muted">With two-factor login on, logging in to this website asks for a code from an authenticator app as well as your password. The game itself cannot ask for a code.{{if .Data.PlacesHeld}} Instead, a game login from a place you have not approved is refused until you approve it on your <a href="/dashboard">dashboard</a>.{{end}}</p>
+<p class="muted">With two-factor login on, logging in to this website asks for a code as well as your password: from an authenticator app, or one we mail you. The app is the safer of the two, because whoever gets into your mailbox can also reset your password. The game itself cannot ask for a code.{{if .Data.PlacesHeld}} Instead, a game login from a place you have not approved is refused until you approve it on your <a href="/dashboard">dashboard</a>.{{end}}</p>
 
 {{if .Data.RecoveryCodes}}
 <h2>Your recovery codes</h2>
@@ -46,10 +46,42 @@
 <form class="inline" method="post" action="/settings/2fa/setup">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Start again with a new key</button>
 </form>
+{{else if .Data.ByMail}}
+<p>Two-factor login is <b>on</b>, with a code we mail to {{.Account.Email}}.</p>
+
+<h2>Use an authenticator app instead</h2>
+<form class="inline" method="post" action="/settings/2fa/setup">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Set up an authenticator app</button>
+</form>
+
+<h2>Turn two-factor login off</h2>
+<form class="inline" method="post" action="/settings/2fa/mail/code">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Mail me a code</button>
+</form>
+<form class="stack" method="post" action="/settings/2fa/disable">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
+  <label>Code we mailed you <input type="text" name="code" required maxlength="16" autocomplete="one-time-code"></label>
+  <button type="submit">Turn it off</button>
+</form>
 {{else}}
 <p>Two-factor login is <b>off</b>.</p>
+
+<h2>With an authenticator app</h2>
 <form class="inline" method="post" action="/settings/2fa/setup">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Set up two-factor login</button>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Set up an authenticator app</button>
+</form>
+
+<h2>With a code by mail</h2>
+<p class="muted">First have a code mailed to {{.Account.Email}}, then enter it here. A staff character and the admin pages need the app.</p>
+<form class="inline" method="post" action="/settings/2fa/mail/code">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Mail me a code</button>
+</form>
+<form class="stack" method="post" action="/settings/2fa/mail/enable">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
+  <label>Code we mailed you <input type="text" name="code" required maxlength="16" autocomplete="one-time-code"></label>
+  <button type="submit">Turn on codes by mail</button>
 </form>
 {{end}}
 <p><a href="/settings/password">Back to settings</a></p>
