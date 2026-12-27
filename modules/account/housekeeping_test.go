@@ -60,6 +60,17 @@ func seedLiveAndExpired(t *testing.T, db *gamedb.DB, cfg Config, now time.Time) 
 	lapsed := now.Add(-cfg.GameLogin.TrustTTL)
 	exec(trust, "live", lapsed.Add(before), lapsed.Add(after))
 	exec(trust, "lapsed", lapsed.Add(before), lapsed.Add(before))
+
+	audit := `INSERT INTO portal_audit_log (action, created_at) VALUES (?, ?)`
+	year := now.Add(-cfg.Retention.AuditLog)
+	exec(audit, "in time", year.Add(after))
+	exec(audit, "over", year.Add(before))
+
+	// How long ago it was first seen does not matter, only the last login.
+	known := `INSERT INTO portal_known_network (account_id, network, first_seen_at, last_seen_at) VALUES (1, ?, ?, ?)`
+	unused := now.Add(-cfg.Retention.KnownNetworks)
+	exec(known, "in use", unused.Add(before), unused.Add(after))
+	exec(known, "unused", unused.Add(before), unused.Add(before))
 	return map[string]string{
 		"portal_session":         "live",
 		"portal_token":           "live|used, not over",
@@ -67,6 +78,8 @@ func seedLiveAndExpired(t *testing.T, db *gamedb.DB, cfg Config, now time.Time) 
 		"portal_login_approval":  "live",
 		"portal_login_throttle":  "old, still waiting|recent",
 		"portal_trusted_network": "live",
+		"portal_audit_log":       "in time",
+		"portal_known_network":   "in use",
 		"portal_account":         "a@example.com|b@example.com",
 	}
 }
@@ -79,6 +92,7 @@ func rowsLeft(t *testing.T, db *gamedb.DB) map[string]string {
 	for table, column := range map[string]string{
 		"portal_session": "token_hash", "portal_token": "token_hash", "portal_email_change": "token_hash",
 		"portal_login_approval": "network", "portal_login_throttle": "scope", "portal_trusted_network": "network",
+		"portal_audit_log": "action", "portal_known_network": "network",
 		"portal_account": "email",
 	} {
 		rows, err := db.QueryContext(t.Context(), `SELECT `+column+` FROM `+table+` ORDER BY `+column)
@@ -108,21 +122,27 @@ func TestDeleteExpired(t *testing.T) {
 	now := time.Now().UTC()
 	want := seedLiveAndExpired(t, s.db, cfg, now)
 
-	// With no end to approved places, the oldest one stays.
+	// With no end to approved places, the audit log and the known networks,
+	// the oldest ones stay.
 	forever := cfg
 	forever.GameLogin.TrustTTL = 0
+	forever.Retention = RetentionConfig{}
 	gone, err := s.DeleteExpired(t.Context(), forever, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left := rowsLeft(t, s.db)["portal_trusted_network"]; left != "lapsed|live" {
-		t.Errorf("trust_ttl 0: approved places left: %s, want both", left)
+	for table, both := range map[string]string{
+		"portal_trusted_network": "lapsed|live", "portal_audit_log": "in time|over", "portal_known_network": "in use|unused",
+	} {
+		if left := rowsLeft(t, s.db)[table]; left != both {
+			t.Errorf("no end set: left in %s: %s, want %s", table, left, both)
+		}
 	}
 	if want := map[string]int64{"portal_session": 2, "portal_token": 2, "portal_email_change": 1, "portal_login_approval": 1, "portal_login_throttle": 2}; !maps.Equal(gone, want) {
 		t.Errorf("reported %v, want %v", gone, want)
 	}
 
-	if gone, err = s.DeleteExpired(t.Context(), cfg, now); err != nil || !maps.Equal(gone, map[string]int64{"portal_trusted_network": 1}) {
+	if gone, err = s.DeleteExpired(t.Context(), cfg, now); err != nil || !maps.Equal(gone, map[string]int64{"portal_trusted_network": 1, "portal_audit_log": 1, "portal_known_network": 1}) {
 		t.Errorf("second pass: %v %v", gone, err)
 	}
 	if got := rowsLeft(t, s.db); !maps.Equal(got, want) {

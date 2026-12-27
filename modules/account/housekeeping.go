@@ -14,10 +14,12 @@ import (
 // nobody asks for again stayed for good — with an address, a browser or a
 // character's name in it.
 //
-// Nothing here decides that something has run out. The conditions are the
-// ones the readers use, so a row goes only once it can no longer matter. The
-// audit log, the known networks and the accounts themselves have no end and
-// are left alone.
+// For those, nothing here decides that something has run out: the conditions
+// are the ones the readers use, so a row goes only once it can no longer
+// matter. The audit log and the known networks have no end of their own; the
+// operator gives them one (RetentionConfig). A network that is forgotten this
+// way is one the account has not logged in from, which is what a visitor from
+// it is by then: guesses from there count with everyone else's.
 
 const housekeepingEvery = time.Hour
 
@@ -40,6 +42,12 @@ func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (m
 	}
 	if ttl := cfg.GameLogin.TrustTTL; ttl > 0 { // 0: an approved place never lapses
 		sweeps = append(sweeps, sweep{"portal_trusted_network", `last_used_at <= ?`, []any{now.Add(-ttl)}})
+	}
+	if keep := cfg.Retention.AuditLog; keep > 0 {
+		sweeps = append(sweeps, sweep{"portal_audit_log", `created_at <= ?`, []any{now.Add(-keep)}})
+	}
+	if keep := cfg.Retention.KnownNetworks; keep > 0 {
+		sweeps = append(sweeps, sweep{"portal_known_network", `last_seen_at <= ?`, []any{now.Add(-keep)}})
 	}
 	gone := map[string]int64{}
 	var errs []error
