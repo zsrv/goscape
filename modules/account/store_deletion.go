@@ -162,6 +162,14 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64, now time.Tim
 	for i, id := range ids {
 		hashes[i] = burnedIdentityHash(id.Provider, id.ProviderUserID)
 	}
+	tables := []string{"session", "account_login", "hiscore", "hiscore_large", "friendlist", "ignorelist"}
+	// The log of login attempts, with addresses. Nothing writes it any more
+	// and not every revision has had it, but an older database may hold rows.
+	if ok, err := s.db.HasTable(ctx, "login"); err != nil {
+		return false, err
+	} else if ok {
+		tables = append(tables, "login")
+	}
 	deleted := false
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		exec := func(what, q string, args ...any) (int64, error) {
@@ -187,7 +195,7 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64, now time.Tim
 			SentinelGamePassword, now, accountID); err != nil {
 			return err
 		}
-		for _, table := range []string{"session", "login", "account_login", "hiscore", "hiscore_large", "friendlist", "ignorelist"} {
+		for _, table := range tables {
 			if _, err := exec(table, `DELETE FROM `+table+` WHERE account_id IN `+mine, accountID); err != nil {
 				return err
 			}
