@@ -43,6 +43,12 @@ func withLockNotice(notify func(accountID int64, via string)) grpcOption {
 	return func(h *grpcHandler) { h.guard.onLock = notify }
 }
 
+// withNewPlaceNotice has the handler tell notify of a game login from a
+// network the account has not logged in from before.
+func withNewPlaceNotice(notify func(accountID int64, via, remoteAddr string)) grpcOption {
+	return func(h *grpcHandler) { h.guard.onNewPlace = notify }
+}
+
 // withApprovalNotice has the handler tell notify when a game login is held
 // for its owner's approval (the module mails the owner).
 func withApprovalNotice(notify func(approvalNotice)) grpcOption {
@@ -176,21 +182,25 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 			return nil, status.Errorf(codes.Internal, "staff check: %v", err)
 		}
 		if slices.Contains(blocked, ch.Username) {
-			h.log.Info("staff character refused: its account has no two-factor login", slog.Int64("account", acct.ID), slog.String("character", ch.Username))
+			h.log.Info("staff character refused: its account has no two-factor login with an app", slog.Int64("account", acct.ID), slog.String("character", ch.Username))
 			return fail(accountpb.VerifyResult_VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR), nil
 		}
 	}
 	// The password is right and the account may play. What is left is the
 	// second factor of a game login: whether the owner has approved the
 	// place it comes from.
-	admitted, err := h.gate.admit(ctx, acct.ID, ch.Username, req.RemoteAddress)
+	admitted, approved, err := h.gate.admit(ctx, acct.ID, ch.Username, req.RemoteAddress)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "address gate: %v", err)
 	}
 	if !admitted {
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED), nil
 	}
-	h.guard.seen(ctx, acct.ID, req.RemoteAddress)
+	via := viaGame
+	if approved {
+		via = "" // the owner knows of this place, having approved it
+	}
+	h.guard.seen(ctx, acct.ID, req.RemoteAddress, via)
 	return &accountpb.VerifyGameLoginResponse{
 		Result:          accountpb.VerifyResult_VERIFY_RESULT_OK,
 		GameAccountId:   ch.GameAccountID,

@@ -141,6 +141,9 @@ type loginGuard struct {
 	// onLock, when set, is told the first time a run of wrong passwords
 	// reaches the threshold: the portal mails the owner from it.
 	onLock func(accountID int64, via string)
+	// onNewPlace, when set, is told of a completed login from a network the
+	// account has not logged in from before: the portal mails the owner.
+	onNewPlace func(accountID int64, via, remoteAddr string)
 }
 
 func newLoginGuard(cfg Config, store *Store, log *slog.Logger) *loginGuard {
@@ -228,14 +231,19 @@ func (a *loginAttempt) passed(ctx context.Context) {
 }
 
 // seen records a completed login from remoteAddr: its network is one the
-// account has logged in from, and is counted apart from now on.
-func (g *loginGuard) seen(ctx context.Context, accountID int64, remoteAddr string) {
+// account has logged in from, and is counted apart from now on. via says where
+// the login was; with "" the owner is not told of a new place.
+func (g *loginGuard) seen(ctx context.Context, accountID int64, remoteAddr, via string) {
 	network := g.cfg.Network.networkOf(remoteAddr)
 	if network == "" {
 		return
 	}
-	if err := g.store.TouchKnownNetwork(ctx, accountID, network, g.now().UTC()); err != nil {
+	newPlace, err := g.store.TouchKnownNetwork(ctx, accountID, network, g.now().UTC())
+	if err != nil {
 		g.log.Warn("known network not recorded", slog.Int64("account", accountID), slog.Any("err", err))
+	}
+	if newPlace && via != "" && g.onNewPlace != nil {
+		g.onNewPlace(accountID, via, remoteAddr)
 	}
 }
 

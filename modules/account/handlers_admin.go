@@ -20,7 +20,7 @@ type adminAccountData struct {
 	Identities []Identity
 	Characters []Character
 	Audit      []AuditEntry
-	TwoFactor  bool
+	TwoFactor  string // "by mail", "with an app"; empty: off
 
 	CanDelete   bool   // accounts can be deleted at all
 	DeletionDue string // when this one is, "" when nobody asked
@@ -96,7 +96,7 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	twoFactor, err := p.store.TwoFactorEnabled(r.Context(), acct.ID)
+	step, err := p.store.SecondStep(r.Context(), acct.ID)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -109,7 +109,7 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	p.render(w, r, "admin_account.html", adminAccountData{
 		Acct: acct, Groups: groups, Approved: approved,
-		Identities: ids, Characters: chars, Audit: audit, TwoFactor: twoFactor,
+		Identities: ids, Characters: chars, Audit: audit, TwoFactor: map[secondStep]string{stepMail: "by mail", stepApp: "with an app"}[step],
 		CanDelete: p.cfg.Deletion.Wait > 0, DeletionDue: p.deletionDue(r.Context(), acct.ID),
 	})
 }
