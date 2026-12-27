@@ -93,3 +93,27 @@ func TestConfig_ValidateEnabled(t *testing.T) {
 		})
 	}
 }
+
+func TestConfig_Retention(t *testing.T) {
+	c := defaultConfig(t)
+	c.Enable, c.PublicURL = true, "http://127.0.0.1:8081"
+	if c.Retention != (RetentionConfig{AuditLog: 365 * 24 * time.Hour, KnownNetworks: 180 * 24 * time.Hour}) {
+		t.Errorf("defaults: %+v", c.Retention)
+	}
+	for _, tc := range []struct {
+		r  RetentionConfig
+		ok bool
+	}{
+		{c.Retention, true},
+		{RetentionConfig{}, true}, // for good
+		{RetentionConfig{AuditLog: minRetention, KnownNetworks: minRetention}, true},
+		{RetentionConfig{AuditLog: 365 * time.Minute}, false}, // meant days
+		{RetentionConfig{KnownNetworks: time.Second}, false},
+		{RetentionConfig{AuditLog: -time.Hour}, false},
+	} {
+		c.Retention = tc.r
+		if err := c.Validate(); (err == nil) != tc.ok {
+			t.Errorf("%+v: %v, want ok=%v", tc.r, err, tc.ok)
+		}
+	}
+}
