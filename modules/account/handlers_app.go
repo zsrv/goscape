@@ -99,6 +99,7 @@ type dashboardData struct {
 	DiscordConfigured bool
 	GameLogins        gameLoginsData
 	DeletionDue       string   // when the account is deleted, "" when nobody asked
+	DisplayName       string   // the name the account goes by, "" when none is picked
 	StaffHeld         []string // staff characters that need two-factor login to log in to the game
 }
 
@@ -122,6 +123,10 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	_, name, err := p.nameChoices(r.Context(), acct.ID)
+	if err != nil {
+		p.log.Warn("display name not read", slog.Any("err", err))
+	}
 	p.render(w, r, "dashboard.html", dashboardData{
 		Characters:        chars,
 		Identities:        ids,
@@ -130,6 +135,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		DiscordConfigured: p.disc.configured(),
 		GameLogins:        p.gameLogins(r.Context(), acct.ID),
 		DeletionDue:       p.deletionDue(r.Context(), acct.ID),
+		DisplayName:       name,
 		StaffHeld:         p.staffWithoutTwoFactor(r.Context(), acct.ID),
 	})
 }

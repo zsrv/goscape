@@ -93,6 +93,13 @@ func TestAccountDeletion_Flow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	mineChars, err := s.CharactersByAccount(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDisplayName(ctx, id, mineChars[0].ID, clock); err != nil {
+		t.Fatal(err)
+	}
 	other := seedVerifiedAccountWithCharacter(t, s, "other@example.com", "friend")
 	gameID := func(name string) (id int64) {
 		t.Helper()
