@@ -168,7 +168,9 @@ than by forking it.
 
 Website sessions are rows (`portal_session`), listed and ended by their owner under Settings (`modules/account/handlers_sessions.go`). A form names a session by its row id, always together with the account (`DeleteSessionByID`); the token hash never reaches a page. Ending one is deliberately not a `gameSessions.end`: the password has not changed.
 
-A portal table whose rows run out belongs in `DeleteExpired` (`modules/account/housekeeping.go`), which runs at start and hourly. Its condition must be the one the table's readers use, so that deleting a row never changes an answer.
+A portal table whose rows run out belongs in `DeleteExpired` (`modules/account/housekeeping.go`), which runs at start and hourly. Its condition must be the one the table's readers use, so that deleting a row never changes an answer. The audit log and the known networks have no such condition; their end is the operator's (`account.retention`).
+
+Deleting an account (`modules/account/deletion.go`, `Store.DeleteAccount`) removes the `portal_account` row, so a new portal table must reference it `ON DELETE CASCADE`; `TestAccountDeletion_Flow` reads the whole database afterwards and fails on anything personal that is left, so give its account a row in the new table. What stays, by decision (2026-12-27): the characters' game `account` rows (names reserved, bans on record, `deleted_at` set), a hash of each linked identity, and the audit log's rows without details. Saves belong to `modules/login`, which goes by `deleted_at` (`deleted.go`); the account module never touches a save file.
 
 A player's departure is the world's to report, although a login is the login service's:
 `AuthEnvelope.logout` is emitted by `modules/world/logout_event.go` from `removePlayerOnTick`, once per

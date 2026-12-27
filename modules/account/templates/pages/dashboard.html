@@ -1,5 +1,6 @@
 {{define "title"}}Dashboard — goscape{{end}}
 {{define "content"}}
+{{if .Data.DeletionDue}}{{template "deletion" .}}{{end}}
 <h1>Your account</h1>
 <p>{{.Account.Email}}
 {{if .Account.EmailVerified}} <span class="muted">(verified)</span>

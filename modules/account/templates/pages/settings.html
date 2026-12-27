@@ -2,6 +2,7 @@
 {{define "content"}}
 {{if .Data.Err}}<p class="flash error">{{.Data.Err}}</p>{{end}}
 {{if .Data.Notice}}<p class="flash">{{.Data.Notice}}</p>{{end}}
+{{if .Data.DeletionDue}}{{template "deletion" .}}{{end}}
 <h1>Change password</h1>
 <p class="muted">Changing your password logs you out everywhere, the game included. The new password is also your game login password.</p>
 <form class="stack" method="post" action="/settings/password">
@@ -49,4 +50,15 @@
 
 <h2>Two-factor login</h2>
 <p><a href="/settings/2fa">Set up or change two-factor login</a> — a code from an authenticator app as well as your password.</p>
+
+{{if and .Data.DeletionWait (not .Data.DeletionDue)}}
+<h2>Delete your account</h2>
+<p class="muted">Deletes your characters, their progress and hiscores, your email address and everything else this site keeps about your account. Nobody can use the names of your characters again, you included, and a linked Discord account cannot be linked to a new account here. It happens {{.Data.DeletionWait}} after you ask; until then you can take it back on this page, and nothing changes.</p>
+<form class="stack" method="post" action="/settings/delete">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
+  {{if .Data.TwoFactor}}<label>Authenticator code or recovery code <input type="text" name="code" required autocomplete="one-time-code" maxlength="32"></label>{{end}}
+  <button type="submit">Delete my account</button>
+</form>
+{{end}}
 {{end}}

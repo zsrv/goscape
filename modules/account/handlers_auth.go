@@ -489,6 +489,8 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.CancelEmailChange(r.Context(), accountID); err != nil {
 		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
 	}
+	// So is a deletion, for the same reason and in the same words.
+	kept := p.cancelDeletion(r.Context(), accountID, 0, "password reset")
 	// Game logins that wait for approval were made with the old password.
 	if err := p.store.DeleteLoginApprovals(r.Context(), accountID); err != nil {
 		p.log.Warn("waiting game logins not dropped", slog.Any("err", err))
@@ -507,5 +509,9 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 	if err := p.store.AppendAudit(r.Context(), 0, "account.password_reset", fmt.Sprintf("account:%d", accountID), "self-service"); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
-	http.Redirect(w, r, "/login?msg=Password+changed.+Log+in+with+your+new+password.", http.StatusFound)
+	msg := "Password changed. Log in with your new password."
+	if kept {
+		msg += " Your account was going to be deleted; that is stopped."
+	}
+	http.Redirect(w, r, "/login?msg="+url.QueryEscape(msg), http.StatusFound)
 }

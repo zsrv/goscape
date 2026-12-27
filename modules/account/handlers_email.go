@@ -34,7 +34,9 @@ type settingsPage struct {
 	PendingEmail string // an address change waiting to be confirmed
 	TwoFactor    bool   // the address form asks for a code as well
 	Sessions     []sessionRow
-	OtherLogins  bool // there is a session besides this one
+	OtherLogins  bool   // there is a session besides this one
+	DeletionWait string // how long after asking for it the account is deleted, "" when that is not offered
+	DeletionDue  string // when the account is deleted, "" when nobody asked
 }
 
 // renderSettings renders the settings page with the account's current
@@ -51,7 +53,45 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 		data.TwoFactor = tf.Enabled
 	}
 	data.Sessions, data.OtherLogins = p.sessionRows(r, acct.ID)
+	data.DeletionWait = p.cfg.Deletion.waitInWords()
+	data.DeletionDue = p.deletionDue(r.Context(), acct.ID)
 	p.render(w, r, "settings.html", data)
+}
+
+// ownerConfirms checks what a form asks for that could cost the owner the
+// account: the current password, and a code where the account has two-factor
+// login, because the password alone is exactly what such an account decided
+// not to trust. It answers the request itself when it returns false, with
+// fail when there is something to say on the page.
+func (p *portal) ownerConfirms(w http.ResponseWriter, r *http.Request, fail func(msg string)) bool {
+	acct := ctxAccount(r)
+	if msg := p.currentPassword(r, acct); msg != "" {
+		fail(msg)
+		return false
+	}
+	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
+	if errors.Is(err, ErrNotFound) || (err == nil && !tf.Enabled) {
+		return true
+	}
+	if err != nil {
+		p.log.Error("two-factor lookup failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	}
+	used, err := p.checkSecondFactor(r.Context(), acct.ID, r.FormValue("code"), true)
+	switch {
+	case errors.Is(err, errTooManyCodes):
+		http.Error(w, "too many wrong codes — try again later", http.StatusTooManyRequests)
+		return false
+	case err != nil:
+		p.log.Error("second factor check failed", slog.Any("err", err))
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	case used == factorNone:
+		fail("that code is not right")
+		return false
+	}
+	return true
 }
 
 // handleSettingsEmail takes a request to change the account's address.
@@ -62,32 +102,8 @@ func (p *portal) handleSettingsEmail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many address changes requested — try again later", http.StatusTooManyRequests)
 		return
 	}
-	if msg := p.currentPassword(r, acct); msg != "" {
-		fail(msg)
+	if !p.ownerConfirms(w, r, fail) {
 		return
-	}
-	// An account with two-factor login proves the second factor too: the
-	// password alone is exactly what such an account decided not to trust.
-	tf, err := p.store.TwoFactor(r.Context(), acct.ID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		p.log.Error("two-factor lookup failed", slog.Any("err", err))
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	if err == nil && tf.Enabled {
-		used, err := p.checkSecondFactor(r.Context(), acct.ID, r.FormValue("code"), true)
-		switch {
-		case errors.Is(err, errTooManyCodes):
-			http.Error(w, "too many wrong codes — try again later", http.StatusTooManyRequests)
-			return
-		case err != nil:
-			p.log.Error("second factor check failed", slog.Any("err", err))
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		case used == factorNone:
-			fail("that code is not right")
-			return
-		}
 	}
 	newEmail := NormalizeEmail(r.FormValue("email"))
 	if !validEmail(newEmail) {
