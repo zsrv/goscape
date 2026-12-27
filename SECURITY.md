@@ -84,6 +84,11 @@ in `Management` mode; see the chart README for what each does and does not cover
   login block of a server using it. Generate your own with `goscape-cli rsa gen`,
   point `world.rsa_private_key_path` at it, and rebuild your client with the
   matching public key.
+- **`world.node_production` is `false` by default, and then every player who logs
+  in gets staff level 4**, the developer commands included. That is upstream's
+  behaviour and suits a world on your own machine. Set it to `true` before other
+  people can reach the world. The server warns at startup when the world listens
+  on more than the loopback address without it, and the Helm chart sets it.
 - **`login.auth_mode: local` hashes with bcrypt** and auto-registers accounts on
   first login by default (`login.auto_register`). The portal path
   (`auth_mode: account`) uses argon2id and does not auto-register.
