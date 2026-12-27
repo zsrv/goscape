@@ -190,6 +190,34 @@ account:
   gate:
     providers:
       {{- toYaml $acct.gate.providers | nindent 6 }}
+  {{- with $acct.disposableEmail }}
+  disposable_email:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $acct.oidc.clients }}
+  oidc:
+    signing_keys:
+      {{- range $acct.oidc.signingKeys }}
+      - {{ printf "/etc/goscape-oidc/%s" . | quote }}
+      {{- end }}
+    clients:
+      {{- range $i, $c := . }}
+      - id: {{ required "goscape.account.oidc.clients: every client needs an id" $c.id | quote }}
+        name: {{ required (printf "goscape.account.oidc.clients: %s needs a name, which people are asked about" $c.id) $c.name | quote }}
+        {{- if $c.public }}
+        public: true
+        {{- else }}
+        secret: "${GOSCAPE_ACCOUNT_OIDC_CLIENT_{{ $i }}}"
+        {{- end }}
+        email: {{ default false $c.email }}
+        redirect_uris:
+          {{- toYaml $c.redirectUris | nindent 10 }}
+        {{- with $c.postLogoutRedirectUris }}
+        post_logout_redirect_uris:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- end }}
+  {{- end }}
   smtp:
     host: {{ $acct.smtp.host | quote }}
     port: {{ $acct.smtp.port }}
@@ -283,6 +311,11 @@ world:
 {{- $acctActive := and $acct.enabled (or (eq $mode "SingleBinary") (eq $mode "Management")) -}}
 {{- $acctSecret := and $acctActive $acct.existingSecret -}}
 {{- $internalSecret := $g.internalGrpc.existingSecret -}}
+{{- $oidcActive := and $acctActive $acct.oidc.clients -}}
+{{- $oidcSecret := "" -}}
+{{- if $oidcActive -}}
+{{- $oidcSecret = required "goscape.account.oidc.existingSecret is required with goscape.account.oidc.clients: it holds the key that signs logins and the clients' secrets" $acct.oidc.existingSecret -}}
+{{- end -}}
 metadata:
   annotations:
     checksum/config: {{ include "goscape.config" $ctx | sha256sum }}
@@ -365,6 +398,19 @@ spec:
               name: {{ $acct.existingSecret }}
               key: two-factor-encryption-key
               optional: true
+        {{- end }}
+        {{- if $oidcActive }}
+        {{- /* Not optional: a client without its secret is a mistake, and the
+               portal would refuse to start over it anyway. */}}
+        {{- range $i, $c := $acct.oidc.clients }}
+        {{- if not $c.public }}
+        - name: GOSCAPE_ACCOUNT_OIDC_CLIENT_{{ $i }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $oidcSecret }}
+              key: client-{{ $c.id }}
+        {{- end }}
+        {{- end }}
         {{- end }}
         {{- with $w.extraEnv }}
         {{- toYaml . | nindent 8 }}
@@ -479,6 +525,11 @@ spec:
           mountPath: /etc/goscape-login-rsa
           readOnly: true
         {{- end }}
+        {{- if $oidcActive }}
+        - name: oidc
+          mountPath: /etc/goscape-oidc
+          readOnly: true
+        {{- end }}
         {{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
         - name: data
           mountPath: {{ $ctx.Values.goscape.dataPath }}
@@ -510,6 +561,16 @@ spec:
     - name: login-rsa
       secret:
         secretName: {{ $ctx.Values.goscape.loginRsaKey.existingSecret | quote }}
+    {{- end }}
+    {{- if $oidcActive }}
+    - name: oidc
+      secret:
+        secretName: {{ $oidcSecret | quote }}
+        items:
+          {{- range $acct.oidc.signingKeys }}
+          - key: {{ . | quote }}
+            path: {{ . | quote }}
+          {{- end }}
     {{- end }}
     {{- if and (or (eq $mode "SingleBinary") (eq $mode "Management")) (not $ctx.Values.persistence.enabled) }}
     - name: data
