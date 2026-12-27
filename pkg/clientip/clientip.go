@@ -1,4 +1,7 @@
-package account
+// Package clientip says which address an HTTP request came from when the
+// server may stand behind a reverse proxy. The websites goscape serves (the
+// account portal, the game website) use it to tell their visitors apart.
+package clientip
 
 import (
 	"fmt"
@@ -8,11 +11,11 @@ import (
 	"strings"
 )
 
-// parseTrustedProxies turns the trusted_proxies config strings into
+// ParseTrustedProxies turns a module's trusted_proxies config strings into
 // prefixes. Blank entries are skipped; anything that is not a CIDR is an
 // error, so a typo fails Validate instead of silently switching the
 // forwarding header off.
-func parseTrustedProxies(cidrs []string) ([]netip.Prefix, error) {
+func ParseTrustedProxies(cidrs []string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, s := range cidrs {
 		s = strings.TrimSpace(s)
@@ -21,7 +24,7 @@ func parseTrustedProxies(cidrs []string) ([]netip.Prefix, error) {
 		}
 		pfx, err := netip.ParsePrefix(s)
 		if err != nil {
-			return nil, fmt.Errorf("account: trusted_proxies entry %q is not a CIDR: %w", s, err)
+			return nil, fmt.Errorf("trusted_proxies entry %q is not a CIDR: %w", s, err)
 		}
 		out = append(out, pfx.Masked())
 	}
@@ -37,9 +40,9 @@ func addrInAny(ip netip.Addr, prefixes []netip.Prefix) bool {
 	return false
 }
 
-// normalizeAddr parses an address, unmapping IPv4-in-IPv6 and dropping
+// Normalize parses an address, unmapping IPv4-in-IPv6 and dropping
 // any zone, so one client always has one textual form.
-func normalizeAddr(s string) (netip.Addr, bool) {
+func Normalize(s string) (netip.Addr, bool) {
 	ip, err := netip.ParseAddr(strings.TrimSpace(s))
 	if err != nil {
 		return netip.Addr{}, false
@@ -47,13 +50,7 @@ func normalizeAddr(s string) (netip.Addr, bool) {
 	return ip.Unmap().WithZone(""), true
 }
 
-// clientIP is the address the portal takes for the caller's: it keys the
-// rate limiters and is written to audit rows and sessions.
-func (p *portal) clientIP(r *http.Request) string {
-	return clientIPFrom(r, p.trustedProxies)
-}
-
-// clientIPFrom resolves the client address. With no trusted proxies it is
+// From resolves the client address. With no trusted proxies it is
 // the peer address, as before. When the peer is a trusted proxy it is the
 // right-most X-Forwarded-For hop that is not itself a trusted proxy:
 // walking from the right is what makes the result unspoofable, since
@@ -61,14 +58,14 @@ func (p *portal) clientIP(r *http.Request) string {
 // client. A hop that does not parse ends the walk at the peer address.
 //
 // Behind a reverse proxy the peer address is the proxy's for every
-// visitor, and without this the per-address limits (registrations, mail)
-// are one bucket for the whole site.
-func clientIPFrom(r *http.Request, trusted []netip.Prefix) string {
+// visitor, and without this a per-address limit is one bucket for the whole
+// site.
+func From(r *http.Request, trusted []netip.Prefix) string {
 	peerHost := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		peerHost = h
 	}
-	peer, peerOK := normalizeAddr(peerHost)
+	peer, peerOK := Normalize(peerHost)
 	fallback := peerHost
 	if peerOK {
 		fallback = peer.String()
@@ -85,7 +82,7 @@ func clientIPFrom(r *http.Request, trusted []netip.Prefix) string {
 		}
 	}
 	for i := len(hops) - 1; i >= 0; i-- {
-		ip, ok := normalizeAddr(hops[i])
+		ip, ok := Normalize(hops[i])
 		if !ok {
 			return fallback
 		}

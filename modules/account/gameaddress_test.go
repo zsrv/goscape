@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/pkg/accountpb"
+	"github.com/zsrv/goscape/pkg/ratelimit"
 )
 
 // Where the game logins of these tests come from. The portal's test clients
@@ -778,7 +779,7 @@ func TestGameLogin_LinkIsMailedOnALaterTry(t *testing.T) {
 	mailer := p.mailer.(*recordingMailer)
 	key := fmt.Sprintf("loginapproval:%d", id)
 	for range mailLimit {
-		p.rl.allow(key, mailLimit, mailWindow)
+		p.rl.Allow(key, mailLimit, mailWindow)
 	}
 	tryGameLogin(t, game, "zezima", "hunter22!", awayAddr)
 	p.mailWG.Wait()
@@ -788,7 +789,7 @@ func TestGameLogin_LinkIsMailedOnALaterTry(t *testing.T) {
 	if mailed, _ := s.LoginApprovalMailed(t.Context(), id, awayNet); mailed {
 		t.Fatal("marked as mailed though nothing went out")
 	}
-	p.rl = newRateLimiter()
+	p.rl = ratelimit.New()
 	tryGameLogin(t, game, "zezima", "hunter22!", awayAddr)
 	p.mailWG.Wait()
 	if mailer.count() != 1 || !strings.Contains(mailer.last(t).Body, "approve-login?token=") {
@@ -812,7 +813,7 @@ func TestGameLogin_MailHasItsOwnLimit(t *testing.T) {
 	seedVerifiedAccountWithCharacter(t, s, "a@example.com", "zezima")
 	mailer := p.mailer.(*recordingMailer)
 	for range mailLimit {
-		p.rl.allow("mail:a@example.com", mailLimit, mailWindow)
+		p.rl.Allow("mail:a@example.com", mailLimit, mailWindow)
 	}
 	tryGameLogin(t, game, "zezima", "hunter22!", awayAddr)
 	p.mailWG.Wait()

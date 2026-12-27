@@ -48,7 +48,7 @@ func (p *portal) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.allow("register:"+p.clientIP(r), registerLimit, registerWindow) {
+	if !p.rl.Allow("register:"+p.clientIP(r), registerLimit, registerWindow) {
 		http.Error(w, "too many registrations from this address — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -141,7 +141,7 @@ func (p *portal) mailAsync(send func(ctx context.Context) error) {
 // changed. The password typed into the second form is never applied.
 // Limited an address like every other portal mail.
 func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAccount) error {
-	if !p.rl.allow("mail:"+acct.Email, mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
 		return nil
 	}
 	if !acct.EmailVerified {
@@ -170,7 +170,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	throttled := func() {
 		http.Error(w, "too many login attempts — try again later", http.StatusTooManyRequests)
 	}
-	if !p.rl.allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
+	if !p.rl.Allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
 		throttled()
 		return
 	}
@@ -351,13 +351,13 @@ func (p *portal) handleResendForm(w http.ResponseWriter, r *http.Request) {
 // resend button for a visitor who cannot log in yet (handleLogin refuses
 // an unverified address). Same reply whatever the address is.
 func (p *portal) handleResendPublic(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
 	if acct, err := p.store.AccountByEmail(r.Context(), r.FormValue("email")); err == nil && !acct.EmailVerified {
 		p.mailAsync(func(ctx context.Context) error {
-			if !p.rl.allow("mail:"+acct.Email, mailLimit, mailWindow) {
+			if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
 				return nil
 			}
 			return p.sendVerificationEmail(ctx, acct)
@@ -372,7 +372,7 @@ func (p *portal) handleResendVerification(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/dashboard?msg=Your+email+is+already+verified", http.StatusFound)
 		return
 	}
-	if !p.rl.allow("mail:"+acct.Email, mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -410,7 +410,7 @@ func (p *portal) handleForgotForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}

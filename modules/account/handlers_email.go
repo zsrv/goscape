@@ -98,7 +98,7 @@ func (p *portal) ownerConfirms(w http.ResponseWriter, r *http.Request, fail func
 func (p *portal) handleSettingsEmail(w http.ResponseWriter, r *http.Request) {
 	acct := ctxAccount(r)
 	fail := func(msg string) { p.renderSettings(w, r, msg, "") }
-	if !p.rl.allow(fmt.Sprintf("emailchange:%d", acct.ID), emailChangeLimit, emailChangeWindow) {
+	if !p.rl.Allow(fmt.Sprintf("emailchange:%d", acct.ID), emailChangeLimit, emailChangeWindow) {
 		http.Error(w, "too many address changes requested — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -151,7 +151,7 @@ func (p *portal) sendEmailChangeMails(ctx context.Context, accountID int64, oldE
 	if err := p.mailer.Send(oldEmail, "A change of your goscape email address was requested", notice); err != nil {
 		p.log.Warn("email change notice not sent", slog.Int64("account", accountID), slog.Any("err", err))
 	}
-	if !p.rl.allow("mail:"+newEmail, mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+newEmail, mailLimit, mailWindow) {
 		return nil
 	}
 	// An address that already has an account gets no link: opening it

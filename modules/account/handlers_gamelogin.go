@@ -54,7 +54,7 @@ func (p *portal) notifyLoginApproval(n approvalNotice) {
 		// that one anybody can use up from the forgot-password form, and a
 		// player whose mail is held back cannot approve their own login.
 		// This one takes the password to use up.
-		if !p.rl.allow(fmt.Sprintf("loginapproval:%d", n.AccountID), mailLimit, mailWindow) {
+		if !p.rl.Allow(fmt.Sprintf("loginapproval:%d", n.AccountID), mailLimit, mailWindow) {
 			return nil
 		}
 		head := fmt.Sprintf("Somebody logged in to the game as %s with your password, from a place this account has not been approved for.\r\n\r\n"+
