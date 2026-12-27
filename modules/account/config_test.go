@@ -3,6 +3,7 @@ package account
 
 import (
 	"flag"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,8 +34,8 @@ func TestConfig_Defaults(t *testing.T) {
 	if c.Session.IdleTTL != 168*time.Hour || c.Session.AbsoluteTTL != 720*time.Hour {
 		t.Errorf("session defaults: %+v", c.Session)
 	}
-	if got := c.Gate.Providers; len(got) != 1 || got[0] != "discord" {
-		t.Errorf("Gate.Providers = %v, want [discord]", got)
+	if got := c.Gate.Providers; !slices.Equal(got, []string{"email", "discord"}) {
+		t.Errorf("Gate.Providers = %v, want [email discord]", got)
 	}
 	if c.SMTP.Port != 587 {
 		t.Errorf("SMTP.Port = %d, want 587", c.SMTP.Port)
@@ -77,6 +78,8 @@ func TestConfig_ValidateEnabled(t *testing.T) {
 		{"argon2 parallelism too high", func(c *Config) { c.Argon2.Parallelism = 256 }, "argon2"},
 		{"bad idle ttl", func(c *Config) { c.Session.IdleTTL = 0 }, "session"},
 		{"idle > absolute", func(c *Config) { c.Session.IdleTTL = 1000 * time.Hour }, "session"},
+		{"throwaway-mail entry that is an address", func(c *Config) { c.DisposableEmail.Extra = []string{"a@example.com"} }, "disposable_email.extra"},
+		{"throwaway-mail exception in upper case", func(c *Config) { c.DisposableEmail.Allow = []string{"Example.com"} }, "disposable_email.allow"},
 		{"unknown gate provider", func(c *Config) { c.Gate.Providers = []string{"myspace"} }, "gate.providers"},
 	}
 	for _, tc := range cases {

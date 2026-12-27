@@ -33,7 +33,7 @@ func TestDashboard(t *testing.T) {
 		t.Fatalf("dashboard: %v %d", err, resp.StatusCode)
 	}
 	body := readBody(t, resp)
-	for _, want := range []string{"zezima", "a@example.com", "not eligible"} {
+	for _, want := range []string{"zezima", "a@example.com", "/characters/new"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard missing %q", want)
 		}
@@ -42,6 +42,7 @@ func TestDashboard(t *testing.T) {
 
 func TestCharacterCreation_GateAndLimit(t *testing.T) {
 	p, s, srv, client, id, raw := authedPortal(t)
+	p.cfg.Gate.Providers = []string{gateDiscord}
 	form := func(name string) url.Values {
 		return url.Values{"name": {name}, "csrf": {csrfToken(raw)}}
 	}
