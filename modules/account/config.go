@@ -79,7 +79,10 @@ type Config struct {
 	Deletion DeletionConfig `yaml:"deletion"`
 	// Website names the game website that shares the portal's login. See
 	// site.go.
-	Website   WebsiteConfig   `yaml:"website"`
+	Website WebsiteConfig `yaml:"website"`
+	// OIDC names the software that logs people in with their portal account
+	// through OpenID Connect. See oidc.go.
+	OIDC      OIDCConfig      `yaml:"oidc"`
 	Argon2    Argon2Config    `yaml:"argon2"`
 	Session   SessionConfig   `yaml:"session"`
 	SMTP      SMTPConfig      `yaml:"smtp"`
@@ -217,7 +220,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
 
 	f.StringVar(&c.Session.CookieDomain, "account.session-cookie-domain", "", "Domain of the portal's session cookie: its own host or a parent of it. A parent domain lets the game website's server on a sibling host see the session. Empty: the portal's host alone.")
-	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, disposable_email, smtp
+	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, disposable_email, oidc, smtp
 	// credentials, providers.discord.* — lists and secrets follow the
 	// ondemand.pub_pem precedent.
 	c.Gate.Providers = []string{gateEmail, gateDiscord}
@@ -282,6 +285,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateSharedLogin(); err != nil {
+		return err
+	}
+	if err := c.validateOIDC(); err != nil {
 		return err
 	}
 	if err := c.DisposableEmail.validate(); err != nil {

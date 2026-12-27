@@ -126,6 +126,29 @@ they must be plain scalars**: a value containing `: `, or leading `{`/`[`/`*`/`&
 `!`/`%`/`@`, will corrupt the file. Random hex or base64url tokens are safe. The
 same applies to the PostgreSQL password, which is substituted into the DSN.
 
+**Other software can log people in with their portal account** (a forum, a wiki),
+through OpenID Connect. Put the key that signs the logins and each client's
+secret into a Secret, and list the clients in the values:
+
+```bash
+openssl genrsa -out signing-key.pem 2048
+kubectl create secret generic goscape-oidc \
+  --from-file=signing-key.pem \
+  --from-literal=client-forum="$(openssl rand -hex 32)"
+```
+
+```yaml
+goscape:
+  account:
+    oidc:
+      existingSecret: goscape-oidc
+      clients:
+        - id: forum
+          name: The Forum
+          redirectUris: ["https://forum.example.com/auth/oidc/callback"]
+          email: true
+```
+
 **Set `goscape.account.trustedProxies` when the portal is behind an Ingress.**
 Every connection then reaches the portal from the ingress controller, and the
 portal's per-address limits (registrations, logins, mail) would be one bucket

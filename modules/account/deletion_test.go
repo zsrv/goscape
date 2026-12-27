@@ -126,6 +126,15 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	if err := s.PutMailCode(ctx, id, "123456", now.Add(24*365*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.PutOIDCGrant(ctx, id, "forum", "openid", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateOIDCCode(ctx, "code", oidcCode{AccountID: id, ClientID: "forum", AuthTime: now, ExpiresAt: now.Add(24 * 365 * time.Hour)}, now); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.RedeemOIDCCode(ctx, "code", &oidcCode{AccountID: id, ClientID: "forum"}, "token", now, now.Add(24*365*time.Hour)); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
 	if err := s.AppendAudit(ctx, id, "identity.link", accountTarget(id), "discord:"+discordID+"; ip="+address); err != nil {
 		t.Fatal(err)
 	}

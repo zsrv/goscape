@@ -71,7 +71,22 @@ func seedLiveAndExpired(t *testing.T, db *gamedb.DB, cfg Config, now time.Time) 
 	unused := now.Add(-cfg.Retention.KnownNetworks)
 	exec(known, "in use", unused.Add(before), unused.Add(after))
 	exec(known, "unused", unused.Add(before), unused.Add(before))
+	mailCode := `INSERT INTO portal_mail_code (account_id, code_hash, expires_at) VALUES (?, ?, ?)`
+	exec(mailCode, 1, "live", now.Add(after))
+	exec(mailCode, 2, "over", now.Add(before))
+
+	// A used code is kept until what it gave out is over too.
+	oidcCode := `INSERT INTO portal_oidc_code (code_hash, account_id, client_id, redirect_uri, scope, nonce, code_challenge, auth_time, expires_at)
+		VALUES (?, 1, 'c', 'r', 's', '', '', ?, ?)`
+	exec(oidcCode, "over, token not", now, now.Add(-oidcTokenTTL+after))
+	exec(oidcCode, "over", now, now.Add(-oidcTokenTTL+before))
+	oidcToken := `INSERT INTO portal_oidc_token (token_hash, account_id, client_id, scope, code_hash, expires_at) VALUES (?, 1, 'c', 's', 'x', ?)`
+	exec(oidcToken, "live", now.Add(after))
+	exec(oidcToken, "over", now.Add(before))
 	return map[string]string{
+		"portal_mail_code":       "live",
+		"portal_oidc_code":       "over, token not",
+		"portal_oidc_token":      "live",
 		"portal_session":         "live",
 		"portal_token":           "live|used, not over",
 		"portal_email_change":    "live",
@@ -91,6 +106,7 @@ func rowsLeft(t *testing.T, db *gamedb.DB) map[string]string {
 	got := map[string]string{}
 	for table, column := range map[string]string{
 		"portal_session": "token_hash", "portal_token": "token_hash", "portal_email_change": "token_hash",
+		"portal_mail_code": "code_hash", "portal_oidc_code": "code_hash", "portal_oidc_token": "token_hash",
 		"portal_login_approval": "network", "portal_login_throttle": "scope", "portal_trusted_network": "network",
 		"portal_audit_log": "action", "portal_known_network": "network",
 		"portal_account": "email",
@@ -138,7 +154,8 @@ func TestDeleteExpired(t *testing.T) {
 			t.Errorf("no end set: left in %s: %s, want %s", table, left, both)
 		}
 	}
-	if want := map[string]int64{"portal_session": 2, "portal_token": 2, "portal_email_change": 1, "portal_login_approval": 1, "portal_login_throttle": 2}; !maps.Equal(gone, want) {
+	if want := map[string]int64{"portal_session": 2, "portal_token": 2, "portal_email_change": 1, "portal_login_approval": 1, "portal_login_throttle": 2,
+		"portal_mail_code": 1, "portal_oidc_code": 1, "portal_oidc_token": 1}; !maps.Equal(gone, want) {
 		t.Errorf("reported %v, want %v", gone, want)
 	}
 
