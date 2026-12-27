@@ -2,52 +2,12 @@ package account
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
-)
 
-func TestClientIPFrom(t *testing.T) {
-	trusted, err := parseTrustedProxies([]string{"10.0.0.0/8", " ", "fd00::/8"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name    string
-		trusted bool
-		peer    string
-		xff     []string
-		want    string
-	}{
-		{"no proxies configured: the header is ignored", false, "10.0.0.1:4000", []string{"203.0.113.9"}, "10.0.0.1"},
-		{"peer is not a trusted proxy: the header is ignored", true, "198.51.100.7:4000", []string{"203.0.113.9"}, "198.51.100.7"},
-		{"one trusted proxy", true, "10.0.0.1:4000", []string{"203.0.113.9"}, "203.0.113.9"},
-		{"the client's own entries are to the left and do not count", true, "10.0.0.1:4000", []string{"1.2.3.4, 203.0.113.9"}, "203.0.113.9"},
-		{"two trusted proxies in a chain", true, "10.0.0.1:4000", []string{"203.0.113.9, 10.0.0.2"}, "203.0.113.9"},
-		{"several header lines read as one list", true, "10.0.0.1:4000", []string{"1.2.3.4", "203.0.113.9"}, "203.0.113.9"},
-		{"no header from a trusted proxy: the peer", true, "10.0.0.1:4000", nil, "10.0.0.1"},
-		{"only trusted hops: the peer", true, "10.0.0.1:4000", []string{"10.0.0.3, 10.0.0.2"}, "10.0.0.1"},
-		{"a hop that is no address ends the walk at the peer", true, "10.0.0.1:4000", []string{"203.0.113.9, nonsense"}, "10.0.0.1"},
-		{"an IPv4-mapped peer is the IPv4 address", true, "[::ffff:10.0.0.1]:4000", []string{"203.0.113.9"}, "203.0.113.9"},
-		{"IPv6", true, "[fd00::1]:4000", []string{"2001:db8::5"}, "2001:db8::5"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequest(http.MethodGet, "/", nil)
-			r.RemoteAddr = tc.peer
-			for _, v := range tc.xff {
-				r.Header.Add("X-Forwarded-For", v)
-			}
-			pfx := trusted
-			if !tc.trusted {
-				pfx = nil
-			}
-			if got := clientIPFrom(r, pfx); got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
+	"github.com/zsrv/goscape/pkg/clientip"
+)
 
 func TestConfig_TrustedProxiesMustBeCIDRs(t *testing.T) {
 	cfg := defaultConfig(t)
@@ -68,7 +28,7 @@ func TestConfig_TrustedProxiesMustBeCIDRs(t *testing.T) {
 // an address) used to be one bucket for the whole site there.
 func TestRegisterLimit_IsPerClientBehindAProxy(t *testing.T) {
 	p, _ := newTestPortal(t)
-	p.trustedProxies, _ = parseTrustedProxies([]string{"127.0.0.0/8", "::1/128"})
+	p.trustedProxies, _ = clientip.ParseTrustedProxies([]string{"127.0.0.0/8", "::1/128"})
 	srv, c := portalClient(t, p)
 
 	register := func(client, email string) int {

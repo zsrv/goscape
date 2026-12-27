@@ -240,7 +240,7 @@ func TestLogin_TwoFactor_WrongCodesAreLimited(t *testing.T) {
 
 	// A right code clears the count: four wrong, one right, four wrong
 	// again is not a lockout.
-	p.rl.forget(twoFactorLimitKey(id))
+	p.rl.Forget(twoFactorLimitKey(id))
 	for round := range 2 {
 		_, c3 := portalClient(t, p)
 		passwordStep(t, c3, srv.URL, "a@example.com")
