@@ -40,6 +40,7 @@ message AuthEnvelope {
     LogoutEvent logout = 101;
     LoginFailedEvent login_failed = 102;
     RestrictionEvent restriction = 103;
+    AccountDeletedEvent account_deleted = 104;
   }
 }
 
@@ -54,6 +55,21 @@ message LoginEvent {
   string software_id = 13;
   // uid is the raw client login-protocol UID (random.dat identifier).
   int32 uid = 27;
+
+  // Three facts about the portal account that owns the character, worked out
+  // by the account service as of this login. They stand in for what they are
+  // taken from: neither the email address nor the Discord id is sent. With
+  // auth_mode: local there is no such account, and none of them is set.
+
+  // account_age_days is how many whole days ago the portal account was
+  // registered. Unset: not known.
+  optional uint32 account_age_days = 28;
+  // disposable_email is true when the account's address is at a provider of
+  // throwaway mailboxes, by the account service's list.
+  bool disposable_email = 29;
+  // discord_age_days is how many whole days ago the Discord account linked to
+  // the portal account was made. Unset: none is linked, or not known.
+  optional uint32 discord_age_days = 30;
 }
 
 // LogoutEvent is a player leaving the world. The world emits it when it
@@ -159,4 +175,23 @@ message RestrictionEvent {
   // staff_account_id is the game account of the staff member's character,
   // or 0 when the name the world sent belongs to no account.
   int64 staff_account_id = 4;
+}
+
+// AccountDeletedEvent says that the character the envelope's account_id names
+// is gone: its owner had their account deleted, with everything the game
+// server kept about them. Whoever keeps these event records is asked to erase
+// what they hold about the character: addresses, device ids, chat.
+//
+// It is sent more than once, about daily for 30 days, because an event can be
+// lost and because records of the character can arrive after the first one.
+// Erasing a second time must therefore do no harm. No character of that name
+// or id will exist again.
+//
+// The deletion belongs to no world or profile, so the envelope's world_id is 0
+// and its profile is empty; its revision is the login service's own. Its
+// portal_account_id is 0: the owner's account is no longer on record.
+message AccountDeletedEvent {
+  // deleted_unix_ms is when the account was deleted, in milliseconds since the
+  // Unix epoch.
+  int64 deleted_unix_ms = 1;
 }

@@ -38,7 +38,7 @@ const (
 	// login is on record as waiting for the owner, who has been told.
 	VerifyResult_VERIFY_RESULT_ADDRESS_UNCONFIRMED VerifyResult = 6
 	// The password was right, but the character has a staff level and its
-	// account has no two-factor login (account.two_factor.staff_required).
+	// account has no two-factor login with an app (account.two_factor.staff_required).
 	// The account's other characters are not affected.
 	VerifyResult_VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR VerifyResult = 7
 )
@@ -162,6 +162,13 @@ type VerifyGameLoginResponse struct {
 	Result          VerifyResult           `protobuf:"varint,1,opt,name=result,proto3,enum=account.v1.VerifyResult" json:"result,omitempty"`
 	GameAccountId   int64                  `protobuf:"varint,2,opt,name=game_account_id,json=gameAccountId,proto3" json:"game_account_id,omitempty"` // goscape `account` row for this character
 	PortalAccountId int64                  `protobuf:"varint,3,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
+	// What the login event may say about the account besides who it is
+	// (events.v1.LoginEvent has the same three). They are worked out here so
+	// that the address and the Discord id themselves never leave the account
+	// service. Only with VERIFY_RESULT_OK.
+	AccountAgeDays  *uint32 `protobuf:"varint,4,opt,name=account_age_days,json=accountAgeDays,proto3,oneof" json:"account_age_days,omitempty"`
+	DisposableEmail bool    `protobuf:"varint,5,opt,name=disposable_email,json=disposableEmail,proto3" json:"disposable_email,omitempty"`
+	DiscordAgeDays  *uint32 `protobuf:"varint,6,opt,name=discord_age_days,json=discordAgeDays,proto3,oneof" json:"discord_age_days,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -213,6 +220,27 @@ func (x *VerifyGameLoginResponse) GetGameAccountId() int64 {
 func (x *VerifyGameLoginResponse) GetPortalAccountId() int64 {
 	if x != nil {
 		return x.PortalAccountId
+	}
+	return 0
+}
+
+func (x *VerifyGameLoginResponse) GetAccountAgeDays() uint32 {
+	if x != nil && x.AccountAgeDays != nil {
+		return *x.AccountAgeDays
+	}
+	return 0
+}
+
+func (x *VerifyGameLoginResponse) GetDisposableEmail() bool {
+	if x != nil {
+		return x.DisposableEmail
+	}
+	return false
+}
+
+func (x *VerifyGameLoginResponse) GetDiscordAgeDays() uint32 {
+	if x != nil && x.DiscordAgeDays != nil {
+		return *x.DiscordAgeDays
 	}
 	return 0
 }
@@ -993,11 +1021,16 @@ const file_account_account_proto_rawDesc = "" +
 	"\x16VerifyGameLoginRequest\x12%\n" +
 	"\x0echaracter_name\x18\x01 \x01(\tR\rcharacterName\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12%\n" +
-	"\x0eremote_address\x18\x03 \x01(\tR\rremoteAddress\"\x9f\x01\n" +
+	"\x0eremote_address\x18\x03 \x01(\tR\rremoteAddress\"\xd2\x02\n" +
 	"\x17VerifyGameLoginResponse\x120\n" +
 	"\x06result\x18\x01 \x01(\x0e2\x18.account.v1.VerifyResultR\x06result\x12&\n" +
 	"\x0fgame_account_id\x18\x02 \x01(\x03R\rgameAccountId\x12*\n" +
-	"\x11portal_account_id\x18\x03 \x01(\x03R\x0fportalAccountId\"\x9e\x01\n" +
+	"\x11portal_account_id\x18\x03 \x01(\x03R\x0fportalAccountId\x12-\n" +
+	"\x10account_age_days\x18\x04 \x01(\rH\x00R\x0eaccountAgeDays\x88\x01\x01\x12)\n" +
+	"\x10disposable_email\x18\x05 \x01(\bR\x0fdisposableEmail\x12-\n" +
+	"\x10discord_age_days\x18\x06 \x01(\rH\x01R\x0ediscordAgeDays\x88\x01\x01B\x13\n" +
+	"\x11_account_age_daysB\x13\n" +
+	"\x11_discord_age_days\"\x9e\x01\n" +
 	"\x0eAccountSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -1143,6 +1176,7 @@ func file_account_account_proto_init() {
 	if File_account_account_proto != nil {
 		return
 	}
+	file_account_account_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

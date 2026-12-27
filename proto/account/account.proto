@@ -39,7 +39,7 @@ enum VerifyResult {
   // login is on record as waiting for the owner, who has been told.
   VERIFY_RESULT_ADDRESS_UNCONFIRMED = 6;
   // The password was right, but the character has a staff level and its
-  // account has no two-factor login (account.two_factor.staff_required).
+  // account has no two-factor login with an app (account.two_factor.staff_required).
   // The account's other characters are not affected.
   VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR = 7;
 }
@@ -57,6 +57,13 @@ message VerifyGameLoginResponse {
   VerifyResult result = 1;
   int64 game_account_id = 2; // goscape `account` row for this character
   int64 portal_account_id = 3;
+  // What the login event may say about the account besides who it is
+  // (events.v1.LoginEvent has the same three). They are worked out here so
+  // that the address and the Discord id themselves never leave the account
+  // service. Only with VERIFY_RESULT_OK.
+  optional uint32 account_age_days = 4;
+  bool disposable_email = 5;
+  optional uint32 discord_age_days = 6;
 }
 
 message AccountSummary {
