@@ -181,6 +181,7 @@ type apiAccount struct {
 	ID            int64  `json:"id"`
 	Email         string `json:"email"`
 	EmailVerified bool   `json:"email_verified"`
+	DisplayName   string `json:"display_name"`
 	TwoFactor     bool   `json:"two_factor"`
 	Admin         bool   `json:"admin"`
 	CreatedAt     string `json:"created_at"`
@@ -235,9 +236,14 @@ func (p *portal) handleAPISession(w http.ResponseWriter, r *http.Request) {
 			fail("admin group", err)
 			return
 		}
+		_, name, err := p.nameChoices(r.Context(), acct.ID)
+		if err != nil {
+			fail("display name", err)
+			return
+		}
 		out.Authenticated = true
 		out.Account = &apiAccount{
-			ID: acct.ID, Email: acct.Email, EmailVerified: acct.EmailVerified,
+			ID: acct.ID, Email: acct.Email, EmailVerified: acct.EmailVerified, DisplayName: name,
 			TwoFactor: twoFactor, Admin: admin, CreatedAt: apiTime(acct.CreatedAt),
 		}
 		for _, c := range chars {

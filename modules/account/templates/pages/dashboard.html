@@ -10,6 +10,9 @@
 </form>
 {{end}}</p>
 
+{{if .Data.DisplayName}}<p>You go by <strong>{{.Data.DisplayName}}</strong> on this site. <a href="/settings/password">Change</a></p>
+{{else if .Data.Characters}}<p>You have not picked the name you go by on this site. <a href="/settings/password">Pick one</a></p>{{end}}
+
 {{if .Data.StaffHeld}}
 <p class="flash error">{{range $i, $name := .Data.StaffHeld}}{{if $i}}, {{end}}<strong>{{$name}}</strong>{{end}}: a staff character can log in to the game only while two-factor login is on for its account. <a href="/settings/2fa">Turn it on</a>. Your other characters are not affected.</p>
 {{end}}
