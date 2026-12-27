@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
@@ -37,25 +38,29 @@ import (
 // stamped before the field existed, which is correct for the deployments that
 // have one login server per revision.
 //
-// portalAccountID is the portal account that owns the character, as the
-// account service returned it with auth_mode: account; 0 with auth_mode:
-// local, where there is none.
-func emitLogin(accountID, portalAccountID int64, worldID int32, worldRevision uint32, profile, ip string, uid int32) {
+// owner is the account service's answer with auth_mode: account: the portal
+// account that owns the character, and what the event says about it. nil with
+// auth_mode: local, where there is none.
+func emitLogin(accountID int64, owner *accountpb.VerifyGameLoginResponse, worldID int32, worldRevision uint32, profile, ip string, uid int32) {
 	if worldRevision == 0 {
 		worldRevision = revision.Expected
+	}
+	login := &eventspb.LoginEvent{Ip: ip, Uid: uid}
+	if owner != nil {
+		login.AccountAgeDays = owner.AccountAgeDays
+		login.DisposableEmail = owner.DisposableEmail
+		login.DiscordAgeDays = owner.DiscordAgeDays
 	}
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
 		SchemaVersion:   1,
 		EventId:         uuid.New().String(),
 		Ts:              timestamppb.Now(),
 		AccountId:       accountID,
-		PortalAccountId: portalAccountID,
+		PortalAccountId: owner.GetPortalAccountId(),
 		WorldId:         worldID,
 		Revision:        worldRevision,
 		Profile:         profile,
-		Payload: &eventspb.AuthEnvelope_Login{
-			Login: &eventspb.LoginEvent{Ip: ip, Uid: uid},
-		},
+		Payload:         &eventspb.AuthEnvelope_Login{Login: login},
 	})
 }
 
@@ -156,6 +161,25 @@ func (h *handler) emitRestriction(ctx context.Context, kind moderationKind, staf
 				UntilUnixMs:    until.UnixMilli(),
 				StaffAccountId: staffID,
 			},
+		},
+	})
+}
+
+// emitAccountDeleted says that a character is gone because its owner's account
+// was deleted. As with a restriction, no world or profile is behind it, so the
+// envelope carries world 0, an empty profile, and this binary's revision; the
+// owner is no longer on record.
+func emitAccountDeleted(accountID int64, deletedAt time.Time) {
+	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
+		SchemaVersion: 1,
+		EventId:       uuid.New().String(),
+		Ts:            timestamppb.Now(),
+		AccountId:     accountID,
+		WorldId:       0,
+		Revision:      revision.Expected,
+		Profile:       "",
+		Payload: &eventspb.AuthEnvelope_AccountDeleted{
+			AccountDeleted: &eventspb.AccountDeletedEvent{DeletedUnixMs: deletedAt.UnixMilli()},
 		},
 	})
 }

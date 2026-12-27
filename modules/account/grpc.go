@@ -201,9 +201,34 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 		via = "" // the owner knows of this place, having approved it
 	}
 	h.guard.seen(ctx, acct.ID, req.RemoteAddress, via)
-	return &accountpb.VerifyGameLoginResponse{
+	resp := &accountpb.VerifyGameLoginResponse{
 		Result:          accountpb.VerifyResult_VERIFY_RESULT_OK,
 		GameAccountId:   ch.GameAccountID,
 		PortalAccountId: acct.ID,
-	}, nil
+	}
+	h.ownerFacts(ctx, acct, resp)
+	return resp, nil
 }
+
+// ownerFacts adds what the login event says about the account (see
+// VerifyGameLoginResponse). A login does not fail over it.
+func (h *grpcHandler) ownerFacts(ctx context.Context, acct *PortalAccount, resp *accountpb.VerifyGameLoginResponse) {
+	now := time.Now()
+	resp.AccountAgeDays = new(wholeDays(now.Sub(acct.CreatedAt)))
+	resp.DisposableEmail = h.cfg.DisposableEmail.disposable(acct.Email)
+	ids, err := h.store.IdentitiesByAccount(ctx, acct.ID)
+	if err != nil {
+		h.log.Warn("linked identities not read for the login event", slog.Int64("account", acct.ID), slog.Any("err", err))
+		return
+	}
+	for _, id := range ids {
+		if id.Provider != "discord" || id.RevokedAt.Valid {
+			continue
+		}
+		if made, ok := discordMadeAt(id.ProviderUserID); ok {
+			resp.DiscordAgeDays = new(wholeDays(now.Sub(made)))
+		}
+	}
+}
+
+func wholeDays(d time.Duration) uint32 { return uint32(max(0, d/(24*time.Hour))) }

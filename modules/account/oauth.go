@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -102,4 +103,14 @@ func (d *discordClient) identify(ctx context.Context, accessToken string) (strin
 		return "", "", fmt.Errorf("identify: bad payload (%v)", err)
 	}
 	return payload.ID, payload.Username, nil
+}
+
+// discordMadeAt says when a Discord account was made: its id is a snowflake,
+// which starts with the time in milliseconds since the start of 2015.
+func discordMadeAt(id string) (time.Time, bool) {
+	n, err := strconv.ParseUint(id, 10, 64)
+	if err != nil || n>>22 == 0 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(int64(n>>22) + 1420070400000).UTC(), true
 }
