@@ -22,6 +22,9 @@ type accountRow struct {
 	MutedUntil    sql.NullTime
 	LogoutTime    sql.NullTime
 	HasLoginRow   bool
+	// Deleted: the portal account that owned the character was deleted. The
+	// row is what is left of it; see deleted.go.
+	Deleted bool
 }
 
 // accountRowScanner is the common subset of *sql.Row used by
@@ -36,7 +39,7 @@ type accountRowScanner interface {
 // as accountByUsername's query.
 func scanAccountRow(row accountRowScanner) (*accountRow, error) {
 	r := &accountRow{}
-	var hasLoginRow int
+	var hasLoginRow, deleted int
 	err := row.Scan(
 		&r.ID,
 		&r.Username,
@@ -49,6 +52,7 @@ func scanAccountRow(row accountRowScanner) (*accountRow, error) {
 		&r.LoggedIn,
 		&r.NodeID,
 		&hasLoginRow,
+		&deleted,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -57,6 +61,7 @@ func scanAccountRow(row accountRowScanner) (*accountRow, error) {
 		return nil, err
 	}
 	r.HasLoginRow = hasLoginRow == 1
+	r.Deleted = deleted == 1
 	return r, nil
 }
 
@@ -66,7 +71,8 @@ SELECT a.id, a.username, a.password, a.staff_mod_level, a.members,
        a.banned_until, a.muted_until, a.logout_time,
        COALESCE(al.logged_in, 0),
        COALESCE(al.node_id, 0),
-       CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row
+       CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row,
+       CASE WHEN a.deleted_at IS NOT NULL THEN 1 ELSE 0 END as deleted
 FROM account a
 LEFT JOIN account_login al ON al.account_id = a.id AND al.profile = ?
 WHERE a.username = ?`
@@ -87,7 +93,8 @@ SELECT a.id, a.username, a.password, a.staff_mod_level, a.members,
        a.banned_until, a.muted_until, a.logout_time,
        COALESCE(al.logged_in, 0),
        COALESCE(al.node_id, 0),
-       CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row
+       CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row,
+       CASE WHEN a.deleted_at IS NOT NULL THEN 1 ELSE 0 END as deleted
 FROM account a
 LEFT JOIN account_login al ON al.account_id = a.id AND al.profile = ?
 WHERE a.id = ?`

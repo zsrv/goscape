@@ -204,6 +204,8 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("POST /settings/email/cancel", p.authed(p.handleSettingsEmailCancel))
 	mux.HandleFunc("POST /settings/sessions/end", p.authed(p.handleSessionEnd))
 	mux.HandleFunc("POST /settings/sessions/end-others", p.authed(p.handleSessionEndOthers))
+	mux.HandleFunc("POST /settings/delete", p.authed(p.handleSettingsDelete))
+	mux.HandleFunc("POST /settings/delete/cancel", p.authed(p.handleSettingsDeleteCancel))
 	mux.HandleFunc("GET /confirm-email", p.public(p.handleConfirmEmailForm))
 	mux.HandleFunc("POST /confirm-email", p.publicForm(p.handleConfirmEmail))
 	mux.HandleFunc("GET /login/2fa", p.public(p.handleLogin2FAForm))
@@ -283,6 +285,17 @@ func (p *portal) routes() http.Handler {
 				return "", err
 			}
 			return "", p.store.DeleteAccountSessions(r.Context(), target.ID)
+		})))
+	// For an owner who cannot log in to do it: the same wait, the same mails.
+	mux.HandleFunc("POST /admin/accounts/{id}/delete", p.admin(p.adminAction("account.delete_request",
+		func(r *http.Request, target *PortalAccount) (string, error) {
+			_, err := p.scheduleDeletion(r.Context(), target)
+			return "by an admin", err
+		})))
+	mux.HandleFunc("POST /admin/accounts/{id}/delete/cancel", p.admin(p.adminAction("account.delete_cancel",
+		func(r *http.Request, target *PortalAccount) (string, error) {
+			_, err := p.store.CancelDeletion(r.Context(), target.ID)
+			return "by an admin", err
 		})))
 	mux.HandleFunc("POST /admin/accounts/{id}/resend-verification", p.admin(p.adminAction("account.resend_verification",
 		func(r *http.Request, target *PortalAccount) (string, error) {

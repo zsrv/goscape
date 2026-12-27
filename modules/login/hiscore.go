@@ -27,7 +27,7 @@ import (
 // the logout response before awaiting this), so a hiscore failure never blocks
 // logout.
 func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, save []byte, profile string) error {
-	if account == nil {
+	if account == nil || account.Deleted {
 		return nil
 	}
 	if account.StaffModLevel > 1 {

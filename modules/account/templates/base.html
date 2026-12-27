@@ -29,3 +29,11 @@
 </main>
 </body>
 </html>{{end}}
+
+{{define "deletion"}}<div class="flash error">
+<p>This account will be deleted on <strong>{{.Data.DeletionDue}}</strong>, with its characters. Until then you can keep it:</p>
+<form method="post" action="/settings/delete/cancel">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button type="submit">Keep my account</button>
+</form>
+</div>{{end}}

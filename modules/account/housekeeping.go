@@ -64,9 +64,10 @@ func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (m
 	return gone, errors.Join(errs...)
 }
 
-// housekeeping deletes what has run out, now and then every so often, until
-// ctx ends. Several account services on one database may all do it.
-func housekeeping(ctx context.Context, store *Store, cfg Config, log *slog.Logger, every time.Duration) {
+// housekeeping deletes what has run out, and then does the rest it is given,
+// now and then every so often, until ctx ends. Several account services on
+// one database may all do it.
+func housekeeping(ctx context.Context, store *Store, cfg Config, log *slog.Logger, every time.Duration, rest ...func(context.Context)) {
 	tick := time.Tick(every)
 	for {
 		gone, err := store.DeleteExpired(ctx, cfg, time.Now())
@@ -75,6 +76,9 @@ func housekeeping(ctx context.Context, store *Store, cfg Config, log *slog.Logge
 		}
 		if len(gone) > 0 {
 			log.Debug("expired rows deleted", slog.Any("rows", gone))
+		}
+		for _, do := range rest {
+			do(ctx)
 		}
 		select {
 		case <-ctx.Done():
