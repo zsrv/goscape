@@ -69,6 +69,8 @@ type Config struct {
 	// GameLogin holds game logins from a network the account's owner has
 	// not approved: the second factor of a game login. See gameaddress.go.
 	GameLogin GameLoginConfig `yaml:"game_login"`
+	// Retention says how long records without an end of their own are kept.
+	Retention RetentionConfig `yaml:"retention"`
 	// Website names the game website that shares the portal's login. See
 	// site.go.
 	Website   WebsiteConfig   `yaml:"website"`
@@ -84,6 +86,33 @@ type Config struct {
 // identity whose provider is listed here). Empty = manual approval only.
 type GateConfig struct {
 	Providers []string `yaml:"providers"` // YAML-only (list)
+}
+
+// RetentionConfig says how long the records are kept that nothing else ends.
+// 0 keeps them for good. See housekeeping.go.
+type RetentionConfig struct {
+	// AuditLog is how long a row of the audit log is kept. The login
+	// service's rows (bans and mutes given in the game) are in the same log.
+	AuditLog time.Duration `yaml:"audit_log"`
+	// KnownNetworks is how long a network an account has logged in from is
+	// remembered after the last login from it.
+	KnownNetworks time.Duration `yaml:"known_networks"`
+}
+
+// minRetention is the shortest time records can be kept: anything below it
+// is a slip of the unit, and what it deletes does not come back.
+const minRetention = 24 * time.Hour
+
+func (c RetentionConfig) validate() error {
+	for _, r := range []struct {
+		name string
+		d    time.Duration
+	}{{"audit_log", c.AuditLog}, {"known_networks", c.KnownNetworks}} {
+		if r.d != 0 && r.d < minRetention {
+			return fmt.Errorf("account: retention.%s must be 0 (keep for good) or at least %v, got %v", r.name, minRetention, r.d)
+		}
+	}
+	return nil
 }
 
 // Argon2Config parameterizes argon2id password hashing (RFC 9106).
@@ -168,6 +197,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.GameLogin.ConfirmNewAddress, "account.game-login-confirm-new-address", ConfirmTwoFactor, "Whose game logins from a network the account has not approved are refused until its owner approves them: \"off\" (nobody's), \"two_factor\" (accounts with two-factor login; approved on the website) or \"all\" (every account; those without two-factor login approve by a mailed link, which needs smtp.host).")
 	f.DurationVar(&c.GameLogin.TrustTTL, "account.game-login-trust-ttl", 90*24*time.Hour, "How long an approved network stays approved without a game login from it. 0: it does not lapse.")
 	f.DurationVar(&c.GameLogin.ApprovalTTL, "account.game-login-approval-ttl", time.Hour, "How long a refused game login can be approved for.")
+	f.DurationVar(&c.Retention.AuditLog, "account.retention-audit-log", 365*24*time.Hour, "How long a row of the audit log is kept. 0: for good.")
+	f.DurationVar(&c.Retention.KnownNetworks, "account.retention-known-networks", 180*24*time.Hour, "How long a network an account has logged in from is remembered after the last login from it. 0: for good.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
@@ -229,6 +260,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.GameLogin.validate(c.SMTP.Host); err != nil {
+		return err
+	}
+	if err := c.Retention.validate(); err != nil {
 		return err
 	}
 	if err := c.validateSharedLogin(); err != nil {
