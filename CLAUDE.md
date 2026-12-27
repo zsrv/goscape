@@ -184,7 +184,7 @@ Website sessions are rows (`portal_session`), listed and ended by their owner un
 
 A portal table whose rows run out belongs in `DeleteExpired` (`modules/account/housekeeping.go`), which runs at start and hourly. Its condition must be the one the table's readers use, so that deleting a row never changes an answer. The audit log and the known networks have no such condition; their end is the operator's (`account.retention`).
 
-Deleting an account (`modules/account/deletion.go`, `Store.DeleteAccount`) removes the `portal_account` row, so a new portal table must reference it `ON DELETE CASCADE`; `TestAccountDeletion_Flow` reads the whole database afterwards and fails on anything personal that is left, so give its account a row in the new table. What stays, by decision (2026-12-27): the characters' game `account` rows (names reserved, bans on record, `deleted_at` set), a hash of each linked identity, and the audit log's rows without details. Saves belong to `modules/login`, which goes by `deleted_at` (`deleted.go`); the account module never touches a save file.
+Deleting an account (`modules/account/deletion.go`, `Store.DeleteAccount`) removes the `portal_account` row, so a new portal table must reference it `ON DELETE CASCADE`; `TestAccountDeletion_Flow` reads the whole database afterwards and fails on anything personal that is left, so give its account a row in the new table. What stays, by decision (2026-12-27): the characters' game `account` rows (names reserved, bans on record, `deleted_at` set), a hash of each linked identity, and the audit log's rows without details. Saves belong to `modules/login`, which goes by `deleted_at` (`deleted.go`); the account module never touches a save file. The same sweep announces each deleted character on the auth topic (`AuthEnvelope.account_deleted`), again daily for 30 days, so that whoever keeps the event records can erase theirs; a consumer has to bear the repetition.
 
 A player's departure is the world's to report, although a login is the login service's:
 `AuthEnvelope.logout` is emitted by `modules/world/logout_event.go` from `removePlayerOnTick`, once per
@@ -199,6 +199,8 @@ An item that reaches the ground because its owner died enters the world through
 the wealth event of whoever picks the item up (`ItemPickedUpEvent.dropped_on_death`). A new
 opcode that drops what a player carries on their death must use it too. `StakeLostEvent` is
 the third way wealth changes hands, beside trades and pickups.
+
+A login event says three things about the owner's portal account (`LoginEvent.account_age_days`, `disposable_email`, `discord_age_days`), worked out by the account service (`ownerFacts`). They are there so that the address and the Discord id never have to be in an event: add a fact, not the data it comes from.
 
 Three event kinds are goscape's own operational records, not gameplay:
 `WorldEnvelope.script_error` (every script the engine could not finish, from
