@@ -85,7 +85,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production
 
 #############
 # Variables #
@@ -192,6 +192,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-networkpolicy
 	$(MAKE) helm-test-internal-grpc
 	$(MAKE) helm-test-admin-pprof
+	$(MAKE) helm-test-production
 
 # The profiler shows what the process holds in memory, so it is opt-in: a
 # default render must not turn it on, the value must reach the config when it
@@ -219,6 +220,24 @@ helm-test-admin-pprof: ## the profiler is off unless asked for, in every deploym
 			echo "    FAIL: $$mode renders with pprof on and the admin listener off"; \
 			exit 1; \
 		fi; \
+	done
+
+# With production mode off every player who logs in is a developer, and off is
+# the engine's own default: a chart that forgets to say so hands that to
+# whoever can reach the world.
+helm-test-production: ## production mode is on unless switched off, wherever a world runs
+	@set -e; \
+	for mode in single-binary world; do \
+		case $$mode in \
+		world) addr="--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005";; \
+		*) addr="";; \
+		esac; \
+		echo "  $$mode: default render runs in production mode"; \
+		helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml $$addr \
+			| grep -A12 '^ *world:$$' | grep -q '^ *node_production: true$$'; \
+		echo "  $$mode: goscape.node.production=false reaches the config"; \
+		helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml \
+			$$addr --set goscape.node.production=false | grep -A12 '^ *world:$$' | grep -q '^ *node_production: false$$'; \
 	done
 
 # The probes hit the admin container port, which the NetworkPolicy deliberately
