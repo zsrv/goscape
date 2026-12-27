@@ -258,6 +258,7 @@ type AuthEnvelope struct {
 	//	*AuthEnvelope_Logout
 	//	*AuthEnvelope_LoginFailed
 	//	*AuthEnvelope_Restriction
+	//	*AuthEnvelope_AccountDeleted
 	Payload       isAuthEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -392,6 +393,15 @@ func (x *AuthEnvelope) GetRestriction() *RestrictionEvent {
 	return nil
 }
 
+func (x *AuthEnvelope) GetAccountDeleted() *AccountDeletedEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*AuthEnvelope_AccountDeleted); ok {
+			return x.AccountDeleted
+		}
+	}
+	return nil
+}
+
 type isAuthEnvelope_Payload interface {
 	isAuthEnvelope_Payload()
 }
@@ -412,6 +422,10 @@ type AuthEnvelope_Restriction struct {
 	Restriction *RestrictionEvent `protobuf:"bytes,103,opt,name=restriction,proto3,oneof"`
 }
 
+type AuthEnvelope_AccountDeleted struct {
+	AccountDeleted *AccountDeletedEvent `protobuf:"bytes,104,opt,name=account_deleted,json=accountDeleted,proto3,oneof"`
+}
+
 func (*AuthEnvelope_Login) isAuthEnvelope_Payload() {}
 
 func (*AuthEnvelope_Logout) isAuthEnvelope_Payload() {}
@@ -419,6 +433,8 @@ func (*AuthEnvelope_Logout) isAuthEnvelope_Payload() {}
 func (*AuthEnvelope_LoginFailed) isAuthEnvelope_Payload() {}
 
 func (*AuthEnvelope_Restriction) isAuthEnvelope_Payload() {}
+
+func (*AuthEnvelope_AccountDeleted) isAuthEnvelope_Payload() {}
 
 type LoginEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -429,9 +445,18 @@ type LoginEvent struct {
 	Locale      string `protobuf:"bytes,12,opt,name=locale,proto3" json:"locale,omitempty"`
 	SoftwareId  string `protobuf:"bytes,13,opt,name=software_id,json=softwareId,proto3" json:"software_id,omitempty"`
 	// uid is the raw client login-protocol UID (random.dat identifier).
-	Uid           int32 `protobuf:"varint,27,opt,name=uid,proto3" json:"uid,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Uid int32 `protobuf:"varint,27,opt,name=uid,proto3" json:"uid,omitempty"`
+	// account_age_days is how many whole days ago the portal account was
+	// registered. Unset: not known.
+	AccountAgeDays *uint32 `protobuf:"varint,28,opt,name=account_age_days,json=accountAgeDays,proto3,oneof" json:"account_age_days,omitempty"`
+	// disposable_email is true when the account's address is at a provider of
+	// throwaway mailboxes, by the account service's list.
+	DisposableEmail bool `protobuf:"varint,29,opt,name=disposable_email,json=disposableEmail,proto3" json:"disposable_email,omitempty"`
+	// discord_age_days is how many whole days ago the Discord account linked to
+	// the portal account was made. Unset: none is linked, or not known.
+	DiscordAgeDays *uint32 `protobuf:"varint,30,opt,name=discord_age_days,json=discordAgeDays,proto3,oneof" json:"discord_age_days,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LoginEvent) Reset() {
@@ -502,6 +527,27 @@ func (x *LoginEvent) GetSoftwareId() string {
 func (x *LoginEvent) GetUid() int32 {
 	if x != nil {
 		return x.Uid
+	}
+	return 0
+}
+
+func (x *LoginEvent) GetAccountAgeDays() uint32 {
+	if x != nil && x.AccountAgeDays != nil {
+		return *x.AccountAgeDays
+	}
+	return 0
+}
+
+func (x *LoginEvent) GetDisposableEmail() bool {
+	if x != nil {
+		return x.DisposableEmail
+	}
+	return false
+}
+
+func (x *LoginEvent) GetDiscordAgeDays() uint32 {
+	if x != nil && x.DiscordAgeDays != nil {
+		return *x.DiscordAgeDays
 	}
 	return 0
 }
@@ -728,11 +774,70 @@ func (x *RestrictionEvent) GetStaffAccountId() int64 {
 	return 0
 }
 
+// AccountDeletedEvent says that the character the envelope's account_id names
+// is gone: its owner had their account deleted, with everything the game
+// server kept about them. Whoever keeps these event records is asked to erase
+// what they hold about the character: addresses, device ids, chat.
+//
+// It is sent more than once, about daily for 30 days, because an event can be
+// lost and because records of the character can arrive after the first one.
+// Erasing a second time must therefore do no harm. No character of that name
+// or id will exist again.
+//
+// The deletion belongs to no world or profile, so the envelope's world_id is 0
+// and its profile is empty; its revision is the login service's own. Its
+// portal_account_id is 0: the owner's account is no longer on record.
+type AccountDeletedEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// deleted_unix_ms is when the account was deleted, in milliseconds since the
+	// Unix epoch.
+	DeletedUnixMs int64 `protobuf:"varint,1,opt,name=deleted_unix_ms,json=deletedUnixMs,proto3" json:"deleted_unix_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountDeletedEvent) Reset() {
+	*x = AccountDeletedEvent{}
+	mi := &file_events_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountDeletedEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountDeletedEvent) ProtoMessage() {}
+
+func (x *AccountDeletedEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountDeletedEvent.ProtoReflect.Descriptor instead.
+func (*AccountDeletedEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_auth_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AccountDeletedEvent) GetDeletedUnixMs() int64 {
+	if x != nil {
+		return x.DeletedUnixMs
+	}
+	return 0
+}
+
 var File_events_v1_auth_proto protoreflect.FileDescriptor
 
 const file_events_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x14events/v1/auth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x04\n" +
+	"\x14events/v1/auth.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd2\x04\n" +
 	"\fAuthEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -746,8 +851,9 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\x05login\x18d \x01(\v2\x15.events.v1.LoginEventH\x00R\x05login\x120\n" +
 	"\x06logout\x18e \x01(\v2\x16.events.v1.LogoutEventH\x00R\x06logout\x12@\n" +
 	"\flogin_failed\x18f \x01(\v2\x1b.events.v1.LoginFailedEventH\x00R\vloginFailed\x12?\n" +
-	"\vrestriction\x18g \x01(\v2\x1b.events.v1.RestrictionEventH\x00R\vrestrictionB\t\n" +
-	"\apayload\"\xb3\x01\n" +
+	"\vrestriction\x18g \x01(\v2\x1b.events.v1.RestrictionEventH\x00R\vrestriction\x12I\n" +
+	"\x0faccount_deleted\x18h \x01(\v2\x1e.events.v1.AccountDeletedEventH\x00R\x0eaccountDeletedB\t\n" +
+	"\apayload\"\xe6\x02\n" +
 	"\n" +
 	"LoginEvent\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12!\n" +
@@ -757,7 +863,12 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\x06locale\x18\f \x01(\tR\x06locale\x12\x1f\n" +
 	"\vsoftware_id\x18\r \x01(\tR\n" +
 	"softwareId\x12\x10\n" +
-	"\x03uid\x18\x1b \x01(\x05R\x03uidJ\x04\b\x02\x10\n" +
+	"\x03uid\x18\x1b \x01(\x05R\x03uid\x12-\n" +
+	"\x10account_age_days\x18\x1c \x01(\rH\x00R\x0eaccountAgeDays\x88\x01\x01\x12)\n" +
+	"\x10disposable_email\x18\x1d \x01(\bR\x0fdisposableEmail\x12-\n" +
+	"\x10discord_age_days\x18\x1e \x01(\rH\x01R\x0ediscordAgeDays\x88\x01\x01B\x13\n" +
+	"\x11_account_age_daysB\x13\n" +
+	"\x11_discord_age_daysJ\x04\b\x02\x10\n" +
 	"J\x04\b\x0e\x10\x1b\"\xa8\x02\n" +
 	"\vLogoutEvent\x125\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1d.events.v1.LogoutEvent.ReasonR\x06reason\x12'\n" +
@@ -795,7 +906,9 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\f\n" +
 	"\bKIND_BAN\x10\x01\x12\r\n" +
-	"\tKIND_MUTE\x10\x02B&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
+	"\tKIND_MUTE\x10\x02\"=\n" +
+	"\x13AccountDeletedEvent\x12&\n" +
+	"\x0fdeleted_unix_ms\x18\x01 \x01(\x03R\rdeletedUnixMsB&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
 
 var (
 	file_events_v1_auth_proto_rawDescOnce sync.Once
@@ -810,7 +923,7 @@ func file_events_v1_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_events_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_events_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_events_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_events_v1_auth_proto_goTypes = []any{
 	(LogoutEvent_Reason)(0),       // 0: events.v1.LogoutEvent.Reason
 	(LoginFailedEvent_Reason)(0),  // 1: events.v1.LoginFailedEvent.Reason
@@ -820,22 +933,24 @@ var file_events_v1_auth_proto_goTypes = []any{
 	(*LogoutEvent)(nil),           // 5: events.v1.LogoutEvent
 	(*LoginFailedEvent)(nil),      // 6: events.v1.LoginFailedEvent
 	(*RestrictionEvent)(nil),      // 7: events.v1.RestrictionEvent
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(*AccountDeletedEvent)(nil),   // 8: events.v1.AccountDeletedEvent
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
 }
 var file_events_v1_auth_proto_depIdxs = []int32{
-	8, // 0: events.v1.AuthEnvelope.ts:type_name -> google.protobuf.Timestamp
+	9, // 0: events.v1.AuthEnvelope.ts:type_name -> google.protobuf.Timestamp
 	4, // 1: events.v1.AuthEnvelope.login:type_name -> events.v1.LoginEvent
 	5, // 2: events.v1.AuthEnvelope.logout:type_name -> events.v1.LogoutEvent
 	6, // 3: events.v1.AuthEnvelope.login_failed:type_name -> events.v1.LoginFailedEvent
 	7, // 4: events.v1.AuthEnvelope.restriction:type_name -> events.v1.RestrictionEvent
-	0, // 5: events.v1.LogoutEvent.reason:type_name -> events.v1.LogoutEvent.Reason
-	1, // 6: events.v1.LoginFailedEvent.reason:type_name -> events.v1.LoginFailedEvent.Reason
-	2, // 7: events.v1.RestrictionEvent.kind:type_name -> events.v1.RestrictionEvent.Kind
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	8, // 5: events.v1.AuthEnvelope.account_deleted:type_name -> events.v1.AccountDeletedEvent
+	0, // 6: events.v1.LogoutEvent.reason:type_name -> events.v1.LogoutEvent.Reason
+	1, // 7: events.v1.LoginFailedEvent.reason:type_name -> events.v1.LoginFailedEvent.Reason
+	2, // 8: events.v1.RestrictionEvent.kind:type_name -> events.v1.RestrictionEvent.Kind
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_auth_proto_init() }
@@ -848,14 +963,16 @@ func file_events_v1_auth_proto_init() {
 		(*AuthEnvelope_Logout)(nil),
 		(*AuthEnvelope_LoginFailed)(nil),
 		(*AuthEnvelope_Restriction)(nil),
+		(*AuthEnvelope_AccountDeleted)(nil),
 	}
+	file_events_v1_auth_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_auth_proto_rawDesc), len(file_events_v1_auth_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

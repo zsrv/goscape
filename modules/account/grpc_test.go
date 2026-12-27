@@ -3,7 +3,9 @@ package account
 import (
 	"context"
 	"net"
+	"strconv"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -82,6 +84,28 @@ func TestVerifyGameLogin(t *testing.T) {
 	if resp.Result != accountpb.VerifyResult_VERIFY_RESULT_OK ||
 		resp.PortalAccountId != portalID || resp.GameAccountId == 0 {
 		t.Fatalf("ok path: %+v", resp)
+	}
+	// What the login event will say of the account.
+	if resp.AccountAgeDays == nil || *resp.AccountAgeDays != 0 || resp.DisposableEmail || resp.DiscordAgeDays != nil {
+		t.Errorf("facts of a new account: %v", resp)
+	}
+	if _, err := s.db.ExecContext(ctx, s.db.Rebind(`UPDATE portal_account SET created_at = ?, email = ? WHERE id = ?`),
+		time.Now().UTC().Add(-50*time.Hour), "a@mailinator.com", portalID); err != nil {
+		t.Fatal(err)
+	}
+	made := time.Now().Add(-10*24*time.Hour - time.Minute)
+	if err := s.LinkIdentity(ctx, portalID, "discord", strconv.FormatInt((made.UnixMilli()-1420070400000)<<22, 10), "someone"); err != nil {
+		t.Fatal(err)
+	}
+	resp = verify("zezima", "hunter22!")
+	if resp.GetAccountAgeDays() != 2 || !resp.DisposableEmail || resp.GetDiscordAgeDays() != 10 {
+		t.Errorf("facts: %v, want an account of 2 days with a throwaway address and a Discord account of 10", resp)
+	}
+	if err := s.RevokeIdentity(ctx, portalID, "discord"); err != nil {
+		t.Fatal(err)
+	}
+	if resp = verify("zezima", "hunter22!"); resp.DiscordAgeDays != nil {
+		t.Errorf("a revoked link still counts: %v", resp)
 	}
 	// Unknown character.
 	if r := verify("ghost", "hunter22!"); r.Result != accountpb.VerifyResult_VERIFY_RESULT_INVALID_CREDENTIALS {

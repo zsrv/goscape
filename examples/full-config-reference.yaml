@@ -603,8 +603,10 @@ account:
   # characters' saves and hiscores. What stays: the characters' names, so that
   # nobody else is given them, bans and mutes, a hash of a linked Discord
   # account, so that it cannot vouch for another account here, and the audit
-  # log's rows without their details. Backups and event records that were
-  # already sent to Kafka are not reached.
+  # log's rows without their details. Backups are not reached. Event records
+  # that were already sent to Kafka (telemetry) are not either: for those, each
+  # deleted character is announced there (AuthEnvelope.account_deleted), again
+  # every day for 30 days, and whatever keeps the records has to act on it.
   deletion:
     # How long after the request the account is deleted: at least 24h, or 0 to
     # offer no deletion. CLI: --account.deletion-wait (default: 720h, 30 days)

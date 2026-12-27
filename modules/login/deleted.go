@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"time"
@@ -24,6 +25,41 @@ import (
 // afterwards.
 
 const deletedSweepEvery = time.Hour
+
+// The event records of a deleted character are not here but wherever they were
+// sent, so it is announced there (eventspb.AccountDeletedEvent). Not once: an
+// event can be lost, and records of the character can still arrive after it.
+const (
+	deletedAnnounceEvery = 24 * time.Hour
+	deletedAnnounceFor   = 30 * 24 * time.Hour
+)
+
+// deletionNotices is which deleted characters this process has announced
+// lately, and when.
+type deletionNotices map[int64]time.Time
+
+// send announces the characters whose turn it is.
+func (n deletionNotices) send(ctx context.Context, db *gamedb.DB, now time.Time) error {
+	maps.DeleteFunc(n, func(_ int64, last time.Time) bool { return now.Sub(last) >= deletedAnnounceEvery })
+	rows, err := db.QueryContext(ctx, db.Rebind(`SELECT id, deleted_at FROM account WHERE deleted_at > ?`), now.Add(-deletedAnnounceFor).UTC())
+	if err != nil {
+		return fmt.Errorf("deleted characters: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			return fmt.Errorf("deleted characters: %w", err)
+		}
+		if _, ok := n[id]; ok {
+			continue
+		}
+		n[id] = now
+		emitAccountDeleted(id, at)
+	}
+	return rows.Err()
+}
 
 // deleteSaves deletes the save files of deleted characters under savePath, of
 // every profile, and returns how many files went.
@@ -80,10 +116,15 @@ func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, erro
 	return gone, errors.Join(errs...)
 }
 
-// sweepDeleted runs deleteSaves now and then every so often, until ctx ends.
+// sweepDeleted runs deleteSaves and announces the deleted characters, now and
+// then every so often, until ctx ends.
 func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog.Logger, every time.Duration) {
 	tick := time.Tick(every)
+	notices := deletionNotices{}
 	for {
+		if err := notices.send(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn("deleted characters not announced", slog.Any("err", err))
+		}
 		gone, err := deleteSaves(ctx, db, savePath)
 		if err != nil && ctx.Err() == nil {
 			log.Warn("saves of deleted characters", slog.Any("err", err))
