@@ -24,6 +24,13 @@
 {{if .Data.TwoFactor}}<form class="inline" method="post" action="/admin/accounts/{{.Data.Acct.ID}}/reset-2fa">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Turn two-factor login off</button>
 </form>{{end}}
+{{if .Data.DeletionDue}}<form class="inline" method="post" action="/admin/accounts/{{.Data.Acct.ID}}/delete/cancel">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Stop the deletion</button>
+</form>
+<p class="error">This account will be deleted on <b>{{.Data.DeletionDue}}</b>.</p>
+{{else if .Data.CanDelete}}<form class="inline" method="post" action="/admin/accounts/{{.Data.Acct.ID}}/delete">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Delete account (after the wait)</button>
+</form>{{end}}
 
 <h2>Linked identities</h2>
 <table><tr><th>Provider</th><th>User id</th><th>Name</th><th>State</th><th></th></tr>

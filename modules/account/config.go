@@ -71,6 +71,8 @@ type Config struct {
 	GameLogin GameLoginConfig `yaml:"game_login"`
 	// Retention says how long records without an end of their own are kept.
 	Retention RetentionConfig `yaml:"retention"`
+	// Deletion says whether owners can delete their account. See deletion.go.
+	Deletion DeletionConfig `yaml:"deletion"`
 	// Website names the game website that shares the portal's login. See
 	// site.go.
 	Website   WebsiteConfig   `yaml:"website"`
@@ -199,6 +201,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.GameLogin.ApprovalTTL, "account.game-login-approval-ttl", time.Hour, "How long a refused game login can be approved for.")
 	f.DurationVar(&c.Retention.AuditLog, "account.retention-audit-log", 365*24*time.Hour, "How long a row of the audit log is kept. 0: for good.")
 	f.DurationVar(&c.Retention.KnownNetworks, "account.retention-known-networks", 180*24*time.Hour, "How long a network an account has logged in from is remembered after the last login from it. 0: for good.")
+	f.DurationVar(&c.Deletion.Wait, "account.deletion-wait", 30*24*time.Hour, "How long after its owner asked for it an account is deleted; until then the owner can take it back. 0: accounts cannot be deleted.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
@@ -263,6 +266,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Retention.validate(); err != nil {
+		return err
+	}
+	if err := c.Deletion.validate(); err != nil {
 		return err
 	}
 	if err := c.validateSharedLogin(); err != nil {

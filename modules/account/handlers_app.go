@@ -73,6 +73,9 @@ func (p *portal) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrIdentityTaken):
 		http.Redirect(w, r, "/dashboard?msg=That+Discord+account+is+already+linked+to+a+different+account", http.StatusFound)
 		return
+	case errors.Is(err, ErrIdentityBurned):
+		http.Redirect(w, r, "/dashboard?msg="+url.QueryEscape("That Discord account belonged to an account here that was deleted, and cannot be linked again. An admin can release it."), http.StatusFound)
+		return
 	case errors.Is(err, ErrAlreadyLinked):
 		http.Redirect(w, r, "/dashboard?msg=Your+account+already+has+a+linked+Discord", http.StatusFound)
 		return
@@ -95,6 +98,7 @@ type dashboardData struct {
 	CharacterLimit    int
 	DiscordConfigured bool
 	GameLogins        gameLoginsData
+	DeletionDue       string // when the account is deleted, "" when nobody asked
 }
 
 func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +128,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		CharacterLimit:    p.cfg.CharacterLimit,
 		DiscordConfigured: p.disc.configured(),
 		GameLogins:        p.gameLogins(r.Context(), acct.ID),
+		DeletionDue:       p.deletionDue(r.Context(), acct.ID),
 	})
 }
 
