@@ -29,6 +29,7 @@ left implied.
 | `ondemand` HTTP | 8080 | Public — serves the game cache |
 | `hiscore` HTTP | 8082 | Public — read-only JSON, coarse rate limit |
 | `account` portal HTTP | 8081 | Public when enabled — the player portal |
+| `website` HTTP | 8084 | Public when enabled — the game's website, read-only |
 | `login` gRPC | 2004 | **Internal only** |
 | `friends` gRPC | 2005 | **Internal only** |
 | `account` gRPC | 2006 | **Internal only** |
@@ -99,6 +100,12 @@ in `Management` mode; see the chart README for what each does and does not cover
   connection's peer address for the client's. Behind a reverse proxy that is the
   proxy for every visitor, and the per-address limits (registrations, logins,
   mail) become one bucket for the whole site: list the proxy there.
+- **`account.session.cookie_domain`** hands the portal's session cookie to every
+  site under that domain. That is how the website sees who is logged in; it also
+  means that whoever runs any site there can act as the people who visit it. Set
+  it only on a domain whose sites are all yours.
+- **`website.trusted_proxies` is empty by default**, with the same consequence for
+  the website's limit on requests as `account.trusted_proxies` above.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`

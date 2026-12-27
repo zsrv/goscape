@@ -102,6 +102,8 @@ goscape:
     accountHTTP: 8081
     # -- account AccountService gRPC container port
     accountGRPC: 2006
+    # -- game website HTTP container port (8083 is admin.port)
+    websiteHTTP: 8084
   node:
     # -- World id (World / SingleBinary modes)
     id: 1
@@ -186,6 +188,13 @@ goscape:
     # verification/reset email links and as the OAuth redirect base, so it must
     # be the address players actually reach — required when enabled.
     publicUrl: ""
+    # -- Domain the portal's session cookie is set for (sets
+    # account.session.cookie_domain): the parent of the portal's and the
+    # website's host names, for example example.com. It is what lets the
+    # website see who is logged in; required when goscape.website.enabled and
+    # the portal run together. Every site under the domain is sent the cookie,
+    # so all of them have to be yours.
+    cookieDomain: ""
     # -- Maximum characters per portal account
     characterLimit: 5
     # (No key for account.friends_server_addresses: the chart points it at
@@ -239,6 +248,29 @@ goscape:
     # charge, accounts are created there, not on first game login). Leave false
     # to keep the standalone login behaviour and run the portal alongside it.
     gameLogin: false
+  website:
+    # -- Run the game website: news, hiscores, players online. SingleBinary or
+    # Management, like the portal, since it reads the central database.
+    enabled: false
+    # -- Address people reach the website under: a scheme and a host, no
+    # trailing slash — required when enabled. With goscape.account.enabled the
+    # portal is told to send people back here after they log in or out.
+    publicUrl: ""
+    # -- Name of the site
+    title: goscape
+    # -- Where "Play now" leads. Empty leaves the link out.
+    playUrl: ""
+    # -- Reverse proxies in front of the website, as CIDRs (sets
+    # website.trusted_proxies). Behind an Ingress list the controller's pods, or
+    # all visitors share one limit on requests; see account.trustedProxies.
+    trustedProxies: []
+    # -- The news, file name to Markdown text. A name is a date and an address
+    # (2026-12-27-new-world.md); the text starts with the title ("# A new
+    # world"). They are mounted from a ConfigMap of their own, so a change
+    # shows up on the site within about a minute, without a restart.
+    news: {}
+    # -- Mount an existing ConfigMap with the news instead of goscape.website.news
+    existingNewsConfigMap: ""
 
 # Workload knobs for SingleBinary mode
 singleBinary:
@@ -391,6 +423,15 @@ ingress:
 # the portal is a browser-facing web app on its own hostname, which must match
 # goscape.account.publicUrl.
 accountIngress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+# Ingress for the game website, on its own host name (that of
+# goscape.website.publicUrl)
+websiteIngress:
   enabled: false
   className: ""
   annotations: {}

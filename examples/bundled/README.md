@@ -17,9 +17,9 @@ bash examples/bundled/scripts/fake-login.sh            # trigger one login (need
 ```
 
 `goscape.yaml` here is a minimal preset (ondemand / login / friends / world /
-hiscore). It runs `target: all`, which also covers the `account` module, but the
-portal stays off because `account.enable` defaults to false — enable it by adding
-an `account:` block with a `public_url`. For the
+hiscore). It runs `target: all`, which also covers the `account` and `website`
+modules, but both stay off because their `enable` defaults to false — enable one by
+adding its block (`account:`, `website:`) with a `public_url`. For the
 full set of options — every key at its default, with descriptions — see
 `examples/full-config-reference.yaml`. Verify a config without starting the server:
 

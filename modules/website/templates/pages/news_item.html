@@ -1,0 +1,9 @@
+{{define "title"}}{{.Data.Title}}{{end}}
+{{define "content"}}
+<article class="item">
+<h1>{{.Data.Title}}</h1>
+<p class="date"><time datetime="{{isoday .Data.Date}}">{{day .Data.Date}}</time></p>
+{{.Data.Body}}
+</article>
+<p><a href="/news">All news</a></p>
+{{end}}
