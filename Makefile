@@ -14,6 +14,14 @@ GO_VERSION         := 1.27.5
 # changes only when the code or the vulnerability database does.
 GOVULNCHECK_VERSION := v1.11.0
 
+# What `make api-lint` and `make api-breaking` run. CI has the same versions,
+# as released binaries (.github/workflows/api.yml); set VACUUM or OASDIFF to a
+# binary to save the first run from building them.
+VACUUM_VERSION     := v0.44.0
+OASDIFF_VERSION    := v1.46.0
+VACUUM             ?= go run github.com/daveshanley/vacuum@$(VACUUM_VERSION)
+OASDIFF            ?= go run github.com/oasdiff/oasdiff@$(OASDIFF_VERSION)
+
 IMAGE_TAG          ?= $(shell ./tools/image-tag)
 GIT_REVISION       := $(shell git rev-parse --short HEAD)
 GIT_BRANCH         := $(shell git rev-parse --abbrev-ref HEAD)
@@ -614,6 +622,22 @@ dev-k3d-down:
 .PHONY: vulncheck
 vulncheck: ## scan for known vulnerabilities the code can reach
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+# The OpenAPI documents (modules/*/openapi.yaml). That a document says what the
+# code does is for each module's openapi_test.go; these two are about the
+# document itself: that it is written the way all of ours are, and that it does
+# not take away what software already relies on. API_BASE is what to compare
+# with: by default this revision's branch as GitHub has it.
+API_REVISION := $(shell sed -n 's/^const Expected = //p' pkg/io/protocol/revision/revision.go)
+API_BASE     ?= $(shell git for-each-ref --count=1 --format='%(refname:short)' 'refs/remotes/origin/rev-$(API_REVISION)*')
+
+.PHONY: api-lint
+api-lint: ## hold the API documents to tools/apicheck/ruleset.yaml
+	tools/apicheck/lint.sh $(VACUUM)
+
+.PHONY: api-breaking
+api-breaking: ## fail on a change to an API that breaks its users
+	tools/apicheck/breaking.sh $(API_BASE) $(OASDIFF)
 
 # Snyk is used to scan for vulnerabilities
 .PHONY: snyk

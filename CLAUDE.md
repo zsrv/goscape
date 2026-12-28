@@ -33,6 +33,10 @@ make images
 
 # Known vulnerabilities the code can reach (needs the network; CI runs it too)
 make vulncheck
+
+# The API documents (modules/*/openapi.yaml): our rules, and nothing broken
+make api-lint
+make api-breaking
 ```
 
 Workflows under `.github/workflows/` name every third-party action by full
@@ -85,7 +89,7 @@ What happened to an account is mailed to its owner (`modules/account/notices.go`
 
 A character with a staff level is refused while its account has no two-factor login with an app (`account.two_factor.staff_required`, on by default; `Store.StaffWithoutTwoFactor`): `VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR`, client byte 11, asked after the password and before the address gate. It is about that character alone: the account's others log in, and stay logged in, as before.
 
-The game website (`modules/website`, or another one) does not log anybody in: the portal owns the login and shares it (`modules/account/site.go`). `GET /api/v1/session` says whose session the browser has (contract `modules/account/openapi.yaml`, served at `GET /api/v1/openapi.yaml`; `openapi_test.go` holds every `/api/` route and every reply to it, as `modules/hiscore` does), `account.website.origins` names the origins that may read it from a browser and that `return_to` on `/login` and `/logout` may point at, and `account.session.cookie_domain` puts the session cookie on a parent domain so the website's own server is sent it. All three are off by default. Every redirect that takes its target from the request goes through `returnTarget` — never `http.Redirect` on a request value directly — and a page only ever echoes a `return_to` that passed it. The pages' `form-action` has to name those origins too (`contentSecurityPolicy`): Chromium holds the redirect after a form to it, and Go's test client does not, so a login that is stuck in every browser passes a test that only reads `Location`. This is the same-site half of "one login"; software on another site gets the other half, OpenID Connect.
+The game website (`modules/website`, or another one) does not log anybody in: the portal owns the login and shares it (`modules/account/site.go`). `GET /api/v1/session` says whose session the browser has (contract `modules/account/openapi.yaml`, served at `GET /api/v1/openapi.yaml`; `openapi_test.go` holds every `/api/` route and every reply to it, as `modules/hiscore` does), `account.website.origins` names the origins that may read it from a browser and that `returnTo` on `/login` and `/logout` may point at, and `account.session.cookie_domain` puts the session cookie on a parent domain so the website's own server is sent it. All three are off by default. Every redirect that takes its target from the request goes through `returnTarget` — never `http.Redirect` on a request value directly — and a page only ever echoes a `returnTo` that passed it. The pages' `form-action` has to name those origins too (`contentSecurityPolicy`): Chromium holds the redirect after a form to it, and Go's test client does not, so a login that is stuck in every browser passes a test that only reads `Location`. This is the same-site half of "one login"; software on another site gets the other half, OpenID Connect.
 
 The portal is an OpenID Connect provider for other software (`modules/account/oidc*.go`, `account.oidc.clients`, off without clients): authorization code flow with PKCE, RS256 ID tokens, opaque access tokens for userinfo only, no refresh tokens, no self-registration; standard library only. What must stay: a request whose client or `redirect_uri` is not registered to the letter is answered with a page and never a redirect; the ID token and userinfo say the same (`oidcClaims`); `sub` is the portal account's id; `groups` speaks of the character whose name the person goes by and of no other; ending an account's sessions (`DeleteAccountSessions…`) also ends its codes and tokens. After a form, people are sent to another site by a page that goes on by itself (`leave`), not by a redirect: Chromium holds every redirect that follows a form to the page's `form-action`, those of the other site included.
 
@@ -178,7 +182,7 @@ than by forking it.
 
 Creating characters needs somebody to vouch for the account (`modules/account/gate.go`, `gate.providers`): its verified email address (`email`, one account a mailbox, no throwaway providers) or a linked Discord account (`discord`); either is enough, both are on by default, and Discord is never required while `email` is listed. `creationGate` is the only place that decides it.
 
-The name an account goes by outside the game (`modules/account/displayname.go`, `portal_display_name`) is always one of its characters, picked by the owner: `account.display_name` in the session call, the header of the website, `preferred_username` for software that shares the login. Never let it be free text: that nobody else can carry a character's name is what the name is worth.
+The name an account goes by outside the game (`modules/account/displayname.go`, `portal_display_name`) is always one of its characters, picked by the owner: `account.displayName` in the session call, the header of the website, `preferred_username` for software that shares the login. Never let it be free text: that nobody else can carry a character's name is what the name is worth.
 
 Website sessions are rows (`portal_session`), listed and ended by their owner under Settings (`modules/account/handlers_sessions.go`). A form names a session by its row id, always together with the account (`DeleteSessionByID`); the token hash never reaches a page. Ending one is deliberately not a `gameSessions.end`: the password has not changed.
 
@@ -276,6 +280,17 @@ Each feature module lives under `modules/<name>/` and contains:
 **Website module** (`modules/website/`): server-rendered pages on `pkg/dskit/server`. It has no accounts, no forms of its own that change anything, and only reads the database; keep it that way. Who is logged in comes from the portal's session call (`portal.go`; the session cookie alone is passed on, and a portal that does not answer means a page for nobody, never an error). Ranks come from `modules/hiscore`'s store, so that the visibility rules exist once. News are Markdown files in `website.news_dir`, rendered by goldmark with raw HTML left out. `shared_login_test.go` runs the real portal and the real website side by side; it is what holds the two halves of the shared login together, since neither module imports the other outside that test.
 
 **Login / friends / account modules**: gRPC listeners. `account` runs two — the server-rendered portal over HTTP and `AccountService` over gRPC.
+
+### Our JSON APIs
+
+`modules/hiscore` and the `/api/` half of `modules/account` are written one way, and a new API follows it:
+
+- Its contract is an OpenAPI document beside the code, held to the code by an `openapi_test.go`. The document leaves objects open (no `additionalProperties: false`): a new field must not be a breaking change. The test is the one that is strict.
+- `tools/apicheck/ruleset.yaml` holds the rules every document meets (`make api-lint`). Our own are in `functions/apiStandard.js`, and `testdata/broken.yaml` breaks each: a new rule needs a line there, or the check fails.
+- `make api-breaking` fails on a change that breaks software written for an API. Add instead of changing. One that is meant needs a commit whose message has a paragraph beginning `BREAKING CHANGE:`. An enum that can grow is `x-extensible-enum`.
+- Names are in camelCase, enum values and error codes in CamelCase. (OAuth and OpenID Connect names are those of their standards.)
+- An error is written with `pkg/problem`: RFC 9457, a stable `code`, `retryable`. Name the code for what is wrong (`PlayerNotFound`), and say in `detail` what to do.
+- A character is named by its **public id and its name together** (`{id, name}`). The id is `account.public_id`: random, for good, kept when the character is deleted. The database gives it (trigger on SQLite, default on PostgreSQL), so code that creates characters leaves it alone. `account.id` never leaves goscape, and that includes what looks opaque, like a paging cursor.
 
 ### Binary I/O
 

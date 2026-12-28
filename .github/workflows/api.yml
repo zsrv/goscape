@@ -1,0 +1,52 @@
+# The OpenAPI documents of goscape's own APIs (modules/*/openapi.yaml): that
+# they are written the way all of ours are, and that a change does not break
+# software written for them. That a document says what the code does is for
+# the ordinary tests (openapi_test.go beside each).
+#
+# Both tools are fetched as the binaries their projects release, each held to
+# the checksum of the version named here; the Makefile has the same versions.
+name: api
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: ['rev-*']
+  pull_request:
+    branches: ['rev-*']
+
+jobs:
+  documents:
+    runs-on: ubuntu-latest
+    env:
+      VACUUM_URL: https://github.com/daveshanley/vacuum/releases/download/v0.44.0/vacuum_0.44.0_linux_x86_64.tar.gz
+      VACUUM_SHA256: b983d7e6f015b5e7fd51d9f4124a4ff223bf2ac62f24095f5833ab461a551abd
+      OASDIFF_URL: https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+      OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the earlier version is compared with
+      - name: Fetch vacuum and oasdiff
+        run: |
+          mkdir "$RUNNER_TEMP/apicheck"
+          cd "$RUNNER_TEMP/apicheck"
+          curl -fsSL --retry 3 -o vacuum.tar.gz "$VACUUM_URL"
+          curl -fsSL --retry 3 -o oasdiff.tar.gz "$OASDIFF_URL"
+          printf '%s  %s\n' "$VACUUM_SHA256" vacuum.tar.gz "$OASDIFF_SHA256" oasdiff.tar.gz | sha256sum --check --strict
+          tar -xzf vacuum.tar.gz vacuum
+          tar -xzf oasdiff.tar.gz oasdiff
+      - name: Rules
+        run: make api-lint VACUUM="$RUNNER_TEMP/apicheck/vacuum"
+      # Compared with what the branch was before the push, or with the branch
+      # a pull request is for.
+      - name: Breaking changes
+        if: always()
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: make api-breaking API_BASE="$BASE" OASDIFF="$RUNNER_TEMP/apicheck/oasdiff"
