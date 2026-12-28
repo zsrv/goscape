@@ -17,6 +17,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/openapitest"
 	"github.com/zsrv/goscape/pkg/problem"
 )
 
@@ -101,13 +102,13 @@ func problemCode(t *testing.T, w *httptest.ResponseRecorder) string {
 // Every route takes a token of its own environment, refuses any other, and
 // answers without one; the refusals are what the document says.
 func TestApps_EveryRoute(t *testing.T) {
-	doc := loadSpec(t)
+	doc := openapitest.Load(t, openAPISpec)
 	b := newBoth(t, func(c *Config) { c.BackstopRate = 0 })
 	b.exec(`UPDATE developer_grant SET per_minute = 100`)
 	id := insertAccount(t, b.db, "zezima", 0, nil)
 	insertHiscore(t, b.db, "hiscore_large", id, "main", 0, 1893, 130_344_310, testClock)
 	insertHiscore(t, b.db, "hiscore", id, "main", 1, 99, 130_344_310, testClock)
-	documented := doc.at(t, "paths")
+	documented := doc.At(t, "paths")
 	targets := map[string]string{"/v1/skills": "/v1/skills", "/v1/leaderboards/{skill}": "/v1/leaderboards/attack", "/v1/openapi.yaml": "/v1/openapi.yaml"}
 	for path := range documented {
 		for _, env := range apiaccess.Environments {
@@ -137,7 +138,7 @@ func TestApps_EveryRoute(t *testing.T) {
 					continue
 				}
 				if c.status >= 400 {
-					doc.validate(t, target, doc.responseSchema(t, path, c.status, problem.ContentType), decodeJSON(t, w.Body.Bytes()))
+					doc.Validate(t, target, doc.Response(t, path, c.status, problem.ContentType), openapitest.Decode(t, w.Body.Bytes()))
 					if w.Header().Get("WWW-Authenticate") == "" || w.Header().Get("Cache-Control") != "no-store" {
 						t.Errorf("GET %s %d: %v", target, c.status, w.Header())
 					}
