@@ -13,6 +13,10 @@ function getSchema() {
 
 const METHODS = ["get", "post", "put", "patch", "delete", "options", "head", "trace"];
 const PROBLEM = "application/problem+json";
+// Request headers that a standard of the web writes otherwise than we would.
+const STANDARD_HEADERS = ["Last-Event-ID"];
+// What a stream answers with: it goes on by itself, and has no pages.
+const STREAM = "text/event-stream";
 
 function runRule(doc) {
     const check = CHECKS[context.ruleAction.functionOptions.check];
@@ -252,7 +256,7 @@ const CHECKS = {
     parameterNames(doc, report) {
         parameters(doc, (p, where) => {
             if (p.in === "header") {
-                if (!/^[A-Z][a-z0-9]*(-[A-Z][a-z0-9]*)*$/.test(p.name)) {
+                if (!/^[A-Z][a-z0-9]*(-[A-Z][a-z0-9]*)*$/.test(p.name) && !STANDARD_HEADERS.includes(p.name)) {
                     report(where, "a header is written Like-This");
                 }
                 if (/^(Authorization|Accept|Content-Type)$/i.test(p.name)) {
@@ -275,7 +279,8 @@ const CHECKS = {
             const query = params.filter(p => p.in === "query").map(p => p.name);
             const pages = query.filter(n => /^(limit|offset|cursor|count)$/.test(n));
             const limit = params.find(p => p.name === "limit");
-            if (pages.length > 0 && !limit) {
+            const stream = ((deref(doc, (op.responses || {})["200"]).content) || {})[STREAM];
+            if (pages.length > 0 && !limit && !stream) {
                 report(name, "pages without a limit parameter");
             }
             if (limit) {

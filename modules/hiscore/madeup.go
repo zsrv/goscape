@@ -10,6 +10,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/objtype"
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // The test environment's players. They are made up here, are the same in
@@ -88,6 +89,43 @@ func madeUpValue(player, skill, level int) int64 {
 	return have + more*int64((player*37+skill*101)%100)/1000*10
 }
 
+// Tester is a made-up player as the other APIs' test environments need them:
+// the same who are on the boards here, with the levels they have there.
+type Tester struct {
+	ID, Name string
+	Levels   map[string]int // by skill, those that are on a board
+	Total    int
+}
+
+// Testers lists the made-up players.
+func Testers() []Tester {
+	out := make([]Tester, madeUpPlayers)
+	for i := range out {
+		n, levels := i+1, map[string]int{}
+		total := 0
+		for _, s := range Skills() {
+			level := madeUpLevel(madeUpAs(n), s.Type)
+			total += level
+			if level >= minBoardLevel {
+				levels[s.Name] = level
+			}
+		}
+		out[i] = Tester{ID: madeUpID(n), Name: jstring.ToDisplayName(madeUpName(n)), Levels: levels, Total: total}
+	}
+	return out
+}
+
+func madeUpID(n int) string   { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
+func madeUpName(n int) string { return fmt.Sprintf("tester_%03d", n) }
+
+// madeUpAs is the player whose levels player n has.
+func madeUpAs(n int) int {
+	if n == tieBehind {
+		return tieAhead
+	}
+	return n
+}
+
 func (m *madeUp) fill(ctx context.Context, profile string) error {
 	if err := m.db.Migrate(ctx); err != nil {
 		return err
@@ -101,13 +139,10 @@ func (m *madeUp) fill(ctx context.Context, profile string) error {
 	for n := 1; n <= madeUpPlayers; n++ {
 		var id int64
 		if err := tx.QueryRowContext(ctx, `INSERT INTO account (username, password, public_id) VALUES (?, '', ?) RETURNING id`,
-			fmt.Sprintf("tester_%03d", n), fmt.Sprintf("00000000-0000-4000-8000-%012d", n)).Scan(&id); err != nil {
+			madeUpName(n), madeUpID(n)).Scan(&id); err != nil {
 			return err
 		}
-		as := n
-		if n == tieBehind {
-			as = tieAhead
-		}
+		as := madeUpAs(n)
 		at, total, sum := since.Add(time.Duration(n)*time.Hour), 0, int64(0)
 		put := func(typ, level int, value int64) error {
 			_, err := tx.ExecContext(ctx, `INSERT INTO `+TableForType(typ)+` (account_id, profile, type, level, value, date) VALUES (?, ?, ?, ?, ?, ?)`,

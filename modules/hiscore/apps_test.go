@@ -260,6 +260,31 @@ func TestMadeUp(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &last); err != nil || last.Overall == nil || slices.ContainsFunc(last.Skills, func(e skillEntry) bool { return e.Ranked }) {
 		t.Errorf("the last one, on overall alone: %s", w.Body)
 	}
+	// Other APIs' test environments have the same players.
+	testers := Testers()
+	if len(testers) != madeUpPlayers {
+		t.Errorf("%d testers", len(testers))
+	}
+	for _, n := range []int{1, tieAhead, tieBehind, 77, madeUpPlayers} {
+		who := testers[n-1]
+		var card playerResponse
+		if w := b.get("/test/v1/players/"+who.ID, "", "192.0.2.1"); json.Unmarshal(w.Body.Bytes(), &card) != nil || card.Player != (player{who.ID, who.Name}) || *card.Overall.Level != who.Total {
+			t.Errorf("tester %d: %+v here, %s there", n, who, w.Body)
+			continue
+		}
+		on := 0
+		for _, e := range card.Skills {
+			if e.Ranked {
+				on++
+			}
+			if e.Ranked != (who.Levels[e.Name] != 0) || e.Ranked && *e.Level != who.Levels[e.Name] {
+				t.Errorf("tester %d, %s: %d here, %+v there", n, e.Name, who.Levels[e.Name], e)
+			}
+		}
+		if on != len(who.Levels) {
+			t.Errorf("tester %d: on %d boards, %d here", n, on, len(who.Levels))
+		}
+	}
 	// They are the same the next time, down to what a cache goes by.
 	made, err := newMadeUp(t.Context(), b.a.cfg.Profile, noopLogger())
 	if err != nil {
