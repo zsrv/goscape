@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
-	"net"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -22,6 +21,7 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/telemetry"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
+	"github.com/zsrv/goscape/pkg/util/testport"
 
 	_ "modernc.org/sqlite"
 )
@@ -62,29 +62,13 @@ func newFriendsDBCfg(t *testing.T, log *slog.Logger, dbPath string, seedUsername
 	return dbCfg
 }
 
-// freePort opens an ephemeral listener, captures its port, and closes
-// the listener. The port is returned for immediate reuse. Race window
-// is small enough for tests; not safe for production code.
-func freePort(t *testing.T) int {
-	t.Helper()
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("freePort listen: %v", err)
-	}
-	port := lis.Addr().(*net.TCPAddr).Port
-	if err := lis.Close(); err != nil {
-		t.Fatalf("freePort close: %v", err)
-	}
-	return port
-}
-
 // TestFriendsClient_E2E_SmokeAgainstFriendsServer brings up a real
 // friends.Friends service on an ephemeral port, dials it through
 // NewFriendsClient, and exercises one of each RPC kind. Pins the wire
 // end-to-end: proto compat + handler routing + repo mutation. If a
 // future slice's repo swap breaks the contract, this test fails.
 func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -180,7 +164,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 // Boots an in-process friends.Friends with a t.TempDir-backed SQLite.
 // Mirrors TestFriendsClient_E2E_SmokeAgainstFriendsServer.
 func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -324,7 +308,7 @@ func waitForPrivate(t *testing.T, disp *recordingFriendsDispatcher, d time.Durat
 // -> subs.send -> recipient stream -> world-side subscriber dispatch
 // -> FriendsDispatcher.OnPrivateMessage.
 func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -419,7 +403,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	telemetry.Set(cap)
 	t.Cleanup(telemetry.Reset)
 
-	port := freePort(t)
+	port := testport.Free(t)
 	dbPath := filepath.Join(t.TempDir(), "friends.db")
 	cfg := friends.Config{
 		Profile:                 "main",
@@ -502,7 +486,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 // accepted=false. Pins slice 4c end-to-end: proto compat + handler
 // cap-enforcement + grpcFriendsClient callback wiring.
 func TestFriendsClient_E2E_PlayerLoginCapRejected(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -580,7 +564,7 @@ func TestFriendsClient_E2E_PlayerLoginCapRejected(t *testing.T) {
 func TestFriendsClient_E2E_RelayWorldEventsRoundTrip(t *testing.T) {
 	// Boot a real friends-server (inline; no shared harness in this file —
 	// follow the pattern from TestFriendsClient_E2E_SmokeAgainstFriendsServer).
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -754,7 +738,7 @@ func awaitWorldStream(t *testing.T, client FriendsClient, worldID int32, kick <-
 // *Server.rebootTimer — assert s.shutdownTick advances. Mirror for
 // RelayReload (asserts rebuildReq receives a value).
 func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -866,7 +850,7 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 // proves login UUID → response → world client end-to-end on real
 // DB + real proto + real gRPC.
 func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	dbPath := filepath.Join(t.TempDir(), "login.db")
 	savePath := t.TempDir()
 	log := discardLogger()
@@ -982,7 +966,7 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 // position (byte 5, after the snapshot packets) to avoid conflating
 // the packets.
 func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",
@@ -1138,7 +1122,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 //
 // Mirrors TestFriendsClient_E2E_RelayShutdownAppliesAction's shape.
 func TestFriendsClient_E2E_RelayQueueScriptAppliesAction(t *testing.T) {
-	port := freePort(t)
+	port := testport.Free(t)
 	cfg := friends.Config{
 		Profile:                 "main",
 		GRPCListenAddress:       "127.0.0.1",

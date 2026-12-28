@@ -16,6 +16,7 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
 // TestE2E_DisablingAnAccountEmptiesTheWorldOfIt runs the whole way from an
@@ -60,7 +61,7 @@ func TestE2E_DisablingAnAccountEmptiesTheWorldOfIt(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.Background(), svc) })
 	}
-	friendsPort := freePort(t)
+	friendsPort := testport.Free(t)
 	friendsSvc, err := friends.New(friends.Config{
 		Profile: "main", GRPCListenAddress: "127.0.0.1", GRPCListenPort: friendsPort,
 		WorldPlayerLimit: 100, Enable: true, GracefulShutdownTimeout: 5 * time.Second, InternalToken: secret,
@@ -73,7 +74,7 @@ func TestE2E_DisablingAnAccountEmptiesTheWorldOfIt(t *testing.T) {
 
 	acctCfg := account.NewTestConfig()
 	acctCfg.Enable = true
-	acctCfg.HTTPListenPort, acctCfg.GRPCListenPort = freePort(t), freePort(t)
+	acctCfg.HTTPListenPort, acctCfg.GRPCListenPort = testport.Free(t), testport.Free(t)
 	acctCfg.PublicURL = fmt.Sprintf("http://127.0.0.1:%d", acctCfg.HTTPListenPort)
 	acctCfg.AdminToken, acctCfg.InternalToken = admin, secret
 	acctCfg.FriendsServerAddresses = []string{friendsAddr}
