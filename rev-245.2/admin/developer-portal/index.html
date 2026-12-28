@@ -866,6 +866,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#access-to-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Access to an API
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Usage
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#administration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Administration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2650,6 +2683,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#access-to-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Access to an API
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Usage
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#administration" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Administration
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2713,12 +2779,11 @@
 server's APIs. It is a <strong>goscape extension</strong> with no equivalent in upstream
 Engine-TS. People log in with the account they play with, at the
 <a href="../accounts/">account portal</a>; there is no separate developer account.</p>
-<div class="admonition note">
-<p class="admonition-title">The APIs do not ask for credentials yet</p>
-<p>People can register their software here and set up its credentials. The
-<a href="../hiscores-api/">Hiscores API</a> stays open to everybody as before, and
-nothing checks a credential. The portal's pages say the same.</p>
-</div>
+<p>What they get out of it: a description of each API with commands to try, access
+to it for their software with a limit of its own, a test environment with made-up
+players, and a page that shows how much their software asks for. The
+<a href="../hiscores-api/">Hiscores API</a> can also be used without any of this, up to a
+lower limit for each address.</p>
 <h2 id="enabling-it">Enabling it<a class="headerlink" href="#enabling-it" title="Permanent link">&para;</a></h2>
 <p>It needs the account portal, and a host name of its own under the same domain:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">account</span><span class="p">:</span>
@@ -2737,6 +2802,9 @@ nothing checks a credential. The portal's pages say the same.</p>
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="nt">portal</span><span class="p">:</span>
 </span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">    </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://account.example.com</span><span class="w">              </span><span class="c1"># the account portal&#39;s public_url</span>
 </span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="nt">internal_url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://127.0.0.1:8081</span><span class="w">           </span><span class="c1"># optional: how this process reaches it</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="nt">apis</span><span class="p">:</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">    </span><span class="nt">hiscores</span><span class="p">:</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://api.example.com</span><span class="w">                </span><span class="c1"># where software reaches the hiscores API</span>
 </span></code></pre></div>
 <p>If you also run <a href="../website/">the game's website</a>, name both in <code>origins</code>. A
 process that runs the account portal and the developer portal says in the log at
@@ -2746,6 +2814,10 @@ startup when one of these settings is missing.</p>
 meant to face the internet, behind a reverse proxy that terminates TLS; list that
 proxy in <code>developer.trusted_proxies</code>, as for
 <a href="../website/#enabling-it">the website</a>.</p>
+<p>An API is offered once you say where software reaches it. Give what comes before
+<code>/v1</code>; a path is fine. The portal cannot know this by itself, as the API may run
+elsewhere and behind a gateway. Without an address, people can register software
+and nothing more, and the pages say so.</p>
 <p>When the account portal does not answer, nobody can use the developer portal: it
 answers <code>503</code> until it does.</p>
 <h2 id="who-can-use-it">Who can use it<a class="headerlink" href="#who-can-use-it" title="Permanent link">&para;</a></h2>
@@ -2794,7 +2866,96 @@ alone. To work with others, somebody creates a team and invites them.</p>
 <strong>two secrets</strong> for each. Two is what it takes to change a secret without
 stopping the software: create the second, switch over to it, delete the first.</p>
 <p>A secret is shown once, when it is created. The database keeps a hash of it and
-its last four characters, by which people tell two of them apart.</p>
+its last four characters, by which people tell two of them apart. The app's page
+says on which day each was last used.</p>
+<p>The software exchanges its client ID and a secret for a <strong>token</strong>, at the account
+portal, and sends the token to the API:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span>-u<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$CLIENT_ID</span><span class="s2">:</span><span class="nv">$CLIENT_SECRET</span><span class="s2">&quot;</span><span class="w"> </span>-d<span class="w"> </span><span class="nv">grant_type</span><span class="o">=</span>client_credentials<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>https://account.example.com/oidc/token
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>curl<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>https://api.example.com/test/v1/players/Tester%20001
+</span></code></pre></div>
+<p>This is OAuth 2.0's client credentials grant, which most HTTP libraries know. A
+token is good for an hour. <code>/oidc/token</code> is there whether or not you have set up
+<a href="../single-sign-on/">single sign-on</a>; there is nothing to switch on.</p>
+<h2 id="access-to-an-api">Access to an API<a class="headerlink" href="#access-to-an-api" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Test</th>
+<th>Production</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data</td>
+<td>Made-up players, the same on every server</td>
+<td>Your game's</td>
+</tr>
+<tr>
+<td>Who may use it</td>
+<td>Every app</td>
+<td>Apps that have been given access</td>
+</tr>
+<tr>
+<td>Limit</td>
+<td>60 requests a minute</td>
+<td><code>per_minute</code>, or what an administrator sets</td>
+</tr>
+</tbody>
+</table>
+<p>You choose how an app gets access in production:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>developer.apis.hiscores.approval</code></td>
+<td><code>automatic</code></td>
+<td><code>automatic</code>: somebody presses <em>Get access</em> and has it. <code>review</code>: they say what their app does, and an administrator decides.</td>
+</tr>
+<tr>
+<td><code>developer.apis.hiscores.per_minute</code></td>
+<td><code>600</code></td>
+<td>The limit an app starts with. Changing it leaves the apps that have access as they are.</td>
+</tr>
+</tbody>
+</table>
+<p>The hiscores are public, so <code>automatic</code> gives nothing away; it only decides who
+can ask quickly. What bounds it is
+<a href="../hiscores-api/#limits"><code>hiscore.shared_app_rate</code></a>, a limit for all apps together
+that nobody has reviewed, because anybody can register several.</p>
+<p>A <strong>higher limit</strong> is always for an administrator to decide. The team asks for it
+on the app's page and says what for; the answer appears there. The portal mails
+nobody, so look at the administration page now and then.</p>
+<h2 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h2>
+<p>Each app has a page with its requests of the last 30 days, by day (UTC): how many
+were answered, and how many were over the limit and turned away, in production and
+in test. It is about a minute behind. Usage is kept for 90 days.</p>
+<h2 id="administration">Administration<a class="headerlink" href="#administration" title="Permanent link">&para;</a></h2>
+<p>The account portal's <a href="../accounts/">administrators</a> have one more page here,
+<code>/admin</code>, linked from their front page with the number of requests that wait for
+an answer. For everybody else it does not exist. They can</p>
+<ul>
+<li><strong>approve or decline requests.</strong> They can give another limit than was asked for,
+  and have to say why when they decline.</li>
+<li><strong>find an app</strong> by its name or client ID. The list starts with those that asked
+  for the most in the last seven days.</li>
+<li><strong>set an app's limit.</strong> It then no longer counts towards the limit all apps share.</li>
+<li><strong>pause an app</strong>, with a reason its team is shown. Its requests are refused, in
+  test and production, until the pause is ended. Nothing is deleted.</li>
+</ul>
+<p>All of these work within about ten seconds, for tokens that are already given out
+too, and so does deleting a secret.</p>
+<p>To stop a <em>person</em> rather than an app, disable their account in the account
+portal: an app stops when nobody in its team has an account that is in use.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -2839,7 +3000,8 @@ leaves the team without a lead, the person who has been in it longest becomes on
 within an hour. A team with nobody left is deleted.</p>
 <h2 id="on-kubernetes">On Kubernetes<a class="headerlink" href="#on-kubernetes" title="Permanent link">&para;</a></h2>
 <p><code>goscape.developer.enabled=true</code> and <code>goscape.developer.publicUrl</code>, on a release
-that runs the account portal. See the bullet in
+that runs the account portal, and <code>goscape.developer.apis.hiscores.url</code> to offer
+the hiscores API. See the bullet in
 <a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
 
 

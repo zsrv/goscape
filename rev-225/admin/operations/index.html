@@ -3310,8 +3310,23 @@ collector you name:</p>
 </tbody>
 </table>
 <p>The first five are the metrics the upstream engine keeps, under OpenTelemetry
-names; the script costs are a goscape addition. With telemetry off, the default,
-nothing is measured.</p>
+names; the script costs are a goscape addition.</p>
+<p>The hiscores API counts what it is asked for:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>goscape.api.requests</code></td>
+<td>Requests, by <code>goscape.api.name</code>, <code>goscape.api.environment</code> (<code>production</code>, <code>test</code>), <code>goscape.api.caller</code> (<code>app</code> with a token, <code>anonymous</code> without) and <code>goscape.api.result</code> (<code>admitted</code>, <code>refused</code>). What a single app asks for is in the <a href="../developer-portal/#administration">developer portal</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>With telemetry off, the default, nothing is measured.</p>
 <h3 id="profiling">Profiling<a class="headerlink" href="#profiling" title="Permanent link">&para;</a></h3>
 <p>The metrics tell you <em>that</em> a cycle is slow or that memory grows. To see
 <em>where</em>, turn on the Go profiler on the admin listener:</p>

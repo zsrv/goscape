@@ -3187,7 +3187,8 @@ behaves and how to catch a bad key before you deploy.</p>
 <li><strong>So is the developer portal.</strong> Set <code>goscape.developer.enabled=true</code> with
   <code>goscape.developer.publicUrl</code> on a release that runs the account portal, which
   it needs, and <code>goscape.account.cookieDomain</code> as for the website;
-  <code>developerIngress</code> publishes it on its own host name. See
+  <code>developerIngress</code> publishes it on its own host name.
+  <code>goscape.developer.apis.hiscores.url</code> offers the hiscores API there. See
   <a href="../developer-portal/">The developer portal</a>.</li>
 <li><strong>A custom login RSA key is a mounted Secret.</strong> In <code>World</code> and <code>SingleBinary</code>
   modes you can replace the built-in login-decryption key: pre-create a Secret
