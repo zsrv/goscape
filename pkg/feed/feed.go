@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,24 +59,25 @@ const (
 // Types lists them.
 var Types = []string{TypeLevelUp, TypePlayerDeleted}
 
-// Event is one of them as it is served.
+// Event is one of them as it is served. Of the members that belong to one
+// type, those of the others are nil.
 type Event struct {
-	Seq    int64           `json:"-"`
-	ID     string          `json:"id"` // Seq, as a string
-	Type   string          `json:"type"`
-	Time   time.Time       `json:"time"`
-	Player Player          `json:"player"`
-	Data   json.RawMessage `json:"data,omitempty"` // what belongs to the type: a LevelUp
+	Seq     int64     `json:"-"`
+	ID      string    `json:"id"` // Seq, as a string
+	Type    string    `json:"type"`
+	Time    time.Time `json:"time"`
+	Player  Player    `json:"player"`
+	LevelUp *LevelUp  `json:"levelUp"`
 }
 
 // Player names who the event is about. A player who was deleted has no name
 // any more.
 type Player struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitzero"`
+	ID   string  `json:"id"`
+	Name *string `json:"name"`
 }
 
-// LevelUp is the data of an event of that type.
+// LevelUp is what an event of that type is about.
 type LevelUp struct {
 	Profile       string `json:"profile"`
 	Skill         string `json:"skill"`
@@ -285,10 +287,21 @@ var (
 	ErrAhead = errors.New("feed: there is no such event yet")
 )
 
+// FromStart is the place before the oldest event that is kept.
+const FromStart int64 = -1
+
 // Filter is which events are wanted. Nothing means all.
 type Filter struct {
 	Types   []string
 	Players []string // public ids
+}
+
+// Match is whether the event is one of them.
+func (f Filter) Match(e Event) bool { return f.Wants(e.Type, e.Player.ID) }
+
+// Wants is Match for an event of that type about that player.
+func (f Filter) Wants(typ, player string) bool {
+	return (len(f.Types) == 0 || slices.Contains(f.Types, typ)) && (len(f.Players) == 0 || slices.Contains(f.Players, player))
 }
 
 // Page is a part of the feed, the oldest event first.
@@ -307,12 +320,6 @@ func Last(ctx context.Context, db *gamedb.DB) (int64, error) {
 	return last, err
 }
 
-// First is the number after which the oldest event that is kept comes.
-func First(ctx context.Context, db *gamedb.DB) (int64, error) {
-	_, dropped, err := state(ctx, db)
-	return dropped, err
-}
-
 func state(ctx context.Context, db *gamedb.DB) (last, dropped int64, err error) {
 	if err := db.QueryRowContext(ctx, `SELECT last_seq, dropped_seq FROM feed_state WHERE id = 1`).Scan(&last, &dropped); err != nil {
 		return 0, 0, fmt.Errorf("feed: state: %w", err)
@@ -325,6 +332,9 @@ func Read(ctx context.Context, db *gamedb.DB, now time.Time, after int64, f Filt
 	last, dropped, err := state(ctx, db)
 	if err != nil {
 		return Page{}, err
+	}
+	if after == FromStart {
+		after = dropped
 	}
 	if after < dropped {
 		return Page{}, ErrGone
@@ -361,7 +371,12 @@ func Read(ctx context.Context, db *gamedb.DB, now time.Time, after int64, f Filt
 		}
 		e.ID, e.Time = strconv.FormatInt(e.Seq, 10), e.Time.UTC()
 		if e.Type != TypePlayerDeleted {
-			e.Player.Name, e.Data = jstring.ToDisplayName(name), json.RawMessage(data)
+			e.Player.Name = new(jstring.ToDisplayName(name))
+		}
+		if e.Type == TypeLevelUp {
+			if err := json.Unmarshal([]byte(data), &e.LevelUp); err != nil {
+				return Page{}, fmt.Errorf("feed: read event %d: %w", e.Seq, err)
+			}
 		}
 		p.Events = append(p.Events, e)
 	}
