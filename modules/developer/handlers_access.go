@@ -1,0 +1,298 @@
+package developer
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+)
+
+// The APIs, what apps may do there and how much they do, and the
+// administrators' side of it.
+
+// apiNamed is the API the address or a form names.
+func (s *site) apiNamed(id string) (api, error) {
+	i := slices.IndexFunc(s.apis, func(a api) bool { return a.ID == id })
+	if i < 0 {
+		return api{}, errNoPage
+	}
+	return s.apis[i], nil
+}
+
+func (s *site) handleAPIs(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, "apis.html", nil)
+}
+
+func (s *site) handleAPI(w http.ResponseWriter, r *http.Request) {
+	a, err := s.apiNamed(r.PathValue("api"))
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "api.html", a)
+}
+
+// handleDocument serves an API's own description, for programs.
+func (s *site) handleDocument(w http.ResponseWriter, r *http.Request) {
+	a, err := s.apiNamed(r.PathValue("api"))
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/yaml; charset=utf-8")
+	h.Set("Cache-Control", "public, max-age=300")
+	if _, err := w.Write(a.Raw); err != nil {
+		s.log.Debug("write", slog.String("page", "openapi.yaml"), slog.Any("err", err))
+	}
+}
+
+// accessOf says how an app stands with every API there is.
+func (s *site) accessOf(ctx context.Context, a app) ([]access, error) {
+	grants, err := s.store.grantsOf(ctx, s.store.db, a)
+	if err != nil {
+		return nil, err
+	}
+	requests, err := s.store.requestsOf(ctx, s.store.db, a)
+	if err != nil {
+		return nil, err
+	}
+	var out []access
+	for _, x := range s.apis {
+		one := access{API: x}
+		if g, ok := grants[x.Permission]; ok {
+			one.Has = &g
+		}
+		if q, ok := requests[x.Permission]; ok {
+			one.Last = &q
+		}
+		out = append(out, one)
+	}
+	return out, nil
+}
+
+func (s *site) handleAsk(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("app")
+	// First whether the app is theirs, whatever else is wrong.
+	if _, _, err := s.appAndTeam(r); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	to, err := s.apiNamed(r.PostForm.Get("api"))
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	form, given := readAccessForm(r.PostForm), false
+	if form.Problem == "" {
+		given, err = s.store.ask(r.Context(), who(r).AccountID, id, to, form)
+		if ref := asRefusal(err); ref != nil && ref.status == http.StatusUnprocessableEntity {
+			form.Problem = ref.text
+		}
+	}
+	switch {
+	case form.Problem != "":
+		s.appPage(w, r, http.StatusUnprocessableEntity, func(d *appData) {
+			for i := range d.Access {
+				if d.Access[i].API.ID == to.ID {
+					d.Access[i].Form = form
+				}
+			}
+		})
+	case err != nil:
+		s.problem(w, r, err)
+	case given:
+		s.done(w, r, "/apps/"+id, "access-given")
+	default:
+		s.done(w, r, "/apps/"+id, "access-asked")
+	}
+}
+
+func (s *site) handleWithdraw(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("app")
+	if err := s.store.withdraw(r.Context(), who(r).AccountID, id, r.PathValue("request")); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.done(w, r, "/apps/"+id, "access-withdrawn")
+}
+
+type usageData struct {
+	App  app
+	Team team
+	Days []dayUsage
+	Span int
+}
+
+func (s *site) handleUsage(w http.ResponseWriter, r *http.Request) {
+	a, t, err := s.appAndTeam(r)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	days, err := s.store.usage(r.Context(), a)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "usage.html", usageData{App: a, Team: t, Days: days, Span: usageDays})
+}
+
+// decideForm is an administrator's answer to a request.
+type decideForm struct {
+	PerMinute       int
+	Answer, Problem string
+}
+
+type openRequest struct {
+	appRequest
+	API  string // its name
+	Form decideForm
+}
+
+type adminData struct {
+	Open  []openRequest
+	Apps  []listedApp
+	Query string
+	Most  int // how many apps are listed at most
+}
+
+func (s *site) handleAdmin(w http.ResponseWriter, r *http.Request) {
+	s.adminPage(w, r, http.StatusOK, nil)
+}
+
+func (s *site) adminPage(w http.ResponseWriter, r *http.Request, status int, edit func(*openRequest)) {
+	open, err := s.store.openRequests(r.Context())
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	d := adminData{Query: strings.TrimSpace(r.URL.Query().Get("q")), Most: listed}
+	for _, q := range open {
+		o := openRequest{appRequest: q, API: q.Permission, Form: decideForm{PerMinute: q.PerMinute}}
+		if i := slices.IndexFunc(s.apis, func(a api) bool { return a.Permission == q.Permission }); i >= 0 {
+			o.API = s.apis[i].Name
+		}
+		if edit != nil {
+			edit(&o)
+		}
+		d.Open = append(d.Open, o)
+	}
+	if d.Apps, err = s.store.findApps(r.Context(), d.Query); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.render(w, r, status, "admin.html", d)
+}
+
+func (s *site) handleDecide(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("request")
+	what, notice := declined, "request-declined"
+	var form decideForm
+	form.PerMinute, form.Problem = readPerMinute(r.PostForm.Get("per_minute"))
+	if r.PostForm.Get("decision") == string(approved) {
+		what, notice = approved, "request-approved"
+	} else {
+		form.Problem = "" // the limit is of no matter
+	}
+	answer, bad := cleanText(r.PostForm.Get("answer"), "The answer", maxAnswer)
+	form.Answer = answer
+	switch {
+	case form.Problem != "":
+	case bad != "":
+		form.Problem = bad
+	case what == declined && answer == "":
+		form.Problem = "Tell the team why. They see it on the app's page."
+	}
+	if form.Problem != "" {
+		s.adminPage(w, r, http.StatusUnprocessableEntity, func(o *openRequest) {
+			if o.ID == id {
+				o.Form = form
+			}
+		})
+		return
+	}
+	if err := s.store.decide(r.Context(), who(r).AccountID, id, what, form.PerMinute, answer); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.done(w, r, "/admin", notice)
+}
+
+type adminAppData struct {
+	App     app
+	Team    team
+	People  []member
+	Access  []access
+	Days    []dayUsage
+	Span    int
+	Problem string // of the form that was sent
+}
+
+func (s *site) handleAdminApp(w http.ResponseWriter, r *http.Request) {
+	s.adminAppPage(w, r, http.StatusOK, "")
+}
+
+func (s *site) adminAppPage(w http.ResponseWriter, r *http.Request, status int, problem string) {
+	ctx := r.Context()
+	d := adminAppData{Span: usageDays, Problem: problem}
+	var err error
+	if d.App, err = s.store.anyApp(ctx, s.store.db, r.PathValue("app")); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if d.Team, d.People, err = s.store.teamOf(ctx, d.App); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if d.Access, err = s.accessOf(ctx, d.App); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if d.Days, err = s.store.usage(ctx, d.App); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.render(w, r, status, "admin_app.html", d)
+}
+
+func (s *site) handleSetLimit(w http.ResponseWriter, r *http.Request) {
+	n, problem := readPerMinute(r.PostForm.Get("per_minute"))
+	if problem != "" {
+		s.adminAppPage(w, r, http.StatusUnprocessableEntity, problem)
+		return
+	}
+	id := r.PathValue("app")
+	if err := s.store.setLimit(r.Context(), who(r).AccountID, id, r.PostForm.Get("permission"), n); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.done(w, r, "/admin/apps/"+id, "limit-set")
+}
+
+func (s *site) handlePause(w http.ResponseWriter, r *http.Request) {
+	reason, problem := cleanText(r.PostForm.Get("reason"), "The reason", maxAnswer)
+	if problem == "" && reason == "" {
+		problem = "Tell the team why. They see it on the app's page."
+	}
+	if problem != "" {
+		s.adminAppPage(w, r, http.StatusUnprocessableEntity, problem)
+		return
+	}
+	id := r.PathValue("app")
+	if err := s.store.pause(r.Context(), who(r).AccountID, id, reason); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.done(w, r, "/admin/apps/"+id, "app-paused")
+}
+
+func (s *site) handleResume(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("app")
+	if err := s.store.resume(r.Context(), who(r).AccountID, id); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	s.done(w, r, "/admin/apps/"+id, "app-resumed")
+}

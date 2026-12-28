@@ -78,7 +78,7 @@
   <details class="delete"{{if .Data.Delete.Problem}} open{{end}}><summary>Delete this team</summary>
     <form class="stack" method="post" action="/teams/{{$t.ID}}/delete">
       {{template "csrf" .}}
-      <p>This deletes the team, its apps and their secrets. Software that uses the secrets is refused from then on. It cannot be undone.</p>
+      <p>This deletes the team, its apps and their secrets. Software that uses the secrets is refused within seconds. It cannot be undone.</p>
       <label for="confirm">Type the team's name, <strong>{{$t.Name}}</strong>, to confirm</label>
       <input id="confirm" name="confirm" value="{{.Data.Delete.Name}}" required autocomplete="off"{{if .Data.Delete.Problem}} aria-invalid="true" aria-describedby="confirm-problem" autofocus{{end}}>
       {{with .Data.Delete.Problem}}<p class="problem" id="confirm-problem">{{.}}</p>{{end}}

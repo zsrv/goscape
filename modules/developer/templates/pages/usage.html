@@ -1,0 +1,7 @@
+{{define "title"}}Usage of {{.Data.App.Name}}{{end}}
+{{define "content"}}{{$a := .Data.App}}
+<p class="crumbs"><a href="/">Your teams</a> / <a href="/teams/{{.Data.Team.ID}}">{{template "teamname" .Data.Team}}</a> / <a href="/apps/{{$a.ID}}">{{$a.Name}}</a></p>
+<h1>Usage</h1>
+<p class="muted">What {{$a.Name}} asked for in the last {{.Data.Span}} days, up to about a minute ago.</p>
+{{template "usage" .Data}}
+{{end}}

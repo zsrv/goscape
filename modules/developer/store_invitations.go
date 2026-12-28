@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 	"uuid"
+
+	"github.com/zsrv/goscape/pkg/apiaccess"
 )
 
 // invitationTTL is how long an invitation is good for.
@@ -60,7 +62,7 @@ func (s *store) createInvitation(ctx context.Context, actor int64, teamID string
 		id := uuid.New().String()
 		if _, err := s.exec(ctx, tx, "create invitation", `INSERT INTO developer_invitation
 			(public_id, team_id, token_hash, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, t.row, hash(token), string(as), actor, now, now.Add(invitationTTL)); err != nil {
+			id, t.row, apiaccess.Hash(token), string(as), actor, now, now.Add(invitationTTL)); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, actor, "invitation_create", teamTarget(teamID), fmt.Sprintf("invitation=%s role=%s", id, as))
@@ -96,7 +98,7 @@ func (s *store) openInvitation(ctx context.Context, q querier, token string) (of
 	err := q.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT i.public_id, i.role, i.created_at, i.expires_at, n.username, t.public_id, t.name
 		 FROM developer_invitation i JOIN developer_team t ON t.id = i.team_id`+nameJoins("i.created_by")+`
-		 WHERE i.token_hash = ? AND i.expires_at > ?`), hash(token), s.now().UTC()).
+		 WHERE i.token_hash = ? AND i.expires_at > ?`), apiaccess.Hash(token), s.now().UTC()).
 		Scan(&o.ID, &o.Role, &o.CreatedAt, &o.ExpiresAt, &name, &o.TeamID, &o.Team)
 	if errors.Is(err, sql.ErrNoRows) {
 		return offer{}, errInvited

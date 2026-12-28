@@ -2,9 +2,7 @@ package developer
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -40,6 +38,8 @@ var (
 	errLastLead = &refusal{http.StatusConflict, "A team needs a lead. Make somebody else one first, or delete the team."}
 	errMember   = &refusal{http.StatusConflict, "You are in this team already."}
 	errInvited  = &refusal{http.StatusNotFound, "This invitation has been used, taken back or has run out. Ask for a new one."}
+	errAsked    = &refusal{http.StatusConflict, "The team has asked for this already. Take that request back to send another."}
+	errAnswered = &refusal{http.StatusConflict, "The request has been answered or taken back meanwhile, so nothing was done."}
 	errSecrets  = &refusal{http.StatusConflict, "There are two secrets already. Delete the one that is not in use to create another."}
 )
 
@@ -78,13 +78,6 @@ type team struct {
 
 // Lead is whether whoever asked is a lead.
 func (t team) Lead() bool { return t.Role == roleLead }
-
-// hash is how a secret or an invitation's token is stored. Both are long and
-// random, so a fast hash is enough.
-func hash(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
-}
 
 func (s *store) inTx(ctx context.Context, do func(tx *sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
