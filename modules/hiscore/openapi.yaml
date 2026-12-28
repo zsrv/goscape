@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: goscape hiscores API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     A public, read-only JSON API over player hiscore data: the list of boards,
     one player's card, and paged leaderboards.
@@ -10,7 +10,8 @@ info:
 
     For anything that shows how players rank: a fan site, a chat bot that
     answers "what level is Zezima?", a clan's progress tracker, or a one-off
-    study of a whole board. No registration and no credentials are needed.
+    study of a whole board. It can be used without registering; registered
+    software gets a higher limit of its own.
 
     It is not a live feed. The data is written by the game's login service
     when a player logs out, so a player who is online shows the standing of
@@ -24,6 +25,39 @@ info:
        is the player's for good; the name may change.
     3. `GET /v1/skills` lists the boards, and `GET /v1/leaderboards/{skill}`
        reads one. To read a whole board, follow `nextCursor`.
+
+    ## Tokens and limits
+
+    Without a token, the requests of one address are counted together, up to
+    120 a minute. For more, register your software in the deployment's
+    developer portal and get access to `hiscores:read` there. Then:
+
+    1. Get a token with your client ID and secret, by OAuth 2.0's client
+       credentials grant: post `grant_type=client_credentials` to the token
+       endpoint (`tokenUrl` below), with the ID and the secret as HTTP Basic
+       authentication.
+    2. Send it with every request, as `Authorization: Bearer <token>`.
+    3. Use it until it runs out, which is after an hour, then get another.
+
+    The limit then counts your software's requests, from all of its addresses
+    together, and the portal shows what it is. A request over it is answered
+    with `429` and `Retry-After`. Software whose limit nobody has reviewed
+    also shares one more, which is much higher and normally out of sight. A
+    token that is not good is an error, not the same as no token.
+
+    Do not put a secret or a token into software that other people run: a web
+    page or an app on their phone can ask without one.
+
+    ## The test environment
+
+    Everything here is also served under `/test`, such as
+    `/test/v1/players/Tester%20001`, with made-up players, for trying your
+    software out. They are the same everywhere and do not change: 120 players
+    called `Tester 001` to `Tester 120`, the first at the top of every board.
+    `Tester 040` and `Tester 041` have the same experience everywhere, and
+    the last few are on few boards or on `overall` alone. It takes the tokens
+    of your software's test credentials, up to 60 requests a minute, and also
+    answers without one.
 
     ## What holds for every operation
 
@@ -39,8 +73,8 @@ info:
       Modified` with no body when nothing changed.
     - `xp` is whole experience points.
     - Timestamps are RFC 3339, in UTC.
-    - The page size limits and the cache lifetime given here are the
-      defaults; the operator of a deployment can change them.
+    - The limits and the cache lifetime given here are the defaults; the
+      operator of a deployment can change them.
 
     ## Errors
 
@@ -71,7 +105,11 @@ info:
 servers:
   - url: http://localhost:8082
     description: The module's default listener. Replace it with the address the deployment is published at.
-security: []
+  - url: http://localhost:8082/test
+    description: The test environment, with made-up players.
+security:
+  - {}
+  - app: [hiscores:read]
 tags:
   - name: boards
     description: Which boards exist.
@@ -113,6 +151,10 @@ paths:
                     name: defence
         "304":
           $ref: "#/components/responses/NotModified"
+        "401":
+          $ref: "#/components/responses/InvalidToken"
+        "403":
+          $ref: "#/components/responses/NoAccess"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -213,6 +255,10 @@ paths:
                 detail: No player of that id or name has a standing to show.
                 code: PlayerNotFound
                 retryable: false
+        "401":
+          $ref: "#/components/responses/InvalidToken"
+        "403":
+          $ref: "#/components/responses/NoAccess"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -331,6 +377,10 @@ paths:
                 detail: There is no board of that name. /v1/skills lists the names; overall is one too.
                 code: SkillNotFound
                 retryable: false
+        "401":
+          $ref: "#/components/responses/InvalidToken"
+        "403":
+          $ref: "#/components/responses/NoAccess"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -352,9 +402,26 @@ paths:
               schema:
                 type: string
               example: "openapi: 3.0.3"
+        "401":
+          $ref: "#/components/responses/InvalidToken"
+        "403":
+          $ref: "#/components/responses/NoAccess"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
+  securitySchemes:
+    app:
+      type: oauth2
+      description: |
+        For software registered in the developer portal. Optional: without a
+        token the API answers up to a lower limit.
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost:8081/oidc/token
+          scopes:
+            hiscores:read: Read the hiscores.
   parameters:
     Profile:
       name: profile
@@ -394,6 +461,10 @@ components:
       schema:
         type: integer
         minimum: 1
+    WWWAuthenticate:
+      description: What is wrong with the token, as RFC 6750 has it. Absent when the app is paused.
+      schema:
+        type: string
   responses:
     NotModified:
       description: The response you hold (named by `If-None-Match`) is still current. No body.
@@ -402,6 +473,52 @@ components:
           $ref: "#/components/headers/ETag"
         Cache-Control:
           $ref: "#/components/headers/CacheControl"
+    InvalidToken:
+      description: |
+        The token is unknown or has run out. Get a new one, or send the
+        request without one.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WWWAuthenticate"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: The token is unknown or has run out. Get a new one with the app's client ID and secret.
+            code: InvalidToken
+            retryable: false
+    NoAccess:
+      description: |
+        The token is good, and does not open this. `code` says why:
+
+        - `PermissionMissing`: the software was not given `hiscores:read`, or
+          the token was asked for without it.
+        - `WrongEnvironment`: the token is for the test environment and this
+          is production, or the reverse.
+        - `AppPaused`: an administrator has stopped the software. Its page in
+          the developer portal says why.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WWWAuthenticate"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            detail: The app has no access to hiscores:read. Ask for it in the developer portal.
+            code: PermissionMissing
+            retryable: false
     RateLimited:
       description: |
         Too many requests from this caller. Wait as long as `Retry-After`
@@ -601,7 +718,7 @@ components:
         code:
           type: string
           description: The stable name of the problem. Decide on this. New ones can be added.
-          x-extensible-enum: [EndpointNotFound, InternalError, InvalidParameter, PlayerNotFound, RateLimited, SkillNotFound]
+          x-extensible-enum: [AppPaused, EndpointNotFound, InternalError, InvalidParameter, InvalidToken, PermissionMissing, PlayerNotFound, RateLimited, SkillNotFound, WrongEnvironment]
         retryable:
           type: boolean
           description: Whether the same request may succeed later. When false, change the request first.
