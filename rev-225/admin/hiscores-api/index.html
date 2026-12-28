@@ -213,6 +213,8 @@
       
         
       
+        
+      
     
     
     
@@ -459,6 +461,8 @@
       
         
           
+        
+      
         
       
         
@@ -740,6 +744,33 @@
     
   
   The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer-portal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The developer portal
 
     
   </span>
@@ -2844,6 +2875,9 @@ for running it behind a gateway.</p>
 <p>Hiscore data is written by the <code>login</code> module on every player logout. This
 module never writes; it only reads the central database's hiscore tables and
 renders them as JSON.</p>
+<p>Anybody may call it, without registering. The
+<a href="../developer-portal/">developer portal</a> lets people register the software they write
+for it, but this API asks for no credentials yet.</p>
 <p>Visibility is filtered <strong>twice</strong>:</p>
 <ul>
 <li><strong>At write time</strong> — <code>login</code> skips accounts with a staff level above 1 and
