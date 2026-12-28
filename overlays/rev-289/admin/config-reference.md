@@ -729,13 +729,13 @@ account:
     cookie_domain: ""
   # The game website that shares the portal's login. The portal keeps the
   # login pages and the session; the website sends people to
-  # <public_url>/login?return_to=<address> and asks GET /api/v1/session whose
+  # <public_url>/login?returnTo=<address> and asks GET /api/v1/session whose
   # session the browser has (contract: GET /api/v1/openapi.yaml).
   website:
     # The website's origins, exactly as a browser sends them: lower case,
     # scheme and host, no path, no trailing slash, no default port; https
     # when public_url is https. Each may read the session call from the
-    # browser (CORS with credentials) and is somewhere return_to may point.
+    # browser (CORS with credentials) and is somewhere returnTo may point.
     # The website has to be on the same site as the portal (the same
     # registrable domain): browsers do not send the session cookie along
     # from another site. Empty: nobody but the portal's own pages.

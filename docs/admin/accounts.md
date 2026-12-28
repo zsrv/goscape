@@ -310,9 +310,9 @@ account:
 ```
 
 - **To send somebody to log in**, link to
-  `https://account.example.com/login?return_to=https://www.example.com/somewhere`.
+  `https://account.example.com/login?returnTo=https://www.example.com/somewhere`.
   After a completed login — the second factor included — the portal sends the
-  browser back. `return_to` is honoured only for an address on one of
+  browser back. `returnTo` is honoured only for an address on one of
   `website.origins` (or a path on the portal itself); anything else lands on
   the portal's dashboard. A browser that is already logged in is sent straight
   back.
@@ -327,11 +327,12 @@ account:
     ```json
     {
       "authenticated": true,
-      "account": {"id": 42, "email": "someone@example.com", "email_verified": true,
-                  "display_name": "Some Name", "two_factor": false, "admin": false,
-                  "created_at": "2026-12-23T10:00:00Z"},
-      "characters": [{"name": "some_name", "created_at": "2026-12-23T10:05:00Z"}],
-      "csrf_token": "…",
+      "account": {"id": 42, "email": "someone@example.com", "emailVerified": true,
+                  "displayName": "Some Name", "twoFactor": false, "admin": false,
+                  "createdAt": "2026-12-23T10:00:00Z"},
+      "characters": [{"id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "some_name",
+                      "createdAt": "2026-12-23T10:05:00Z"}],
+      "csrfToken": "…",
       "urls": {"login": "…", "logout": "…", "register": "…",
                "dashboard": "…", "settings": "…"}
     }
@@ -340,12 +341,18 @@ account:
     It answers `200` whether or not anybody is logged in; `authenticated` says
     which. `account.id` is the stable identifier of the person — an email
     address can change, the id does not, so key stored data on it.
-    `display_name` is the name to show: that of the character the owner picked,
+    `displayName` is the name to show: that of the character the owner picked,
     or empty until they have picked one. It can change too. `admin`
     means the portal's admin group and says nothing about staff rights in the
-    game, which belong to a character.
+    game, which belong to a character. A character's `id` is the one the
+    [hiscores API](hiscores-api.md#how-players-are-named) gives it: it is the
+    character's for good, while the name may change.
+
+    A portal that cannot read the session answers `500` with an error of the
+    [same shape](hiscores-api.md#errors) as the hiscores API's. Treat the person
+    as not logged in for the moment.
 - **To log out**, post a form to `urls.logout` with the field `csrf` (the
-  reply's `csrf_token`) and, optionally, `return_to`.
+  reply's `csrfToken`) and, optionally, `returnTo`.
 
 The website's own server can ask the same question by passing on the `Cookie`
 header of the request it is answering. For it to be sent the cookie at all, the
@@ -365,7 +372,7 @@ The full contract is OpenAPI 3.0, served by the portal itself at
     number: `account.id` here is the subject (`sub`) there.
 
 All three settings are off by default: with `website.origins` empty, only the
-portal's own pages can read the session and `return_to` can only point at the
+portal's own pages can read the session and `returnTo` can only point at the
 portal.
 
 ## What is kept, and for how long
@@ -411,6 +418,7 @@ in.
 | The email address, the password, the two-factor secret, linked identities, website logins, known and approved networks | The characters' **names**, so that nobody else is given them |
 | The characters' save files, in every profile, and their hiscores, friend and ignore lists and login history | **Bans and mutes** on the characters |
 | The details of the audit log's rows about the account | Those rows themselves, without details, until `retention.audit_log` |
+| | Each character's public id, the one the hiscores API named it by. It says nothing about the owner, and nobody else is given it. |
 | | A **hash** of a linked Discord account, so that it cannot vouch for another account here. An admin can release it. |
 
 A character that is in the game when the time comes is logged out first, which
@@ -482,7 +490,7 @@ looks like one network to the guessing limit.
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
-| `account.website.origins` | `[]` | Origins that may read the session and be a `return_to` target. |
+| `account.website.origins` | `[]` | Origins that may read the session and be a `returnTo` target. |
 | `account.oidc.signing_keys` / `clients` | `[]` | [Other software](single-sign-on.md) that logs people in with their account. |
 
 Every `account.*` key at its default, with its command-line flag, is in the

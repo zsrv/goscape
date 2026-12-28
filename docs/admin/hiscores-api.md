@@ -27,6 +27,25 @@ account, might never happen. An account hidden by either rule reports
 identically to an account that has never played; the API does not
 distinguish "banned" from "unknown" in its responses.
 
+## How players are named
+
+Every reply that names a player does it with both an id and a name:
+
+```json
+{ "id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "Zezima" }
+```
+
+**Software that remembers players should store the `id`.** It is a random
+UUID that is the player's for good and is never given to anybody else. A name
+is what the player is called now, and may change.
+
+The id says nothing about the player. In particular it is not the number the
+server keeps for the account (`account.id`), which would tell how many
+accounts there are and which came first; the API never gives that number away.
+The database makes the id: existing characters are given one when the schema
+is upgraded, new ones when they are created. It is the column `public_id` of
+the `account` table, should you need to look somebody up by hand.
+
 ## Enabling it
 
 Add a `hiscore:` block to the config file and set `enable: true`:
@@ -82,6 +101,11 @@ it, which means a field cannot be added to or dropped from a response
 without the document changing too. In the source tree it is
 `modules/hiscore/openapi.yaml`.
 
+New fields can appear in a response at any time, and new error codes can be
+added, so a client must ignore what it does not know. What the document already
+describes is not renamed, dropped or given another meaning: every change to it
+is compared with the version before.
+
 Two things to know when you hand it to a tool:
 
 - The page size limits (`limit` default 25, maximum 100), the depth limit on
@@ -131,7 +155,7 @@ curl http://localhost:8082/v1/skills
 
 This endpoint lists only the 19 enabled per-stat boards; `overall` (type 0)
 is **not** among them — it is an aggregate over every stat rather than a
-stat itself. It is what `/v1/players/{name}` returns as `overall`, and it
+stat itself. It is what `/v1/players/{player}` returns as `overall`, and it
 is still a valid `{skill}` path value for `/v1/leaderboards/{skill}` (see
 below) — a client wanting an overall leaderboard must know the name
 `overall` out of band, because enumerating `/v1/skills` can never surface
@@ -144,17 +168,20 @@ enabled, so the write path never exports them and this endpoint never
 lists them. `runecraft` (stat index 20) is board type 21. Select a
 leaderboard by `name`, not by `type`.
 
-### `GET /v1/players/{name}`
+### `GET /v1/players/{player}`
 
-A player's card: overall standing plus one row per enabled skill.
+A player's card: overall standing plus one row per enabled skill. `{player}`
+is the player's id or their name. In a name, case, spaces and underscores do
+not matter.
 
 ```bash
 curl http://localhost:8082/v1/players/Zezima
+curl http://localhost:8082/v1/players/6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
 ```
 
 ```json
 {
-  "name": "Zezima",
+  "player": { "id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "Zezima" },
   "profile": "main",
   "overall": {
     "type": 0,
@@ -163,7 +190,7 @@ curl http://localhost:8082/v1/players/Zezima
     "rank": 1,
     "level": 1247,
     "xp": 41346969,
-    "updated_at": "2026-08-18T22:14:03Z"
+    "updatedAt": "2026-08-18T22:14:03Z"
   },
   "skills": [
     {
@@ -173,7 +200,7 @@ curl http://localhost:8082/v1/players/Zezima
       "rank": 5321,
       "level": 99,
       "xp": 13034431,
-      "updated_at": "2026-08-18T22:14:03Z"
+      "updatedAt": "2026-08-18T22:14:03Z"
     },
     {
       "type": 21,
@@ -182,7 +209,7 @@ curl http://localhost:8082/v1/players/Zezima
       "rank": null,
       "level": null,
       "xp": null,
-      "updated_at": null
+      "updatedAt": null
     }
   ]
 }
@@ -194,18 +221,25 @@ response always lists all 19, in stat order — see
 false`.)
 
 `profile` accepts an optional `?profile=` query parameter, defaulting to
-the module's configured `profile`. A name with no visible standing —
-whether unknown, or hidden by the ban/staff filter — returns:
+the module's configured `profile`. An id or a name with no visible standing —
+whether unknown, or hidden by the ban/staff filter — returns a `404`:
 
 ```bash
 curl -i http://localhost:8082/v1/players/NoSuchPlayer
 ```
 
 ```json
-{ "error": { "code": "not_found", "message": "player not found" } }
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "No player of that id or name has a standing to show.",
+  "code": "PlayerNotFound",
+  "retryable": false
+}
 ```
 
-(HTTP 404.)
+See [Errors](#errors).
 
 ### `GET /v1/leaderboards/{skill}`
 
@@ -224,44 +258,44 @@ curl 'http://localhost:8082/v1/leaderboards/attack?limit=3'
   "entries": [
     {
       "rank": 1,
-      "name": "Zezima",
+      "player": { "id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "Zezima" },
       "level": 99,
       "xp": 20000000,
-      "updated_at": "2026-08-18T22:14:03Z"
+      "updatedAt": "2026-08-18T22:14:03Z"
     },
     {
       "rank": 2,
-      "name": "Woox",
+      "player": { "id": "b0a4c1de-7f2b-4c0e-8d39-52a6e1f0c7d4", "name": "Woox" },
       "level": 99,
       "xp": 19850000,
-      "updated_at": "2026-08-17T09:02:11Z"
+      "updatedAt": "2026-08-17T09:02:11Z"
     },
     {
       "rank": 3,
-      "name": "Suomi",
+      "player": { "id": "2d9e6b13-08c5-4f7a-a1be-c94f3d7e5a60", "name": "Suomi" },
       "level": 99,
       "xp": 18420000,
-      "updated_at": "2026-08-16T14:55:47Z"
+      "updatedAt": "2026-08-16T14:55:47Z"
     }
   ],
-  "next_cursor": "eyJ2IjoxODQyMDAwMDAsImQiOiIyMDI2LTA4LTE2VDE0OjU1OjQ3WiIsImEiOjQyLCJyIjo0fQ"
+  "nextCursor": "eyJ2IjoxODQyMDAwMDAsImQiOiIyMDI2LTA4LTE2VDE0OjU1OjQ3WiIsInAiOiIyZDllNmIxMy0wOGM1LTRmN2EtYTFiZS1jOTRmM2Q3ZTVhNjAiLCJyIjo0fQ"
 }
 ```
 
-`next_cursor` is only populated when the page returned a full `limit` rows
+`nextCursor` is only populated when the page returned a full `limit` rows
 (i.e. more may follow); it is empty at the end of the board. See
 [Pagination](#pagination) for `offset` vs `cursor`.
 
 !!! warning "Out-of-range parameters are rejected, never clamped"
-    Unknown skill names and out-of-range parameters (an unrecognized
-    `{skill}`, a `limit`/`offset` outside the valid range) are always
-    rejected with `400` and the same error envelope shown above
-    (`code: "invalid_request"`). The API never silently clamps a value to
-    the nearest valid one.
+    A `limit`, `offset` or `cursor` outside what is allowed is rejected with
+    `400` and the code `InvalidParameter`; `detail` says which one and what it
+    may be. The API never silently clamps a value to the nearest valid one.
 
-Skill names in `{skill}` are matched exactly, lower-case — unlike `{name}`
-on `/v1/players/{name}`, which is normalized. `/v1/leaderboards/Attack` is
-therefore a `400`, not a case-folded match to `attack`. This is a
+A `{skill}` that is no board is a `404` with the code `SkillNotFound`.
+
+Skill names in `{skill}` are matched exactly, lower-case — unlike a name
+on `/v1/players/{player}`, which is normalized. `/v1/leaderboards/Attack` is
+therefore a `404`, not a case-folded match to `attack`. This is a
 deliberate API contract, not a bug: case-sensitive skill selectors are
 reasonable, they are just asymmetric with the player-name path.
 
@@ -275,7 +309,7 @@ divide by 10 first, or you will be off by a factor of ten.
 
 ## Sparse skills
 
-`/v1/players/{name}` always lists all 19 enabled skills, in stat order, so
+`/v1/players/{player}` always lists all 19 enabled skills, in stat order, so
 a consumer can render a fixed table without special-casing absence. But not
 every skill has real data: the write path only exports a per-stat row once
 the skill's **base level reaches 15**. A skill below that threshold has
@@ -285,7 +319,7 @@ genuinely sparse.
 A missing skill is represented as:
 
 ```json
-{ "type": 21, "name": "runecraft", "ranked": false, "rank": null, "level": null, "xp": null, "updated_at": null }
+{ "type": 21, "name": "runecraft", "ranked": false, "rank": null, "level": null, "xp": null, "updatedAt": null }
 ```
 
 `ranked: false` and all four value fields `null` together mean "this
@@ -299,7 +333,7 @@ not zero XP, not an error.
 
 - **`offset`** — zero-based, for random access ("jump to page N"):
   `?offset=200&limit=25`.
-- **`cursor`** — an opaque token from a previous response's `next_cursor`,
+- **`cursor`** — an opaque token from a previous response's `nextCursor`,
   for bulk sequential reads: `?cursor=<token>&limit=25`.
 
 !!! warning "Bulk readers must use cursors, not incrementing offset"
@@ -318,10 +352,12 @@ for bulk reads; going past it returns `400`:
 
 ```json
 {
-  "error": {
-    "code": "invalid_request",
-    "message": "offset+limit must not exceed 500000; use cursor paging for deep reads"
-  }
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "offset and limit together must not exceed 500000. Page with cursor to read further.",
+  "code": "InvalidParameter",
+  "retryable": false
 }
 ```
 
@@ -336,6 +372,29 @@ write-path behavior. It runs automatically as part of the `database`
 module's startup migrations — see
 [Back up the database before migrating](operations.md#upgrading-the-binary).
 
+## Errors
+
+Every error has the same shape, the "problem details" of
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), and is sent as
+`application/problem+json`. Two of its fields are for programs:
+
+- **`code`** names what went wrong and does not change. Decide on this, not on
+  `detail`, which is for a person and may be reworded.
+- **`retryable`** says whether the same request may succeed later. When it is
+  `false`, the request has to change first.
+
+| Status | `code` | What it means |
+| --- | --- | --- |
+| 400 | `InvalidParameter` | A query parameter is not allowed; `detail` says which. |
+| 404 | `PlayerNotFound` | No player of that id or name has a standing to show. |
+| 404 | `SkillNotFound` | There is no board of that name. |
+| 404 | `EndpointNotFound` | There is nothing at this address. |
+| 429 | `RateLimited` | Too many requests. Wait as many seconds as `Retry-After` says. |
+| 500 | `InternalError` | The server failed; the log says why. |
+
+An error that a gateway answers with by itself, such as Kong's own rate limit,
+has the shape that gateway gives it.
+
 ## Caching
 
 Every successful response carries:
@@ -343,8 +402,8 @@ Every successful response carries:
 - `ETag` — a hash of the response body.
 - `Cache-Control: public, max-age=N` (`N` = `hiscore.cache_max_age`,
   default `60s`).
-- `Last-Modified`, on `/v1/players/{name}` and `/v1/leaderboards/{skill}`
-  only (the most recent `updated_at` among the rows returned) —
+- `Last-Modified`, on `/v1/players/{player}` and `/v1/leaderboards/{skill}`
+  only (the most recent `updatedAt` among the rows returned) —
   `/v1/skills` omits it, since its content is build-static.
 
 Send back `If-None-Match` with a previously-seen `ETag` to revalidate:
@@ -373,8 +432,7 @@ cached at a shared edge.
 
 The API serves **`GET` only**. A non-`GET` request does not get an HTTP
 `405 Method Not Allowed` — it falls through to the same catch-all handler
-that serves unmatched paths, and gets the module's ordinary `not_found`
-JSON envelope instead:
+that serves unmatched paths, and gets the error an unknown address gets:
 
 ```bash
 curl -i -X POST http://localhost:8082/v1/players/Zezima
@@ -382,17 +440,17 @@ curl -i -X POST http://localhost:8082/v1/players/Zezima
 
 ```
 HTTP/1.1 404 Not Found
-Content-Type: application/json; charset=utf-8
+Content-Type: application/problem+json
 Cache-Control: no-store
 
-{"error":{"code":"not_found","message":"no such resource"}}
+{"type":"about:blank","title":"Not Found","status":404,"detail":"There is nothing to GET at this address. /v1/openapi.yaml describes what there is.","code":"EndpointNotFound","retryable":false}
 ```
 
 There is no `Allow` header — the catch-all does not know the path was
 otherwise valid, only that the method didn't match a registered `GET`
 route for it. If you are writing a client, this is good news rather than a
-gotcha: every response, `GET` or not, matched route or not, carries the
-same `{"error": {...}}` shape. There is no transport-level exception to
+gotcha: every error, `GET` or not, matched route or not, has the shape
+described under [Errors](#errors). There is no transport-level exception to
 special-case.
 
 ## Deploying behind Kong
