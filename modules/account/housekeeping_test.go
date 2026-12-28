@@ -84,7 +84,16 @@ func seedLiveAndExpired(t *testing.T, db *gamedb.DB, cfg Config, now time.Time) 
 	oidcToken := `INSERT INTO portal_oidc_token (token_hash, account_id, client_id, scope, code_hash, expires_at) VALUES (?, 1, 'c', 's', 'x', ?)`
 	exec(oidcToken, "live", now.Add(after))
 	exec(oidcToken, "over", now.Add(before))
+
+	exec(`INSERT INTO developer_team (public_id, name, created_at) VALUES ('t', 'T', ?)`, now)
+	exec(`INSERT INTO developer_app (public_id, team_id, name, created_at) VALUES ('a', 1, 'A', ?)`, now)
+	exec(`INSERT INTO developer_client (client_id, app_id, environment) VALUES ('c', 1, 'test')`)
+	exec(`INSERT INTO developer_secret (public_id, client_id, slot, secret_hash, hint, created_at) VALUES ('s', 'c', 1, 'h', 'x', ?)`, now)
+	appToken := `INSERT INTO developer_token (token_hash, secret_id, scope, expires_at) VALUES (?, 1, 's', ?)`
+	exec(appToken, "live", now.Add(after))
+	exec(appToken, "over", now.Add(before))
 	return map[string]string{
+		"developer_token":        "live",
 		"portal_mail_code":       "live",
 		"portal_oidc_code":       "over, token not",
 		"portal_oidc_token":      "live",
@@ -110,7 +119,7 @@ func rowsLeft(t *testing.T, db *gamedb.DB) map[string]string {
 		"portal_mail_code": "code_hash", "portal_oidc_code": "code_hash", "portal_oidc_token": "token_hash",
 		"portal_login_approval": "network", "portal_login_throttle": "scope", "portal_trusted_network": "network",
 		"portal_audit_log": "action", "portal_known_network": "network",
-		"portal_account": "email",
+		"portal_account": "email", "developer_token": "token_hash",
 	} {
 		rows, err := db.QueryContext(t.Context(), `SELECT `+column+` FROM `+table+` ORDER BY `+column)
 		if err != nil {
@@ -156,7 +165,7 @@ func TestDeleteExpired(t *testing.T) {
 		}
 	}
 	if want := map[string]int64{"portal_session": 2, "portal_token": 2, "portal_email_change": 1, "portal_login_approval": 1, "portal_login_throttle": 2,
-		"portal_mail_code": 1, "portal_oidc_code": 1, "portal_oidc_token": 1}; !maps.Equal(gone, want) {
+		"portal_mail_code": 1, "portal_oidc_code": 1, "portal_oidc_token": 1, "developer_token": 1}; !maps.Equal(gone, want) {
 		t.Errorf("reported %v, want %v", gone, want)
 	}
 

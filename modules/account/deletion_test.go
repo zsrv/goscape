@@ -175,6 +175,10 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		exec(`INSERT INTO developer_client (client_id, app_id, environment) VALUES (?, ?, 'test')`, client, app)
 		exec(`INSERT INTO developer_secret (public_id, client_id, slot, secret_hash, hint, created_by, created_at) VALUES (?, ?, 1, ?, 'x', ?, ?)`, client, client, client, id, now)
 	}
+	exec(`INSERT INTO developer_request (public_id, app_id, permission, per_minute, purpose, created_by, created_at) SELECT public_id, id, 'p', 1, 'x', created_by, created_at FROM developer_app`)
+	exec(`INSERT INTO developer_grant (app_id, permission, per_minute, granted_at) SELECT id, 'p', 1, created_at FROM developer_app`)
+	exec(`INSERT INTO developer_token (token_hash, secret_id, scope, expires_at) SELECT public_id, id, 'p', created_at FROM developer_secret`)
+	exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) SELECT client_id, 'p', '2026-12-28', 1, 1 FROM developer_client`)
 	exec(`INSERT INTO developer_invitation (public_id, team_id, token_hash, role, created_by, created_at, expires_at) VALUES ('i1', 7002, 'i1', 'lead', ?, ?, ?)`, id, now, now)
 
 	// Asked for with the wrong password, nothing happens.
@@ -258,7 +262,8 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	}
 	// The team with others in it keeps its software; the one of their own
 	// is gone with everything in it.
-	for _, table := range []string{"developer_team", "developer_member", "developer_app", "developer_client", "developer_secret"} {
+	for _, table := range []string{"developer_team", "developer_member", "developer_app", "developer_client", "developer_secret",
+		"developer_request", "developer_grant", "developer_token", "developer_usage"} {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d rows, want the one of the team that stays (%v)", table, n, err)

@@ -39,6 +39,7 @@ func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (m
 		// A used code is looked for as long as what it gave out can live.
 		{"portal_oidc_code", `expires_at <= ?`, []any{now.Add(-oidcTokenTTL)}},
 		{"portal_oidc_token", `expires_at <= ?`, []any{now}},
+		{"developer_token", `expires_at <= ?`, []any{now}},
 		{"portal_email_change", `expires_at <= ?`, []any{now}},
 		{"portal_login_approval", `expires_at <= ?`, []any{now}},
 		{"portal_login_throttle", `last_failure_at <= ? AND (locked_until IS NULL OR locked_until <= ?)`,

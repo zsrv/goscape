@@ -1,6 +1,7 @@
 package account
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -14,24 +15,33 @@ import (
 // code is exchanged for an ID token and an access token, and the access token
 // for the same facts again.
 
+// clientCredentials reads who a request to the token endpoint says it comes
+// from. basic is whether it says so in the header.
+func clientCredentials(r *http.Request) (id, secret string, basic bool, e *oidcError) {
+	id, secret, basic = r.BasicAuth()
+	if !basic {
+		return r.PostForm.Get("client_id"), r.PostForm.Get("client_secret"), false, nil
+	}
+	if r.PostForm.Has("client_secret") {
+		return "", "", true, &oidcError{"invalid_request", "the client proves itself twice, in the header and in the body"}
+	}
+	// The standard has both halves percent-encoded, and not every client does
+	// it.
+	if d, err := url.QueryUnescape(id); err == nil {
+		id = d
+	}
+	if b := r.PostForm.Get("client_id"); b != "" && b != id {
+		return "", "", true, &oidcError{"invalid_request", "two different client ids"}
+	}
+	return id, secret, true, nil
+}
+
 // oidcClientOf finds the client a request to the token endpoint comes from
 // and checks its secret.
 func (p *portal) oidcClientOf(r *http.Request) (*OIDCClient, *oidcError) {
-	id, secret, basic := r.BasicAuth()
-	if basic {
-		if r.PostForm.Has("client_secret") {
-			return nil, &oidcError{"invalid_request", "the client proves itself twice, in the header and in the body"}
-		}
-		// The standard has both halves percent-encoded, and not every
-		// client does it.
-		if d, err := url.QueryUnescape(id); err == nil {
-			id = d
-		}
-		if b := r.PostForm.Get("client_id"); b != "" && b != id {
-			return nil, &oidcError{"invalid_request", "two different client ids"}
-		}
-	} else {
-		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
+	id, secret, basic, e := clientCredentials(r)
+	if e != nil {
+		return nil, e
 	}
 	client := p.oidc.clients[id]
 	switch {
@@ -51,7 +61,10 @@ func (p *portal) oidcClientOf(r *http.Request) (*OIDCClient, *oidcError) {
 	return nil, &oidcError{"invalid_client", "the client's secret is not right"}
 }
 
-func (p *portal) handleOIDCToken(w http.ResponseWriter, r *http.Request) {
+// handleToken is the token endpoint: one address for software that logs people
+// in and for software that speaks for itself (apptoken.go), as the libraries
+// both use expect.
+func (p *portal) handleToken(w http.ResponseWriter, r *http.Request) {
 	anyOrigin(w)
 	w.Header().Set("Cache-Control", "no-store")
 	fail := func(e oidcError) {
@@ -60,7 +73,8 @@ func (p *portal) handleOIDCToken(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusUnauthorized
 			w.Header().Set("WWW-Authenticate", `Basic realm="goscape"`)
 		}
-		p.log.Info("oidc: no token given out", slog.String("client_id", r.PostForm.Get("client_id")),
+		id, _, _ := r.BasicAuth()
+		p.log.Info("oidc: no token given out", slog.String("client_id", cmp.Or(id, r.PostForm.Get("client_id"))),
 			slog.String("error", e.code), slog.String("description", e.description))
 		p.writeJSON(w, status, map[string]string{"error": e.code, "error_description": e.description})
 	}
@@ -74,6 +88,14 @@ func (p *portal) handleOIDCToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	switch {
+	case r.PostForm.Get("grant_type") == "client_credentials":
+		p.handleAppToken(w, r, fail, internal)
+		return
+	case p.oidc == nil:
+		fail(oidcError{"unsupported_grant_type", "only client_credentials is supported (the request must be a form)"})
+		return
+	}
 	client, e := p.oidcClientOf(r)
 	if e != nil {
 		fail(*e)
@@ -85,7 +107,7 @@ func (p *portal) handleOIDCToken(w http.ResponseWriter, r *http.Request) {
 		fail(oidcError{"invalid_request", "grant_type is missing (the request must be a form)"})
 		return
 	default:
-		fail(oidcError{"unsupported_grant_type", "only authorization_code is supported"})
+		fail(oidcError{"unsupported_grant_type", "only authorization_code and client_credentials are supported"})
 		return
 	}
 	raw := r.PostForm.Get("code")
