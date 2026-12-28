@@ -21,9 +21,11 @@ type Store struct{ db *gamedb.DB }
 
 func NewStore(db *gamedb.DB) *Store { return &Store{db: db} }
 
-// Account is a visible account resolved from its safe name.
+// Account is a visible account resolved from its safe name or public id. ID is
+// goscape's own key and stays inside; PublicID is the one to hand out.
 type Account struct {
 	ID       int64
+	PublicID string
 	Username string
 }
 
@@ -39,7 +41,7 @@ type Account struct {
 //
 // Query sites that MUST carry this predicate — if one drifts, ranks
 // disagree between endpoints:
-//   - LookupAccountByName, below
+//   - lookupAccount, below
 //   - the rank subquery in cardQuery, below
 //   - boardSelect, below
 //
@@ -56,16 +58,28 @@ type Account struct {
 // the normalization themselves. A local-offset now compared against a
 // UTC banned_until can misjudge the ban filter by the offset.
 func (s *Store) LookupAccountByName(ctx context.Context, safeName string, now time.Time) (Account, error) {
+	return s.lookupAccount(ctx, "username", safeName, now)
+}
+
+// LookupAccountByPublicID resolves a public id (account.public_id: a UUID in
+// lower case) to a visible account, by the same rules as a name.
+func (s *Store) LookupAccountByPublicID(ctx context.Context, publicID string, now time.Time) (Account, error) {
+	return s.lookupAccount(ctx, "public_id", publicID, now)
+}
+
+// lookupAccount finds the visible account whose column holds value. column is
+// a compile-time constant, never request input.
+func (s *Store) lookupAccount(ctx context.Context, column, value string, now time.Time) (Account, error) {
 	now = now.UTC()
 
-	const q = `SELECT a.id, a.username
+	q := `SELECT a.id, a.public_id, a.username
 	  FROM account a
-	 WHERE a.username = ?
+	 WHERE a.` + column + ` = ?
 	   AND a.staff_mod_level <= 1
 	   AND (a.banned_until IS NULL OR a.banned_until < ?)`
 
 	var acct Account
-	err := s.db.QueryRowContext(ctx, s.db.Rebind(q), safeName, now).Scan(&acct.ID, &acct.Username)
+	err := s.db.QueryRowContext(ctx, s.db.Rebind(q), value, now).Scan(&acct.ID, &acct.PublicID, &acct.Username)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
@@ -135,7 +149,7 @@ SELECT h.type, h.level, h.value, h.date,
 // Precondition: PlayerCard does not check whether accountID itself is
 // visible — the visibility filter above applies only to the competing
 // rows counted for rank. A caller reaching this from untrusted input
-// must gate accountID through LookupAccountByName first, which returns
+// must gate accountID through one of the lookups first, which returns
 // ErrNotFound for a hidden account; a caller that deliberately wants a
 // hidden account's own card (an admin tool, say) may skip that gate.
 func (s *Store) PlayerCard(ctx context.Context, profile string, accountID int64, now time.Time) (Card, error) {
@@ -185,9 +199,11 @@ func (s *Store) entriesFor(ctx context.Context, table, profile string, accountID
 	return out, nil
 }
 
-// Row is one leaderboard entry.
+// Row is one leaderboard entry. AccountID is goscape's own key and stays
+// inside; PublicID is the one to hand out.
 type Row struct {
 	AccountID int64
+	PublicID  string
 	Username  string
 	Rank      int64
 	Level     int
@@ -197,14 +213,14 @@ type Row struct {
 
 // boardSelect is the shared projection and visibility filter for both
 // paging modes. %[1]s is the table name (compile-time constant). The
-// predicate is inlined here rather than shared with LookupAccountByName
+// predicate is inlined here rather than shared with lookupAccount
 // or cardQuery — see the visibility-rule comment above.
 //
 // The ORDER BY (boardOrder, appended by callers) matches
 // idx_%[1]s_rank exactly, so the engine serves it as an index range
 // scan rather than a sort.
 const boardSelect = `
-SELECT h.account_id, a.username, h.level, h.value, h.date
+SELECT h.account_id, a.public_id, a.username, h.level, h.value, h.date
   FROM %[1]s h
   JOIN account a ON a.id = h.account_id
  WHERE h.profile = ? AND h.type = ?
@@ -251,7 +267,9 @@ func (s *Store) LeaderboardByOffset(ctx context.Context, profile string, typ, of
 //
 // The keyset predicate mirrors the ORDER BY term for term: strictly
 // worse value, or equal value and strictly later date, or all three
-// equal and a strictly greater account_id.
+// equal and a strictly greater account_id. The cursor names the player by
+// public id, which the query turns back into the account_id; one that is
+// nobody's (a forged cursor) counts as 0, before every player.
 func (s *Store) LeaderboardByCursor(ctx context.Context, profile string, typ int, cur Cursor, limit int, now time.Time) ([]Row, error) {
 	now = now.UTC()
 
@@ -263,14 +281,14 @@ func (s *Store) LeaderboardByCursor(ctx context.Context, profile string, typ int
 		q += `
    AND (h.value < ?
      OR (h.value = ? AND (h.date > ?
-       OR (h.date = ? AND h.account_id > ?))))`
+       OR (h.date = ? AND h.account_id > COALESCE((SELECT id FROM account WHERE public_id = ?), 0)))))`
 		// cur.UpdatedAt is normalized to UTC here, same as every other
 		// now/timestamp crossing into SQL in this file (see
 		// LookupAccountByName): a hand-crafted cursor could carry a
 		// zone offset, and an unnormalized value would compare wrong
 		// against the UTC-stored TEXT date column.
 		cursorUpdatedAt := cur.UpdatedAt.UTC()
-		args = append(args, cur.ValueX10, cur.ValueX10, cursorUpdatedAt, cursorUpdatedAt, cur.AccountID)
+		args = append(args, cur.ValueX10, cur.ValueX10, cursorUpdatedAt, cursorUpdatedAt, cur.PlayerID)
 		firstRank = cur.Rank
 	}
 	q += boardOrder + `
@@ -292,7 +310,7 @@ func scanBoard(rows *sql.Rows, firstRank int64) ([]Row, error) {
 	rank := firstRank
 	for rows.Next() {
 		var r Row
-		if err := rows.Scan(&r.AccountID, &r.Username, &r.Level, &r.ValueX10, &r.UpdatedAt); err != nil {
+		if err := rows.Scan(&r.AccountID, &r.PublicID, &r.Username, &r.Level, &r.ValueX10, &r.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("hiscore: leaderboard scan: %w", err)
 		}
 		r.Rank = rank

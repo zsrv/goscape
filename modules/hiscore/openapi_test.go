@@ -13,8 +13,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	yaml "go.yaml.in/yaml/v2"
+
+	"github.com/zsrv/goscape/pkg/problem"
 )
 
 // These tests hold openapi.yaml to the code. A description that is only
@@ -23,8 +26,10 @@ import (
 //   - every route the API registers is in the document, and the reverse;
 //   - what each handler really answers — success and every error — validates
 //     against the schema the document gives for that path and status, with
-//     every object closed (additionalProperties: false) and every property
-//     required, so a field added to or dropped from a response fails here;
+//     every property required and none allowed that the document lacks, so a
+//     field added to or dropped from a response fails here. The document
+//     itself leaves objects open, because to whoever uses the API a new field
+//     is not a change to break on;
 //   - the limits the document quotes are the configuration defaults.
 
 // spec is openapi.yaml as plain maps and slices.
@@ -141,9 +146,6 @@ func (s spec) validate(t *testing.T, where string, schema map[string]any, v any)
 			return
 		}
 		props, _ := schema["properties"].(map[string]any)
-		if schema["additionalProperties"] != false {
-			t.Errorf("%s: the schema leaves the object open; a new response field would go unnoticed", where)
-		}
 		var required []string
 		for _, r := range schema["required"].([]any) {
 			required = append(required, r.(string))
@@ -181,12 +183,19 @@ func (s spec) validate(t *testing.T, where string, schema map[string]any, v any)
 			t.Errorf("%s: %T, want a string", where, v)
 			return
 		}
+		if schema["format"] == "uuid" {
+			if id, err := uuid.Parse(str); err != nil || id.String() != str {
+				t.Errorf("%s: %q is not a UUID as it is written", where, str)
+			}
+		}
 		if schema["format"] == "date-time" {
 			if _, err := time.Parse(time.RFC3339, str); err != nil {
 				t.Errorf("%s: %q is not an RFC 3339 time", where, str)
 			}
 		}
-		if enum, ok := schema["enum"].([]any); ok && !slices.Contains(enum, any(str)) {
+		// An enum that is said to grow is one a new value does not break; we
+		// still want each value the code sends to be in it.
+		if enum, ok := schema["x-extensible-enum"].([]any); ok && !slices.Contains(enum, any(str)) {
 			t.Errorf("%s: %q is not one of %v", where, str, enum)
 		}
 	case "integer":
@@ -281,14 +290,15 @@ func TestOpenAPI_ResponsesMatchTheSchemas(t *testing.T) {
 		status int
 	}{
 		{"skills", "/v1/skills", "/v1/skills", 200},
-		{"player", "/v1/players/{name}", "/v1/players/Zezima", 200},
-		{"player without an overall standing", "/v1/players/{name}", "/v1/players/skiller", 200},
-		{"player unknown", "/v1/players/{name}", "/v1/players/nobody", 404},
+		{"player", "/v1/players/{player}", "/v1/players/Zezima", 200},
+		{"player without an overall standing", "/v1/players/{player}", "/v1/players/skiller", 200},
+		{"player by id", "/v1/players/{player}", "/v1/players/" + publicID(t, db, zezima), 200},
+		{"player unknown", "/v1/players/{player}", "/v1/players/nobody", 404},
 		{"leaderboard full page", "/v1/leaderboards/{skill}", "/v1/leaderboards/attack?limit=1", 200},
 		{"leaderboard last page", "/v1/leaderboards/{skill}", "/v1/leaderboards/attack?limit=50", 200},
 		{"leaderboard overall", "/v1/leaderboards/{skill}", "/v1/leaderboards/overall", 200},
 		{"leaderboard empty profile", "/v1/leaderboards/{skill}", "/v1/leaderboards/attack?profile=none", 200},
-		{"leaderboard unknown skill", "/v1/leaderboards/{skill}", "/v1/leaderboards/nosuch", 400},
+		{"leaderboard unknown skill", "/v1/leaderboards/{skill}", "/v1/leaderboards/nosuch", 404},
 		{"leaderboard limit too large", "/v1/leaderboards/{skill}", "/v1/leaderboards/attack?limit=101", 400},
 		{"leaderboard limit zero", "/v1/leaderboards/{skill}", "/v1/leaderboards/attack?limit=0", 400},
 		{"leaderboard offset negative", "/v1/leaderboards/{skill}", "/v1/leaderboards/attack?offset=-1", 400},
@@ -301,33 +311,38 @@ func TestOpenAPI_ResponsesMatchTheSchemas(t *testing.T) {
 			if rec.Code != tc.status {
 				t.Fatalf("GET %s = %d, want %d; body %s", tc.target, rec.Code, tc.status, rec.Body.String())
 			}
-			schema := doc.responseSchema(t, tc.path, tc.status, "application/json")
+			contentType := "application/json"
+			if tc.status >= 400 {
+				contentType = problem.ContentType
+			}
+			schema := doc.responseSchema(t, tc.path, tc.status, contentType)
 			if schema == nil {
 				t.Fatalf("openapi.yaml documents no body for GET %s %d", tc.path, tc.status)
 			}
-			if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
-				t.Errorf("Content-Type = %q, the document says application/json", ct)
+			if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, contentType) {
+				t.Errorf("Content-Type = %q, the document says %s", ct, contentType)
 			}
 			doc.validate(t, "body", schema, decodeJSON(t, rec.Body.Bytes()))
 		})
 	}
 
-	// A name that is nothing once normalised is a bad request; whether a
-	// blank is such a name depends on the revision's name rules, and where
-	// it is not, the answer is the ordinary not-found. Either way the
-	// document describes it.
-	t.Run("player name of one blank", func(t *testing.T) {
-		rec := doGET(t, a, "/v1/players/%20")
-		if rec.Code != http.StatusBadRequest && rec.Code != http.StatusNotFound {
-			t.Fatalf("GET /v1/players/%%20 = %d, want 400 or 404", rec.Code)
+	// A name that is nothing once normalised, or that no player can have, is
+	// nobody's.
+	t.Run("no name at all", func(t *testing.T) {
+		for _, target := range []string{"/v1/players/%20", "/v1/players/%2A", "/v1/players/" + strings.Repeat("z", 40)} {
+			rec := doGET(t, a, target)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("GET %s = %d, want 404", target, rec.Code)
+				continue
+			}
+			doc.validate(t, "body", doc.responseSchema(t, "/v1/players/{player}", 404, problem.ContentType), decodeJSON(t, rec.Body.Bytes()))
 		}
-		doc.validate(t, "body", doc.responseSchema(t, "/v1/players/{name}", rec.Code, "application/json"), decodeJSON(t, rec.Body.Bytes()))
 	})
 
 	t.Run("not modified", func(t *testing.T) {
 		for path, target := range map[string]string{
 			"/v1/skills":               "/v1/skills",
-			"/v1/players/{name}":       "/v1/players/zezima",
+			"/v1/players/{player}":     "/v1/players/zezima",
 			"/v1/leaderboards/{skill}": "/v1/leaderboards/attack",
 		} {
 			etag := doGET(t, a, target).Header().Get("ETag")
@@ -362,7 +377,7 @@ func TestOpenAPI_RateLimitAndInternalErrorMatchTheSchemas(t *testing.T) {
 	doGET(t, limited, "/v1/skills")
 	for path, target := range map[string]string{
 		"/v1/skills":               "/v1/skills",
-		"/v1/players/{name}":       "/v1/players/zezima",
+		"/v1/players/{player}":     "/v1/players/zezima",
 		"/v1/leaderboards/{skill}": "/v1/leaderboards/attack",
 		"/v1/openapi.yaml":         "/v1/openapi.yaml",
 	} {
@@ -370,7 +385,7 @@ func TestOpenAPI_RateLimitAndInternalErrorMatchTheSchemas(t *testing.T) {
 		if rec.Code != http.StatusTooManyRequests {
 			t.Fatalf("GET %s over the limit = %d, want 429", target, rec.Code)
 		}
-		doc.validate(t, target+" 429", doc.responseSchema(t, path, 429, "application/json"), decodeJSON(t, rec.Body.Bytes()))
+		doc.validate(t, target+" 429", doc.responseSchema(t, path, 429, problem.ContentType), decodeJSON(t, rec.Body.Bytes()))
 		if _, err := strconv.Atoi(rec.Header().Get("Retry-After")); err != nil {
 			t.Errorf("GET %s 429: Retry-After = %q, the document says an integer", target, rec.Header().Get("Retry-After"))
 		}
@@ -381,27 +396,27 @@ func TestOpenAPI_RateLimitAndInternalErrorMatchTheSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, target := range map[string]string{
-		"/v1/players/{name}":       "/v1/players/zezima",
+		"/v1/players/{player}":     "/v1/players/zezima",
 		"/v1/leaderboards/{skill}": "/v1/leaderboards/attack",
 	} {
 		rec := doGET(t, broken, target)
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("GET %s with the database closed = %d, want 500", target, rec.Code)
 		}
-		doc.validate(t, target+" 500", doc.responseSchema(t, path, 500, "application/json"), decodeJSON(t, rec.Body.Bytes()))
+		doc.validate(t, target+" 500", doc.responseSchema(t, path, 500, problem.ContentType), decodeJSON(t, rec.Body.Bytes()))
 	}
 }
 
 // The error codes in the document are the ones the code can send.
 func TestOpenAPI_ErrorCodes(t *testing.T) {
 	doc := loadSpec(t)
-	code := doc.at(t, "components", "schemas", "Error", "properties", "error", "properties", "code")
+	code := doc.at(t, "components", "schemas", "Problem", "properties", "code")
 	var got []string
-	for _, c := range code["enum"].([]any) {
+	for _, c := range code["x-extensible-enum"].([]any) {
 		got = append(got, c.(string))
 	}
 	slices.Sort(got)
-	want := []string{codeInternal, codeInvalidRequest, codeNotFound, codeRateLimited}
+	want := []string{codeEndpointNotFound, codeInternalError, codeInvalidParameter, codePlayerNotFound, codeRateLimited, codeSkillNotFound}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("error codes in openapi.yaml = %v, in the code = %v", got, want)
