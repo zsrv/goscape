@@ -126,7 +126,7 @@ func TestIssue(t *testing.T) {
 	if _, err := w.issue("app-production", ""); err == nil || !strings.Contains(err.Error(), "no access in production yet") {
 		t.Errorf("without access: %v", err)
 	}
-	if tok, err := w.issue("app-test", ""); err != nil || tok.Scope != HiscoresRead {
+	if tok, err := w.issue("app-test", ""); err != nil || tok.Scope != FeedRead+" "+HiscoresRead {
 		t.Errorf("the test environment is open to every app: %+v %v", tok, err)
 	}
 	w.grant("app", 100, false)
@@ -241,7 +241,7 @@ func TestGate_Tokens(t *testing.T) {
 
 	// A token of another API is no good here.
 	w.grant("app", 100, false)
-	w.exec(`UPDATE developer_token SET scope = 'events:read'`)
+	w.exec(`UPDATE developer_token SET scope = 'feed:read'`)
 	w.now = w.now.Add(lookAgain)
 	if got := code(t, g, live, Production); got != CodePermissionMissing {
 		t.Errorf("token for something else: %q", got)
@@ -260,6 +260,65 @@ func TestGate_TokenRunsOut(t *testing.T) {
 	w.now = start.Add(TokenTTL)
 	if got := code(t, g, tok, Production); got != CodeInvalidToken {
 		t.Errorf("when it is over: %q", got)
+	}
+}
+
+// What goes on for a long time is asked about again, and that is not a request.
+func TestGate_Still(t *testing.T) {
+	w := newWorld(t)
+	w.grant("app", 1, false)
+	g, tok := w.gate(0), w.token("app-production")
+	still := func(want string) {
+		t.Helper()
+		var got string
+		if err := g.Still(t.Context(), tok, Production); err != nil {
+			r, ok := errors.AsType[*Refusal](err)
+			if !ok {
+				t.Fatal(err)
+			}
+			got = r.Code
+		}
+		if got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	for range 3 {
+		still("")
+	}
+	if got := code(t, g, tok, Production); got != "" {
+		t.Errorf("the one request it may make: %q", got)
+	}
+	if got := code(t, g, tok, Production); got != CodeRateLimited {
+		t.Errorf("one more: %q", got)
+	}
+	still("") // the limit is on requests
+	w.exec(`UPDATE developer_app SET paused_at = ?`, start)
+	still("")
+	w.now = w.now.Add(lookAgain)
+	still(CodeAppPaused)
+	w.exec(`UPDATE developer_app SET paused_at = NULL`)
+	w.now = start.Add(TokenTTL)
+	still(CodeInvalidToken)
+	g.write(t.Context())
+	if got := w.used(); got != "app-production hiscores:read 2026-12-28 1+1" {
+		t.Errorf("counted %q", got)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := g.Still(ctx, tok, Production); err == nil {
+		t.Error("no error although the database did not answer")
+	} else if r, ok := errors.AsType[*Refusal](err); ok {
+		t.Errorf("blamed on the caller: %v", r)
+	}
+}
+
+func TestGate_Required(t *testing.T) {
+	r := httptest.NewRecorder()
+	if err := newWorld(t).gate(0).Required().Write(r); err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Header().Get("WWW-Authenticate"); r.Code != http.StatusUnauthorized || h != `Bearer realm="goscape", scope="hiscores:read"` || !strings.Contains(r.Body.String(), `"code":"TokenRequired"`) {
+		t.Errorf("%d %s %s", r.Code, h, r.Body)
 	}
 }
 
