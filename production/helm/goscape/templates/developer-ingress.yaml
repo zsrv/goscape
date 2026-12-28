@@ -1,0 +1,38 @@
+{{- if .Values.developerIngress.enabled -}}
+{{- if not .Values.goscape.developer.enabled -}}
+{{- fail "developerIngress.enabled requires goscape.developer.enabled: there is nothing behind the Ingress otherwise" -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "goscape.fullname" . }}-developer
+  labels:
+    {{- include "goscape.labels" . | nindent 4 }}
+  {{- with .Values.developerIngress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.developerIngress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.developerIngress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.developerIngress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "goscape.fullname" $ }}
+                port:
+                  number: {{ $.Values.goscape.ports.developerHTTP }}
+          {{- end }}
+    {{- end }}
+{{- end }}

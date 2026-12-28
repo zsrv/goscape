@@ -56,6 +56,12 @@ spec:
       targetPort: website-http
       protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.developer.enabled }}
+    - name: developer-http
+      port: {{ .Values.goscape.ports.developerHTTP }}
+      targetPort: developer-http
+      protocol: TCP
+    {{- end }}
     {{- end }}
 {{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
 ---

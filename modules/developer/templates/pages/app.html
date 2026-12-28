@@ -1,0 +1,51 @@
+{{define "title"}}{{.Data.App.Name}}{{end}}
+{{define "content"}}{{$a := .Data.App}}{{$csrf := .Who.CSRF}}
+<p class="crumbs"><a href="/">Your teams</a> / <a href="/teams/{{.Data.Team.ID}}">{{template "teamname" .Data.Team}}</a></p>
+<div class="head"><h1>{{$a.Name}}</h1><a href="/apps/{{$a.ID}}/edit">Edit</a></div>
+<div class="text">
+{{with $a.Description}}<p class="lines">{{.}}</p>{{end}}
+{{with $a.Homepage}}<p><a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></p>{{end}}
+<p class="muted">Registered <time datetime="{{isoday $a.CreatedAt}}">{{day $a.CreatedAt}}</time>{{with $a.CreatedBy}} by {{.}}{{end}}</p>
+</div>
+
+<h2>Credentials</h2>
+<p class="text muted">Test credentials are for trying your software out on made-up data, production credentials for the game's own. To change a secret without stopping your software, create a second one, switch over to it, then delete the first.</p>
+<div class="pair">
+{{range .Data.Clients}}{{$env := .Environment}}
+<section class="sheet">
+  <h3>{{.Environment.Title}}</h3>
+  <p class="field">Client ID <code>{{.ID}}</code></p>
+  {{if .Secrets}}<ul class="rows">{{range .Secrets}}
+    <li><div>Secret ending in <code>{{.Hint}}</code><br><span class="muted">Created <time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>{{with .CreatedBy}} by {{.}}{{end}}</span></div>
+      <details><summary>Delete</summary>
+        <form method="post" action="/apps/{{$a.ID}}/secrets/{{.ID}}/delete">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <p>Software that still uses this secret is refused from then on.</p>
+          <button type="submit" class="danger">Delete the secret</button>
+        </form>
+      </details></li>{{end}}
+  </ul>{{else}}<p class="muted">No secrets yet.</p>{{end}}
+  {{if .Full}}<p class="muted">Two secrets is the most. Delete the one not in use to create another.</p>{{else}}
+  <form method="post" action="/apps/{{$a.ID}}/secrets">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="environment" value="{{$env}}">
+    <button type="submit">Create a secret</button>
+  </form>{{end}}
+</section>
+{{end}}
+</div>
+{{template "unused" .}}
+
+{{if .Data.Team.Lead}}
+<details class="delete"{{if .Data.Delete.Problem}} open{{end}}><summary>Delete this app</summary>
+  <form class="stack" method="post" action="/apps/{{$a.ID}}/delete">
+    {{template "csrf" .}}
+    <p>This deletes the app and its secrets. Software that uses them is refused from then on. It cannot be undone.</p>
+    <label for="confirm">Type the app's name, <strong>{{$a.Name}}</strong>, to confirm</label>
+    <input id="confirm" name="confirm" value="{{.Data.Delete.Name}}" required autocomplete="off"{{if .Data.Delete.Problem}} aria-invalid="true" aria-describedby="confirm-problem" autofocus{{end}}>
+    {{with .Data.Delete.Problem}}<p class="problem" id="confirm-problem">{{.}}</p>{{end}}
+    <button type="submit" class="danger">Delete the app</button>
+  </form>
+</details>
+{{end}}
+{{end}}

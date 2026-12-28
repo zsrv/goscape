@@ -1,0 +1,12 @@
+{{define "title"}}Join {{.Data.Offer.Team}}{{end}}
+{{define "content"}}{{$o := .Data.Offer}}
+<div class="text">
+<h1>Join {{$o.Team}}?</h1>
+<p>{{with $o.CreatedBy}}{{.}} invites you{{else}}You are invited{{end}} to this team as a {{if eq $o.Role "lead"}}lead{{else}}member{{end}}. {{if eq $o.Role "lead"}}You will look after its apps and their secrets, and decide who is in the team.{{else}}You will look after its apps and their secrets.{{end}}</p>
+<p>{{with .Data.Me.DisplayName}}The team will see you as <strong>{{.}}</strong>.{{else}}You have not picked a name, so the team will not see who you are. You can <a href="{{$.Portal.Settings}}">pick one in your account</a>, now or later.{{end}}</p>
+<form class="actions" method="post" action="/invitations/{{.Data.Token}}">
+  {{template "csrf" .}}
+  <button type="submit">Join the team</button> <a href="/">Not now</a>
+</form>
+</div>
+{{end}}
