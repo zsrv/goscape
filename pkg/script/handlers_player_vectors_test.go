@@ -190,8 +190,8 @@ var vecPlayerTranslate = map[string]func(*vecFixture, vecCall) []string{
 	"P.SetInteractionScriptPlayerT": func(fx *vecFixture, c vecCall) []string { return vecInteract(fx, c, int(TriggerApPlayerT), true) },
 	// player.queueWaypoints(findPath(...)): the route itself is not compared
 	"P.Walk": func(_ *vecFixture, c vecCall) []string { return []string{c.recv + " queueWaypoints(route)"} },
-	// addXp(stat, xp) — its `allowMulti = true` default made explicit
-	"P.AddXP": func(_ *vecFixture, c vecCall) []string {
+	// addXp(stat, xp), its `allowMulti` left at its default of true
+	"P.AwardXP": func(_ *vecFixture, c vecCall) []string {
 		return []string{fmt.Sprintf("%s addXp(%d,%d)", c.recv, c.args[0], c.args[1])}
 	},
 	// player.preventLogoutMessage = text; player.preventLogoutUntil = tick

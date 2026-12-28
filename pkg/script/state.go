@@ -426,7 +426,7 @@ type ScriptState struct {
 	// a JUMP empties Frames (the script it left is never returned to) but
 	// ADDS a debug frame, so the backtrace of an error behind a jump still
 	// lists the scripts that led there; a RETURN to a caller drops the top
-	// one. Only Backtrace reads it.
+	// one. Only Backtrace and FirstScript read it.
 	DebugFrames []DebugFrame
 
 	Pointers Pointer
@@ -662,6 +662,16 @@ func (s *ScriptState) pushDebugFrame() {
 		s.DebugFrames = s.DebugFrames[:n]
 	}
 	s.DebugFrames = append(s.DebugFrames, DebugFrame{Script: s.Script, PC: s.PC})
+}
+
+// FirstScript is the script the run began with: a trigger, a queued script, a
+// command. It looks through GOSUBs and JUMPs alike, so it stays the same for
+// the whole run. (Only a run more than maxDebugFrames scripts deep loses it.)
+func (s *ScriptState) FirstScript() *ScriptFile {
+	if len(s.DebugFrames) > 0 {
+		return s.DebugFrames[0].Script
+	}
+	return s.Script
 }
 
 // JumpCall performs a tail-call to target, discarding all saved frames.

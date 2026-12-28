@@ -139,9 +139,9 @@ func (r *recPlayer) SetCurLevel(a0 int, a1 int) {
 	r.mockPlayer.SetCurLevel(a0, a1)
 }
 
-func (r *recPlayer) AddXP(a0 int, a1 int, a2 bool) {
-	r.rec.call(r.label, "AddXP", false, a0, a1, a2)
-	r.mockPlayer.AddXP(a0, a1, a2)
+func (r *recPlayer) AwardXP(a0 int, a1 int, a2 *ScriptState) {
+	r.rec.call(r.label, "AwardXP", false, a0, a1, a2)
+	r.mockPlayer.AwardXP(a0, a1, a2)
 }
 
 func (r *recPlayer) Say(a0 []byte) {
