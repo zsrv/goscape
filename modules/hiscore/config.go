@@ -54,7 +54,7 @@ type Config struct {
 	// disables it.
 	SharedAppRate int `yaml:"shared_app_rate"`
 
-	// Meter is where requests are counted (metrics.go): the meter of the
+	// Meter is where requests are counted (apiaccess.Metrics): the meter of the
 	// telemetry module, or nil, the default, for not at all. The app root
 	// sets it.
 	Meter metric.Meter `yaml:"-"`
