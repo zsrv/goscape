@@ -1,6 +1,7 @@
 package developer
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -17,14 +18,15 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/modules/account"
+	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
-// TestSharedLogin runs the real account portal, developer portal and hiscores
-// API side by side and goes through what a developer does, with nothing but
+// TestSharedLogin runs the real account portal, developer portal and APIs side
+// by side and goes through what a developer does, with nothing but
 // the links, forms and addresses on the pages. As in modules/website, it is
 // what holds the halves together.
 func TestSharedLogin(t *testing.T) {
@@ -83,7 +85,24 @@ func TestSharedLogin(t *testing.T) {
 	api := hiscore.NewHiscoreService(hs, apiServ)
 	run(api)
 
+	feedLis := listen()
+	var feedCfg feed.Config
+	feedCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
+	feedCfg.Enable = true
+	feedCfg.Server.Listener, feedCfg.Server.Log = feedLis, quiet()
+	server.DisableSignalHandling(&feedCfg.Server)
+	feedServ, err := server.New(feedCfg.Server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := feed.New(feedCfg, dbCfg, quiet(), feedServ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(feed.NewFeedService(f, feedServ))
+
 	cfg.APIs.Hiscores.URL = "http://" + apiLis.Addr().String()
+	cfg.APIs.Feed.URL, cfg.APIs.Feed.Approval = "http://"+feedLis.Addr().String(), approvalAutomatic
 	cfg.Portal.URL = acctCfg.PublicURL
 	cfg.Server.Listener, cfg.Server.Log = lis, quiet()
 	server.DisableSignalHandling(&cfg.Server)
@@ -247,6 +266,12 @@ func TestSharedLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
+		if resp.Header.Get("Content-Type") == "text/event-stream" { // it does not end
+			if line, _ := bufio.NewReader(resp.Body).ReadString(':'); line != "retry:" {
+				t.Errorf("GET %s: a stream that begins with %q", address, line)
+			}
+			return
+		}
 		if b, _ := io.ReadAll(resp.Body); resp.StatusCode != status {
 			t.Errorf("GET %s: %d, want %d: %s", address, resp.StatusCode, status, b)
 		}
@@ -262,12 +287,25 @@ func TestSharedLogin(t *testing.T) {
 	ask(try, token(testClient, secret), http.StatusOK)
 	ask(cfg.APIs.Hiscores.URL+"/v1/skills", token(liveClient, live), http.StatusOK)
 	ask(try, token(liveClient, live), http.StatusForbidden)
+
+	// The other API, whose tokens were no good before the app had access.
+	body = open(http.MethodGet, "/apis/feed", nil)
+	try, stream := match(body, `"(http://[^ "<]*/test/v1/events\?[^ "<]*)"`), match(body, `"(http://[^ "<]*/test/v1/events/stream)"`)
+	both := token(testClient, secret)
+	ask(try, both, http.StatusOK)
+	ask(stream, both, http.StatusOK)
+	ask(cfg.APIs.Feed.URL+"/v1/events", token(liveClient, live), http.StatusForbidden)
+	_, body, _ = strings.Cut(open(http.MethodGet, appPage, nil), ">Event feed</a>")
+	says(submit(body, "/apps/[^\"]*/access", url.Values{}), "Your app has access")
+	body = open(http.MethodGet, "/apis/feed", nil)
+	ask(cfg.APIs.Feed.URL+"/v1/events/stream", token(liveClient, live), http.StatusOK)
+
 	says(open(http.MethodGet, appPage, nil), "Last used")
 	// The API writes down what it counted before it stops.
 	if err := services.StopAndAwaitTerminated(t.Context(), api); err != nil {
 		t.Fatal(err)
 	}
-	if row := regexp.MustCompile(`(?s)<tr><td>2\d{3}-.*?</tr>`).FindString(open(http.MethodGet, strings.Split(appPage, "?")[0]+"/usage", nil)); strings.Count(row, ">1</td>") != 2 {
+	if row := regexp.MustCompile(`(?s)<tr><td>2\d{3}-[\d-]*</td><td>Hiscores</td>.*?</tr>`).FindString(open(http.MethodGet, strings.Split(appPage, "?")[0]+"/usage", nil)); strings.Count(row, ">1</td>") != 2 {
 		t.Errorf("usage, want one request in each environment: %s", row)
 	}
 
