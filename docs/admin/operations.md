@@ -229,11 +229,12 @@ A world then reports on itself. All durations are in milliseconds:
 The first five are the metrics the upstream engine keeps, under OpenTelemetry
 names; the script costs are a goscape addition.
 
-The hiscores API counts what it is asked for:
+The hiscores API and the event feed count what they are asked for:
 
 | Metric | What it tells you |
 |--------|-------------------|
 | `goscape.api.requests` | Requests, by `goscape.api.name`, `goscape.api.environment` (`production`, `test`), `goscape.api.caller` (`app` with a token, `anonymous` without) and `goscape.api.result` (`admitted`, `refused`). What a single app asks for is in the [developer portal](developer-portal.md#administration). |
+| `goscape.api.streams` | Live streams of the [event feed](event-feed.md) that are open, by `goscape.api.name` and `goscape.api.environment`. |
 
 With telemetry off, the default, nothing is measured.
 

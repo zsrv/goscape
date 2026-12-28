@@ -17,6 +17,9 @@ Software that people have registered in the
 [developer portal](developer-portal.md) sends a token and has a higher limit of
 its own: see [Tokens](#tokens).
 
+The hiscores change when a player logs out. Software that wants to know about a
+new level at once reads [the event feed](event-feed.md).
+
 Visibility is filtered **twice**:
 
 - **At write time** — `login` skips accounts with a staff level above 1 and

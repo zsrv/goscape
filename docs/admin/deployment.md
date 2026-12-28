@@ -15,8 +15,8 @@ Two choices shape every layout:
   the modules, the [dependency graph](index.md#module-dependency-graph), and the
   [network listeners](index.md#network-surfaces-and-ports) they expose.
 - **Which database backend the central database uses.** `login`, `friends`,
-  `account`, `hiscore`, `website` and `developer` are the modules that use the
-  central database (`hiscore` and `website` only read it, and `account`, `website`
+  `account`, `hiscore`, `feed`, `website` and `developer` are the modules that use the
+  central database (`website` only reads it, and `account`, `feed`, `website`
   and `developer` run only when you enable them); `sqlite` keeps it in
   a local file, while `postgres` makes it a network service. See
   [Configuration](configuration.md#choosing-a-database-backend) for the
@@ -255,8 +255,8 @@ layouts for Kubernetes. You install it **once per role**, choosing the role with
 | `Management` | StatefulSet | login + friends + hiscore | PVC |
 | `World` | Deployment | ondemand + world (dials Management) | none |
 
-The `account`, `website` and `developer` modules ride on the two stateful modes but
-are off unless you turn them on — see the bullets below.
+The `account`, `feed`, `website` and `developer` modules ride on the two stateful modes
+but are off unless you turn them on — see the bullets below.
 
 The chart renders `world.node_production: true` (`goscape.node.production`),
 unlike the server's own default; set it to `false` only for a development
@@ -333,6 +333,11 @@ operators:
   `developerIngress` publishes it on its own host name.
   `goscape.developer.apis.hiscores.url` offers the hiscores API there. See
   [The developer portal](developer-portal.md).
+- **So is the event feed.** Set `goscape.feed.enabled=true` on a release that runs
+  the developer portal, and `goscape.developer.apis.feed.url` to offer it there;
+  `feedIngress` publishes it on its own host name. A controller with a limit on
+  how long an answer may take needs it off for that host. See
+  [The event feed](event-feed.md#behind-a-reverse-proxy).
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with

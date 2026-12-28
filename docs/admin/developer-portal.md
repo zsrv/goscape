@@ -7,9 +7,10 @@ Engine-TS. People log in with the account they play with, at the
 
 What they get out of it: a description of each API with commands to try, access
 to it for their software with a limit of its own, a test environment with made-up
-players, and a page that shows how much their software asks for. The
-[Hiscores API](hiscores-api.md) can also be used without any of this, up to a
-lower limit for each address.
+players, and a page that shows how much their software asks for. There are two
+APIs: the [Hiscores API](hiscores-api.md), which can also be used without any of
+this, up to a lower limit for each address, and [the event feed](event-feed.md),
+which cannot.
 
 ## Enabling it
 
@@ -35,6 +36,8 @@ developer:
   apis:
     hiscores:
       url: https://api.example.com                # where software reaches the hiscores API
+    feed:
+      url: https://feed.example.com               # and the event feed, if you run one
 ```
 
 If you also run [the game's website](website.md), name both in `origins`. A
@@ -119,17 +122,22 @@ token is good for an hour. `/oidc/token` is there whether or not you have set up
 | Who may use it | Every app | Apps that have been given access |
 | Limit | 60 requests a minute | `per_minute`, or what an administrator sets |
 
-You choose how an app gets access in production:
+You choose how an app gets access in production, for each API:
 
 | Setting | Default | |
 |---|---|---|
 | `developer.apis.hiscores.approval` | `automatic` | `automatic`: somebody presses *Get access* and has it. `review`: they say what their app does, and an administrator decides. |
 | `developer.apis.hiscores.per_minute` | `600` | The limit an app starts with. Changing it leaves the apps that have access as they are. |
+| `developer.apis.feed.approval` | `review` | The same for the event feed. |
+| `developer.apis.feed.per_minute` | `60` | The same. A stream is one request, however long it lasts. |
 
 The hiscores are public, so `automatic` gives nothing away; it only decides who
 can ask quickly. What bounds it is
 [`hiscore.shared_app_rate`](hiscores-api.md#limits), a limit for all apps together
 that nobody has reviewed, because anybody can register several.
+
+The feed shows when somebody is playing, so there an administrator looks at each
+app first unless you say otherwise.
 
 A **higher limit** is always for an administrator to decide. The team asks for it
 on the app's page and says what for; the answer appears there. The portal mails
@@ -137,7 +145,7 @@ nobody, so look at the administration page now and then.
 
 ## Usage
 
-Each app has a page with its requests of the last 30 days, by day (UTC): how many
+Each app has a page with its requests of the last 30 days, by day (UTC) and API: how many
 were answered, and how many were over the limit and turned away, in production and
 in test. It is about a minute behind. Usage is kept for 90 days.
 
@@ -189,5 +197,5 @@ within an hour. A team with nobody left is deleted.
 
 `goscape.developer.enabled=true` and `goscape.developer.publicUrl`, on a release
 that runs the account portal, and `goscape.developer.apis.hiscores.url` to offer
-the hiscores API. See the bullet in
-[Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).
+the hiscores API; `goscape.developer.apis.feed.url` offers the event feed. See the
+bullet in [Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

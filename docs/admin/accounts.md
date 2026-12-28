@@ -423,7 +423,7 @@ in.
 | The characters' save files, in every profile, and their hiscores, friend and ignore lists and login history | **Bans and mutes** on the characters |
 | The details of the audit log's rows about the account | Those rows themselves, without details, until `retention.audit_log` |
 | Their personal team in the [developer portal](developer-portal.md#when-an-account-is-deleted), with its apps | Apps of teams that have others in them, without the owner's name |
-| | Each character's public id, the one the hiscores API named it by. It says nothing about the owner, and nobody else is given it. |
+| What the [event feed](event-feed.md) said about their characters. In the days after, it tells the software that reads it, for each character by itself, that the player with this id is gone | Each character's public id, the one the APIs named it by. It says nothing about the owner, and nobody else is given it. |
 | | A **hash** of a linked Discord account, so that it cannot vouch for another account here. An admin can release it. |
 
 A character that is in the game when the time comes is logged out first, which

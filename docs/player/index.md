@@ -91,6 +91,9 @@ with an email address and create your characters. On such a server:
   *Settings* is where you pick which. The operator may let you log in to a forum
   or a wiki with the same account; it shows that name there, and is never given
   your password.
+- The operator may let other people's software, such as a clan's chat bot, know at
+  once when a character reaches a new level. If so, *Settings* is where you can
+  keep each of your characters **out of the event feed**.
 - If you **write software** for the game's APIs, the operator may run a developer
   portal on which you register it, with the same account.
 - Pick a password nobody would guess: common words, runs like `qwerty123`, and
