@@ -3,7 +3,6 @@ package account
 import (
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -11,17 +10,8 @@ import (
 
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
-
-func freePort(t *testing.T) int {
-	t.Helper()
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lis.Close()
-	return lis.Addr().(*net.TCPAddr).Port
-}
 
 func TestAccountModule_StartServeStop(t *testing.T) {
 	dir := t.TempDir()
@@ -41,8 +31,8 @@ func TestAccountModule_StartServeStop(t *testing.T) {
 
 	cfg := defaultConfig(t)
 	cfg.Enable = true
-	cfg.HTTPListenPort = freePort(t)
-	cfg.GRPCListenPort = freePort(t)
+	cfg.HTTPListenPort = testport.Free(t)
+	cfg.GRPCListenPort = testport.Free(t)
 	cfg.PublicURL = fmt.Sprintf("http://127.0.0.1:%d", cfg.HTTPListenPort)
 
 	a, err := New(cfg, dbCfg, slog.Default())
