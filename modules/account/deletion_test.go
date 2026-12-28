@@ -149,6 +149,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		exec(`INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, 'main', 1, 0)`, who)
 		exec(`INSERT INTO hiscore (account_id, profile, type, level, value, date) VALUES (?, 'main', 1, 50, 1013330, ?)`, who, now)
 		exec(`INSERT INTO hiscore_large (account_id, profile, type, level, value, date) VALUES (?, 'main', 0, 50, 1013330, ?)`, who, now)
+		exec(`INSERT INTO feed_event (seq, origin_id, type, account_id, at, stored_at, data) VALUES (?, ?, 'LevelUp', ?, ?, ?, '{}')`, who, fmt.Sprint(who), who, now, now)
 	}
 	// Only some revisions have the old log of login attempts.
 	attempts, err := s.db.HasTable(ctx, "login")
@@ -269,7 +270,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 			t.Errorf("%s: %d rows, want the one of the team that stays (%v)", table, n, err)
 		}
 	}
-	for _, table := range []string{"session", "account_login", "hiscore", "hiscore_large"} {
+	for _, table := range []string{"session", "account_login", "hiscore", "hiscore_large", "feed_event"} {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d rows, want the other player's one (%v)", table, n, err)
@@ -280,6 +281,31 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s: %d rows, want none (%v)", table, n, err)
 		}
+	}
+
+	// The event feed is to say that each of the two is gone, within three
+	// days, and not of both at once.
+	var due []time.Time
+	rows, err := s.db.QueryContext(ctx, `SELECT f.due_at FROM feed_farewell f JOIN account a ON a.id = f.account_id WHERE a.username IN ('zezima', 'banned_one')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at time.Time
+		if err := rows.Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		if at.Before(clock.Add(-time.Second)) || at.After(clock.Add(72*time.Hour)) {
+			t.Errorf("announced at %v, deleted at %v", at, clock)
+		}
+		due = append(due, at)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(due) != 2 || due[0].Equal(due[1]) {
+		t.Errorf("announced at %v, want two times of their own", due)
 	}
 
 	// What stays: the names, the ban, and the audit log's bare entries.
