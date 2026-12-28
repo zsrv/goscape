@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/zsrv/goscape/pkg/dskit/server"
 )
 
@@ -41,11 +43,21 @@ type Config struct {
 	// line. Enable it where a gateway actually fronts the module.
 	TrustGatewayHeaders bool `yaml:"trust_gateway_headers"`
 
-	// BackstopRate is a coarse in-process request ceiling per caller per
-	// minute, for the case where the module is reached without a
-	// gateway. It is not the quota system — Kong's per-consumer
-	// rate-limiting is. 0 disables it.
+	// BackstopRate is a coarse in-process request ceiling per minute for
+	// each caller without a token, by address. Software registered in the
+	// developer portal has a limit of its own instead. 0 disables it.
 	BackstopRate int `yaml:"backstop_rate"`
+
+	// SharedAppRate is how many requests a minute all registered software
+	// may make together, apart from the apps an administrator has set a
+	// limit for. It bounds what automatic approval can add up to. 0
+	// disables it.
+	SharedAppRate int `yaml:"shared_app_rate"`
+
+	// Meter is where requests are counted (metrics.go): the meter of the
+	// telemetry module, or nil, the default, for not at all. The app root
+	// sets it.
+	Meter metric.Meter `yaml:"-"`
 }
 
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
@@ -77,7 +89,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.MaxLimit, "hiscore.max-limit", 100, "Maximum leaderboard page size.")
 	f.IntVar(&c.LeaderboardMaxRank, "hiscore.leaderboard-max-rank", 500000, "Deepest rank reachable by offset paging.")
 	f.BoolVar(&c.TrustGatewayHeaders, "hiscore.trust-gateway-headers", false, "Read gateway-supplied X-Consumer-* headers for logging.")
-	f.IntVar(&c.BackstopRate, "hiscore.backstop-rate", 120, "In-process requests/minute per caller when no gateway limits apply. 0 disables.")
+	f.IntVar(&c.BackstopRate, "hiscore.backstop-rate", 120, "In-process requests/minute per caller without a token. 0 disables.")
+	f.IntVar(&c.SharedAppRate, "hiscore.shared-app-rate", 6000, "In-process requests/minute of all registered apps together, apart from those an administrator has set a limit for. 0 disables.")
 }
 
 func (c *Config) Validate() error {
@@ -103,6 +116,9 @@ func (c *Config) Validate() error {
 	}
 	if c.BackstopRate < 0 {
 		return fmt.Errorf("hiscore: backstop_rate must not be negative, got %d", c.BackstopRate)
+	}
+	if c.SharedAppRate < 0 {
+		return fmt.Errorf("hiscore: shared_app_rate must not be negative, got %d", c.SharedAppRate)
 	}
 	return nil
 }
