@@ -1,0 +1,619 @@
+openapi: 3.0.3
+info:
+  title: goscape event feed
+  version: 1.0.0
+  description: |
+    What happens to the players of the game, as it happens: that somebody has
+    reached a new level, and that a player is gone for good. Read-only, for
+    registered software.
+
+    ## When to use it
+
+    For software that acts on something within seconds: a chat bot that
+    congratulates a clan's members, or a site that shows the latest levels.
+
+    To find out how somebody ranks, or what level they have, use the hiscores
+    API instead. It has the whole standing of a player, and this has only the
+    changes of the last 7 days.
+
+    ## How to use it
+
+    There are two ways to read the same events. Start with the first one if
+    you are not sure: it is simpler, and being a minute late rarely matters.
+
+    - **Ask now and then.** `GET /v1/events` answers with a page of events and
+      a `nextCursor`. Keep it, and send it as `cursor` the next time to get
+      what is new since. When `hasMore` is true, ask again at once.
+    - **Listen.** `GET /v1/events/stream` is an answer that does not end, in
+      the format of Server-Sent Events, which most languages have a library
+      for. New events arrive within a second or two. When the connection
+      breaks, which it will now and then, connect again and send the last `id`
+      you got as the header `Last-Event-ID`: you get everything since, and
+      nothing twice.
+
+    Whichever way you use:
+
+    1. Remember a player by `player.id`. It is theirs for good, and the same
+       as in the hiscores API; the name may change.
+    2. Ignore events of a `type` you do not know. New ones will be added.
+    3. When a `PlayerDeleted` arrives, delete what you have kept about that
+       player, their name above all.
+    4. Write down how far you have got after you have dealt with an event, and
+       not before. Events are kept for 7 days. If you were away for longer,
+       your place is gone (`CursorExpired`): start again without a cursor.
+
+    ## Tokens and limits
+
+    Every request needs a token. Register your software in the deployment's
+    developer portal and ask for access to `feed:read` there; somebody may
+    have to approve it. Then:
+
+    1. Get a token with your client ID and secret, by OAuth 2.0's client
+       credentials grant: post `grant_type=client_credentials` to the token
+       endpoint (`tokenUrl` below), with the ID and the secret as HTTP Basic
+       authentication.
+    2. Send it with every request, as `Authorization: Bearer <token>`.
+    3. Use it until it runs out, which is after an hour, then get another. A
+       stream ends when its token runs out: connect again with a new one.
+
+    The portal shows how many requests a minute your software may make, from
+    all of its addresses together. Opening a stream is one request, however
+    long it lasts. You may have 3 streams open at once; one can carry
+    everything there is. A request over a limit is answered with `429` and
+    `Retry-After`.
+
+    Do not put a secret or a token into software that other people run, such
+    as a web page or an app on their phone. Let your own server read the feed
+    and pass on what they need.
+
+    ## The test environment
+
+    Everything here is also served under `/test`, such as `/test/v1/events`,
+    with made-up events, for trying your software out. It takes the tokens of
+    your software's test credentials, needs no approval, and allows 60
+    requests a minute. There is an event every 5 seconds, all day long:
+
+    - The players are those of the hiscores' test environment, `Tester 001` to
+      `Tester 120`, with the same ids. They reach the level they have there,
+      again and again.
+    - Every 5 minutes a player called `Leaver` and a number reaches a level,
+      and is deleted 150 seconds later. What was told of them before is gone
+      then, as in production.
+    - The events of the last 7 days can be read, as in production, so `cursor=1`
+      shows you what `CursorExpired` looks like.
+
+    ## What holds for every operation
+
+    - Only `GET` is served.
+    - An event may be given new fields at any time; ignore those you do not
+      know. What is described here stays as it is: a change that would break
+      your software comes as a new version beside this one.
+    - Events come in the order in which the feed got them. `time` is when
+      something happened and may be a little out of order.
+    - A player is named by an object with `id` and `name`, everywhere.
+    - Players can keep a character out of the feed, and staff accounts and
+      currently banned accounts are never in it. Nothing tells you that
+      somebody is left out. An event can also be gone the second time you ask,
+      for the same reasons.
+    - Only levels from 15 on are told, as on the hiscores.
+    - Timestamps are RFC 3339, in UTC.
+    - The limits given here are the defaults; the operator of a deployment can
+      change them.
+
+    ## Errors
+
+    An error is `application/problem+json` (RFC 9457), of the shape described
+    by `Problem`, with `Cache-Control: no-store`. Decide on `code`, which does
+    not change; `detail` is for a person and may be reworded. When `retryable`
+    is true the same request may succeed later, after as many seconds as
+    `Retry-After` says if it is there; when it is false, change the request
+    first.
+
+    A path this API does not serve answers `404` with the code
+    `EndpointNotFound`. A gateway in front of the API can answer by itself,
+    and need not use this shape.
+
+    ## Related
+
+    The hiscores API finds a player's `id` for a name, and has their standing.
+
+    This document is served by the API itself at `/v1/openapi.yaml`, to
+    everybody.
+  contact:
+    name: goscape
+    url: https://github.com/zsrv/goscape/issues
+  license:
+    name: MIT
+    url: https://github.com/zsrv/goscape/blob/main/LICENSE
+servers:
+  - url: http://localhost:8086
+    description: The module's default listener. Replace it with the address the deployment is published at.
+  - url: http://localhost:8086/test
+    description: The test environment, with made-up events.
+security:
+  - app: [feed:read]
+tags:
+  - name: events
+    description: What has happened.
+  - name: meta
+    description: The API's own description.
+paths:
+  /v1/events:
+    get:
+      tags: [events]
+      operationId: listEvents
+      summary: Get a page of events
+      description: |
+        Events in the order in which the feed got them, the oldest first.
+        Without a `cursor` it begins with the oldest that is kept.
+
+        To follow the feed, ask again with the `nextCursor` of the last reply:
+        at once while `hasMore` is true, and otherwise after a while. Once a
+        minute is plenty for most software.
+      parameters:
+        - name: cursor
+          in: query
+          description: |
+            Where to go on from: the `nextCursor` of an earlier reply, or the
+            `id` of an event. The events after it are returned.
+          schema:
+            type: string
+            pattern: ^[0-9]{1,19}$
+          example: "48213"
+        - name: limit
+          in: query
+          description: How many events to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+          example: 100
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Player"
+      responses:
+        "200":
+          description: The page. It can be empty, and still have a new `nextCursor`.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventList"
+              example:
+                events:
+                  - id: "48214"
+                    type: LevelUp
+                    time: "2026-12-28T12:00:00.25Z"
+                    player:
+                      id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                      name: Zezima
+                    levelUp:
+                      profile: main
+                      skill: woodcutting
+                      level: 75
+                      previousLevel: 74
+                      totalLevel: 1204
+                  - id: "48215"
+                    type: PlayerDeleted
+                    time: "2026-12-28T12:00:03Z"
+                    player:
+                      id: 0b9e6d1a-52c7-4f0e-8a44-93f3c6b1d2e7
+                      name: null
+                    levelUp: null
+                nextCursor: "48215"
+                hasMore: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NoToken"
+        "403":
+          $ref: "#/components/responses/NoAccess"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /v1/events/stream:
+    get:
+      tags: [events]
+      operationId: streamEvents
+      summary: Listen to events as they happen
+      description: |
+        An answer that does not end, in the format of Server-Sent Events. The
+        `data` of each message is one event in JSON, on one line, just as
+        `/v1/events` has it (`Event`), and its `id` is the event's. The
+        messages have no `event` name, so a library hands them to you as plain
+        messages.
+
+        Without `Last-Event-ID` or `cursor` it begins with what happens from
+        now on. With one of them, it first sends everything since.
+
+        About every 15 seconds without an event there is a sign of life, a
+        comment with an `id` and no `data`. A library keeps the `id` and shows
+        you nothing. If you read the stream yourself, keep it too: it says how
+        far the feed has got, which matters if you asked for some events only.
+        If nothing at all arrives for a minute, connect again.
+
+        When the server ends a stream because of your token or your software's
+        access, the last message has the name `end`, and its `data` is a
+        `Problem`. Otherwise the stream just stops, when the server restarts
+        or your software reads too slowly to keep up. In every case, connect
+        again with the last `id`; after an `end`, do what its `code` calls for
+        first.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          description: |
+            The last `id` you got, to go on from there. A library sends it by
+            itself when it connects again. It goes before `cursor`.
+          schema:
+            type: string
+          example: "48213"
+        - name: cursor
+          in: query
+          description: |
+            Where to begin, for a library that cannot send a header the first
+            time: the `id` of an event, or a `nextCursor` of `/v1/events`.
+          schema:
+            type: string
+            pattern: ^[0-9]{1,19}$
+          example: "48213"
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Player"
+      responses:
+        "200":
+          description: The stream.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Messages of Server-Sent Events. The `data` of each is an `Event`, and of the one named `end` a `Problem`.
+              example: |
+                retry: 4210
+                : still here
+                id: 48213
+
+                id: 48214
+                data: {"id":"48214","type":"LevelUp","time":"2026-12-28T12:00:00.25Z","player":{"id":"6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41","name":"Zezima"},"levelUp":{"profile":"main","skill":"woodcutting","level":75,"previousLevel":74,"totalLevel":1204}}
+
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NoToken"
+        "403":
+          $ref: "#/components/responses/NoAccess"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: |
+            The server has no room for another stream. Try again after as many
+            seconds as `Retry-After` says, or use `/v1/events` meanwhile.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                detail: This server has no room for another stream. Wait as many seconds as the Retry-After header says, or ask for /v1/events now and then.
+                code: ServerFull
+                retryable: true
+  /v1/openapi.yaml:
+    get:
+      tags: [meta]
+      operationId: getOpenAPI
+      summary: Get this document
+      description: The OpenAPI description of this API, as you are reading it. It needs no token.
+      security: []
+      responses:
+        "200":
+          description: The document.
+          headers:
+            Cache-Control:
+              description: "`public, max-age=60`."
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+              example: "openapi: 3.0.3"
+components:
+  securitySchemes:
+    app:
+      type: oauth2
+      description: For software registered in the developer portal.
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost:8081/oidc/token
+          scopes:
+            feed:read: Read the event feed.
+  parameters:
+    Type:
+      name: type
+      in: query
+      description: |
+        Only events of this type. Send it more than once for more than one
+        type, as in `type=LevelUp&type=PlayerDeleted`. Without it you get all
+        types, and those that are added later as well.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          x-extensible-enum: [LevelUp, PlayerDeleted]
+      example: [LevelUp]
+    Player:
+      name: player
+      in: query
+      description: |
+        Only events about the player with this `id`. Send it more than once
+        for more than one player, up to 100. A name will not do, because it
+        may change: the hiscores API finds the `id` for a name.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 100
+        items:
+          type: string
+          format: uuid
+      example: [6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41]
+  headers:
+    NoStore:
+      description: "`no-store`: the answer must not be cached."
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before the next request.
+      schema:
+        type: integer
+        minimum: 1
+    WWWAuthenticate:
+      description: What is wrong with the token, as RFC 6750 has it. Absent when the app is paused.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: |
+        Something in the request is wrong, and `detail` says what. `code` is
+        one of these:
+
+        - `InvalidParameter`: a parameter is not valid. Correct it before
+          asking again.
+        - `CursorExpired`: events that came after this place are no longer
+          kept, so you have missed some. Start again without a cursor.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: Events are kept for 7 days, and some that came after this place are gone. Start again without a cursor.
+            code: CursorExpired
+            retryable: false
+    NoToken:
+      description: |
+        There is no token that is good. `code` says why:
+
+        - `TokenRequired`: the request has none.
+        - `InvalidToken`: the token is unknown or has run out. Get a new one.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WWWAuthenticate"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: The token is unknown or has run out. Get a new one with the app's client ID and secret.
+            code: InvalidToken
+            retryable: false
+    NoAccess:
+      description: |
+        The token is good, and does not open this. `code` says why:
+
+        - `PermissionMissing`: the software was not given `feed:read`, or the
+          token was asked for without it.
+        - `WrongEnvironment`: the token is for the test environment and this
+          is production, or the reverse.
+        - `AppPaused`: an administrator has stopped the software. Its page in
+          the developer portal says why.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WWWAuthenticate"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            detail: The app has no access to feed:read. Ask for it in the developer portal.
+            code: PermissionMissing
+            retryable: false
+    RateLimited:
+      description: |
+        Too much at once. Wait as long as `Retry-After` says, then send the
+        same request again. `code` says of what:
+
+        - `RateLimited`: too many requests.
+        - `TooManyStreams`: too many streams are open. Close one first. One
+          that was cut off can count for up to a minute.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: The app may make 60 requests a minute. Wait as many seconds as the Retry-After header says.
+            code: RateLimited
+            retryable: true
+    InternalError:
+      description: |
+        The server failed. The same request may succeed later; wait longer
+        between one attempt and the next.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: The server failed to answer. Try again later.
+            code: InternalError
+            retryable: true
+  schemas:
+    Player:
+      type: object
+      description: How an event names a player.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: |
+            The player's id, by which to remember them. It says nothing about
+            the player, never changes and is never given to anybody else. The
+            hiscores API has the same one.
+        name:
+          type: string
+          nullable: true
+          description: |
+            The player's name now, in display form. It may change. Null for a
+            player who was deleted.
+    LevelUp:
+      type: object
+      description: A player has reached a new level in a skill.
+      required: [profile, skill, level, previousLevel, totalLevel]
+      properties:
+        profile:
+          type: string
+          description: The game profile it happened in, as in the hiscores API. Most deployments have only one.
+        skill:
+          type: string
+          description: The skill's name in lower case, as in the hiscores API.
+        level:
+          type: integer
+          minimum: 15
+          maximum: 99
+          description: The level the player has now.
+        previousLevel:
+          type: integer
+          minimum: 1
+          maximum: 98
+          description: The level they had before. Often one less, but a large award can skip some.
+        totalLevel:
+          type: integer
+          minimum: 1
+          description: The sum of the player's levels in all skills, this one included.
+    Event:
+      type: object
+      description: |
+        Something that has happened. Besides the first four, there is a field
+        for each type that has more to tell, with the same name, and it is
+        null in events of the other types.
+      required: [id, type, time, player, levelUp]
+      properties:
+        id:
+          type: string
+          description: The event's id, and its place in the feed, to go on from. Higher in later events, and not without gaps.
+        type:
+          type: string
+          description: |
+            What has happened. `LevelUp`: a player has reached a new level.
+            `PlayerDeleted`: a player is gone for good, and what you have kept
+            about them is to be deleted; it can come some days after the
+            deletion. New types will be added: ignore those you do not know.
+          x-extensible-enum: [LevelUp, PlayerDeleted]
+        time:
+          type: string
+          format: date-time
+          description: When it happened. For `PlayerDeleted`, when it was announced.
+        player:
+          $ref: "#/components/schemas/Player"
+        levelUp:
+          allOf:
+            - $ref: "#/components/schemas/LevelUp"
+          nullable: true
+          description: What a `LevelUp` is about; null in events of another type.
+    EventList:
+      type: object
+      description: A page of events.
+      required: [events, nextCursor, hasMore]
+      properties:
+        events:
+          type: array
+          description: The events, the oldest first.
+          items:
+            $ref: "#/components/schemas/Event"
+        nextCursor:
+          type: string
+          description: Where the next page begins. Send it as `cursor`. It is always there, also when there is nothing more yet.
+        hasMore:
+          type: boolean
+          description: Whether there is more to read already.
+    Problem:
+      type: object
+      description: An error, as RFC 9457 describes one, with a stable `code` and whether to try again.
+      required: [type, title, status, detail, code, retryable]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: "Always `about:blank`: `code` tells the kind of problem."
+        title:
+          type: string
+          description: The HTTP status in words.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: The HTTP status.
+        detail:
+          type: string
+          description: What is wrong and what to do about it, for a person to read. May be reworded.
+        code:
+          type: string
+          description: The stable name of the problem. Decide on this. New ones can be added.
+          x-extensible-enum: [AppPaused, CursorExpired, EndpointNotFound, InternalError, InvalidParameter, InvalidToken, PermissionMissing, RateLimited, ServerFull, TokenRequired, TooManyStreams, WrongEnvironment]
+        retryable:
+          type: boolean
+          description: Whether the same request may succeed later. When false, change the request first.
