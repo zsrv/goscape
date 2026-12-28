@@ -32,10 +32,10 @@
 # NOTE: every value below is the built-in DEFAULT, with one exception — the
 # `enable:` keys of ondemand, world, login and friends are set to `true` so this
 # file is a coherent "run the game server" config (the code default for each is
-# `false`). The three extension modules, `account`, `hiscore` and `website`, are
-# left at their code default of `false`: none is needed to run the game, and
-# `account` and `website` need a `public_url` before they will validate. The two
-# event-export modules, `telemetry` and `packetcapture`, spell their switch
+# `false`). The extension modules, `account`, `hiscore`, `website` and
+# `developer`, are left at their code default of `false`: none is needed to run
+# the game, and all but `hiscore` need a `public_url` before they will validate.
+# The two event-export modules, `telemetry` and `packetcapture`, spell their switch
 # `enabled:` rather than `enable:` and are likewise left off. A module runs only
 # when BOTH its switch is true AND it is included by the active `target`.
 # =============================================================================
@@ -55,6 +55,7 @@
 #   account   player portal + AccountService gRPC
 #   hiscore   read-only hiscores JSON API
 #   website   the game's website: news, hiscores, players online
+#   developer the developer portal: people register their software
 #   all       run everything (default)
 # CLI: --target
 target: all
@@ -291,10 +292,10 @@ internal_grpc:
 
 # ----------------------------------------------------------------------------
 # database — central database shared by login + friends + account + hiscore +
-#            website
+#            website + developer
 # ----------------------------------------------------------------------------
-# Central database shared by the login, friends, account, hiscore and website
-# services.
+# Central database shared by the login, friends, account, hiscore, website
+# and developer services.
 # Each is an independent client of it with its own pool — with the sqlite
 # backend they must share a filesystem; postgres lifts that to a network
 # database.
@@ -714,25 +715,27 @@ account:
     # Domain of the session cookie: the portal's own host, or a parent of it.
     # With a parent ("example.com" for a portal at account.example.com) the
     # browser sends the cookie to the sibling hosts too, which is how the
-    # game website's own server learns who is logged in (it passes the cookie
+    # game website's and the developer portal's own servers learn who is
+    # logged in (they pass the cookie
     # on to GET /api/v1/session). Every host under that domain is then sent
     # the session cookie, so name a domain you control all of. Empty: the
     # portal's host alone.
     # CLI: --account.session-cookie-domain (default: "")
     cookie_domain: ""
-  # The game website that shares the portal's login. The portal keeps the
-  # login pages and the session; the website sends people to
+  # The sites that share the portal's login: the game website, and the
+  # developer portal. The portal keeps the login pages and the session; such a
+  # site sends people to
   # <public_url>/login?returnTo=<address> and asks GET /api/v1/session whose
   # session the browser has (contract: GET /api/v1/openapi.yaml).
   website:
-    # The website's origins, exactly as a browser sends them: lower case,
+    # The sites' origins, exactly as a browser sends them: lower case,
     # scheme and host, no path, no trailing slash, no default port; https
     # when public_url is https. Each may read the session call from the
     # browser (CORS with credentials) and is somewhere returnTo may point.
-    # The website has to be on the same site as the portal (the same
+    # They have to be on the same site as the portal (the same
     # registrable domain): browsers do not send the session cookie along
     # from another site. Empty: nobody but the portal's own pages.
-    # Example: ["https://www.example.com"]
+    # Example: ["https://www.example.com", "https://developers.example.com"]
     origins: []
   # OpenID Connect: other software (a forum, a wiki, a chat server) logs people
   # in with their portal account. It never sees the password. Point it at
@@ -947,6 +950,89 @@ website:
   # CLI: --website.log-source-ips-regex (default: "")
   log_source_ips_regex: ""
   # CLI: --website.log-source-ips-full (default: false)
+  log_source_ips_full: false
+  # Per-module log level override (yaml-only; no CLI flag); falls back to the
+  # top-level log_level. Valid levels: trace, debug, info, warn, error.
+  #log_level: info
+
+
+# ----------------------------------------------------------------------------
+# developer — the developer portal: the site on which people register the
+#             software they write for the APIs. They log in with their account
+#             (at the account portal, which this needs), work alone or in teams,
+#             and get an id and secrets for each app, for testing and for
+#             production. The APIs do not ask for these yet. Give it a host name
+#             of its own beside the portal's (developers.example.com and
+#             account.example.com).
+# ----------------------------------------------------------------------------
+developer:
+  # CLI: --developer.enable (default: false)
+  enable: false
+  # Address people reach the site under: a lower-case scheme and host, no path
+  # and no trailing slash, such as https://developers.example.com. Required when
+  # enabled. Name the same value in account.website.origins.
+  # CLI: --developer.public-url (default: "")
+  public_url: ""
+  # Name of the site. CLI: --developer.title (default: goscape developers)
+  title: goscape developers
+  portal:
+    # Public address of the account portal: its account.public_url. Required
+    # when enabled. The portal needs two settings of its own for this:
+    # account.website.origins, to send people back to this site, and
+    # account.session.cookie_domain, so that this site is sent the session (not
+    # needed when both are on one host name, as on a development machine).
+    # People need a verified address and two-factor login with an authenticator
+    # app there before they can register anything here.
+    # CLI: --developer.portal-url (default: "")
+    url: ""
+    # Address this process reaches the portal under, when that is not the public
+    # one, such as http://127.0.0.1:8081. CLI: --developer.portal-internal-url
+    # (default: "", meaning url)
+    internal_url: ""
+  limits:
+    # Teams one person can lead before they can create no more. Everybody also
+    # has a personal team, which does not count.
+    # CLI: --developer.teams-per-person (default: 5)
+    teams_per_person: 5
+    # CLI: --developer.apps-per-team (default: 10)
+    apps_per_team: 10
+    # People one team can have, open invitations included.
+    # CLI: --developer.members-per-team (default: 25)
+    members_per_team: 25
+  # Reverse proxies in front of the site, as CIDRs; see website.trusted_proxies.
+  # (No CLI flag.)
+  trusted_proxies: []
+  # Pages one address may ask for in a minute. 0 switches the limit off.
+  # CLI: --developer.request-limit (default: 120)
+  request_limit: 120
+
+  # --- HTTP listener (inlined dskit server.Config) ---
+  # CLI: --developer.http-listen-network (default: tcp)
+  http_listen_network: tcp
+  # CLI: --developer.http-listen-address (default: 127.0.0.1)
+  http_listen_address: 127.0.0.1
+  # CLI: --developer.http-listen-port (default: 8085)
+  http_listen_port: 8085
+
+  # --- HTTP server timeouts (inlined dskit server.Config) ---
+  # CLI: --developer.graceful-shutdown-timeout (default: 30s)
+  graceful_shutdown_timeout: 30s
+  # CLI: --developer.http-read-timeout (default: 30s)
+  http_server_read_timeout: 30s
+  # CLI: --developer.http-write-timeout (default: 30s)
+  http_server_write_timeout: 30s
+  # CLI: --developer.http-idle-timeout (default: 120s)
+  http_server_idle_timeout: 120s
+
+  # --- Source-IP logging (inlined dskit server.Config) ---
+  # For the request log only; request_limit goes by trusted_proxies.
+  # CLI: --developer.log-source-ips-enabled (default: true)
+  log_source_ips_enabled: true
+  # CLI: --developer.log-source-ips-header (default: "")
+  log_source_ips_header: ""
+  # CLI: --developer.log-source-ips-regex (default: "")
+  log_source_ips_regex: ""
+  # CLI: --developer.log-source-ips-full (default: false)
   log_source_ips_full: false
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.

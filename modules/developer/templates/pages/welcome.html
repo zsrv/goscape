@@ -1,0 +1,14 @@
+{{define "title"}}Welcome{{end}}
+{{define "content"}}
+<div class="text">
+<h1>Register your software</h1>
+<p>Do you write software that uses this game's APIs? Register it here. Each app gets an ID and secrets of its own, for testing and for production.</p>
+<ol class="steps">
+  <li><strong>Log in</strong> with the account you play with. There is no separate developer account.</li>
+  <li><strong>Turn on two-factor login</strong> with an authenticator app, if you have not. It keeps your app's secrets yours when somebody learns your password.</li>
+  <li><strong>Register your app</strong>, by yourself or in a team with others.</li>
+</ol>
+<p class="actions"><a class="button" href="{{.Portal.Login}}">Log in</a> <a href="{{.Portal.Register}}">Create an account</a></p>
+{{template "unused" .}}
+</div>
+{{end}}

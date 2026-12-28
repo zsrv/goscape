@@ -1,0 +1,12 @@
+{{define "title"}}Before you start{{end}}
+{{define "content"}}
+<div class="text">
+<h1>Before you start</h1>
+<p>Your account needs a little more before you can register software with it:</p>
+<ul>
+  {{if .Data.Email}}<li><strong>A verified email address.</strong> Open the link we mailed you, or <a href="{{.Portal.Dashboard}}">ask for a new one</a>.</li>{{end}}
+  {{if .Data.TwoFactor}}<li><strong>Two-factor login with an authenticator app.</strong> <a href="{{.Portal.TwoFactor}}">Turn it on in your account</a>. Codes by mail are not enough here.</li>{{end}}
+</ul>
+<p>Then come back and reload this page.</p>
+</div>
+{{end}}
