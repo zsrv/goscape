@@ -431,6 +431,10 @@ helm-test-developer: ## render the developer portal variants, including the guar
 	$$T $(DEVELOPER_ON) $(PORTAL_ON) | grep -q 'public_url: https://developers.example.test'; \
 	$$T $(DEVELOPER_ON) $(PORTAL_ON) --set goscape.website.enabled=true --set goscape.website.publicUrl=https://www.example.test \
 		| grep -A2 'origins:' | grep -c 'https://\(www\|developers\).example.test' | grep -qx 2; \
+	echo "  the hiscores API is offered when its address is given, and not otherwise"; \
+	$$T $(DEVELOPER_ON) $(PORTAL_ON) --set goscape.developer.apis.hiscores.url=https://api.example.test \
+		| grep -A4 ' apis:' | grep -c 'url: https://api.example.test\|approval: automatic\|per_minute: 600' | grep -qx 3; \
+	if $$T $(DEVELOPER_ON) $(PORTAL_ON) | grep -q ' apis:'; then echo "    FAIL: an API without an address"; exit 1; fi; \
 	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
 		$(DEVELOPER_ON) $(PORTAL_ON) --set networkPolicy.enabled=true --set developerIngress.enabled=true \
