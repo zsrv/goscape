@@ -330,7 +330,8 @@ operators:
 - **So is the developer portal.** Set `goscape.developer.enabled=true` with
   `goscape.developer.publicUrl` on a release that runs the account portal, which
   it needs, and `goscape.account.cookieDomain` as for the website;
-  `developerIngress` publishes it on its own host name. See
+  `developerIngress` publishes it on its own host name.
+  `goscape.developer.apis.hiscores.url` offers the hiscores API there. See
   [The developer portal](developer-portal.md).
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret

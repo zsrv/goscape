@@ -26,7 +26,7 @@ likely way to be compromised, so it is written out here rather than left implied
 |---|---|---|
 | `world` TCP | 43594 | Public — this is the game |
 | `ondemand` HTTP | 8080 | Public — serves the game cache |
-| `hiscore` HTTP | 8082 | Public — read-only JSON, coarse rate limit |
+| `hiscore` HTTP | 8082 | Public — read-only JSON, rate limits by address and by app |
 | `account` portal HTTP | 8081 | Public when enabled — the player portal |
 | `website` HTTP | 8084 | Public when enabled — the game's website, read-only |
 | `developer` HTTP | 8085 | Public when enabled — the developer portal |
@@ -122,8 +122,13 @@ and see the chart README for what the policy does and does not cover.
   `account.trusted_proxies` above.
 - **An app's secret is shown once**, on the developer portal's answer to creating
   it, and stored as a hash. Whoever leaves a team may still know the secrets of
-  its apps: the team has to replace those. The APIs do not ask for these
-  credentials yet.
+  its apps: the team has to replace those. A deleted secret, a paused app and a
+  disabled owner take effect at the APIs within about ten seconds, tokens
+  included. What an app is let at is the operator's data that is public anyway;
+  nothing private to a player is behind these tokens.
+- **Automatic access to an API is bounded by `hiscore.shared_app_rate`**, not by
+  how many apps there are: anybody with an account can register several. Set
+  `developer.apis.hiscores.approval: review` to look at each one first.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`

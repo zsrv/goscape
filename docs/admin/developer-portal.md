@@ -5,10 +5,11 @@ server's APIs. It is a **goscape extension** with no equivalent in upstream
 Engine-TS. People log in with the account they play with, at the
 [account portal](accounts.md); there is no separate developer account.
 
-!!! note "The APIs do not ask for credentials yet"
-    People can register their software here and set up its credentials. The
-    [Hiscores API](hiscores-api.md) stays open to everybody as before, and
-    nothing checks a credential. The portal's pages say the same.
+What they get out of it: a description of each API with commands to try, access
+to it for their software with a limit of its own, a test environment with made-up
+players, and a page that shows how much their software asks for. The
+[Hiscores API](hiscores-api.md) can also be used without any of this, up to a
+lower limit for each address.
 
 ## Enabling it
 
@@ -31,6 +32,9 @@ developer:
   portal:
     url: https://account.example.com              # the account portal's public_url
     internal_url: http://127.0.0.1:8081           # optional: how this process reaches it
+  apis:
+    hiscores:
+      url: https://api.example.com                # where software reaches the hiscores API
 ```
 
 If you also run [the game's website](website.md), name both in `origins`. A
@@ -42,6 +46,11 @@ It reads and writes the central database (the `database:` block shared with
 meant to face the internet, behind a reverse proxy that terminates TLS; list that
 proxy in `developer.trusted_proxies`, as for
 [the website](website.md#enabling-it).
+
+An API is offered once you say where software reaches it. Give what comes before
+`/v1`; a path is fine. The portal cannot know this by itself, as the API may run
+elsewhere and behind a gateway. Without an address, people can register software
+and nothing more, and the pages say so.
 
 When the account portal does not answer, nobody can use the developer portal: it
 answers `503` until it does.
@@ -84,7 +93,73 @@ An app has a **client ID** for testing and another for production, and up to
 stopping the software: create the second, switch over to it, delete the first.
 
 A secret is shown once, when it is created. The database keeps a hash of it and
-its last four characters, by which people tell two of them apart.
+its last four characters, by which people tell two of them apart. The app's page
+says on which day each was last used.
+
+The software exchanges its client ID and a secret for a **token**, at the account
+portal, and sends the token to the API:
+
+```bash
+curl -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials \
+  https://account.example.com/oidc/token
+
+curl -H "Authorization: Bearer $TOKEN" \
+  https://api.example.com/test/v1/players/Tester%20001
+```
+
+This is OAuth 2.0's client credentials grant, which most HTTP libraries know. A
+token is good for an hour. `/oidc/token` is there whether or not you have set up
+[single sign-on](single-sign-on.md); there is nothing to switch on.
+
+## Access to an API
+
+| | Test | Production |
+|---|---|---|
+| Data | Made-up players, the same on every server | Your game's |
+| Who may use it | Every app | Apps that have been given access |
+| Limit | 60 requests a minute | `per_minute`, or what an administrator sets |
+
+You choose how an app gets access in production:
+
+| Setting | Default | |
+|---|---|---|
+| `developer.apis.hiscores.approval` | `automatic` | `automatic`: somebody presses *Get access* and has it. `review`: they say what their app does, and an administrator decides. |
+| `developer.apis.hiscores.per_minute` | `600` | The limit an app starts with. Changing it leaves the apps that have access as they are. |
+
+The hiscores are public, so `automatic` gives nothing away; it only decides who
+can ask quickly. What bounds it is
+[`hiscore.shared_app_rate`](hiscores-api.md#limits), a limit for all apps together
+that nobody has reviewed, because anybody can register several.
+
+A **higher limit** is always for an administrator to decide. The team asks for it
+on the app's page and says what for; the answer appears there. The portal mails
+nobody, so look at the administration page now and then.
+
+## Usage
+
+Each app has a page with its requests of the last 30 days, by day (UTC): how many
+were answered, and how many were over the limit and turned away, in production and
+in test. It is about a minute behind. Usage is kept for 90 days.
+
+## Administration
+
+The account portal's [administrators](accounts.md) have one more page here,
+`/admin`, linked from their front page with the number of requests that wait for
+an answer. For everybody else it does not exist. They can
+
+- **approve or decline requests.** They can give another limit than was asked for,
+  and have to say why when they decline.
+- **find an app** by its name or client ID. The list starts with those that asked
+  for the most in the last seven days.
+- **set an app's limit.** It then no longer counts towards the limit all apps share.
+- **pause an app**, with a reason its team is shown. Its requests are refused, in
+  test and production, until the pause is ended. Nothing is deleted.
+
+All of these work within about ten seconds, for tokens that are already given out
+too, and so does deleting a secret.
+
+To stop a *person* rather than an app, disable their account in the account
+portal: an app stops when nobody in its team has an account that is in use.
 
 ## Limits
 
@@ -113,5 +188,6 @@ within an hour. A team with nobody left is deleted.
 ## On Kubernetes
 
 `goscape.developer.enabled=true` and `goscape.developer.publicUrl`, on a release
-that runs the account portal. See the bullet in
+that runs the account portal, and `goscape.developer.apis.hiscores.url` to offer
+the hiscores API. See the bullet in
 [Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

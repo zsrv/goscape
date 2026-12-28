@@ -12,9 +12,10 @@ Hiscore data is written by the `login` module on every player logout. This
 module never writes; it only reads the central database's hiscore tables and
 renders them as JSON.
 
-Anybody may call it, without registering. The
-[developer portal](developer-portal.md) lets people register the software they write
-for it, but this API asks for no credentials yet.
+Anybody may call it, without registering, up to a limit for each address.
+Software that people have registered in the
+[developer portal](developer-portal.md) sends a token and has a higher limit of
+its own: see [Tokens](#tokens).
 
 Visibility is filtered **twice**:
 
@@ -84,9 +85,57 @@ of `--target=all` (the default), alongside every other module. See
 [Choosing which modules run](configuration.md#choosing-which-modules-run-target)
 for how `target` and each module's `enable` key combine.
 
+## Tokens
+
+A caller may send a token with a request:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" https://api.example.com/v1/skills
+```
+
+Software gets one from the account portal for the credentials it has in the
+developer portal ([how](developer-portal.md#apps-and-their-credentials)). The
+token decides which limit the request counts towards, and nothing else: the
+replies are the same with and without one.
+
+**A token that is not good is an error, not the same as no token.** It is
+answered with `401` or `403`, so that whoever wrote the software notices.
+
+!!! warning "If something in front of the API sends its own `Bearer` tokens"
+    An `Authorization: Bearer` header used to be ignored, and is now taken for
+    one of these tokens. A gateway that lets people in by tokens of its own has to
+    remove the header before it passes the request on, or every request is a
+    `401`. Other kinds of `Authorization` header are still ignored.
+
+## The test environment
+
+The same API is served under `/test`, such as `/test/v1/leaderboards/attack`, with
+made-up players, for people to try their software out. It is always there when the
+module runs, and touches neither your database nor your players. There are 120 of
+them, `Tester 001` to `Tester 120`, and they are the same on every server, so tests
+can rely on them: `Tester 001` leads every board, and `Tester 040` and
+`Tester 041` have the same experience.
+
+It takes the tokens of *test* credentials and production takes those of
+*production* credentials; the other way round is a `403`.
+
+## Limits
+
+| Who asks | Limit | Setting |
+|---|---|---|
+| One address without a token | 120 requests a minute | `hiscore.backstop_rate`, `0` for none |
+| One app, in production | What it was given, 600 by default | `developer.apis.hiscores.per_minute`, or an administrator |
+| One app, in the test environment | 60 | fixed |
+| All apps together that no administrator has set a limit for | 6000 | `hiscore.shared_app_rate`, `0` for none |
+
+A request over a limit is answered with `429` and `Retry-After`. The limits are
+counted by each process for itself: with two of them behind a load balancer, an app
+gets up to twice as much.
+
 ## Endpoint reference
 
-Every endpoint is `GET`-only and served under `/v1`: three that return
+Every endpoint is `GET`-only and served under `/v1`, and under `/test/v1` for the
+[test environment](#the-test-environment): three that return
 hiscore data, and one that returns the API's own description.
 
 ### `GET /v1/openapi.yaml`
@@ -118,8 +167,10 @@ Two things to know when you hand it to a tool:
   `hiscore.max_limit`, `hiscore.leaderboard_max_rank` or
   `hiscore.cache_max_age`, the server enforces your values and the document
   still shows the defaults.
-- Its `servers` entry is `http://localhost:8082`. Point your tool at the
-  address you publish the API at.
+- Its `servers` are `http://localhost:8082` and the same with `/test`, and its
+  `tokenUrl` is at `http://localhost:8081`. Point your tool at the addresses you
+  publish the API and the account portal at. The developer portal serves the
+  document with your addresses in it, at `/apis/hiscores/openapi.yaml`.
 
 Like every other endpoint it is public and counts against the rate limit.
 
@@ -390,6 +441,10 @@ Every error has the same shape, the "problem details" of
 | Status | `code` | What it means |
 | --- | --- | --- |
 | 400 | `InvalidParameter` | A query parameter is not allowed; `detail` says which. |
+| 401 | `InvalidToken` | The token is unknown or has run out. Get a new one. |
+| 403 | `PermissionMissing` | The app has no access to this API in production, or the token was asked for without it. |
+| 403 | `WrongEnvironment` | A token for the test environment was sent to production, or the reverse. |
+| 403 | `AppPaused` | An administrator has stopped the app. Its page in the developer portal says why. |
 | 404 | `PlayerNotFound` | No player of that id or name has a standing to show. |
 | 404 | `SkillNotFound` | There is no board of that name. |
 | 404 | `EndpointNotFound` | There is nothing at this address. |
@@ -489,6 +544,25 @@ rather than deploying half-wired routing. See
 [Kubernetes with the Helm chart](deployment.md#4-kubernetes-with-the-helm-chart)
 for the rest of the chart's deployment modes.
 
+The routes cover `/v1` and `/test/v1`.
+
+### Together with the developer portal
+
+Kong's consumers and the developer portal are two ways to do the same thing. With
+the portal, people get their credentials themselves, and you need no consumers in
+Kong. Three things to know when both are in place:
+
+- **An app is an anonymous caller to Kong**, since it shows its token to goscape.
+  Raise `hiscoreGateway.rateLimit.anonymousPerMinute` above the limit your apps
+  have, or Kong stops them first. Callers without a token are still held to
+  `hiscore.backstop_rate` by goscape.
+- **A reply from Kong's cache never reaches goscape.** It is not counted in the
+  app's usage or towards its limit, and it is given out whatever the token. The
+  data is public, so nothing is lost but the count.
+- Kong's `key-auth` uses the header `apikey` and leaves `Authorization` alone.
+  Another plugin for logging callers in may not: see the warning under
+  [Tokens](#tokens).
+
 ### Worked example: onboarding a third-party consumer
 
 1. Create the credential as a Secret — key material never lives in
@@ -536,7 +610,8 @@ themselves are inert against a DB-less Kong.
 
 The module is **anonymous-safe**: every one of the three endpoints serves
 data that is, by design, public (or nothing, once the visibility filter
-hides an account). Nothing in this module is ever authorized by
+hides an account). A token opens nothing that is closed without one; it
+selects the limit a request counts towards. Nothing in this module is ever authorized by
 gateway-supplied headers. `X-Consumer-Username` / `X-Anonymous-Consumer`
 (read only when `hiscore.trust_gateway_headers: true`) select **a log line
 and a rate-limit bucket** — never a permission, never a data scope. The

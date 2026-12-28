@@ -227,8 +227,15 @@ A world then reports on itself. All durations are in milliseconds:
 | `goscape.world.script.duration`, `.instructions`, `.runs` | What the content scripts cost, by `goscape.script.name`, for the 20 most expensive scripts of each minute; everything else is added up under `(other)`. A script that suddenly leads this list is the usual reason for a slow `player` or `npc` phase. |
 
 The first five are the metrics the upstream engine keeps, under OpenTelemetry
-names; the script costs are a goscape addition. With telemetry off, the default,
-nothing is measured.
+names; the script costs are a goscape addition.
+
+The hiscores API counts what it is asked for:
+
+| Metric | What it tells you |
+|--------|-------------------|
+| `goscape.api.requests` | Requests, by `goscape.api.name`, `goscape.api.environment` (`production`, `test`), `goscape.api.caller` (`app` with a token, `anonymous` without) and `goscape.api.result` (`admitted`, `refused`). What a single app asks for is in the [developer portal](developer-portal.md#administration). |
+
+With telemetry off, the default, nothing is measured.
 
 ### Profiling
 
