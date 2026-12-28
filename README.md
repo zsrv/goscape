@@ -22,6 +22,7 @@ The binary is module-targeted (Grafana dskit-style service lifecycle; see `pkg/d
 | `friends`  | friends/private-message server (central DB)   |
 | `account`  | player portal (server-rendered web app) + AccountService gRPC |
 | `hiscore`  | read-only public hiscores JSON API            |
+| `feed`     | public event feed: level-ups as they happen, for other software |
 | `website`  | the game's website: news, hiscores, players online |
 | `developer` | developer portal: people register the software they write for the APIs |
 | `all`      | all of the above (default)                    |
@@ -35,7 +36,7 @@ precedence: defaults → config file → env vars → CLI flags. Verify a config
 starting: `--config.verify`. Every option is documented at its default in
 `examples/full-config-reference.yaml`.
 
-`account`, `hiscore`, `website` and `developer` are **goscape extensions** — Engine-TS
+`account`, `hiscore`, `feed`, `website` and `developer` are **goscape extensions** — Engine-TS
 has no counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
 All ship disabled (`enable: false`) and are inert until switched on:
 
@@ -55,6 +56,14 @@ All ship disabled (`enable: false`) and are inert until switched on:
   `/test/v1` serves the same API with made-up players. Default listener `127.0.0.1:8082`. Endpoints,
   parameters and rate-limit knobs are documented in the Administrator's Guide's
   Hiscores API page on the docs site (source: `main:docs/admin/hiscores-api.md`).
+- **`feed`** (`modules/feed/`) tells other people's software what happens in the game: that
+  a player has reached a new level, and that one was deleted. It is a list and a live
+  stream (Server-Sent Events), kept for 7 days, and every request needs a token of
+  software that was given access in the developer portal; `/test/v1` has made-up events.
+  Players can keep a character out of it. The worlds report to the login service, which
+  writes it to the central database, so it needs neither Kafka nor `telemetry`. Default
+  listener `127.0.0.1:8086`. Its contract is `modules/feed/openapi.yaml`; operators read
+  the Event feed page on the docs site (source: `main:docs/admin/event-feed.md`).
 - **`website`** (`modules/website/`) is the game's website: news from a directory of
   Markdown files, hiscores, and how many players are online. It has no accounts and
   writes nothing; with `website.portal.url` set, people log in at the account portal and
@@ -136,7 +145,7 @@ checks to run before opening a pull request.
 ## Security
 
 `login`, `friends` and `account` speak gRPC with no authentication between them —
-they assume a trusted network — while `world`, `ondemand`, `hiscore`, the account
+they assume a trusted network — while `world`, `ondemand`, `hiscore`, `feed`, the account
 portal, the website and the developer portal are the listeners meant to face players. Every module binds
 `127.0.0.1` by default. [`SECURITY.md`](SECURITY.md) has the full trust model,
 the known weak defaults (including the public built-in login RSA key), and how to

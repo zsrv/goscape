@@ -93,7 +93,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-feed
 
 #############
 # Variables #
@@ -203,6 +203,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-production
 	$(MAKE) helm-test-website
 	$(MAKE) helm-test-developer
+	$(MAKE) helm-test-feed
 
 # The profiler shows what the process holds in memory, so it is opt-in: a
 # default render must not turn it on, the value must reach the config when it
@@ -452,6 +453,36 @@ helm-test-developer: ## render the developer portal variants, including the guar
 	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
 		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
 		$(DEVELOPER_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
+
+# The event feed is no use without the developer portal, where software gets the
+# right to read it.
+helm-test-feed: FEED_ON := --set goscape.feed.enabled=true \
+		--set goscape.developer.enabled=true \
+		--set goscape.developer.publicUrl=https://developers.example.test \
+		--set goscape.account.enabled=true \
+		--set goscape.account.publicUrl=https://account.example.test \
+		--set goscape.account.cookieDomain=example.test
+helm-test-feed: ## render the event feed variants, including the guard rails
+	@set -e; \
+	T="helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml"; \
+	echo "  the module runs, and is offered beside the hiscores or alone"; \
+	$$T $(FEED_ON) | grep -A4 '^    feed:' | grep -c 'enable: true\|http_listen_address: 0.0.0.0\|http_listen_port: 8086' | grep -qx 3; \
+	$$T $(FEED_ON) --set goscape.developer.apis.feed.url=https://feed.example.test \
+		| grep -A4 ' apis:' | grep -c 'url: https://feed.example.test\|approval: review\|per_minute: 60$$' | grep -qx 3; \
+	$$T $(FEED_ON) --set goscape.developer.apis.feed.url=https://feed.example.test --set goscape.developer.apis.hiscores.url=https://api.example.test \
+		| grep -A9 ' apis:' | grep -c 'url: https://\(feed\|api\).example.test' | grep -qx 2; \
+	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
+		$(FEED_ON) --set networkPolicy.enabled=true --set feedIngress.enabled=true \
+		--set feedIngress.hosts[0].host=feed.example.test \
+		--set feedIngress.hosts[0].paths[0].path=/ \
+		--set feedIngress.hosts[0].paths[0].pathType=Prefix \
+		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8086$$' | grep -qx 4; \
+	echo "  default render has no feed"; \
+	if $$T | grep -q 'feed'; then echo "    FAIL: the default render mentions the event feed"; exit 1; fi; \
+	echo "  guards: developer portal, Ingress"; \
+	if $$T --set goscape.feed.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi; \
+	if $$T --set feedIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the feed"; exit 1; fi
 
 #############
 # Releasing #

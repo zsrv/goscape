@@ -11,6 +11,7 @@ import (
 
 	"github.com/zsrv/goscape/modules/account"
 	"github.com/zsrv/goscape/modules/developer"
+	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/modules/login"
@@ -40,6 +41,7 @@ const (
 	Database  string = "database"
 	Account   string = "account"
 	Hiscore   string = "hiscore"
+	Feed      string = "feed"
 	Website   string = "website"
 	Developer string = "developer"
 
@@ -285,6 +287,45 @@ func (g *App) initHiscore() (services.Service, error) {
 	return hiscore.NewHiscoreService(h, serv), nil
 }
 
+func (g *App) initFeed() (services.Service, error) {
+	if !g.cfg.Feed.Enable {
+		// arch-29.8: see initOnDemand's disabled branch for rationale.
+		g.logger.Info("module disabled", "module", "feed")
+		return nil, nil
+	}
+
+	logLevel := slog.Level(g.cfg.LogLevel)
+	if g.cfg.Feed.Server.LogLevel != nil {
+		logLevel = *g.cfg.Feed.Server.LogLevel
+	}
+	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create feed logger: %w", err)
+	}
+	logger = logger.With("component", "feed")
+
+	g.cfg.Feed.Server.Log = logger
+	server.DisableSignalHandling(&g.cfg.Feed.Server)
+	serv, err := server.New(g.cfg.Feed.Server)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := g.cfg.Feed
+	if g.cfg.Telemetry.Enabled { // as for the world, below
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/feed")
+	}
+	f, err := feed.New(cfg, g.cfg.Database, logger, serv)
+	if err != nil {
+		// server.New already bound the listener; see initHiscore.
+		_ = serv.Close()
+		return nil, fmt.Errorf("failed to create event feed: %w", err)
+	}
+	g.feed = f
+
+	return feed.NewFeedService(f, serv), nil
+}
+
 func (g *App) initWebsite() (services.Service, error) {
 	if !g.cfg.Website.Enable {
 		// arch-29.8: see initOnDemand's disabled branch for rationale.
@@ -373,11 +414,12 @@ func (g *App) initDeveloper() (services.Service, error) {
 
 // initDatabase is the migration anchor: it brings the central-database
 // schema up to date before any DB-using module starts (login, friends,
-// account, hiscore, website, and developer all depend on it in the graph).
+// account, hiscore, feed, website, and developer all depend on it in the
+// graph).
 // It holds no runtime connection — each of them opens its own pool
 // (independent-clients model, pkg/gamedb doc).
 func (g *App) initDatabase() (services.Service, error) {
-	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Website.Enable && !g.cfg.Developer.Enable {
+	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Feed.Enable && !g.cfg.Website.Enable && !g.cfg.Developer.Enable {
 		// No DB consumer in this target — contribute no service
 		// (arch-29.8 posture: a disabled module must not masquerade
 		// as Running).
@@ -505,6 +547,7 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 	mm.RegisterModule(Database, g.initDatabase, modules.UserInvisibleModule)
 	mm.RegisterModule(Account, g.initAccount)
 	mm.RegisterModule(Hiscore, g.initHiscore)
+	mm.RegisterModule(Feed, g.initFeed)
 	mm.RegisterModule(Website, g.initWebsite)
 	mm.RegisterModule(Developer, g.initDeveloper)
 	mm.RegisterModule(Telemetry, g.initTelemetry, modules.UserInvisibleModule)
@@ -522,15 +565,16 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 		World:         {Common, Login, Friends, Telemetry, PacketCapture},
 		Account:       {Common, Database},
 		Hiscore:       {Common, Database, Telemetry},
+		Feed:          {Common, Database, Telemetry},
 		Website:       {Common, Database},
 		Developer:     {Common, Database},
 		Telemetry:     {Common},
 		PacketCapture: {Common, Telemetry},
 
 		// Telemetry and PacketCapture are not listed here: both are
-		// user-invisible and arrive as dependencies of login, world and
-		// hiscore.
-		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Website, Developer},
+		// user-invisible and arrive as dependencies of login, world,
+		// hiscore and feed.
+		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Feed, Website, Developer},
 	}
 
 	for mod, targets := range deps {

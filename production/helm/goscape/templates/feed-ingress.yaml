@@ -1,0 +1,38 @@
+{{- if .Values.feedIngress.enabled -}}
+{{- if not .Values.goscape.feed.enabled -}}
+{{- fail "feedIngress.enabled requires goscape.feed.enabled: there is nothing behind the Ingress otherwise" -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "goscape.fullname" . }}-feed
+  labels:
+    {{- include "goscape.labels" . | nindent 4 }}
+  {{- with .Values.feedIngress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.feedIngress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.feedIngress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.feedIngress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "goscape.fullname" $ }}
+                port:
+                  number: {{ $.Values.goscape.ports.feedHTTP }}
+          {{- end }}
+    {{- end }}
+{{- end }}

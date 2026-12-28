@@ -138,6 +138,19 @@ func TestConfig_HiscoreDefaults(t *testing.T) {
 	}
 }
 
+// TestConfig_Feed pins that the event feed's settings are the app's too: off
+// by default, and looked at before anything starts.
+func TestConfig_Feed(t *testing.T) {
+	cfg := newDefaultTestConfig(t)
+	if cfg.Feed.Enable || cfg.Feed.Server.HTTPListenPort != 8086 {
+		t.Errorf("the defaults: %+v", cfg.Feed)
+	}
+	cfg.Feed.MaxStreams = -1
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "max_streams") {
+		t.Errorf("Validate: %v", err)
+	}
+}
+
 // TestDefaultConfigLeavesExportDisabled pins that the two event-export
 // modules are opt-in: a stock config must neither enable them nor fail
 // validation because of them. Both open a Kafka client when enabled, so a
@@ -193,6 +206,7 @@ func TestDefaultListenPortsDoNotCollide(t *testing.T) {
 		{"account portal HTTP", c.Account.HTTPListenAddress, c.Account.HTTPListenPort},
 		{"account gRPC", c.Account.GRPCListenAddress, c.Account.GRPCListenPort},
 		{"hiscore HTTP", c.Hiscore.Server.HTTPListenAddress, c.Hiscore.Server.HTTPListenPort},
+		{"feed HTTP", c.Feed.Server.HTTPListenAddress, c.Feed.Server.HTTPListenPort},
 		{"website HTTP", c.Website.Server.HTTPListenAddress, c.Website.Server.HTTPListenPort},
 		{"developer HTTP", c.Developer.Server.HTTPListenAddress, c.Developer.Server.HTTPListenPort},
 	}

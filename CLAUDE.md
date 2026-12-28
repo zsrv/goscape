@@ -64,6 +64,7 @@ The `--target` flag (or `target:` in the config file) selects which modules to r
 - `friends` — friends server
 - `account` — portal (SSR web app) + AccountService gRPC
 - `hiscore` — read-only hiscores JSON API
+- `feed` — the public event feed: level-ups as they happen, for other software
 - `website` — the game's website (SSR): news, hiscores, players online
 - `developer` — the developer portal (SSR): people register the software they write for the APIs
 - `all` (default) — all of the above
@@ -72,11 +73,11 @@ A target pulls in its dependencies (see the module graph below), and a module ru
 
 Verify a config file without starting: `--config.verify=true`. Expand env vars in config: `--config.expand-env=true`. (Both are value flags and require the `=true`; the bare form errors with `flag needs an argument`.)
 
-The `database:` section selects the central database backend (`sqlite` default or `postgres` via `database.backend`; postgres enables running login and friends on different hosts against one network central DB). Every DB-using module — `login`, `friends`, `account`, `hiscore`, `website`, `developer` — is an independent client of that one DB with its own pool; the invisible `database` module is only the migration anchor.
+The `database:` section selects the central database backend (`sqlite` default or `postgres` via `database.backend`; postgres enables running login and friends on different hosts against one network central DB). Every DB-using module — `login`, `friends`, `account`, `hiscore`, `feed`, `website`, `developer` — is an independent client of that one DB with its own pool; the invisible `database` module is only the migration anchor.
 
 The top-level `internal_grpc.token` is the shared secret goscape's own services present to each other over gRPC (`pkg/grpcauth`): `login` and `friends` ask every caller for it, `world` sends it to both, `login` sends it to `account`, `account` sends it to `friends` (the kick relay, `account.friends_server_addresses`), and `account` asks for it on `VerifyGameLogin` (its admin RPCs keep their own `account.admin_token`). Empty, the default, means no check — the pre-existing behaviour. It is one top-level value because it only works when every process holds the same one; `cmd/goscape/app/modules.go` copies it into each module's `Config.InternalToken` (`yaml:"-"`), so a module that gains an internal gRPC listener or dial must be added there. The gRPC health service is always exempt.
 
-`account`, `hiscore`, `website` and `developer` are goscape extensions with no Engine-TS counterpart (outside the TS fidelity ledger). All default to `enable: false`; all but `hiscore` additionally require `public_url` when enabled (`developer` also `portal.url`), and game login only routes through it when `login.auth_mode: account` (plus `login.account_grpc_address`) is set — the default `local` mode is unchanged.
+`account`, `hiscore`, `feed`, `website` and `developer` are goscape extensions with no Engine-TS counterpart (outside the TS fidelity ledger). All default to `enable: false`; all but `hiscore` and `feed` additionally require `public_url` when enabled (`developer` also `portal.url`), and game login only routes through it when `login.auth_mode: account` (plus `login.account_grpc_address`) is set — the default `local` mode is unchanged.
 
 Every check of a portal account's password — the website's login form, its "confirm with your current password" forms (`currentPassword`) and the game's `VerifyGameLogin` — goes through one gate, `modules/account/throttle.go` `loginGuard`: `begin` (may the password be looked at now?), then exactly one of `failed` / `passed`, and `seen` once a login has completed. It keeps one count of wrong passwords per account across both surfaces (`account.login_throttle`: waits from the 5th in a row, 30s doubling to 15m) and counts a network the account has logged in from apart from all others (`account.network`), so guessing from elsewhere cannot lock the owner out at home. A new place that checks an account password must go through the guard too; `VERIFY_RESULT_THROTTLED` reaches the client as `LOGIN_RESULT_RATE_LIMITED`. The statements in `store_throttle.go` are kept plain on purpose (no `CASE` over bound parameters, no `RETURNING`): they must mean the same on SQLite and PostgreSQL, and only SQLite runs in the default test suite.
 
@@ -124,13 +125,14 @@ world          TCP game server (world.Server)                          → commo
 ondemand       HTTP OnDemand server (dskit server + OnDemand)          → common, world
 account        portal + AccountService gRPC                            → common, database
 hiscore        read-only hiscores JSON API (dskit server)              → common, database, telemetry
+feed           the public event feed, list and stream (dskit server)   → common, database, telemetry
 website        the game's website, SSR (dskit server)                  → common, database
 developer      the developer portal, SSR (dskit server)                → common, database
-all            composite "run everything" target                       → ondemand, friends, login, world, account, hiscore, website, developer
+all            composite "run everything" target                       → ondemand, friends, login, world, account, hiscore, feed, website, developer
 ```
 
 `telemetry` and `packetcapture` are user-invisible: they are never a `--target`,
-they arrive as dependencies of `login`, `world` and `hiscore`, and each runs only
+they arrive as dependencies of `login`, `world`, `hiscore` and `feed`, and each runs only
 when its own `enabled:` (not `enable:`) is true. Both default to off, and with them off
 `world` receives the no-op `pkg/tapper.Tapper` and no Kafka client is created.
 
@@ -143,7 +145,7 @@ it does exactly when `telemetry.enabled` is true; every call site checks
 `s.metrics != nil`. Script names are a metric attribute only for the most
 expensive scripts of each one-minute window (`scriptTopN`), the rest are summed
 under `(other)` — do not add a per-script or per-player attribute without a
-bound like that. `modules/hiscore/metrics.go` counts requests the same way
+bound like that. `apiaccess.Metrics` counts the requests of our APIs the same way
 (`goscape.api.requests`, by API, environment, kind of caller and result, never by
 app: an app's own numbers are in `developer_usage`).
 
@@ -283,6 +285,8 @@ Each feature module lives under `modules/<name>/` and contains:
 
 **Hiscore module** (`modules/hiscore/`): like ondemand, an HTTP surface on `pkg/dskit/server` (the caller in `modules.go` owns the `*server.Server`, which supplies request logging, timeouts and source-IP extraction). Read-only over the `hiscore`/`hiscore_large` tables that `modules/login` writes on logout. Its contract is `modules/hiscore/openapi.yaml` (OpenAPI 3.0, embedded and served at `GET /v1/openapi.yaml`); `openapi_test.go` validates every route and every real response against it, so a route or a response field cannot change without the document. `guard` in `handlers.go` is what every route goes through: a Bearer token goes to `apiaccess.Gate`, a request without one is counted by its address (`backstop_rate`), and a bad token is an error rather than nobody. The test environment is the same `api` over `madeup.go`'s in-memory database, under `/test`: it has a path of its own because caches do not look at tokens, its players are described in `openapi.yaml` and must stay as they are, and a new route has to go through `prefix` to be in both. Operator guide: `main:docs/admin/hiscores-api.md` (docs site); design spec: `docs/superpowers/specs/2026-08-19-hiscore-api-design.md`.
 
+**Event feed** (`pkg/feed`, `modules/feed`): what happens in the game, for other people's software; it is not the telemetry seam, and nothing in `pkg/eventspb` or on Kafka is ever in it. The way of an event: the world hands it to `feedReports` (`modules/world/feed_reports.go`, never waits, loses rather than blocks), which calls the login service's `ReportFeedEvents`, which calls `feed.Publish`; `modules/feed` reads. **Who and what may be in it is `pkg/feed`'s alone**, on both ways: `Publish` drops staff, banned and opted-out characters before an event gets a number, so that no gap tells of them, and `Read` leaves out whoever has become one since. Kinds are an allow list (`feed.Types`): a new kind needs a yes to "may anybody know this", no internal id, no place and nothing of staff or commands, a member of its own in `Event` and in `openapi.yaml`, and a made-up one in `modules/feed/madeup.go`. An event's number is its id and the cursor; numbers are given out under the lock on `feed_state`, so a reader never sees a lower one after a higher one. `PlayerDeleted` is told up to three days late on purpose (`feed.Deleted`), so that characters deleted together, those of one person, do not show up together. Events are kept for `feed.Keep`, and written only while a feed is served from the database (`feed.Serving`). One `hub` for each environment polls once a second for all streams; a stream holds no database connection while it is live, ends when `Gate.Still` says no, and must have something to write every `beatEvery`. The stream tests run in made-up time (`testing/synctest`, `httptest.NewTestServer`): keep them there.
+
 **Website module** (`modules/website/`): server-rendered pages on `pkg/dskit/server`. It has no accounts, no forms of its own that change anything, and only reads the database; keep it that way. Who is logged in comes from the portal's session call (`pkg/portallogin`; the session cookie alone is passed on, and a portal that does not answer means a page for nobody, never an error). Ranks come from `modules/hiscore`'s store, so that the visibility rules exist once. News are Markdown files in `website.news_dir`, rendered by goldmark with raw HTML left out. `shared_login_test.go` runs the real portal and the real website side by side; it is what holds the two halves of the shared login together, since neither module imports the other outside that test.
 
 **Developer module** (`modules/developer/`): the developer portal, server-rendered, on `pkg/dskit/server`. Teams own everything; everybody has a personal one, and any other is entered by accepting an invitation. The portal logs nobody in, asks for no password and issues no token: that is `modules/account`'s. It needs a session whose account has a verified address and an authenticator app (`missing`; a code by mail does not do). What must stay: every page and form about something of a team's goes through `member()` and then through a store method that takes the account and finds the thing through `developer_member` (`change` for whatever writes: it takes the team's row first, so that a limit and "a team has a lead" hold when two people act at once); a thing of a team one is not in is a 404, never a 403; an app's secret and an invitation's link are shown on the one page that answers their creation and stored as a hash; the text a page says after an action comes from `notices` by its key, never from the address. What it says about an API comes from that API's own OpenAPI document (`catalogue.go`), with this deployment's addresses put in; an API without an address in `developer.apis` is not offered. Who may use what is decided here and nowhere else (`store_access.go`): access at once or after a review (`approval`), a higher limit always after a review, one open request for each app and permission. The administrators' pages (`/admin`) are for the account portal's `admin` group and 404 for everybody else; whatever they do is in `portal_audit_log`, and nobody is mailed. `TestAccess` tries every route as everybody who must not get at it and fails on a route it does not know. The login of the two sites beside the portal is one package, `pkg/portallogin`.
@@ -291,9 +295,9 @@ Each feature module lives under `modules/<name>/` and contains:
 
 ### Our JSON APIs
 
-`modules/hiscore` and the `/api/` half of `modules/account` are written one way, and a new API follows it:
+`modules/hiscore`, `modules/feed` and the `/api/` half of `modules/account` are written one way, and a new API follows it:
 
-- Its contract is an OpenAPI document beside the code, held to the code by an `openapi_test.go`. The document leaves objects open (no `additionalProperties: false`): a new field must not be a breaking change. The test is the one that is strict.
+- Its contract is an OpenAPI document beside the code, held to the code by an `openapi_test.go` (`pkg/openapitest`). The document leaves objects open (no `additionalProperties: false`): a new field must not be a breaking change. The test is the one that is strict.
 - `tools/apicheck/ruleset.yaml` holds the rules every document meets (`make api-lint`). Our own are in `functions/apiStandard.js`, and `testdata/broken.yaml` breaks each: a new rule needs a line there, or the check fails.
 - `make api-breaking` fails on a change that breaks software written for an API. Add instead of changing. One that is meant needs a commit whose message has a paragraph beginning `BREAKING CHANGE:`. An enum that can grow is `x-extensible-enum`.
 - Names are in camelCase, enum values and error codes in CamelCase. (OAuth and OpenID Connect names are those of their standards.)
