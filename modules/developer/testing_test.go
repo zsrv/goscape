@@ -32,6 +32,7 @@ func testConfig(t *testing.T) Config {
 	c.PublicURL = siteURL
 	c.Portal.URL = "http://account.example.test"
 	c.RequestLimit = 0
+	c.APIs.Hiscores.URL = "http://api.example.test"
 	return c
 }
 
@@ -166,6 +167,12 @@ func (r *realm) enter(name string) *person {
 	defer r.mu.Unlock()
 	r.sessions[name] = map[string]any{"id": p.id, "emailVerified": true, "twoFactorMethod": "App", "displayName": strings.ToUpper(name[:1]) + name[1:]}
 	return p
+}
+
+// makeAdmin puts somebody in the account portal's admin group.
+func (r *realm) makeAdmin(p *person) {
+	r.t.Helper()
+	r.exec(`INSERT INTO portal_group_member (group_id, account_id, added_at) VALUES ((SELECT id FROM portal_group WHERE name = 'admin'), ?, ?)`, p.id, r.store.now())
 }
 
 // browser does not follow redirects: where they lead is part of the answer.

@@ -27,6 +27,13 @@ func TestConfig_Validate(t *testing.T) {
 		{"no apps", func(c *Config) { c.Limits.AppsPerTeam = -1 }, "limits.apps_per_team"},
 		{"no members", func(c *Config) { c.Limits.MembersPerTeam = 0 }, "limits.members_per_team"},
 		{"a proxy that is no CIDR", func(c *Config) { c.TrustedProxies = []string{"10.0.0.1"} }, "trusted_proxies"},
+		{"an API", func(c *Config) { c.APIs.Hiscores = APIConfig{"https://api.example.com/game", "review", 1} }, ""},
+		{"no API", func(c *Config) { c.APIs.Hiscores = APIConfig{} }, ""},
+		{"an API with a slash after it", func(c *Config) { c.APIs.Hiscores.URL = "https://api.example.com/" }, "apis.hiscores.url"},
+		{"an API that is no address", func(c *Config) { c.APIs.Hiscores.URL = "api.example.com" }, "apis.hiscores.url"},
+		{"an approval there is not", func(c *Config) { c.APIs.Hiscores.Approval = "yes" }, "apis.hiscores.approval"},
+		{"an API nobody may ask", func(c *Config) { c.APIs.Hiscores.PerMinute = 0 }, "apis.hiscores.per_minute"},
+		{"an API without a limit", func(c *Config) { c.APIs.Hiscores.PerMinute = 100_001 }, "apis.hiscores.per_minute"},
 		{"a negative limit", func(c *Config) { c.RequestLimit = -1 }, "request_limit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

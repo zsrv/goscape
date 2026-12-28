@@ -88,6 +88,14 @@ func ValidateSite(raw string) error {
 	return nil
 }
 
+// ValidateAddress checks a base address that people or software are pointed
+// to: http or https, a host, perhaps a path, no trailing slash. name is the
+// setting, for the error.
+func ValidateAddress(name, raw string) error {
+	_, err := httpURL(name, raw)
+	return err
+}
+
 // httpURL parses a base address: http or https, a host, no trailing slash
 // and nothing after the path.
 func httpURL(name, raw string) (*url.URL, error) {
@@ -141,9 +149,10 @@ func ContentSecurityPolicy(portal string) string {
 }
 
 // Links are the portal's pages. Login and Register lead back to the page they
-// were followed from.
+// were followed from. Token is for software and not for people: where an app
+// exchanges its secret for a token.
 type Links struct {
-	Login, Register, Logout, Dashboard, Settings, TwoFactor string
+	Login, Register, Logout, Dashboard, Settings, TwoFactor, Token string
 }
 
 // Session is somebody who is logged in.
@@ -193,6 +202,7 @@ func (c *Client) Links(here string) Links {
 		Dashboard: c.public + "/dashboard",
 		Settings:  c.public + "/settings/password",
 		TwoFactor: c.public + "/settings/2fa",
+		Token:     c.public + "/oidc/token",
 	}
 }
 

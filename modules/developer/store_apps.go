@@ -10,26 +10,9 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/zsrv/goscape/pkg/apiaccess"
 )
-
-// environment is where an app's credentials are good: against made-up data,
-// or against the game's.
-type environment string
-
-const (
-	envTest       environment = "test"
-	envProduction environment = "production"
-)
-
-var environments = []environment{envTest, envProduction}
-
-// Title is the environment as a heading.
-func (e environment) Title() string {
-	if e == envProduction {
-		return "Production"
-	}
-	return "Test"
-}
 
 // app is a piece of software that a team has registered.
 type app struct {
@@ -41,14 +24,19 @@ type app struct {
 	CreatedAt   time.Time
 	TeamID      string
 	Secrets     int
+	PausedAt    time.Time // zero while it is not paused
+	PauseReason string
 
 	row int64
 }
 
+// Paused is whether an administrator has stopped the app.
+func (a app) Paused() bool { return !a.PausedAt.IsZero() }
+
 // client is an app in one environment.
 type client struct {
 	ID          string // what the app will call itself to the APIs there
-	Environment environment
+	Environment apiaccess.Environment
 	Secrets     []secret
 }
 
@@ -61,6 +49,7 @@ type secret struct {
 	Hint      string // its last characters
 	CreatedBy string
 	CreatedAt time.Time
+	LastUsed  time.Time // to the minute; zero for never
 }
 
 const (
@@ -73,24 +62,30 @@ const (
 
 // newSecret makes a secret. What it starts with says what it is to a person
 // who finds it, and to programs that look for secrets where none should be.
-func newSecret(env environment) string { return "goscape_" + string(env) + "_" + rand.Text() }
+func newSecret(env apiaccess.Environment) string { return "goscape_" + string(env) + "_" + rand.Text() }
 
-func newClientID(env environment) string {
+func newClientID(env apiaccess.Environment) string {
 	return "goscape-" + string(env) + "-" + strings.ToLower(rand.Text())
 }
 
 // appsWhere lists the apps, of the teams account is in, for which where holds.
 func (s *store) appsWhere(ctx context.Context, q querier, account int64, where string, args ...any) ([]app, error) {
+	return s.selectApps(ctx, q, ` JOIN developer_member m ON m.team_id = t.id AND m.account_id = ?`, where, append([]any{account}, args...)...)
+}
+
+// selectApps lists the apps for which where holds, whosever they are; join
+// narrows them down. The app is a in both, its team t.
+func (s *store) selectApps(ctx context.Context, q querier, join, where string, args ...any) ([]app, error) {
 	rows, err := q.QueryContext(ctx, s.db.Rebind(
-		`SELECT a.id, a.public_id, a.name, a.description, a.homepage, a.created_at, t.public_id, n.username,
+		`SELECT a.id, a.public_id, a.name, a.description, a.homepage, a.created_at, t.public_id, n.username, a.paused_at, a.pause_reason,
 			(SELECT COUNT(*) FROM developer_secret s JOIN developer_client c ON c.client_id = s.client_id WHERE c.app_id = a.id)
-		 FROM developer_app a JOIN developer_team t ON t.id = a.team_id
-		 JOIN developer_member m ON m.team_id = t.id AND m.account_id = ?`+nameJoins("a.created_by")+`
-		 WHERE `+where+` ORDER BY LOWER(a.name), a.id`), append([]any{account}, args...)...)
+		 FROM developer_app a JOIN developer_team t ON t.id = a.team_id`+join+nameJoins("a.created_by")+`
+		 WHERE `+where+` ORDER BY LOWER(a.name), a.id`), args...)
 	apps, err := collect(rows, err, func(r *sql.Rows) (a app, err error) {
 		var name sql.NullString
-		err = r.Scan(&a.row, &a.ID, &a.Name, &a.Description, &a.Homepage, &a.CreatedAt, &a.TeamID, &name, &a.Secrets)
-		a.CreatedBy = shownName(name)
+		var paused sql.NullTime
+		err = r.Scan(&a.row, &a.ID, &a.Name, &a.Description, &a.Homepage, &a.CreatedAt, &a.TeamID, &name, &paused, &a.PauseReason, &a.Secrets)
+		a.CreatedBy, a.PausedAt = shownName(name), paused.Time
 		return a, err
 	})
 	if err != nil {
@@ -120,7 +115,7 @@ func (s *store) oneApp(ctx context.Context, q querier, account int64, id string)
 }
 
 // clients returns the app's clients, one for each environment in the order of
-// environments, with their secrets.
+// apiaccess.Environments, with their secrets.
 func (s *store) clients(ctx context.Context, a app) ([]client, error) {
 	rows, err := s.db.QueryContext(ctx, s.db.Rebind(
 		`SELECT client_id, environment FROM developer_client WHERE app_id = ?`), a.row)
@@ -132,16 +127,17 @@ func (s *store) clients(ctx context.Context, a app) ([]client, error) {
 		return nil, fmt.Errorf("developer: clients: %w", err)
 	}
 	slices.SortFunc(clients, func(a, b client) int {
-		return slices.Index(environments, a.Environment) - slices.Index(environments, b.Environment)
+		return slices.Index(apiaccess.Environments, a.Environment) - slices.Index(apiaccess.Environments, b.Environment)
 	})
 	for i := range clients {
 		rows, err := s.db.QueryContext(ctx, s.db.Rebind(
-			`SELECT s.public_id, s.hint, s.created_at, n.username FROM developer_secret s`+nameJoins("s.created_by")+`
+			`SELECT s.public_id, s.hint, s.created_at, s.last_used_at, n.username FROM developer_secret s`+nameJoins("s.created_by")+`
 			 WHERE s.client_id = ? ORDER BY s.id`), clients[i].ID)
 		clients[i].Secrets, err = collect(rows, err, func(r *sql.Rows) (x secret, err error) {
 			var name sql.NullString
-			err = r.Scan(&x.ID, &x.Hint, &x.CreatedAt, &name)
-			x.CreatedBy = shownName(name)
+			var used sql.NullTime
+			err = r.Scan(&x.ID, &x.Hint, &x.CreatedAt, &used, &name)
+			x.CreatedBy, x.LastUsed = shownName(name), used.Time
 			return x, err
 		})
 		if err != nil {
@@ -163,7 +159,7 @@ func (s *store) createApp(ctx context.Context, actor int64, teamID string, about
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, t.row, about.Name, about.Description, about.Homepage, actor, s.now().UTC()); err != nil {
 			return err
 		}
-		for _, env := range environments {
+		for _, env := range apiaccess.Environments {
 			if _, err := s.exec(ctx, tx, "create client", `INSERT INTO developer_client (client_id, app_id, environment)
 				VALUES (?, (SELECT id FROM developer_app WHERE public_id = ?), ?)`, newClientID(env), id, string(env)); err != nil {
 				return err
@@ -212,7 +208,7 @@ func (s *store) deleteApp(ctx context.Context, actor int64, id string) error {
 
 // createSecret makes a secret for the app in env. What it returns is the only
 // time the secret is seen: the database has its hash.
-func (s *store) createSecret(ctx context.Context, actor int64, appID string, env environment) (clientID, raw string, err error) {
+func (s *store) createSecret(ctx context.Context, actor int64, appID string, env apiaccess.Environment) (clientID, raw string, err error) {
 	raw = newSecret(env)
 	err = s.changeApp(ctx, actor, appID, roleMember, func(tx *sql.Tx, a app) error {
 		err := tx.QueryRowContext(ctx, s.db.Rebind(
@@ -237,7 +233,7 @@ func (s *store) createSecret(ctx context.Context, actor int64, appID string, env
 		}
 		id := uuid.New().String()
 		if _, err := s.exec(ctx, tx, "create secret", `INSERT INTO developer_secret (public_id, client_id, slot, secret_hash, hint, created_by, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, clientID, slot, hash(raw), raw[len(raw)-hintLength:], actor, s.now().UTC()); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, clientID, slot, apiaccess.Hash(raw), raw[len(raw)-hintLength:], actor, s.now().UTC()); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, actor, "secret_create", appTarget(appID), fmt.Sprintf("environment=%s secret=%s", env, id))

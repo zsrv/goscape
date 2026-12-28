@@ -31,6 +31,7 @@ p { margin: 0 0 0.8rem; }
 .site a:hover { text-decoration: underline; text-underline-offset: 0.3em; }
 .site .brand { font-family: Georgia, "Times New Roman", serif; font-size: 1.3rem; font-weight: 700; }
 .site nav { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; align-items: center; margin-left: auto; }
+.site nav:not(.account) { margin-left: 0; }
 .site form { margin: 0; }
 .site button { font: inherit; color: inherit; background: none; border: 1px solid #f2e8d566;
                border-radius: 4px; padding: 0.15rem 0.6rem; cursor: pointer; }
@@ -44,11 +45,14 @@ main > section { margin: 0 0 2rem; }
 .crumbs { font-size: 0.9rem; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
 .steps li, .text > ul li { margin-bottom: 0.5rem; }
 .note { border-left: 4px solid var(--key); background: var(--sheet); padding: 0.6rem 0.9rem; max-width: 42rem; }
+.note.bad { border-left-color: var(--bad); margin-bottom: 1rem; }
+.note > :last-child { margin-bottom: 0; }
 .problem { color: var(--bad); font-weight: 600; margin: 0; }
 
 .head { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: baseline; justify-content: space-between; }
 .head h1 { margin-bottom: 0.6rem; }
-main > .sheet { margin-bottom: 1rem; }
+.links { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }
+main > .sheet, main > section > .sheet { margin-bottom: 1rem; }
 .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 0.9rem 1rem; }
 .sheet h3 { margin-top: 0; }
 .sheet > :last-child { margin-bottom: 0; }
@@ -65,6 +69,21 @@ code { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; f
 .made dt { color: var(--soft); }
 .made dd { margin: 0; }
 
+pre { overflow-x: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px;
+      padding: 0.7rem 0.9rem; margin: 0.5rem 0 0.8rem; font-size: 0.92rem; }
+.sheet pre { background: var(--ground); }
+pre code { overflow-wrap: normal; user-select: auto; }
+h4 { margin: 0.8rem 0 0.3rem; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 1.2rem; margin: 0 0 0.8rem; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.quote { border-left: 3px solid var(--line); padding-left: 0.8rem; }
+dl.reference { margin: 0.4rem 0; }
+.reference dt { margin-top: 0.4rem; }
+.reference dd { margin: 0 0 0.4rem 1.2rem; }
+.reference h2 { margin-top: 1.5rem; }
+.operation h3 { margin-bottom: 0.4rem; }
+
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; vertical-align: top; padding: 0.4rem 1rem 0.4rem 0; border-bottom: 1px solid var(--line); }
 th { color: var(--soft); font-weight: 600; font-size: 0.9rem; }
@@ -73,6 +92,8 @@ th { color: var(--soft); font-weight: 600; font-size: 0.9rem; }
 .do details[open] { flex-basis: 100%; }
 .do summary { margin-left: auto; white-space: nowrap; }
 td:last-child, th:last-child { padding-right: 0; }
+th.num, td.num { text-align: right; }
+.usage, .limits { max-width: 42rem; }
 
 form { margin: 0; }
 .line { display: flex; flex-wrap: wrap; gap: 0.5rem 0.7rem; align-items: center; margin-bottom: 0.8rem; }
@@ -81,6 +102,7 @@ form { margin: 0; }
 .stack label { margin-top: 0.5rem; font-weight: 600; }
 .stack label .muted { font-weight: 400; }
 .stack input, .stack textarea { width: 100%; max-width: 30rem; }
+input.short { width: 8rem; }
 input, select, textarea, button, .button { font: inherit; border-radius: 4px; padding: 0.35rem 0.7rem; }
 input, select, textarea { color: inherit; background: var(--sheet); border: 1px solid var(--edge); min-width: 0; }
 [aria-invalid] { border-color: var(--bad); }

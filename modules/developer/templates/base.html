@@ -11,6 +11,7 @@
 <header class="site">
   <div class="bar">
     <a class="brand" href="/">{{.Site}}</a>
+    {{if .APIs}}<nav aria-label="Site"><a href="/apis">APIs</a></nav>{{end}}
     <nav class="account" aria-label="Account">
       {{if .Who}}
       <a href="{{.Portal.Dashboard}}">{{with .Who.DisplayName}}{{.}}{{else}}Your account{{end}}</a>
@@ -39,4 +40,16 @@
 
 {{define "count"}}{{if eq . 0}}No secrets{{else if eq . 1}}1 secret{{else}}{{.}} secrets{{end}}{{end}}
 
-{{define "unused"}}<p class="muted">The APIs do not ask for credentials yet. You can register your app and set up its secrets now, and use them once the APIs do.</p>{{end}}
+{{define "unused"}}{{if not .APIs}}<p class="muted">No API is offered here yet. You can register your app and set up its secrets now, and use them once there is one.</p>{{end}}{{end}}
+
+{{define "teamof"}}{{if .Personal}}{{with .CreatedBy}}Personal team of {{.}}{{else}}A personal team{{end}}{{else}}{{.Team}}{{end}}{{end}}
+
+{{define "usage"}}{{if .Days}}<div class="scroll"><table class="usage">
+  <tr><th rowspan="2">Day (UTC)</th><th colspan="2" class="num">Production</th><th colspan="2" class="num">Test</th></tr>
+  <tr><th class="num">Requests</th><th class="num">Over the limit</th><th class="num">Requests</th><th class="num">Over the limit</th></tr>
+  {{range .Days}}<tr><td>{{.Day}}</td>
+    <td class="num">{{num .Production.Requests}}</td><td class="num">{{num .Production.Refused}}</td>
+    <td class="num">{{num .Test.Requests}}</td><td class="num">{{num .Test.Refused}}</td></tr>{{end}}
+</table></div>
+<p class="muted">Requests over the limit were turned away and are not among the others. A day without any is left out.</p>
+{{else}}<p class="muted">No requests in the last {{.Span}} days.</p>{{end}}{{end}}
