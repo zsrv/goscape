@@ -1,0 +1,32 @@
+package app
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+// The world and the hiscores API record their metrics (their metrics.go) only
+// when they are handed a meter, and the app root hands them one exactly when
+// the telemetry module is on. With that wiring gone they would silently
+// record nothing, so it is pinned here.
+func TestModulesAreHandedAMeterWhenTelemetryIsOn(t *testing.T) {
+	raw, err := os.ReadFile("modules.go")
+	if err != nil {
+		t.Fatalf("read modules.go: %v", err)
+	}
+	for _, m := range []struct{ fn, pkg string }{{"initWorld", "world"}, {"initHiscore", "hiscore"}} {
+		_, body, ok := strings.Cut(string(raw), "func (g *App) "+m.fn+"()")
+		if !ok {
+			t.Errorf("%s not found in modules.go", m.fn)
+			continue
+		}
+		body, _, _ = strings.Cut(body, "\nfunc ")
+		gate := strings.Index(body, "if g.cfg.Telemetry.Enabled {")
+		meter := strings.Index(body, `cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/`+m.pkg+`")`)
+		build := strings.Index(body, m.pkg+".New(cfg,")
+		if gate < 0 || meter < 0 || build < 0 || !(gate < meter && meter < build) {
+			t.Errorf("%s must set cfg.Meter from the global provider, only when telemetry is enabled, before %s.New (gate %d, meter %d, build %d)", m.fn, m.pkg, gate, meter, build)
+		}
+	}
+}
