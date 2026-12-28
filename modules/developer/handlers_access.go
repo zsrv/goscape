@@ -20,6 +20,23 @@ func (s *site) apiNamed(id string) (api, error) {
 	return s.apis[i], nil
 }
 
+// apiName is the name of the API that a permission is for; the permission,
+// when the portal does not offer that API any more.
+func (s *site) apiName(permission string) string {
+	if i := slices.IndexFunc(s.apis, func(a api) bool { return a.Permission == permission }); i >= 0 {
+		return s.apis[i].Name
+	}
+	return permission
+}
+
+func (s *site) usage(ctx context.Context, a app) ([]dayUsage, error) {
+	days, err := s.store.usage(ctx, a)
+	for i := range days {
+		days[i].API = s.apiName(days[i].API)
+	}
+	return days, err
+}
+
 func (s *site) handleAPIs(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "apis.html", nil)
 }
@@ -131,7 +148,7 @@ func (s *site) handleUsage(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, err)
 		return
 	}
-	days, err := s.store.usage(r.Context(), a)
+	days, err := s.usage(r.Context(), a)
 	if err != nil {
 		s.problem(w, r, err)
 		return
@@ -170,10 +187,7 @@ func (s *site) adminPage(w http.ResponseWriter, r *http.Request, status int, edi
 	}
 	d := adminData{Query: strings.TrimSpace(r.URL.Query().Get("q")), Most: listed}
 	for _, q := range open {
-		o := openRequest{appRequest: q, API: q.Permission, Form: decideForm{PerMinute: q.PerMinute}}
-		if i := slices.IndexFunc(s.apis, func(a api) bool { return a.Permission == q.Permission }); i >= 0 {
-			o.API = s.apis[i].Name
-		}
+		o := openRequest{appRequest: q, API: s.apiName(q.Permission), Form: decideForm{PerMinute: q.PerMinute}}
 		if edit != nil {
 			edit(&o)
 		}
@@ -250,7 +264,7 @@ func (s *site) adminAppPage(w http.ResponseWriter, r *http.Request, status int, 
 		s.problem(w, r, err)
 		return
 	}
-	if d.Days, err = s.store.usage(ctx, d.App); err != nil {
+	if d.Days, err = s.usage(ctx, d.App); err != nil {
 		s.problem(w, r, err)
 		return
 	}

@@ -14,7 +14,10 @@
   {{.Portal.Token}}</code></pre></li>
   <li>Send the token with your requests. The test environment has made-up players.
 <pre><code>curl -H "Authorization: Bearer $TOKEN" \
-  {{$a.TestURL}}{{$a.Try}}</code></pre></li>
+  "{{$a.TestURL}}{{$a.Try}}"</code></pre>
+  {{with $a.Listen}}Or listen, until you press Ctrl and C:
+<pre><code>curl -N -H "Authorization: Bearer $TOKEN" \
+  "{{$a.TestURL}}{{.}}"</code></pre>{{end}}</li>
   <li>For the game's own data, {{if $a.Automatic}}press <em>Get access</em>{{else}}ask for access{{end}} on your app's page, and use its production credentials with <code>{{$a.URL}}</code>.</li>
 </ol>
 </div>

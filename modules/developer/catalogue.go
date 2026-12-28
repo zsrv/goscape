@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html/template"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"github.com/yuin/goldmark"
 	yaml "go.yaml.in/yaml/v2"
 
+	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/pkg/apiaccess"
 )
@@ -29,6 +29,7 @@ type api struct {
 	URL        string // of production, without the version
 	TestURL    string
 	Try        string // a path that has something to show in the test environment
+	Listen     string // one that answers with a stream, "" when there is none
 	Automatic  bool
 	PerMinute  int
 	Doc        document
@@ -42,19 +43,34 @@ func (api) TestPerMinute() int { return apiaccess.TestPerMinute }
 // account portal gives out tokens.
 func catalogue(cfg APIsConfig, tokenURL string) ([]api, error) {
 	var out []api
-	if c := cfg.Hiscores; c.URL != "" {
-		a := api{
+	for _, e := range []struct {
+		api
+		config    APIConfig
+		doc       []byte
+		writtenAs string // the address its document is written with
+	}{
+		{api{
 			ID: "hiscores", Name: "Hiscores", Permission: apiaccess.HiscoresRead,
 			Summary: "How players rank: one player's standing on every board, and the boards themselves.",
-			URL:     c.URL, TestURL: c.URL + "/test", Try: "/v1/players/Tester%20001",
-			Automatic: c.Approval == approvalAutomatic, PerMinute: c.PerMinute,
+			Try:     "/v1/players/Tester%20001",
+		}, cfg.Hiscores, hiscore.OpenAPI(), "http://localhost:8082"},
+		{api{
+			ID: "feed", Name: "Event feed", Permission: apiaccess.FeedRead,
+			Summary: "What happens in the game, as it happens: who has reached a new level. Ask for it now and then, or listen.",
+			Try:     "/v1/events?limit=5", Listen: "/v1/events/stream",
+		}, cfg.Feed, feed.OpenAPI(), "http://localhost:8086"},
+	} {
+		a, c := e.api, e.config
+		if c.URL == "" {
+			continue
 		}
+		a.URL, a.TestURL, a.Automatic, a.PerMinute = c.URL, c.URL+"/test", c.Approval == approvalAutomatic, c.PerMinute
 		var err error
-		if a.Raw, err = withAddresses(hiscore.OpenAPI(), a.URL, a.TestURL, tokenURL); err != nil {
-			return nil, fmt.Errorf("the hiscores API's document: %w", err)
+		if a.Raw, err = withAddresses(e.doc, e.writtenAs, a.URL, a.TestURL, tokenURL); err != nil {
+			return nil, fmt.Errorf("the document of the %s API: %w", a.ID, err)
 		}
 		if a.Doc, err = readDocument(a.Raw); err != nil {
-			return nil, fmt.Errorf("the hiscores API's document: %w", err)
+			return nil, fmt.Errorf("the document of the %s API: %w", a.ID, err)
 		}
 		out = append(out, a)
 	}
@@ -63,11 +79,11 @@ func catalogue(cfg APIsConfig, tokenURL string) ([]api, error) {
 
 // withAddresses puts a deployment's addresses into an API's document in place
 // of the ones it is written with.
-func withAddresses(doc []byte, production, test, token string) ([]byte, error) {
+func withAddresses(doc []byte, writtenAs, production, test, token string) ([]byte, error) {
 	for _, r := range []struct{ old, new string }{
-		{"  - url: http://localhost:8082\n    description: The module's default listener. Replace it with the address the deployment is published at.\n",
+		{"  - url: " + writtenAs + "\n    description: The module's default listener. Replace it with the address the deployment is published at.\n",
 			"  - url: " + strconv.Quote(production) + "\n    description: Production.\n"},
-		{"  - url: http://localhost:8082/test\n", "  - url: " + strconv.Quote(test) + "\n"},
+		{"  - url: " + writtenAs + "/test\n", "  - url: " + strconv.Quote(test) + "\n"},
 		{"tokenUrl: http://localhost:8081/oidc/token\n", "tokenUrl: " + strconv.Quote(token) + "\n"},
 	} {
 		if bytes.Count(doc, []byte(r.old)) != 1 {
@@ -94,7 +110,7 @@ type operation struct {
 	Description template.HTML
 	Parameters  []parameter
 	Responses   []response
-	Example     string // the body of a good reply, "" when there is none to show
+	Example     string // the body of a good reply
 }
 
 type parameter struct {
@@ -108,6 +124,20 @@ type response struct {
 	Description template.HTML
 }
 
+// example is an example in an OpenAPI document: JSON, whose members keep their
+// order, or text.
+type example struct {
+	json yaml.MapSlice
+	text string
+}
+
+func (e *example) UnmarshalYAML(unmarshal func(any) error) error {
+	if unmarshal(&e.text) == nil {
+		return nil
+	}
+	return unmarshal(&e.json)
+}
+
 // readDocument reads the part of an OpenAPI document that people are shown.
 // The descriptions in it are Markdown.
 func readDocument(raw []byte) (d document, err error) {
@@ -118,7 +148,7 @@ func readDocument(raw []byte) (d document, err error) {
 		Required    bool   `yaml:"required"`
 		Description string `yaml:"description"`
 		Content     map[string]struct {
-			Example yaml.MapSlice `yaml:"example"`
+			Example example `yaml:"example"`
 		} `yaml:"content"`
 	}
 	var doc struct {
@@ -148,12 +178,8 @@ func readDocument(raw []byte) (d document, err error) {
 			} `yaml:"schemas"`
 		} `yaml:"components"`
 	}
-	// Examples of a scalar (the document about itself) do not fit a
-	// mapping; everything else is read all the same.
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		if _, ok := errors.AsType[*yaml.TypeError](err); !ok {
-			return d, err
-		}
+		return d, err
 	}
 	md := func(s string) template.HTML {
 		var buf bytes.Buffer
@@ -182,7 +208,11 @@ func readDocument(raw []byte) (d document, err error) {
 					r = doc.Components.Responses[named(r.Ref)]
 				}
 				o.Responses = append(o.Responses, response{status, md(r.Description)})
-				if ex := r.Content["application/json"].Example; status == "200" && ex != nil {
+				if status != "200" {
+					continue
+				}
+				o.Example = r.Content["text/event-stream"].Example.text
+				if ex := r.Content["application/json"].Example.json; ex != nil {
 					var buf bytes.Buffer
 					if e := writeJSON(&buf, ex, "\n"); e != nil {
 						return d, e

@@ -168,9 +168,11 @@ func (s *store) withdraw(ctx context.Context, actor int64, appID, id string) err
 	})
 }
 
-// dayUsage is what an app asked for on one day (UTC), in both environments.
+// dayUsage is what an app asked one API for on one day (UTC), in both
+// environments.
 type dayUsage struct {
 	Day              string // 2026-12-28
+	API              string // its permission in the store, its name on a page
 	Production, Test count
 }
 
@@ -185,18 +187,19 @@ const (
 	keepUsage = 90 * 24 * time.Hour
 )
 
-// usage lists the days, the latest first, on which an app asked for anything.
+// usage lists the days, the latest first, on which an app asked an API for
+// anything.
 func (s *store) usage(ctx context.Context, a app) ([]dayUsage, error) {
 	type row struct {
-		day string
-		env apiaccess.Environment
+		day, permission string
+		env             apiaccess.Environment
 		count
 	}
-	rows, err := s.db.QueryContext(ctx, s.db.Rebind(`SELECT u.day, c.environment, CAST(SUM(u.requests) AS BIGINT), CAST(SUM(u.refused) AS BIGINT)
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(`SELECT u.day, u.permission, c.environment, CAST(SUM(u.requests) AS BIGINT), CAST(SUM(u.refused) AS BIGINT)
 		FROM developer_usage u JOIN developer_client c ON c.client_id = u.client_id
-		WHERE c.app_id = ? AND u.day > ? GROUP BY u.day, c.environment ORDER BY u.day DESC`), a.row, s.daysAgo(usageDays))
+		WHERE c.app_id = ? AND u.day > ? GROUP BY u.day, u.permission, c.environment ORDER BY u.day DESC, u.permission`), a.row, s.daysAgo(usageDays))
 	list, err := collect(rows, err, func(r *sql.Rows) (u row, err error) {
-		err = r.Scan(&u.day, &u.env, &u.Requests, &u.Refused)
+		err = r.Scan(&u.day, &u.permission, &u.env, &u.Requests, &u.Refused)
 		return u, err
 	})
 	if err != nil {
@@ -204,8 +207,8 @@ func (s *store) usage(ctx context.Context, a app) ([]dayUsage, error) {
 	}
 	var out []dayUsage
 	for _, u := range list {
-		if len(out) == 0 || out[len(out)-1].Day != u.day {
-			out = append(out, dayUsage{Day: u.day})
+		if len(out) == 0 || out[len(out)-1].Day != u.day || out[len(out)-1].API != u.permission {
+			out = append(out, dayUsage{Day: u.day, API: u.permission})
 		}
 		if d := &out[len(out)-1]; u.env == apiaccess.Test {
 			d.Test = u.count

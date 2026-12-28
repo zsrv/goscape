@@ -22,18 +22,14 @@ func TestFeedService(t *testing.T) {
 	db, dbCfg := memoryDB(t)
 	w := newWorld(t, db, nil) // for its app, tokens and players
 
-	// A port that is free: the server does not tell which one it got.
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := lis.Addr().(*net.TCPAddr)
-	lis.Close()
 
 	cfg := defaultConfig()
 	cfg.Enable = true
-	cfg.Server.HTTPListenPort = addr.Port
-	cfg.Server.Log = noopLogger()
+	cfg.Server.Listener, cfg.Server.Log = lis, noopLogger()
 	server.DisableSignalHandling(&cfg.Server)
 	serv, err := server.New(cfg.Server)
 	if err != nil {
@@ -52,17 +48,11 @@ func TestFeedService(t *testing.T) {
 		t.Errorf("the login services are not told that there is a feed (%v)", err)
 	}
 
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr.String()+"/v1/events/stream", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+lis.Addr().String()+"/v1/events/stream", nil)
 	req.Header.Set("Authorization", "Bearer "+w.tokens[apiaccess.Production])
-	var resp *http.Response
-	for try := 0; ; try++ { // the listener is a moment later than the service
-		if resp, err = http.DefaultClient.Do(req); err == nil {
-			break
-		}
-		if try == 100 {
-			t.Fatal(err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
