@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/portallogin"
@@ -32,6 +33,9 @@ type Config struct {
 
 	Limits LimitsConfig `yaml:"limits"`
 
+	// APIs is what people can get access to here.
+	APIs APIsConfig `yaml:"apis"`
+
 	// TrustedProxies names the reverse proxies whose X-Forwarded-For header
 	// is believed, as CIDRs, as account.trusted_proxies does.
 	TrustedProxies []string `yaml:"trusted_proxies"`
@@ -49,6 +53,55 @@ type LimitsConfig struct {
 	AppsPerTeam    int `yaml:"apps_per_team"`
 	// MembersPerTeam includes open invitations.
 	MembersPerTeam int `yaml:"members_per_team"`
+}
+
+// APIsConfig has a section for every API that goscape has.
+type APIsConfig struct {
+	Hiscores APIConfig `yaml:"hiscores"`
+}
+
+// APIConfig is how the portal offers one API. It has to be told: the API may
+// run in another process, and what is in front of it is the operator's.
+type APIConfig struct {
+	// URL is the address software reaches the API under, without the
+	// version: what comes before /v1. An API without one is not offered.
+	URL string `yaml:"url"`
+
+	// Approval is how an app gets access to it in production: "automatic",
+	// at once, or "review", once an administrator has said yes.
+	Approval string `yaml:"approval"`
+
+	// PerMinute is the limit an app gets: that of every app when approval is
+	// automatic, and what is suggested to the administrator otherwise.
+	PerMinute int `yaml:"per_minute"`
+}
+
+const (
+	approvalAutomatic = "automatic"
+	approvalReview    = "review"
+)
+
+func (c *APIConfig) registerFlags(f *flag.FlagSet, name, approval string, perMinute int) {
+	flags := "developer." + name + "-"
+	f.StringVar(&c.URL, flags+"url", "", "Address software reaches the "+name+" API under, without the version (/v1). Empty means the portal does not offer it.")
+	f.StringVar(&c.Approval, flags+"approval", approval, "How an app gets access to the "+name+" API in production: automatic, or review by an administrator.")
+	f.IntVar(&c.PerMinute, flags+"per-minute", perMinute, "Requests a minute an app may make to the "+name+" API unless an administrator sets another limit.")
+}
+
+func (c *APIConfig) validate(name string) error {
+	if c.URL == "" {
+		return nil
+	}
+	if err := portallogin.ValidateAddress("apis."+name+".url", c.URL); err != nil {
+		return err
+	}
+	if c.Approval != approvalAutomatic && c.Approval != approvalReview {
+		return fmt.Errorf("apis.%s.approval must be %q or %q, got %q", name, approvalAutomatic, approvalReview, c.Approval)
+	}
+	if c.PerMinute < 1 || c.PerMinute > apiaccess.MaxPerMinute {
+		return fmt.Errorf("apis.%s.per_minute must be from 1 to %d, got %d", name, apiaccess.MaxPerMinute, c.PerMinute)
+	}
+	return nil
 }
 
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
@@ -71,6 +124,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Limits.TeamsPerPerson, "developer.teams-per-person", 5, "Teams one person can lead before they can create no more, the personal team not counted.")
 	f.IntVar(&c.Limits.AppsPerTeam, "developer.apps-per-team", 10, "Apps one team can have.")
 	f.IntVar(&c.Limits.MembersPerTeam, "developer.members-per-team", 25, "People one team can have, open invitations included.")
+	c.APIs.Hiscores.registerFlags(f, "hiscores", approvalAutomatic, 600)
 	f.IntVar(&c.RequestLimit, "developer.request-limit", 120, "Requests one address may make in a minute. 0 switches the limit off.")
 }
 
@@ -102,6 +156,9 @@ func (c *Config) Validate() error {
 		if l.value < 1 {
 			return fmt.Errorf("developer: limits.%s must be at least 1, got %d", l.name, l.value)
 		}
+	}
+	if err := c.APIs.Hiscores.validate("hiscores"); err != nil {
+		return fmt.Errorf("developer: %w", err)
 	}
 	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return fmt.Errorf("developer: %w", err)

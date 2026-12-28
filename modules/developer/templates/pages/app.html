@@ -1,12 +1,58 @@
 {{define "title"}}{{.Data.App.Name}}{{end}}
 {{define "content"}}{{$a := .Data.App}}{{$csrf := .Who.CSRF}}
 <p class="crumbs"><a href="/">Your teams</a> / <a href="/teams/{{.Data.Team.ID}}">{{template "teamname" .Data.Team}}</a></p>
-<div class="head"><h1>{{$a.Name}}</h1><a href="/apps/{{$a.ID}}/edit">Edit</a></div>
+<div class="head"><h1>{{$a.Name}}</h1><span class="links"><a href="/apps/{{$a.ID}}/usage">Usage</a> <a href="/apps/{{$a.ID}}/edit">Edit</a></span></div>
+{{if $a.Paused}}<div class="note bad"><p><strong>An administrator paused this app on <time datetime="{{isoday $a.PausedAt}}">{{day $a.PausedAt}}</time>.</strong> Its requests are refused until they let it go on. They wrote:</p><p class="lines">{{$a.PauseReason}}</p></div>{{end}}
 <div class="text">
 {{with $a.Description}}<p class="lines">{{.}}</p>{{end}}
 {{with $a.Homepage}}<p><a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></p>{{end}}
 <p class="muted">Registered <time datetime="{{isoday $a.CreatedAt}}">{{day $a.CreatedAt}}</time>{{with $a.CreatedBy}} by {{.}}{{end}}</p>
 </div>
+
+{{if .Data.Access}}
+<h2>Access</h2>
+<p class="text muted">Your app can use the test environment of every API without asking. Production needs access.</p>
+{{range .Data.Access}}{{$id := .API.ID}}
+<section class="sheet access">
+  <h3><a href="/apis/{{$id}}">{{.API.Name}}</a></h3>
+  <dl class="facts">
+    <dt>Production</dt><dd>{{with .Has}}{{num .PerMinute}} requests a minute, since <time datetime="{{isoday .Since}}">{{day .Since}}</time>{{else}}No access{{end}}</dd>
+    <dt>Test</dt><dd>{{num .API.TestPerMinute}} requests a minute</dd>
+  </dl>
+  {{with .Last}}{{if .Open}}
+  <p>{{with .CreatedBy}}{{.}} asked{{else}}Your team asked{{end}} for {{num .PerMinute}} requests a minute on <time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>. An administrator has yet to answer.</p>
+  <form method="post" action="/apps/{{$a.ID}}/access/{{.ID}}/delete">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="plain">Take the request back</button>
+  </form>
+  {{else}}
+  <p>The request for {{num .PerMinute}} requests a minute was {{if .Declined}}declined{{else}}approved{{end}} on <time datetime="{{isoday .DecidedAt}}">{{day .DecidedAt}}</time>.{{if .Answer}} The administrator wrote:{{end}}</p>
+  {{with .Answer}}<p class="lines quote">{{.}}</p>{{end}}
+  {{end}}{{end}}
+  {{if not (and .Last .Last.Open)}}
+  {{if and (not .Has) .API.Automatic}}
+  <form method="post" action="/apps/{{$a.ID}}/access">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="api" value="{{$id}}">
+    <button type="submit">Get access</button> <span class="muted">{{num .API.PerMinute}} requests a minute, at once</span>
+  </form>
+  {{else}}
+  <details{{if .Form.Problem}} open{{end}}><summary>{{if .Has}}Ask for a higher limit{{else}}Ask for access{{end}}</summary>
+  <form class="stack" method="post" action="/apps/{{$a.ID}}/access">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="api" value="{{$id}}">
+    {{with .Form.Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}
+    {{if .Has}}<label for="limit-{{$id}}">Requests a minute</label>
+    <input id="limit-{{$id}}" class="short" name="per_minute" inputmode="numeric" value="{{with .Form.PerMinute}}{{.}}{{end}}" required>{{end}}
+    <label for="purpose-{{$id}}">What your app does with it</label>
+    <textarea id="purpose-{{$id}}" name="purpose" rows="4" maxlength="1000" required>{{.Form.Purpose}}</textarea>
+    <p class="muted">An administrator reads this and decides.</p>
+    <button type="submit">Send the request</button>
+  </form></details>
+  {{end}}{{end}}
+</section>
+{{end}}
+{{end}}
 
 <h2>Credentials</h2>
 <p class="text muted">Test credentials are for trying your software out on made-up data, production credentials for the game's own. To change a secret without stopping your software, create a second one, switch over to it, then delete the first.</p>
@@ -16,11 +62,11 @@
   <h3>{{.Environment.Title}}</h3>
   <p class="field">Client ID <code>{{.ID}}</code></p>
   {{if .Secrets}}<ul class="rows">{{range .Secrets}}
-    <li><div>Secret ending in <code>{{.Hint}}</code><br><span class="muted">Created <time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>{{with .CreatedBy}} by {{.}}{{end}}</span></div>
+    <li><div>Secret ending in <code>{{.Hint}}</code><br><span class="muted">Created <time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>{{with .CreatedBy}} by {{.}}{{end}}<br>{{if .LastUsed.IsZero}}Never used{{else}}Last used <time datetime="{{isoday .LastUsed}}">{{day .LastUsed}}</time>{{end}}</span></div>
       <details><summary>Delete</summary>
         <form method="post" action="/apps/{{$a.ID}}/secrets/{{.ID}}/delete">
           <input type="hidden" name="csrf" value="{{$csrf}}">
-          <p>Software that still uses this secret is refused from then on.</p>
+          <p>Software that still uses this secret is refused within seconds.</p>
           <button type="submit" class="danger">Delete the secret</button>
         </form>
       </details></li>{{end}}
@@ -40,7 +86,7 @@
 <details class="delete"{{if .Data.Delete.Problem}} open{{end}}><summary>Delete this app</summary>
   <form class="stack" method="post" action="/apps/{{$a.ID}}/delete">
     {{template "csrf" .}}
-    <p>This deletes the app and its secrets. Software that uses them is refused from then on. It cannot be undone.</p>
+    <p>This deletes the app and its secrets. Software that uses them is refused within seconds. It cannot be undone.</p>
     <label for="confirm">Type the app's name, <strong>{{$a.Name}}</strong>, to confirm</label>
     <input id="confirm" name="confirm" value="{{.Data.Delete.Name}}" required autocomplete="off"{{if .Data.Delete.Problem}} aria-invalid="true" aria-describedby="confirm-problem" autofocus{{end}}>
     {{with .Data.Delete.Problem}}<p class="problem" id="confirm-problem">{{.}}</p>{{end}}

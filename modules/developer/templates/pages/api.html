@@ -1,0 +1,50 @@
+{{define "title"}}{{.Data.Name}} API{{end}}
+{{define "content"}}{{$a := .Data}}
+<p class="crumbs"><a href="/apis">APIs</a></p>
+<div class="head"><h1>{{$a.Name}} API</h1><span class="links"><span class="muted">Version {{$a.Doc.Version}}</span> <a href="#requests">Requests</a> <a href="/apis/{{$a.ID}}/openapi.yaml">OpenAPI document</a></span></div>
+<p class="text">{{$a.Summary}}</p>
+
+<h2>Start here</h2>
+<div class="text">
+<ol class="steps">
+  <li><a href="/">Register your app</a> and create a secret for its test environment.</li>
+  <li>Exchange the client ID and the secret for a token. It is good for an hour.
+<pre><code>curl -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=client_credentials \
+  {{.Portal.Token}}</code></pre></li>
+  <li>Send the token with your requests. The test environment has made-up players.
+<pre><code>curl -H "Authorization: Bearer $TOKEN" \
+  {{$a.TestURL}}{{$a.Try}}</code></pre></li>
+  <li>For the game's own data, {{if $a.Automatic}}press <em>Get access</em>{{else}}ask for access{{end}} on your app's page, and use its production credentials with <code>{{$a.URL}}</code>.</li>
+</ol>
+</div>
+
+<h2>Limits</h2>
+<div class="scroll"><table class="limits">
+  <tr><th>Environment</th><th>Address</th><th class="num">Requests a minute</th></tr>
+  <tr><td>Production</td><td><code>{{$a.URL}}</code></td><td class="num">{{num $a.PerMinute}}</td></tr>
+  <tr><td>Test</td><td><code>{{$a.TestURL}}</code></td><td class="num">{{num $a.TestPerMinute}}</td></tr>
+</table></div>
+<p class="text muted">These are for one app, from all of its addresses together. If production is too little for yours, ask for more on its page. The access is called <code>{{$a.Permission}}</code>.</p>
+
+<section class="text reference">{{$a.Doc.About}}</section>
+
+<h2 id="requests">Requests</h2>
+{{range $a.Doc.Operations}}
+<section class="sheet operation" id="{{.ID}}">
+  <h3><code>{{.Method}} {{.Path}}</code></h3>
+  <p><strong>{{.Summary}}</strong></p>
+  <div class="text">{{.Description}}</div>
+  {{if .Parameters}}<h4>Parameters</h4>
+  <dl class="reference">{{range .Parameters}}
+    <dt><code>{{.Name}}</code> <span class="muted">in the {{.In}}{{if .Required}}, required{{end}}</span></dt><dd>{{.Description}}</dd>{{end}}
+  </dl>{{end}}
+  {{if .Example}}<details><summary>Example of a reply</summary><pre><code>{{.Example}}</code></pre></details>{{end}}
+  <details><summary>Replies</summary>
+  <dl class="reference">{{range .Responses}}
+    <dt><code>{{.Status}}</code></dt><dd>{{.Description}}</dd>{{end}}
+  </dl></details>
+</section>
+{{end}}
+{{with $a.Doc.Codes}}<p class="text">The <code>code</code> of an error is one of {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. New ones can be added.</p>{{end}}
+{{end}}

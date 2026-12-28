@@ -9,11 +9,12 @@ import (
 
 const tidyEvery = time.Hour
 
-// tidy deletes invitations that have run out, and looks after teams that lost
-// people without anybody having decided it: a member who deletes their account
-// is gone from every team at once (ON DELETE CASCADE), whether or not they
-// were its lead. A team with nobody left goes. One without a lead gets the
-// member who has been in it longest, so that somebody can run it.
+// tidy deletes invitations that have run out and usage from long ago, and
+// looks after teams that lost people without anybody having decided it: a
+// member who deletes their account is gone from every team at once (ON DELETE
+// CASCADE), whether or not they were its lead. A team with nobody left goes.
+// One without a lead gets the member who has been in it longest, so that
+// somebody can run it.
 func (s *store) tidy(ctx context.Context) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := s.exec(ctx, tx, "delete old invitations", `DELETE FROM developer_invitation WHERE expires_at <= ?`, s.now().UTC()); err != nil {
@@ -21,6 +22,9 @@ func (s *store) tidy(ctx context.Context) error {
 		}
 		if _, err := s.exec(ctx, tx, "delete empty teams", `DELETE FROM developer_team WHERE NOT EXISTS
 			(SELECT 1 FROM developer_member m WHERE m.team_id = developer_team.id)`); err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, "delete old usage", `DELETE FROM developer_usage WHERE day < ?`, s.now().UTC().Add(-keepUsage).Format(time.DateOnly)); err != nil {
 			return err
 		}
 		_, err := s.exec(ctx, tx, "find a lead", `UPDATE developer_member SET role = 'lead' WHERE id IN

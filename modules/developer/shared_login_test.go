@@ -2,6 +2,7 @@ package developer
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"html"
 	"io"
@@ -16,15 +17,16 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/modules/account"
+	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
-// TestSharedLogin runs the real account portal and the real developer portal
-// side by side and goes through what a developer does, with nothing but the
-// links and forms on the pages. As in modules/website, it is what holds the
-// two halves together.
+// TestSharedLogin runs the real account portal, developer portal and hiscores
+// API side by side and goes through what a developer does, with nothing but
+// the links, forms and addresses on the pages. As in modules/website, it is
+// what holds the halves together.
 func TestSharedLogin(t *testing.T) {
 	db, dbCfg := sqliteDB(t)
 	listen := func() net.Listener {
@@ -64,6 +66,24 @@ func TestSharedLogin(t *testing.T) {
 	}
 	run(portal)
 
+	apiLis := listen()
+	var apiCfg hiscore.Config
+	apiCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
+	apiCfg.Enable = true
+	apiCfg.Server.Listener, apiCfg.Server.Log = apiLis, quiet()
+	server.DisableSignalHandling(&apiCfg.Server)
+	apiServ, err := server.New(apiCfg.Server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs, err := hiscore.New(apiCfg, dbCfg, quiet(), apiServ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := hiscore.NewHiscoreService(hs, apiServ)
+	run(api)
+
+	cfg.APIs.Hiscores.URL = "http://" + apiLis.Addr().String()
 	cfg.Portal.URL = acctCfg.PublicURL
 	cfg.Server.Listener, cfg.Server.Log = lis, quiet()
 	server.DisableSignalHandling(&cfg.Server)
@@ -191,7 +211,67 @@ func TestSharedLogin(t *testing.T) {
 	body = open(http.MethodGet, match(body, `href="(/apps/[^"]*)">I have copied it`), nil)
 	says(body, "Secret ending in <code>"+secret[len(secret)-4:]+"</code>")
 
-	body = submit(body, "[^\"]*/logout", url.Values{})
+	// What the pages say about using the API is true: the address the token
+	// is from, and those the API is at.
+	token := func(client, secret string) string {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, match(body, `(http://[^ <]*/oidc/token)`), strings.NewReader("grant_type=client_credentials"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth(client, secret)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var tok struct {
+			AccessToken string `json:"access_token"`
+			Error       string `json:"error_description"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil || tok.AccessToken == "" {
+			t.Fatalf("no token: %d %v %s", resp.StatusCode, err, tok.Error)
+		}
+		return tok.AccessToken
+	}
+	ask := func(address, token string, status int) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if b, _ := io.ReadAll(resp.Body); resp.StatusCode != status {
+			t.Errorf("GET %s: %d, want %d: %s", address, resp.StatusCode, status, b)
+		}
+	}
+	appPage := at.String()
+	testClient := match(body, `<code>(goscape-test-[^<]*)</code>`)
+	body = submit(body, "/apps/[^\"]*/access", url.Values{})
+	says(body, "Your app has access")
+	liveClient := match(body, `<code>(goscape-production-[^<]*)</code>`)
+	live := match(open(http.MethodPost, at.Path+"/secrets", url.Values{"environment": {"production"}, "csrf": {match(body, `name="csrf" value="([^"]*)"`)}}), `<code>(goscape_production_[^<]*)</code>`)
+	body = open(http.MethodGet, "/apis/hiscores", nil)
+	try := match(body, `(http://[^ <]*/test/v1/players/[^ <]*)`)
+	ask(try, token(testClient, secret), http.StatusOK)
+	ask(cfg.APIs.Hiscores.URL+"/v1/skills", token(liveClient, live), http.StatusOK)
+	ask(try, token(liveClient, live), http.StatusForbidden)
+	says(open(http.MethodGet, appPage, nil), "Last used")
+	// The API writes down what it counted before it stops.
+	if err := services.StopAndAwaitTerminated(t.Context(), api); err != nil {
+		t.Fatal(err)
+	}
+	if row := regexp.MustCompile(`(?s)<tr><td>2\d{3}-.*?</tr>`).FindString(open(http.MethodGet, strings.Split(appPage, "?")[0]+"/usage", nil)); strings.Count(row, ">1</td>") != 2 {
+		t.Errorf("usage, want one request in each environment: %s", row)
+	}
+
+	body = submit(open(http.MethodGet, appPage, nil), "[^\"]*/logout", url.Values{})
 	if at.String() != cfg.PublicURL+"/" || !strings.Contains(body, "Register your software") {
 		t.Errorf("after logging out the browser is at %s: %s", at, body)
 	}
