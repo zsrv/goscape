@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: goscape account API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     What the game website needs to share the account portal's login: one
     call that says who the browser is logged in as.
@@ -145,6 +145,7 @@ paths:
                       emailVerified: true
                       displayName: Zezima
                       twoFactor: true
+                      twoFactorMethod: App
                       admin: false
                       createdAt: "2026-12-23T00:00:00Z"
                     characters:
@@ -256,7 +257,7 @@ components:
     Account:
       type: object
       description: The person's account on the portal.
-      required: [id, email, emailVerified, displayName, twoFactor, admin, createdAt]
+      required: [id, email, emailVerified, displayName, twoFactor, twoFactorMethod, admin, createdAt]
       properties:
         id:
           type: integer
@@ -278,7 +279,17 @@ components:
             they have picked one. It can change; `id` is what to key on.
         twoFactor:
           type: boolean
-          description: Whether the account has two-factor login turned on.
+          description: Whether the account has two-factor login turned on, of either kind.
+        twoFactorMethod:
+          type: string
+          x-extensible-enum: [None, App, Mail]
+          description: |
+            What a login asks for after the password: nothing (`None`), a code
+            of an authenticator app (`App`) or a code sent by mail (`Mail`).
+            Mail is the weaker one: it does not stop somebody who reads the
+            person's mailbox. Where you ask for a second factor, ask for
+            `App`. Take a value you do not know for a method you do not
+            accept.
         admin:
           type: boolean
           description: |

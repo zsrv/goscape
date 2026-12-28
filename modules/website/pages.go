@@ -19,6 +19,7 @@ import (
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/portallogin"
 	"github.com/zsrv/goscape/pkg/ratelimit"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
@@ -45,7 +46,7 @@ type site struct {
 	csp     string
 	proxies []netip.Prefix
 	rl      *ratelimit.Limiter
-	portal  *portalClient // nil on a site nobody logs in to
+	portal  *portallogin.Client // nil on a site nobody logs in to
 	news    *news
 	online  *online
 	scores  *hiscore.Store
@@ -61,10 +62,10 @@ func newSite(cfg Config, db *gamedb.DB, log *slog.Logger) (*site, error) {
 	s := &site{
 		cfg: cfg, log: log,
 		pages:   map[string]*template.Template{},
-		csp:     contentSecurityPolicy(cfg.Portal.URL),
+		csp:     portallogin.ContentSecurityPolicy(cfg.Portal.URL),
 		proxies: proxies,
 		rl:      ratelimit.New(),
-		portal:  newPortalClient(cfg.Portal, log),
+		portal:  portallogin.New(cfg.Portal),
 		news:    newNews(cfg.NewsDir, log, now),
 		online:  &online{db: db, profile: cfg.Profile, log: log, now: now},
 		scores:  hiscore.NewStore(db),
@@ -83,16 +84,6 @@ func newSite(cfg Config, db *gamedb.DB, log *slog.Logger) (*site, error) {
 		s.pages[path.Base(f)] = t
 	}
 	return s, nil
-}
-
-// contentSecurityPolicy lets a page load nothing from anywhere else. The one
-// form that leaves the site is the portal's logout.
-func contentSecurityPolicy(portal string) string {
-	formAction := "'self'"
-	if u, err := url.Parse(portal); err == nil && u.Host != "" {
-		formAction += " " + u.Scheme + "://" + u.Host
-	}
-	return "default-src 'self'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 }
 
 func (s *site) register(mux *http.ServeMux) {
@@ -144,8 +135,8 @@ type pageData struct {
 	PlayURL string
 	Section string // which entry of the menu the page belongs to
 	Visitor visitor
-	Portal  *portalLinks // nil on a site nobody logs in to
-	Here    string       // the page's own address, for the way back
+	Portal  *portallogin.Links // nil on a site nobody logs in to
+	Here    string             // the page's own address, for the way back
 	Data    any
 }
 
@@ -158,10 +149,10 @@ func (s *site) render(w http.ResponseWriter, r *http.Request, status int, page, 
 	}
 	d := pageData{
 		Site: s.cfg.Title, PlayURL: s.cfg.PlayURL, Section: section,
-		Visitor: s.portal.visitor(r), Here: here, Data: data,
+		Visitor: s.visitor(r), Here: here, Data: data,
 	}
 	if s.portal != nil {
-		d.Portal = new(s.portal.links(here))
+		d.Portal = new(s.portal.Links(here))
 	}
 	var buf bytes.Buffer
 	if err := s.pages[page].ExecuteTemplate(&buf, "base", d); err != nil {

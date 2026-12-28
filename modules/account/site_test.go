@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const siteOrigin = "https://www.portal.test"
@@ -197,7 +198,7 @@ func TestAPISession(t *testing.T) {
 	if !out.Authenticated || out.Account == nil {
 		t.Fatalf("logged in: %d %s", resp.StatusCode, body)
 	}
-	if a := out.Account; a.ID != id || a.Email != "a@example.com" || !a.EmailVerified || a.TwoFactor || a.Admin || a.CreatedAt == "" {
+	if a := out.Account; a.ID != id || a.Email != "a@example.com" || !a.EmailVerified || a.TwoFactor || a.TwoFactorMethod != "None" || a.Admin || a.CreatedAt == "" {
 		t.Errorf("account: %+v", a)
 	}
 	if len(out.Characters) != 2 || out.Characters[0].Name != "zezima" || out.Characters[1].Name != "second_one" {
@@ -218,9 +219,16 @@ func TestAPISession(t *testing.T) {
 		t.Errorf("the reply carries a secret: %s", body)
 	}
 
-	// Two-factor login and the admin group show, each as itself.
+	// Two-factor login, with its kind, and the admin group show, each as
+	// itself.
+	if err := s.EnableMailStep(t.Context(), id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := getSession(t, c, srv.URL, nil); !out.Account.TwoFactor || out.Account.TwoFactorMethod != "Mail" {
+		t.Errorf("with codes by mail: %+v", out.Account)
+	}
 	enableTwoFactor(t, p, s, id)
-	if _, out, _ := getSession(t, c, srv.URL, nil); !out.Account.TwoFactor || out.Account.Admin {
+	if _, out, _ := getSession(t, c, srv.URL, nil); !out.Account.TwoFactor || out.Account.TwoFactorMethod != "App" || out.Account.Admin {
 		t.Errorf("with two-factor login on: %+v", out.Account)
 	}
 	if err := s.AddGroupMember(t.Context(), GroupAdmin, id, 0); err != nil {
