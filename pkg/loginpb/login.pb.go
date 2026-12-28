@@ -838,6 +838,228 @@ func (*PlayerMuteResponse) Descriptor() ([]byte, []int) {
 	return file_login_login_proto_rawDescGZIP(), []int{10}
 }
 
+type ReportFeedEventsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        int32                  `protobuf:"varint,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Profile       string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
+	Events        []*FeedEvent           `protobuf:"bytes,3,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportFeedEventsRequest) Reset() {
+	*x = ReportFeedEventsRequest{}
+	mi := &file_login_login_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportFeedEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportFeedEventsRequest) ProtoMessage() {}
+
+func (x *ReportFeedEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_login_login_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportFeedEventsRequest.ProtoReflect.Descriptor instead.
+func (*ReportFeedEventsRequest) Descriptor() ([]byte, []int) {
+	return file_login_login_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ReportFeedEventsRequest) GetNodeId() int32 {
+	if x != nil {
+		return x.NodeId
+	}
+	return 0
+}
+
+func (x *ReportFeedEventsRequest) GetProfile() string {
+	if x != nil {
+		return x.Profile
+	}
+	return ""
+}
+
+func (x *ReportFeedEventsRequest) GetEvents() []*FeedEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+type FeedEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Of the world's own making. An event that is sent again, because the
+	// answer to the first time was lost, has the same one.
+	EventId   string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	AccountId int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	At        *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*FeedEvent_LevelUp
+	Kind          isFeedEvent_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FeedEvent) Reset() {
+	*x = FeedEvent{}
+	mi := &file_login_login_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FeedEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FeedEvent) ProtoMessage() {}
+
+func (x *FeedEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_login_login_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FeedEvent.ProtoReflect.Descriptor instead.
+func (*FeedEvent) Descriptor() ([]byte, []int) {
+	return file_login_login_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *FeedEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *FeedEvent) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *FeedEvent) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *FeedEvent) GetKind() isFeedEvent_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *FeedEvent) GetLevelUp() *FeedLevelUp {
+	if x != nil {
+		if x, ok := x.Kind.(*FeedEvent_LevelUp); ok {
+			return x.LevelUp
+		}
+	}
+	return nil
+}
+
+type isFeedEvent_Kind interface {
+	isFeedEvent_Kind()
+}
+
+type FeedEvent_LevelUp struct {
+	LevelUp *FeedLevelUp `protobuf:"bytes,4,opt,name=level_up,json=levelUp,proto3,oneof"`
+}
+
+func (*FeedEvent_LevelUp) isFeedEvent_Kind() {}
+
+type FeedLevelUp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The skill's name in lower case, as in the hiscores.
+	Skill     string `protobuf:"bytes,1,opt,name=skill,proto3" json:"skill,omitempty"`
+	FromLevel int32  `protobuf:"varint,2,opt,name=from_level,json=fromLevel,proto3" json:"from_level,omitempty"`
+	ToLevel   int32  `protobuf:"varint,3,opt,name=to_level,json=toLevel,proto3" json:"to_level,omitempty"`
+	// The sum of the player's levels in all skills, after it.
+	TotalLevel    int32 `protobuf:"varint,4,opt,name=total_level,json=totalLevel,proto3" json:"total_level,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FeedLevelUp) Reset() {
+	*x = FeedLevelUp{}
+	mi := &file_login_login_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FeedLevelUp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FeedLevelUp) ProtoMessage() {}
+
+func (x *FeedLevelUp) ProtoReflect() protoreflect.Message {
+	mi := &file_login_login_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FeedLevelUp.ProtoReflect.Descriptor instead.
+func (*FeedLevelUp) Descriptor() ([]byte, []int) {
+	return file_login_login_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *FeedLevelUp) GetSkill() string {
+	if x != nil {
+		return x.Skill
+	}
+	return ""
+}
+
+func (x *FeedLevelUp) GetFromLevel() int32 {
+	if x != nil {
+		return x.FromLevel
+	}
+	return 0
+}
+
+func (x *FeedLevelUp) GetToLevel() int32 {
+	if x != nil {
+		return x.ToLevel
+	}
+	return 0
+}
+
+func (x *FeedLevelUp) GetTotalLevel() int32 {
+	if x != nil {
+		return x.TotalLevel
+	}
+	return 0
+}
+
 var File_login_login_proto protoreflect.FileDescriptor
 
 const file_login_login_proto_rawDesc = "" +
@@ -898,7 +1120,25 @@ const file_login_login_proto_rawDesc = "" +
 	"\x05staff\x18\x01 \x01(\tR\x05staff\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x120\n" +
 	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"\x14\n" +
-	"\x12PlayerMuteResponse*\xd2\x03\n" +
+	"\x12PlayerMuteResponse\"y\n" +
+	"\x17ReportFeedEventsRequest\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12\x18\n" +
+	"\aprofile\x18\x02 \x01(\tR\aprofile\x12+\n" +
+	"\x06events\x18\x03 \x03(\v2\x13.login.v1.FeedEventR\x06events\"\xad\x01\n" +
+	"\tFeedEvent\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\x03R\taccountId\x12*\n" +
+	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x122\n" +
+	"\blevel_up\x18\x04 \x01(\v2\x15.login.v1.FeedLevelUpH\x00R\alevelUpB\x06\n" +
+	"\x04kind\"~\n" +
+	"\vFeedLevelUp\x12\x14\n" +
+	"\x05skill\x18\x01 \x01(\tR\x05skill\x12\x1d\n" +
+	"\n" +
+	"from_level\x18\x02 \x01(\x05R\tfromLevel\x12\x19\n" +
+	"\bto_level\x18\x03 \x01(\x05R\atoLevel\x12\x1f\n" +
+	"\vtotal_level\x18\x04 \x01(\x05R\n" +
+	"totalLevel*\xd2\x03\n" +
 	"\vLoginResult\x12\x1c\n" +
 	"\x18LOGIN_RESULT_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fLOGIN_RESULT_OK\x10\x01\x12\x1b\n" +
@@ -914,7 +1154,7 @@ const file_login_login_proto_rawDesc = "" +
 	"\x12\x1a\n" +
 	"\x16LOGIN_RESULT_HOP_TIMER\x10\v\x12$\n" +
 	" LOGIN_RESULT_ADDRESS_UNCONFIRMED\x10\f\x12'\n" +
-	"#LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR\x10\r2\x9b\x04\n" +
+	"#LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR\x10\r2\xea\x04\n" +
 	"\fLoginService\x12E\n" +
 	"\fWorldStartup\x12\x1d.login.v1.WorldStartupRequest\x1a\x16.google.protobuf.Empty\x12J\n" +
 	"\vPlayerLogin\x12\x1c.login.v1.PlayerLoginRequest\x1a\x1d.login.v1.PlayerLoginResponse\x12M\n" +
@@ -923,7 +1163,8 @@ const file_login_login_proto_rawDesc = "" +
 	"\x11PlayerForceLogout\x12\".login.v1.PlayerForceLogoutRequest\x1a\x16.google.protobuf.Empty\x12D\n" +
 	"\tPlayerBan\x12\x1a.login.v1.PlayerBanRequest\x1a\x1b.login.v1.PlayerBanResponse\x12G\n" +
 	"\n" +
-	"PlayerMute\x12\x1b.login.v1.PlayerMuteRequest\x1a\x1c.login.v1.PlayerMuteResponseB%Z#github.com/zsrv/goscape/pkg/loginpbb\x06proto3"
+	"PlayerMute\x12\x1b.login.v1.PlayerMuteRequest\x1a\x1c.login.v1.PlayerMuteResponse\x12M\n" +
+	"\x10ReportFeedEvents\x12!.login.v1.ReportFeedEventsRequest\x1a\x16.google.protobuf.EmptyB%Z#github.com/zsrv/goscape/pkg/loginpbb\x06proto3"
 
 var (
 	file_login_login_proto_rawDescOnce sync.Once
@@ -938,7 +1179,7 @@ func file_login_login_proto_rawDescGZIP() []byte {
 }
 
 var file_login_login_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_login_login_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_login_login_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_login_login_proto_goTypes = []any{
 	(LoginResult)(0),                 // 0: login.v1.LoginResult
 	(*WorldStartupRequest)(nil),      // 1: login.v1.WorldStartupRequest
@@ -952,33 +1193,41 @@ var file_login_login_proto_goTypes = []any{
 	(*PlayerBanResponse)(nil),        // 9: login.v1.PlayerBanResponse
 	(*PlayerMuteRequest)(nil),        // 10: login.v1.PlayerMuteRequest
 	(*PlayerMuteResponse)(nil),       // 11: login.v1.PlayerMuteResponse
-	(*timestamppb.Timestamp)(nil),    // 12: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),            // 13: google.protobuf.Empty
+	(*ReportFeedEventsRequest)(nil),  // 12: login.v1.ReportFeedEventsRequest
+	(*FeedEvent)(nil),                // 13: login.v1.FeedEvent
+	(*FeedLevelUp)(nil),              // 14: login.v1.FeedLevelUp
+	(*timestamppb.Timestamp)(nil),    // 15: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),            // 16: google.protobuf.Empty
 }
 var file_login_login_proto_depIdxs = []int32{
 	0,  // 0: login.v1.PlayerLoginResponse.result:type_name -> login.v1.LoginResult
-	12, // 1: login.v1.PlayerLoginResponse.muted_until:type_name -> google.protobuf.Timestamp
-	12, // 2: login.v1.PlayerBanRequest.until:type_name -> google.protobuf.Timestamp
-	12, // 3: login.v1.PlayerMuteRequest.until:type_name -> google.protobuf.Timestamp
-	1,  // 4: login.v1.LoginService.WorldStartup:input_type -> login.v1.WorldStartupRequest
-	2,  // 5: login.v1.LoginService.PlayerLogin:input_type -> login.v1.PlayerLoginRequest
-	4,  // 6: login.v1.LoginService.PlayerLogout:input_type -> login.v1.PlayerLogoutRequest
-	6,  // 7: login.v1.LoginService.PlayerAutosave:input_type -> login.v1.PlayerAutosaveRequest
-	7,  // 8: login.v1.LoginService.PlayerForceLogout:input_type -> login.v1.PlayerForceLogoutRequest
-	8,  // 9: login.v1.LoginService.PlayerBan:input_type -> login.v1.PlayerBanRequest
-	10, // 10: login.v1.LoginService.PlayerMute:input_type -> login.v1.PlayerMuteRequest
-	13, // 11: login.v1.LoginService.WorldStartup:output_type -> google.protobuf.Empty
-	3,  // 12: login.v1.LoginService.PlayerLogin:output_type -> login.v1.PlayerLoginResponse
-	5,  // 13: login.v1.LoginService.PlayerLogout:output_type -> login.v1.PlayerLogoutResponse
-	13, // 14: login.v1.LoginService.PlayerAutosave:output_type -> google.protobuf.Empty
-	13, // 15: login.v1.LoginService.PlayerForceLogout:output_type -> google.protobuf.Empty
-	9,  // 16: login.v1.LoginService.PlayerBan:output_type -> login.v1.PlayerBanResponse
-	11, // 17: login.v1.LoginService.PlayerMute:output_type -> login.v1.PlayerMuteResponse
-	11, // [11:18] is the sub-list for method output_type
-	4,  // [4:11] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	15, // 1: login.v1.PlayerLoginResponse.muted_until:type_name -> google.protobuf.Timestamp
+	15, // 2: login.v1.PlayerBanRequest.until:type_name -> google.protobuf.Timestamp
+	15, // 3: login.v1.PlayerMuteRequest.until:type_name -> google.protobuf.Timestamp
+	13, // 4: login.v1.ReportFeedEventsRequest.events:type_name -> login.v1.FeedEvent
+	15, // 5: login.v1.FeedEvent.at:type_name -> google.protobuf.Timestamp
+	14, // 6: login.v1.FeedEvent.level_up:type_name -> login.v1.FeedLevelUp
+	1,  // 7: login.v1.LoginService.WorldStartup:input_type -> login.v1.WorldStartupRequest
+	2,  // 8: login.v1.LoginService.PlayerLogin:input_type -> login.v1.PlayerLoginRequest
+	4,  // 9: login.v1.LoginService.PlayerLogout:input_type -> login.v1.PlayerLogoutRequest
+	6,  // 10: login.v1.LoginService.PlayerAutosave:input_type -> login.v1.PlayerAutosaveRequest
+	7,  // 11: login.v1.LoginService.PlayerForceLogout:input_type -> login.v1.PlayerForceLogoutRequest
+	8,  // 12: login.v1.LoginService.PlayerBan:input_type -> login.v1.PlayerBanRequest
+	10, // 13: login.v1.LoginService.PlayerMute:input_type -> login.v1.PlayerMuteRequest
+	12, // 14: login.v1.LoginService.ReportFeedEvents:input_type -> login.v1.ReportFeedEventsRequest
+	16, // 15: login.v1.LoginService.WorldStartup:output_type -> google.protobuf.Empty
+	3,  // 16: login.v1.LoginService.PlayerLogin:output_type -> login.v1.PlayerLoginResponse
+	5,  // 17: login.v1.LoginService.PlayerLogout:output_type -> login.v1.PlayerLogoutResponse
+	16, // 18: login.v1.LoginService.PlayerAutosave:output_type -> google.protobuf.Empty
+	16, // 19: login.v1.LoginService.PlayerForceLogout:output_type -> google.protobuf.Empty
+	9,  // 20: login.v1.LoginService.PlayerBan:output_type -> login.v1.PlayerBanResponse
+	11, // 21: login.v1.LoginService.PlayerMute:output_type -> login.v1.PlayerMuteResponse
+	16, // 22: login.v1.LoginService.ReportFeedEvents:output_type -> google.protobuf.Empty
+	15, // [15:23] is the sub-list for method output_type
+	7,  // [7:15] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_login_login_proto_init() }
@@ -987,13 +1236,16 @@ func file_login_login_proto_init() {
 		return
 	}
 	file_login_login_proto_msgTypes[2].OneofWrappers = []any{}
+	file_login_login_proto_msgTypes[12].OneofWrappers = []any{
+		(*FeedEvent_LevelUp)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_login_login_proto_rawDesc), len(file_login_login_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
