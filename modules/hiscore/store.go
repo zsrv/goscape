@@ -191,6 +191,7 @@ func (s *Store) entriesFor(ctx context.Context, table, profile string, accountID
 		if err := rows.Scan(&e.Type, &e.Level, &e.ValueX10, &e.UpdatedAt, &e.Rank); err != nil {
 			return nil, fmt.Errorf("hiscore: card scan %s: %w", table, err)
 		}
+		e.UpdatedAt = e.UpdatedAt.UTC() // PostgreSQL's come in the server's zone
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
@@ -313,6 +314,7 @@ func scanBoard(rows *sql.Rows, firstRank int64) ([]Row, error) {
 		if err := rows.Scan(&r.AccountID, &r.PublicID, &r.Username, &r.Level, &r.ValueX10, &r.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("hiscore: leaderboard scan: %w", err)
 		}
+		r.UpdatedAt = r.UpdatedAt.UTC()
 		r.Rank = rank
 		rank++
 		out = append(out, r)
