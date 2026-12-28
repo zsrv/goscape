@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/portallogin"
 )
 
 func TestPages(t *testing.T) {
@@ -195,7 +197,7 @@ func TestVisitor(t *testing.T) {
 		fmt.Fprint(w, loggedIn)
 	})
 	cfg := testConfig(t)
-	cfg.Portal = PortalConfig{URL: "https://account.example.test", InternalURL: portal.URL}
+	cfg.Portal = portallogin.Config{URL: "https://account.example.test", InternalURL: portal.URL}
 	_, srv := newTestSite(t, cfg, createTestDB(t))
 	c := browser(t)
 
@@ -250,7 +252,7 @@ func TestVisitor_PortalDoesNotSay(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			portal, calls := fakePortal(t, reply)
 			cfg := testConfig(t)
-			cfg.Portal = PortalConfig{URL: portal.URL}
+			cfg.Portal = portallogin.Config{URL: portal.URL}
 			_, srv := newTestSite(t, cfg, createTestDB(t))
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/", nil)
 			req.Header.Set("Cookie", "goscape_session=good")

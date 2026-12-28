@@ -181,6 +181,11 @@ func (s apiSpec) validate(t apiTB, where string, schema map[string]any, v any) {
 				t.Errorf("%s: %q is not an RFC 3339 time in UTC", where, str)
 			}
 		}
+		// An enum that is said to grow is one a new value does not break; we
+		// still want each value the code sends to be in it.
+		if enum, ok := schema["x-extensible-enum"].([]any); ok && !slices.Contains(enum, any(str)) {
+			t.Errorf("%s: %q is not one of %v", where, str, enum)
+		}
 	case "integer":
 		num, ok := v.(json.Number)
 		if !ok {
@@ -311,7 +316,7 @@ func TestAccountOpenAPI_ErrorMatchesTheSchema(t *testing.T) {
 func TestAccountOpenAPI_ValidatorCatchesDrift(t *testing.T) {
 	doc := loadAPISpec(t)
 	schema := doc.at(t, "components", "schemas", "Session")
-	good := `{"authenticated":true,"account":{"id":1,"email":"a@example.com","emailVerified":true,"displayName":"Zezima","twoFactor":false,"admin":false,"createdAt":"2026-12-23T00:00:00Z"},
+	good := `{"authenticated":true,"account":{"id":1,"email":"a@example.com","emailVerified":true,"displayName":"Zezima","twoFactor":false,"twoFactorMethod":"None","admin":false,"createdAt":"2026-12-23T00:00:00Z"},
 	          "characters":[{"id":"6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41","name":"zezima","createdAt":"2026-12-23T00:00:00Z"}],"csrfToken":"x",
 	          "urls":{"login":"l","logout":"o","register":"r","dashboard":"d","settings":"s"}}`
 	for name, edit := range map[string]func(string) string{
@@ -319,6 +324,7 @@ func TestAccountOpenAPI_ValidatorCatchesDrift(t *testing.T) {
 		"a field the doc lacks":  func(s string) string { return strings.Replace(s, `"csrfToken":"x"`, `"csrfToken":"x","extra":1`, 1) },
 		"a dropped field":        func(s string) string { return strings.Replace(s, `"csrfToken":"x",`, ``, 1) },
 		"a nested dropped field": func(s string) string { return strings.Replace(s, `"admin":false,`, ``, 1) },
+		"a value the doc lacks":  func(s string) string { return strings.Replace(s, `"None"`, `"Pigeon"`, 1) },
 		"a wrong type":           func(s string) string { return strings.Replace(s, `"id":1`, `"id":"1"`, 1) },
 		"an id that is no UUID":  func(s string) string { return strings.Replace(s, `"id":"6f1c0f7e-`, `"id":"6f1c0f7e`, 1) },
 		"a time not in UTC":      func(s string) string { return strings.Replace(s, `00:00:00Z"}]`, `00:00:00+01:00"}]`, 1) },
