@@ -260,6 +260,35 @@ stops an app before its own limit does. An address without a token is still held
 to `hiscore.backstop_rate` by goscape. A reply from Kong's cache is not counted
 in an app's usage.
 
+### Event feed
+
+`goscape.feed.enabled=true` adds the public event feed, which tells other
+software which player has reached a new level, as a list and as a live stream.
+Every request needs a token, so it takes the developer portal in the same
+release, and has to be offered there:
+
+```yaml
+goscape:
+  feed:
+    enabled: true
+  developer:
+    apis:
+      feed:
+        url: https://feed.example.com  # what comes before /v1
+        approval: review               # or automatic
+        perMinute: 60
+```
+
+It has a host name of its own (`feedIngress`): its paths begin with `/v1` as
+those of the hiscores API do. A stream is an answer that does not end, with
+something in it every 15 seconds. That suits a controller that closes silent
+connections after a minute, as nginx does; it asks nginx not to hold the answer
+back (`X-Accel-Buffering`). A controller with a limit on how long an answer may
+take, such as Envoy's `timeout`, needs it switched off for this host.
+
+Worlds send what goes into the feed to the login service, which keeps it only
+while there is a feed: nothing from before it was switched on is in it.
+
 ### Security defaults
 
 Pods run as uid `65532` with a read-only root filesystem and all capabilities

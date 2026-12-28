@@ -5,9 +5,10 @@
 # The game server is self-contained: login, friends and hiscore persist to
 # one local SQLite central database, so no external services are required.
 #
-# target: all also covers the `account`, `website` and `developer` modules, but
-# they stay off because their `enable:` defaults to false — each needs its own
-# block (with a public_url) before it will run. See examples/full-config-reference.yaml.
+# target: all also covers the `account`, `feed`, `website` and `developer`
+# modules, but they stay off because their `enable:` defaults to false — each
+# needs its own block before it will run, all but `feed` with a public_url. See
+# examples/full-config-reference.yaml.
 target: all
 
 database:
