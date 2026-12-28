@@ -240,6 +240,26 @@ It has a host name of its own (`developerIngress`) and shares the portal's login
 the way the website does, so `goscape.account.cookieDomain` is needed here too.
 Behind an Ingress set `goscape.developer.trustedProxies`.
 
+To let people get access to the hiscores API there, say where software reaches
+it:
+
+```yaml
+goscape:
+  developer:
+    apis:
+      hiscores:
+        url: https://api.example.com   # what comes before /v1
+        approval: automatic            # or review
+        perMinute: 600
+```
+
+Behind the Kong of `hiscoreGateway` an app counts as an anonymous caller, since
+it shows its token to goscape and not to Kong. Raise
+`hiscoreGateway.rateLimit.anonymousPerMinute` above `perMinute` there, or Kong
+stops an app before its own limit does. An address without a token is still held
+to `hiscore.backstop_rate` by goscape. A reply from Kong's cache is not counted
+in an app's usage.
+
 ### Security defaults
 
 Pods run as uid `65532` with a read-only root filesystem and all capabilities
