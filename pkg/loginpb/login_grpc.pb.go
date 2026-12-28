@@ -27,6 +27,7 @@ const (
 	LoginService_PlayerForceLogout_FullMethodName = "/login.v1.LoginService/PlayerForceLogout"
 	LoginService_PlayerBan_FullMethodName         = "/login.v1.LoginService/PlayerBan"
 	LoginService_PlayerMute_FullMethodName        = "/login.v1.LoginService/PlayerMute"
+	LoginService_ReportFeedEvents_FullMethodName  = "/login.v1.LoginService/ReportFeedEvents"
 )
 
 // LoginServiceClient is the client API for LoginService service.
@@ -40,6 +41,11 @@ type LoginServiceClient interface {
 	PlayerForceLogout(ctx context.Context, in *PlayerForceLogoutRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	PlayerBan(ctx context.Context, in *PlayerBanRequest, opts ...grpc.CallOption) (*PlayerBanResponse, error)
 	PlayerMute(ctx context.Context, in *PlayerMuteRequest, opts ...grpc.CallOption) (*PlayerMuteResponse, error)
+	// goscape extension: what happened to the world's players that other
+	// software may be told (the public event feed, pkg/feed). The login service
+	// decides what gets into it. A login service that is older than the world
+	// does not know the call, and the world goes on without it.
+	ReportFeedEvents(ctx context.Context, in *ReportFeedEventsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
 type loginServiceClient struct {
@@ -120,6 +126,16 @@ func (c *loginServiceClient) PlayerMute(ctx context.Context, in *PlayerMuteReque
 	return out, nil
 }
 
+func (c *loginServiceClient) ReportFeedEvents(ctx context.Context, in *ReportFeedEventsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, LoginService_ReportFeedEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LoginServiceServer is the server API for LoginService service.
 // All implementations must embed UnimplementedLoginServiceServer
 // for forward compatibility.
@@ -131,6 +147,11 @@ type LoginServiceServer interface {
 	PlayerForceLogout(context.Context, *PlayerForceLogoutRequest) (*emptypb.Empty, error)
 	PlayerBan(context.Context, *PlayerBanRequest) (*PlayerBanResponse, error)
 	PlayerMute(context.Context, *PlayerMuteRequest) (*PlayerMuteResponse, error)
+	// goscape extension: what happened to the world's players that other
+	// software may be told (the public event feed, pkg/feed). The login service
+	// decides what gets into it. A login service that is older than the world
+	// does not know the call, and the world goes on without it.
+	ReportFeedEvents(context.Context, *ReportFeedEventsRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedLoginServiceServer()
 }
 
@@ -161,6 +182,9 @@ func (UnimplementedLoginServiceServer) PlayerBan(context.Context, *PlayerBanRequ
 }
 func (UnimplementedLoginServiceServer) PlayerMute(context.Context, *PlayerMuteRequest) (*PlayerMuteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PlayerMute not implemented")
+}
+func (UnimplementedLoginServiceServer) ReportFeedEvents(context.Context, *ReportFeedEventsRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportFeedEvents not implemented")
 }
 func (UnimplementedLoginServiceServer) mustEmbedUnimplementedLoginServiceServer() {}
 func (UnimplementedLoginServiceServer) testEmbeddedByValue()                      {}
@@ -309,6 +333,24 @@ func _LoginService_PlayerMute_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LoginService_ReportFeedEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportFeedEventsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LoginServiceServer).ReportFeedEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LoginService_ReportFeedEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LoginServiceServer).ReportFeedEvents(ctx, req.(*ReportFeedEventsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // LoginService_ServiceDesc is the grpc.ServiceDesc for LoginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -343,6 +385,10 @@ var LoginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PlayerMute",
 			Handler:    _LoginService_PlayerMute_Handler,
+		},
+		{
+			MethodName: "ReportFeedEvents",
+			Handler:    _LoginService_ReportFeedEvents_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
