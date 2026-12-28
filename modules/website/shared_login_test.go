@@ -100,7 +100,7 @@ func TestSharedLogin(t *testing.T) {
 	_, body := get(t, c, page)
 	_, body = get(t, c, match(t, body, `<a href="([^"]*/login\?[^"]*)">Log in</a>`))
 	form := url.Values{
-		"csrf": {match(t, body, `name="csrf" value="([^"]*)"`)}, "return_to": {match(t, body, `name="return_to" value="([^"]*)"`)},
+		"csrf": {match(t, body, `name="csrf" value="([^"]*)"`)}, "returnTo": {match(t, body, `name="returnTo" value="([^"]*)"`)},
 		"email": {"a@example.com"}, "password": {"Sw0rdfish!x"},
 	}
 	post := func(to string, form url.Values) (*http.Response, string) {
@@ -136,7 +136,7 @@ func TestSharedLogin(t *testing.T) {
 	}
 
 	resp, body = post(match(t, body, `<form method="post" action="([^"]*)">`), url.Values{
-		"csrf": {match(t, body, `name="csrf" value="([^"]*)"`)}, "return_to": {match(t, body, `name="return_to" value="([^"]*)"`)},
+		"csrf": {match(t, body, `name="csrf" value="([^"]*)"`)}, "returnTo": {match(t, body, `name="returnTo" value="([^"]*)"`)},
 	})
 	if got := resp.Request.URL.String(); got != page {
 		t.Errorf("after logging out the browser is at %s, want %s", got, page)

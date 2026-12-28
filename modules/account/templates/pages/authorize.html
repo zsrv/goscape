@@ -22,7 +22,7 @@
 </form>
 {{else}}
 <p>{{.Data.Client}} knows people by the name of one of their characters, and you have none yet.</p>
-<p><a class="button" href="/characters/new?return_to={{.Data.Return}}">Create a character</a></p>
+<p><a class="button" href="/characters/new?returnTo={{.Data.Return}}">Create a character</a></p>
 <form method="post" action="/oidc/authorize/answer">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="request" value="{{.Data.Request}}">

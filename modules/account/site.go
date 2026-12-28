@@ -11,22 +11,24 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/problem"
 )
 
 // Sharing the portal's login with the game website.
 //
 // The portal owns the login: its pages, its session cookie, its second
 // factor. A website that wants to know who is looking at it does not log
-// anybody in. It sends people to the portal's login page with return_to, and
+// anybody in. It sends people to the portal's login page with returnTo, and
 // asks GET /api/v1/session whose session the browser has. Three things make
 // that work, and all three are off until configured:
 //
 //   - account.website.origins: the website's origins. They may read the
 //     session call from the browser (CORS, with credentials), and they are
-//     where return_to may point.
+//     where returnTo may point.
 //   - account.session.cookie_domain: sets the session cookie for a parent
 //     domain, so that the browser sends it to the website's own server too.
-//   - return_to on /login and /logout.
+//   - returnTo on /login and /logout.
 //
 // The contract is openapi.yaml, which the portal serves and openapi_test.go
 // holds the code to.
@@ -35,7 +37,7 @@ import (
 // software that is not the operator's own, cannot be given the session
 // cookie; the OpenID Connect provider over the same accounts is for that
 // (oidc.go). The two agree on who somebody is: account.id here is the subject
-// there, account.display_name is the name.
+// there, account.displayName is the name.
 
 // openAPISpec is the OpenAPI description of the account API, served as it is
 // at GET /api/v1/openapi.yaml.
@@ -50,7 +52,11 @@ type WebsiteConfig struct {
 	Origins []string `yaml:"origins"`
 }
 
-// maxReturnTo bounds a return_to address.
+// codeInternalError is the one error code (problem.Details.Code) the account
+// API has: nothing in what it is sent can be wrong.
+const codeInternalError = "InternalError"
+
+// maxReturnTo bounds a returnTo address.
 const maxReturnTo = 4096
 
 // validateSharedLogin checks session.cookie_domain and website.origins.
@@ -99,7 +105,7 @@ func (c *Config) validateSharedLogin() error {
 // form-action names the website's origins beside the portal itself, though
 // no form of the portal is sent there: Chromium holds the redirects that
 // follow a submitted form to the directive as well, and the login form ends
-// in a redirect to return_to. With 'self' alone the person was logged in and
+// in a redirect to returnTo. With 'self' alone the person was logged in and
 // left standing on the login page.
 func (p *portal) contentSecurityPolicy() string {
 	formAction := strings.Join(append([]string{"'self'"}, p.cfg.Website.Origins...), " ")
@@ -134,19 +140,19 @@ func (p *portal) returnTarget(raw string) string {
 	return u.String()
 }
 
-// returnOr is the request's return_to when it is allowed, and fallback
+// returnOr is the request's returnTo when it is allowed, and fallback
 // otherwise.
 func (p *portal) returnOr(r *http.Request, fallback string) string {
-	if to := p.returnTarget(r.FormValue("return_to")); to != "" {
+	if to := p.returnTarget(r.FormValue("returnTo")); to != "" {
 		return to
 	}
 	return fallback
 }
 
-// withReturn carries the request's return_to, when it is allowed, on to
+// withReturn carries the request's returnTo, when it is allowed, on to
 // another page of the portal.
 func (p *portal) withReturn(r *http.Request, path string) string {
-	to := p.returnTarget(r.FormValue("return_to"))
+	to := p.returnTarget(r.FormValue("returnTo"))
 	if to == "" {
 		return path
 	}
@@ -154,7 +160,7 @@ func (p *portal) withReturn(r *http.Request, path string) string {
 	if strings.Contains(path, "?") {
 		sep = "&"
 	}
-	return path + sep + "return_to=" + url.QueryEscape(to)
+	return path + sep + "returnTo=" + url.QueryEscape(to)
 }
 
 // shareWithWebsite lets a website origin read the reply from the browser.
@@ -171,23 +177,24 @@ type apiSession struct {
 	Authenticated bool           `json:"authenticated"`
 	Account       *apiAccount    `json:"account"`
 	Characters    []apiCharacter `json:"characters"`
-	CSRFToken     string         `json:"csrf_token"`
+	CSRFToken     string         `json:"csrfToken"`
 	URLs          apiURLs        `json:"urls"`
 }
 
 type apiAccount struct {
 	ID            int64  `json:"id"`
 	Email         string `json:"email"`
-	EmailVerified bool   `json:"email_verified"`
-	DisplayName   string `json:"display_name"`
-	TwoFactor     bool   `json:"two_factor"`
+	EmailVerified bool   `json:"emailVerified"`
+	DisplayName   string `json:"displayName"`
+	TwoFactor     bool   `json:"twoFactor"`
 	Admin         bool   `json:"admin"`
-	CreatedAt     string `json:"created_at"`
+	CreatedAt     string `json:"createdAt"`
 }
 
 type apiCharacter struct {
+	ID        string `json:"id"`
 	Name      string `json:"name"`
-	CreatedAt string `json:"created_at"`
+	CreatedAt string `json:"createdAt"`
 }
 
 type apiURLs struct {
@@ -217,7 +224,10 @@ func (p *portal) handleAPISession(w http.ResponseWriter, r *http.Request) {
 	if acct := ctxAccount(r); acct != nil {
 		fail := func(what string, err error) {
 			p.log.Error("session call: "+what, slog.Any("err", err))
-			http.Error(w, "internal error", http.StatusInternalServerError)
+			if err := problem.Write(w, problem.New(http.StatusInternalServerError, codeInternalError,
+				"The portal could not read the session. Try again later.")); err != nil {
+				p.log.Warn("session call: write", slog.Any("err", err))
+			}
 		}
 		chars, err := p.store.CharactersByAccount(r.Context(), acct.ID)
 		if err != nil {
@@ -245,7 +255,7 @@ func (p *portal) handleAPISession(w http.ResponseWriter, r *http.Request) {
 			TwoFactor: step != stepNone, Admin: admin, CreatedAt: apiTime(acct.CreatedAt),
 		}
 		for _, c := range chars {
-			out.Characters = append(out.Characters, apiCharacter{Name: c.Username, CreatedAt: apiTime(c.CreatedAt)})
+			out.Characters = append(out.Characters, apiCharacter{ID: c.PublicID, Name: c.Username, CreatedAt: apiTime(c.CreatedAt)})
 		}
 		if c, err := r.Cookie(sessionCookieName); err == nil {
 			out.CSRFToken = csrfToken(c.Value)
