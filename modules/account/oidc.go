@@ -41,7 +41,7 @@ import (
 //	GET      /oidc/jwks.json                    the signing keys
 //	GET/POST /oidc/authorize                    oidc_authorize.go
 //	POST     /oidc/authorize/answer             the owner's answer on that page
-//	POST     /oidc/token                        oidc_token.go
+//	POST     /oidc/token                        oidc_token.go, and apptoken.go for apps
 //	GET/POST /oidc/userinfo                     oidc_token.go
 //	GET/POST /oidc/logout                       oidc_logout.go
 //
@@ -313,6 +313,9 @@ func (c *OIDCClient) secretIs(s string) bool {
 }
 
 func (p *portal) oidcRoutes(mux *http.ServeMux) {
+	// Also without clients: apps get their tokens here (apptoken.go).
+	mux.HandleFunc("POST /oidc/token", p.handleToken)
+	mux.HandleFunc("OPTIONS /oidc/token", preflight)
 	if p.oidc == nil {
 		return
 	}
@@ -321,22 +324,22 @@ func (p *portal) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /oidc/authorize", p.public(p.handleOIDCAuthorize))
 	mux.HandleFunc("POST /oidc/authorize", formToQuery)
 	mux.HandleFunc("POST /oidc/authorize/answer", p.public(p.handleOIDCAnswer))
-	mux.HandleFunc("POST /oidc/token", p.handleOIDCToken)
 	mux.HandleFunc("GET /oidc/userinfo", p.handleOIDCUserinfo)
 	mux.HandleFunc("POST /oidc/userinfo", p.handleOIDCUserinfo)
 	mux.HandleFunc("GET /oidc/logout", p.public(p.handleOIDCLogout))
 	mux.HandleFunc("POST /oidc/logout", formToQuery)
 	mux.HandleFunc("POST /oidc/logout/confirm", p.public(p.handleOIDCLogoutConfirm))
-	for _, path := range []string{"/oidc/token", "/oidc/userinfo"} {
-		mux.HandleFunc("OPTIONS "+path, func(w http.ResponseWriter, _ *http.Request) {
-			anyOrigin(w)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			w.Header().Set("Access-Control-Max-Age", "600")
-			w.WriteHeader(http.StatusNoContent)
-		})
-	}
+	mux.HandleFunc("OPTIONS /oidc/userinfo", preflight)
 	mux.HandleFunc("POST /settings/sites/disconnect", p.authed(p.handleSiteDisconnect))
+}
+
+// preflight lets scripts of every site send the request they are asking about.
+func preflight(w http.ResponseWriter, _ *http.Request) {
+	anyOrigin(w)
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	w.Header().Set("Access-Control-Max-Age", "600")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // formToQuery turns a request posted by another site into a GET. The browser
@@ -372,7 +375,7 @@ func (p *portal) handleOIDCDiscovery(w http.ResponseWriter, _ *http.Request) {
 		"scopes_supported":                               oidcScopes,
 		"response_types_supported":                       []string{"code"},
 		"response_modes_supported":                       []string{"query"},
-		"grant_types_supported":                          []string{"authorization_code"},
+		"grant_types_supported":                          []string{"authorization_code", "client_credentials"},
 		"subject_types_supported":                        []string{"public"},
 		"id_token_signing_alg_values_supported":          []string{"RS256"},
 		"token_endpoint_auth_methods_supported":          []string{"client_secret_basic", "client_secret_post", "none"},
