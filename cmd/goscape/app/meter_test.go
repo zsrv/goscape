@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The world and the hiscores API record their metrics (their metrics.go) only
+// The world and the APIs record their metrics (metrics.go, apiaccess.Metrics) only
 // when they are handed a meter, and the app root hands them one exactly when
 // the telemetry module is on. With that wiring gone they would silently
 // record nothing, so it is pinned here.
@@ -15,7 +15,7 @@ func TestModulesAreHandedAMeterWhenTelemetryIsOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read modules.go: %v", err)
 	}
-	for _, m := range []struct{ fn, pkg string }{{"initWorld", "world"}, {"initHiscore", "hiscore"}} {
+	for _, m := range []struct{ fn, pkg string }{{"initWorld", "world"}, {"initHiscore", "hiscore"}, {"initFeed", "feed"}} {
 		_, body, ok := strings.Cut(string(raw), "func (g *App) "+m.fn+"()")
 		if !ok {
 			t.Errorf("%s not found in modules.go", m.fn)

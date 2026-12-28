@@ -80,4 +80,10 @@ spec:
         - port: {{ .Values.goscape.ports.developerHTTP }}
           protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.feed.enabled }}
+    # Event feed, for other people's software. It asks for a token itself.
+    - ports:
+        - port: {{ .Values.goscape.ports.feedHTTP }}
+          protocol: TCP
+    {{- end }}
 {{- end }}

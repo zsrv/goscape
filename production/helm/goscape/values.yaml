@@ -106,6 +106,8 @@ goscape:
     websiteHTTP: 8084
     # -- developer portal HTTP container port
     developerHTTP: 8085
+    # -- event feed HTTP container port
+    feedHTTP: 8086
   node:
     # -- World id (World / SingleBinary modes)
     id: 1
@@ -322,6 +324,20 @@ goscape:
         # -- Requests a minute an app may make. Behind the Kong of
         # hiscoreGateway, see rateLimit.anonymousPerMinute there
         perMinute: 600
+      feed:
+        # -- Address software reaches the event feed under, without /v1, such as
+        # https://feed.example.com. Empty means it is not offered
+        url: ""
+        # -- automatic, or review by an administrator
+        approval: review
+        # -- Requests a minute an app may make; a stream counts as one
+        perMinute: 60
+  feed:
+    # -- Run the public event feed: which player has reached a new level, as a
+    # list and as a live stream, for software registered in the developer
+    # portal. Requires goscape.developer.enabled, which is where that software
+    # gets access. Offer it there with goscape.developer.apis.feed.url.
+    enabled: false
 
 # Workload knobs for SingleBinary mode
 singleBinary:
@@ -492,6 +508,17 @@ websiteIngress:
 # Ingress for the developer portal, on its own host name (that of
 # goscape.developer.publicUrl)
 developerIngress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+# Ingress for the event feed, on its own host name (that of
+# goscape.developer.apis.feed.url). A stream has something to send every 15
+# seconds, so a controller that closes silent connections after a minute, as
+# most do, needs no change; one that limits how long an answer takes does.
+feedIngress:
   enabled: false
   className: ""
   annotations: {}
