@@ -14,6 +14,7 @@ import (
 
 	"github.com/zsrv/goscape/modules/account"
 	"github.com/zsrv/goscape/modules/developer"
+	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/modules/login"
@@ -50,6 +51,7 @@ type App struct {
 	world     *world.World
 	account   *account.Account
 	hiscore   *hiscore.Hiscore
+	feed      *feed.Feed
 	website   *website.Website
 	developer *developer.Developer
 

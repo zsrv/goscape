@@ -62,6 +62,12 @@ spec:
       targetPort: developer-http
       protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.feed.enabled }}
+    - name: feed-http
+      port: {{ .Values.goscape.ports.feedHTTP }}
+      targetPort: feed-http
+      protocol: TCP
+    {{- end }}
     {{- end }}
 {{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
 ---
