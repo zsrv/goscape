@@ -140,13 +140,16 @@ spec:
     - host: {{ .Values.hiscoreGateway.host | quote }}
       http:
         paths:
-          - path: /v1
+          {{- /* /test is the test environment, with made-up players. */}}
+          {{- range list "/v1" "/test/v1" }}
+          - path: {{ . }}
             pathType: Prefix
             backend:
               service:
                 # The chart exposes one Service with named ports; there
                 # is no per-module Service to target.
-                name: {{ include "goscape.fullname" . }}
+                name: {{ include "goscape.fullname" $ }}
                 port:
                   name: hiscore-http
+          {{- end }}
 {{- end }}

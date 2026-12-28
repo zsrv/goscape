@@ -310,6 +310,18 @@ goscape:
     # -- Reverse proxies in front of it, as CIDRs (sets
     # developer.trusted_proxies); see account.trustedProxies.
     trustedProxies: []
+    # The APIs it offers.
+    apis:
+      hiscores:
+        # -- Address software reaches the hiscores API under, without /v1, such
+        # as https://api.example.com. Empty means it is not offered
+        url: ""
+        # -- How an app gets access in production: automatic, or review by an
+        # administrator
+        approval: automatic
+        # -- Requests a minute an app may make. Behind the Kong of
+        # hiscoreGateway, see rateLimit.anonymousPerMinute there
+        perMinute: 600
 
 # Workload knobs for SingleBinary mode
 singleBinary:
@@ -518,6 +530,10 @@ hiscoreGateway:
   # hiscore data is public — keys exist for quota and accountability.
   anonymousConsumer: hiscore-anonymous
   rateLimit:
+    # For Kong an app of the developer portal is anonymous too: it shows its
+    # token to goscape. Where goscape.developer.apis.hiscores.url is set, raise
+    # this above what one app may ask for. goscape itself holds an address
+    # without a token to hiscore.backstop_rate (120).
     anonymousPerMinute: 60
     consumerPerMinute: 600
   cacheTTLSeconds: 60

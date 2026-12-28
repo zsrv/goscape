@@ -284,6 +284,15 @@ developer:
   portal:
     url: {{ $acct.publicUrl | quote }}
     internal_url: {{ printf "http://127.0.0.1:%d" (int $g.ports.accountHTTP) | quote }}
+  {{- with $dev.apis.hiscores }}
+  {{- if .url }}
+  apis:
+    hiscores:
+      url: {{ .url | quote }}
+      approval: {{ .approval | quote }}
+      per_minute: {{ int .perMinute }}
+  {{- end }}
+  {{- end }}
   {{- with $dev.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
