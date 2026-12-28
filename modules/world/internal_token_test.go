@@ -14,6 +14,7 @@ import (
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/login"
 	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
 const internalTestToken = "0123456789abcdef0123456789abcdef"
@@ -26,7 +27,7 @@ func TestInternalToken_WorldToLoginAndFriends(t *testing.T) {
 	log := discardLogger()
 	dbCfg := newFriendsDBCfg(t, log, filepath.Join(t.TempDir(), "central.db"))
 
-	loginPort, friendsPort := freePort(t), freePort(t)
+	loginPort, friendsPort := testport.Free(t), testport.Free(t)
 	loginSvc, err := login.New(login.Config{
 		GRPCListenAddress: "127.0.0.1",
 		GRPCListenPort:    loginPort,
