@@ -11,6 +11,7 @@ import (
 	"path"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/feed"
 	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
@@ -116,8 +117,8 @@ func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, erro
 	return gone, errors.Join(errs...)
 }
 
-// sweepDeleted runs deleteSaves and announces the deleted characters, now and
-// then every so often, until ctx ends.
+// sweepDeleted runs deleteSaves, announces the deleted characters and keeps
+// the public event feed tidy, now and then every so often, until ctx ends.
 func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog.Logger, every time.Duration) {
 	tick := time.Tick(every)
 	notices := deletionNotices{}
@@ -131,6 +132,9 @@ func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog
 		}
 		if gone > 0 {
 			log.Info("deleted the saves of deleted characters", slog.Int("files", gone))
+		}
+		if err := feed.Tidy(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn("the event feed was not tidied", slog.Any("err", err))
 		}
 		select {
 		case <-ctx.Done():
