@@ -36,6 +36,7 @@ type site struct {
 	rl      *ratelimit.Limiter
 	portal  *portallogin.Client
 	store   *store
+	apis    []api
 	// sameOrigin refuses what another site has a browser post here. The
 	// token in the forms does as well, but the account portal hands that
 	// token to every site that shares its login; this does not depend on
@@ -62,11 +63,14 @@ func newSite(cfg Config, store *store, log *slog.Logger) (*site, error) {
 	if err := s.sameOrigin.AddTrustedOrigin(cfg.PublicURL); err != nil {
 		return nil, err
 	}
+	if s.apis, err = catalogue(cfg.APIs, s.portal.Links("").Token); err != nil {
+		return nil, err
+	}
 	files, err := fs.Glob(assetsFS, "templates/pages/*.html")
 	if err != nil {
 		return nil, err
 	}
-	funcs := template.FuncMap{"day": day, "isoday": isoDay}
+	funcs := template.FuncMap{"day": day, "isoday": isoDay, "num": grouped}
 	for _, f := range files {
 		t, err := template.New("").Funcs(funcs).ParseFS(assetsFS, "templates/base.html", f)
 		if err != nil {
@@ -101,6 +105,20 @@ func (s *site) register(mux *http.ServeMux) {
 	mux.Handle("POST /apps/{app}/delete", s.member(s.handleDeleteApp))
 	mux.Handle("POST /apps/{app}/secrets", s.member(s.handleCreateSecret))
 	mux.Handle("POST /apps/{app}/secrets/{secret}/delete", s.member(s.handleDeleteSecret))
+	mux.Handle("GET /apps/{app}/usage", s.member(s.handleUsage))
+	mux.Handle("POST /apps/{app}/access", s.member(s.handleAsk))
+	mux.Handle("POST /apps/{app}/access/{request}/delete", s.member(s.handleWithdraw))
+
+	mux.Handle("GET /apis", s.page(s.handleAPIs))
+	mux.Handle("GET /apis/{api}", s.page(s.handleAPI))
+	mux.Handle("GET /apis/{api}/openapi.yaml", s.page(s.handleDocument))
+
+	mux.Handle("GET /admin", s.admin(s.handleAdmin))
+	mux.Handle("POST /admin/requests/{request}", s.admin(s.handleDecide))
+	mux.Handle("GET /admin/apps/{app}", s.admin(s.handleAdminApp))
+	mux.Handle("POST /admin/apps/{app}/limit", s.admin(s.handleSetLimit))
+	mux.Handle("POST /admin/apps/{app}/pause", s.admin(s.handlePause))
+	mux.Handle("POST /admin/apps/{app}/resume", s.admin(s.handleResume))
 }
 
 func (s *site) headers(h http.Handler) http.Handler {
@@ -195,6 +213,22 @@ func (s *site) member(h http.HandlerFunc) http.Handler {
 	})
 }
 
+// admin wraps the administrators' pages and forms. For everybody else they
+// are not there, as in the account portal, whose administrators they are.
+func (s *site) admin(h http.HandlerFunc) http.Handler {
+	return s.member(func(w http.ResponseWriter, r *http.Request) {
+		ok, err := s.store.isAdmin(r.Context(), who(r).AccountID)
+		if err == nil && !ok {
+			err = errNoPage
+		}
+		if err != nil {
+			s.problem(w, r, err)
+			return
+		}
+		h(w, r)
+	})
+}
+
 // requirements is what somebody has to do before they can use the portal.
 type requirements struct {
 	Email, TwoFactor bool
@@ -224,6 +258,7 @@ type pageData struct {
 	Home   string               // the site's own address, where logging out leads
 	Who    *portallogin.Session // nil for nobody
 	Portal portallogin.Links
+	APIs   []api
 	Notice string
 	Data   any
 }
@@ -243,7 +278,15 @@ var notices = map[string]string{
 	"app-created":        "The app is registered. Create a secret for the environment you want to use.",
 	"app-updated":        "The changes are saved.",
 	"app-deleted":        "The app is deleted, with its secrets.",
-	"secret-deleted":     "The secret is deleted. Software that still uses it is refused from now on.",
+	"secret-deleted":     "The secret is deleted. Software that still uses it is refused within seconds.",
+	"access-given":       "Your app has access. Use its production credentials.",
+	"access-asked":       "An administrator will look at your request. The answer appears on this page.",
+	"access-withdrawn":   "The request is taken back.",
+	"request-approved":   "The request is approved. The app has access within seconds.",
+	"request-declined":   "The request is declined. The team sees your answer on the app's page.",
+	"limit-set":          "The limit is changed, within seconds.",
+	"app-paused":         "The app is paused, within seconds. Its team sees the reason on its page.",
+	"app-resumed":        "The app can go on, within seconds.",
 }
 
 // done leads to a page that says what was done.
@@ -255,7 +298,7 @@ func (s *site) done(w http.ResponseWriter, r *http.Request, to, notice string) {
 // template that fails is an error page and not half a page.
 func (s *site) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	d := pageData{
-		Site: s.cfg.Title, Home: s.cfg.PublicURL + "/", Who: who(r), Portal: s.portal.Links(s.here(r)),
+		Site: s.cfg.Title, Home: s.cfg.PublicURL + "/", Who: who(r), Portal: s.portal.Links(s.here(r)), APIs: s.apis,
 		Notice: notices[r.URL.Query().Get("done")], Data: data,
 	}
 	var buf bytes.Buffer
@@ -293,6 +336,15 @@ func (s *site) problem(w http.ResponseWriter, r *http.Request, err error) {
 		title = "Something went wrong"
 	}
 	s.render(w, r, ref.status, "problem.html", struct{ Title, Text string }{title, ref.text})
+}
+
+// grouped is a number for people to read: 12,345.
+func grouped(n any) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 func day(t time.Time) string    { return t.UTC().Format("2 January 2006") }
