@@ -104,6 +104,8 @@ goscape:
     accountGRPC: 2006
     # -- game website HTTP container port (8083 is admin.port)
     websiteHTTP: 8084
+    # -- developer portal HTTP container port
+    developerHTTP: 8085
   node:
     # -- World id (World / SingleBinary modes)
     id: 1
@@ -189,10 +191,10 @@ goscape:
     # be the address players actually reach — required when enabled.
     publicUrl: ""
     # -- Domain the portal's session cookie is set for (sets
-    # account.session.cookie_domain): the parent of the portal's and the
-    # website's host names, for example example.com. It is what lets the
-    # website see who is logged in; required when goscape.website.enabled and
-    # the portal run together. Every site under the domain is sent the cookie,
+    # account.session.cookie_domain): the parent of the host names of the
+    # portal, the website and the developer portal, for example example.com. It
+    # is what lets those two see who is logged in; required when either runs
+    # together with the portal. Every site under the domain is sent the cookie,
     # so all of them have to be yours.
     cookieDomain: ""
     # -- Maximum characters per portal account
@@ -295,6 +297,19 @@ goscape:
     news: {}
     # -- Mount an existing ConfigMap with the news instead of goscape.website.news
     existingNewsConfigMap: ""
+  developer:
+    # -- Run the developer portal, where people register the software they
+    # write for the APIs. Requires goscape.account.enabled, which is where they
+    # log in, and goscape.account.cookieDomain.
+    enabled: false
+    # -- Address people reach it under: a scheme and a host, no trailing slash
+    # — required when enabled
+    publicUrl: ""
+    # -- Name of the site
+    title: goscape developers
+    # -- Reverse proxies in front of it, as CIDRs (sets
+    # developer.trusted_proxies); see account.trustedProxies.
+    trustedProxies: []
 
 # Workload knobs for SingleBinary mode
 singleBinary:
@@ -456,6 +471,15 @@ accountIngress:
 # Ingress for the game website, on its own host name (that of
 # goscape.website.publicUrl)
 websiteIngress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+# Ingress for the developer portal, on its own host name (that of
+# goscape.developer.publicUrl)
+developerIngress:
   enabled: false
   className: ""
   annotations: {}

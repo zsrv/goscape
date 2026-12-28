@@ -75,6 +75,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and $web.enabled (not $stateful) -}}
 {{- fail "goscape.website.enabled requires deploymentMode SingleBinary or Management: the website reads the central database, which World mode does not render" -}}
 {{- end -}}
+{{- $dev := $g.developer -}}
+{{- if and $dev.enabled (not $stateful) -}}
+{{- fail "goscape.developer.enabled requires deploymentMode SingleBinary or Management: the developer portal is a client of the central database, which World mode does not render" -}}
+{{- end -}}
+{{- if and $dev.enabled (not $acct.enabled) -}}
+{{- fail "goscape.developer.enabled requires goscape.account.enabled: the account portal is where people log in to the developer portal" -}}
+{{- end -}}
+{{- $sharesLogin := or $web.enabled $dev.enabled -}}
 {{- if and $acct.gameLogin (not $acct.enabled) -}}
 {{- fail "goscape.account.gameLogin requires goscape.account.enabled: login would be pointed at an AccountService that this release does not run" -}}
 {{- end -}}
@@ -162,16 +170,21 @@ account:
   grpc_listen_port: {{ $g.ports.accountGRPC }}
   public_url: {{ required "goscape.account.publicUrl is required when goscape.account.enabled (it is the base of every emailed link and the OAuth redirect)" $acct.publicUrl | quote }}
   character_limit: {{ $acct.characterLimit }}
-  {{- if $web.enabled }}
-  # Share the login with the website: send people back to it, and set the
-  # session cookie for a domain that covers both.
+  {{- if $sharesLogin }}
+  # Share the login with the sites beside the portal: send people back to
+  # them, and set the session cookie for a domain that covers them all.
   website:
     origins:
+      {{- if $web.enabled }}
       - {{ $web.publicUrl | quote }}
+      {{- end }}
+      {{- if $dev.enabled }}
+      - {{ $dev.publicUrl | quote }}
+      {{- end }}
   {{- end }}
-  {{- if or $acct.cookieDomain $web.enabled }}
+  {{- if or $acct.cookieDomain $sharesLogin }}
   session:
-    cookie_domain: {{ required "goscape.account.cookieDomain is required when goscape.website.enabled runs with the portal: without it the website never sees who is logged in. Set it to the parent domain of both host names." $acct.cookieDomain | quote }}
+    cookie_domain: {{ required "goscape.account.cookieDomain is required when goscape.website.enabled or goscape.developer.enabled runs with the portal: without it those sites never see who is logged in. Set it to the parent domain of all their host names." $acct.cookieDomain | quote }}
   {{- end }}
   # The friends service runs in this same pod (both need SingleBinary or
   # Management): it is what tells a world to log a character out when the
@@ -255,6 +268,23 @@ website:
     internal_url: {{ printf "http://127.0.0.1:%d" (int $g.ports.accountHTTP) | quote }}
   {{- end }}
   {{- with $web.trustedProxies }}
+  trusted_proxies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- if $dev.enabled }}
+developer:
+  enable: true
+  http_listen_network: tcp
+  http_listen_address: 0.0.0.0
+  http_listen_port: {{ $g.ports.developerHTTP }}
+  public_url: {{ required "goscape.developer.publicUrl is required when goscape.developer.enabled" $dev.publicUrl | quote }}
+  title: {{ $dev.title | quote }}
+  # The portal of this same pod, as for the website.
+  portal:
+    url: {{ $acct.publicUrl | quote }}
+    internal_url: {{ printf "http://127.0.0.1:%d" (int $g.ports.accountHTTP) | quote }}
+  {{- with $dev.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -440,6 +470,10 @@ spec:
         {{- if $g.website.enabled }}
         - name: website-http
           containerPort: {{ $ctx.Values.goscape.ports.websiteHTTP }}
+        {{- end }}
+        {{- if $g.developer.enabled }}
+        - name: developer-http
+          containerPort: {{ $ctx.Values.goscape.ports.developerHTTP }}
         {{- end }}
         {{- if $ctx.Values.admin.enabled }}
         {{- /* Every mode gets this one: the admin listener is owned by the

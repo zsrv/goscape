@@ -1,0 +1,10 @@
+{{define "title"}}Invitation link{{end}}
+{{define "content"}}
+<div class="text">
+<h1>Invitation to {{.Data.Team.Name}}</h1>
+<p class="note"><strong>Copy the link now.</strong> This is the only time you can see it.</p>
+<p><code>{{.Data.Link}}</code></p>
+<p>Send it to the person you want in the team. It lets one person in, as a {{if eq .Data.Role "lead"}}lead{{else}}member{{end}}, and is good for {{.Data.Days}} days. Whoever opens it first can use it, so send it to nobody else.</p>
+<p class="actions"><a class="button" href="/teams/{{.Data.Team.ID}}">I have copied it</a></p>
+</div>
+{{end}}
