@@ -1,6 +1,6 @@
 {{define "title"}}Your teams{{end}}
 {{define "content"}}
-<h1>Your teams and apps</h1>
+<div class="head"><h1>Your teams and apps</h1>{{if .Data.Admin}}<a href="/admin">Administration{{if .Data.Waiting}} ({{.Data.Waiting}} waiting){{end}}</a>{{end}}</div>
 {{range .Data.Teams}}
 <section class="sheet">
   <div class="head">
