@@ -31,6 +31,7 @@ const (
 // The codes a gate refuses with (problem.Details.Code). They are part of the
 // contract of every API that has a gate.
 const (
+	CodeTokenRequired     = "TokenRequired"
 	CodeInvalidToken      = "InvalidToken"
 	CodeAppPaused         = "AppPaused"
 	CodeWrongEnvironment  = "WrongEnvironment"
@@ -125,6 +126,33 @@ func NewGate(db *gamedb.DB, permission string, shared int, log *slog.Logger) *Ga
 // says whether that may be done for whoever sent it: anybody can make tokens
 // up, and each costs a query.
 func (g *Gate) Admit(ctx context.Context, token string, env Environment, stranger func() bool) (*App, error) {
+	app, err := g.know(ctx, token, env, stranger)
+	if err != nil {
+		return nil, err
+	}
+	if err := g.count(*app); err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+// Still is whether a token that was admitted would be again, now. It is for
+// an answer that goes on for a long time, and counts nothing. The error is as
+// Admit's.
+func (g *Gate) Still(ctx context.Context, token string, env Environment) error {
+	_, err := g.know(ctx, token, env, func() bool { return true })
+	return err
+}
+
+// Required is what to say to a request without a token, for an API that does
+// not answer those.
+func (g *Gate) Required() *Refusal {
+	return &Refusal{Status: http.StatusUnauthorized, Code: CodeTokenRequired, Challenge: fmt.Sprintf(`Bearer realm="goscape", scope=%q`, g.permission),
+		Detail: "This needs a token. Register your app in the developer portal, get access to " + g.permission + " there, and send the app's token as Authorization: Bearer."}
+}
+
+// know finds out whose token it is, and whether it opens this in env.
+func (g *Gate) know(ctx context.Context, token string, env Environment, stranger func() bool) (*App, error) {
 	hash := Hash(token)
 	g.mu.Lock()
 	s, ok := g.seen[hash]
@@ -145,9 +173,6 @@ func (g *Gate) Admit(ctx context.Context, token string, env Environment, strange
 	if s.app.Environment != env {
 		return nil, &Refusal{Status: http.StatusForbidden, Code: CodeWrongEnvironment, Challenge: g.challenge("insufficient_scope"),
 			Detail: fmt.Sprintf("This is the %s environment and the token is for the other one. Get a token with the client ID and secret for %[1]s.", env)}
-	}
-	if err := g.count(s.app); err != nil {
-		return nil, err
 	}
 	return &s.app, nil
 }
