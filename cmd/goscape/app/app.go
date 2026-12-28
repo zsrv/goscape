@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/zsrv/goscape/modules/account"
+	"github.com/zsrv/goscape/modules/developer"
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/modules/login"
@@ -43,13 +44,14 @@ type App struct {
 
 	logger *slog.Logger // my addition; global logger, should only be used for app init, each module should make its own logger!
 
-	ondemand *ondemand.OnDemand
-	friends  *friends.Friends
-	login    *login.Login
-	world    *world.World
-	account  *account.Account
-	hiscore  *hiscore.Hiscore
-	website  *website.Website
+	ondemand  *ondemand.OnDemand
+	friends   *friends.Friends
+	login     *login.Login
+	world     *world.World
+	account   *account.Account
+	hiscore   *hiscore.Hiscore
+	website   *website.Website
+	developer *developer.Developer
 
 	telemetry     *telemetrymodule.Telemetry
 	packetcapture *packetcapturemodule.Module

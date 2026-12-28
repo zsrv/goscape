@@ -220,6 +220,26 @@ your own ConfigMap in `goscape.website.existingNewsConfigMap`.
 Behind an Ingress set `goscape.website.trustedProxies` as well, for the reason
 given above for the portal: otherwise all visitors share one limit on requests.
 
+### Developer portal
+
+`goscape.developer.enabled=true` adds the site on which people register the
+software they write for the APIs, to a release that runs the account portal:
+
+```yaml
+goscape:
+  account:
+    enabled: true
+    publicUrl: https://account.example.com
+    cookieDomain: example.com
+  developer:
+    enabled: true
+    publicUrl: https://developers.example.com
+```
+
+It has a host name of its own (`developerIngress`) and shares the portal's login
+the way the website does, so `goscape.account.cookieDomain` is needed here too.
+Behind an Ingress set `goscape.developer.trustedProxies`.
+
 ### Security defaults
 
 Pods run as uid `65532` with a read-only root filesystem and all capabilities
@@ -363,4 +383,4 @@ Run the in-cluster connectivity test against a deployed release (requires a live
 helm test <release>
 ```
 
-For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account` and `helm-test-website`, which render the variants with the portal and the website and assert that each of their guard rails fires.
+For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account`, `helm-test-website` and `helm-test-developer`, which render the variants with the portal, the website and the developer portal and assert that each of their guard rails fires.

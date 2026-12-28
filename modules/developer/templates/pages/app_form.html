@@ -1,0 +1,19 @@
+{{define "title"}}{{if .Data.App}}Edit {{.Data.App.Name}}{{else}}Register an app{{end}}{{end}}
+{{define "content"}}{{$t := .Data.Team}}
+<p class="crumbs"><a href="/">Your teams</a> / <a href="/teams/{{$t.ID}}">{{template "teamname" $t}}</a>{{with .Data.App}} / <a href="/apps/{{.ID}}">{{.Name}}</a>{{end}}</p>
+<div class="text">
+<h1>{{if .Data.App}}Edit app{{else}}Register an app{{end}}</h1>
+<form class="stack" method="post" action="{{if .Data.App}}/apps/{{.Data.App.ID}}/edit{{else}}/teams/{{$t.ID}}/apps{{end}}">
+  {{template "csrf" .}}
+  {{with .Data.Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}
+  <label for="name">Name</label>
+  <input id="name" name="name" value="{{.Data.Form.Name}}" required minlength="2" maxlength="40" autocomplete="off">
+  <label for="description">What it does <span class="muted">(optional)</span></label>
+  <textarea id="description" name="description" rows="4" maxlength="500">{{.Data.Form.Description}}</textarea>
+  <label for="homepage">Its website <span class="muted">(optional)</span></label>
+  <input id="homepage" name="homepage" type="url" value="{{.Data.Form.Homepage}}" maxlength="200" placeholder="https://">
+  <p class="actions"><button type="submit">{{if .Data.App}}Save{{else}}Register app{{end}}</button>
+  <a href="{{if .Data.App}}/apps/{{.Data.App.ID}}{{else}}/teams/{{$t.ID}}{{end}}">Cancel</a></p>
+</form>
+</div>
+{{end}}

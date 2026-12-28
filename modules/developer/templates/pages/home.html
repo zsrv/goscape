@@ -1,0 +1,27 @@
+{{define "title"}}Your teams{{end}}
+{{define "content"}}
+<h1>Your teams and apps</h1>
+{{range .Data.Teams}}
+<section class="sheet">
+  <div class="head">
+    <h2><a href="/teams/{{.ID}}">{{template "teamname" .}}</a></h2>
+    <a href="/teams/{{.ID}}/apps/new">Register an app</a>
+  </div>
+  {{if .List}}<ul class="rows">{{range .List}}
+    <li><a href="/apps/{{.ID}}">{{.Name}}</a> <span class="muted">{{template "count" .Secrets}}</span></li>{{end}}
+  </ul>{{else}}<p class="muted">No apps yet.</p>{{end}}
+</section>
+{{end}}
+{{template "unused" .}}
+<section class="text">
+  <h2>Create a team</h2>
+  <p class="muted">Your personal team is for apps you look after alone. To share apps with others, create a team and invite them.</p>
+  <form class="line" method="post" action="/teams">
+    {{template "csrf" .}}
+    <label for="name">Name</label>
+    <input id="name" name="name" value="{{.Data.Form.Name}}" required minlength="2" maxlength="40" autocomplete="off"{{if .Data.Form.Problem}} aria-invalid="true" aria-describedby="name-problem" autofocus{{end}}>
+    <button type="submit">Create team</button>
+    {{with .Data.Form.Problem}}<p class="problem" id="name-problem">{{.}}</p>{{end}}
+  </form>
+</section>
+{{end}}

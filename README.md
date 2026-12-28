@@ -23,6 +23,7 @@ The binary is module-targeted (Grafana dskit-style service lifecycle; see `pkg/d
 | `account`  | player portal (server-rendered web app) + AccountService gRPC |
 | `hiscore`  | read-only public hiscores JSON API            |
 | `website`  | the game's website: news, hiscores, players online |
+| `developer` | developer portal: people register the software they write for the APIs |
 | `all`      | all of the above (default)                    |
 
 Select with `--target` or `target:` in the config file. A target also pulls in the
@@ -34,8 +35,8 @@ precedence: defaults → config file → env vars → CLI flags. Verify a config
 starting: `--config.verify`. Every option is documented at its default in
 `examples/full-config-reference.yaml`.
 
-`account`, `hiscore` and `website` are **goscape extensions** — Engine-TS has no
-counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
+`account`, `hiscore`, `website` and `developer` are **goscape extensions** — Engine-TS
+has no counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
 All ship disabled (`enable: false`) and are inert until switched on:
 
 - **`account`** (`modules/account/`) introduces a portal account as a container for
@@ -57,6 +58,11 @@ All ship disabled (`enable: false`) and are inert until switched on:
   writes nothing; with `website.portal.url` set, people log in at the account portal and
   the website shows who they are. Default listener `127.0.0.1:8084`;
   `website.public_url` is required.
+- **`developer`** (`modules/developer/`) is the developer portal: people log in with
+  their portal account (two-factor login with an authenticator app is required), work
+  alone or in teams, and register apps, each with credentials for testing and for
+  production. The APIs do not ask for these credentials yet. Default listener
+  `127.0.0.1:8085`; `developer.public_url` and `developer.portal.url` are required.
 
 ## Quick start
 
@@ -128,7 +134,7 @@ checks to run before opening a pull request.
 
 `login`, `friends` and `account` speak gRPC with no authentication between them —
 they assume a trusted network — while `world`, `ondemand`, `hiscore`, the account
-portal and the website are the listeners meant to face players. Every module binds
+portal, the website and the developer portal are the listeners meant to face players. Every module binds
 `127.0.0.1` by default. [`SECURITY.md`](SECURITY.md) has the full trust model,
 the known weak defaults (including the public built-in login RSA key), and how to
 report a vulnerability.
