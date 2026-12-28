@@ -53,7 +53,7 @@ func TestSettingsFeed(t *testing.T) {
 		}
 		var names []string
 		for _, e := range p.Events {
-			names = append(names, e.Player.Name)
+			names = append(names, *e.Player.Name)
 		}
 		return strings.Join(names, ", ")
 	}

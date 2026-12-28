@@ -2,7 +2,6 @@ package login
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -41,12 +40,8 @@ func TestReportFeedEvents(t *testing.T) {
 		t.Fatalf("%+v (%v), want one event", p, err)
 	}
 	e := p.Events[0]
-	var up feed.LevelUp
-	if err := json.Unmarshal(e.Data, &up); err != nil {
-		t.Fatal(err)
-	}
-	if want := (feed.LevelUp{Profile: "beta", Skill: "mining", Level: 40, PreviousLevel: 38, TotalLevel: 700}); up != want || !e.Time.Equal(at) || e.Player.Name != "Zezima" {
-		t.Errorf("event %+v with %+v, want %+v", e, up, want)
+	if want := (feed.LevelUp{Profile: "beta", Skill: "mining", Level: 40, PreviousLevel: 38, TotalLevel: 700}); *e.LevelUp != want || !e.Time.Equal(at) || *e.Player.Name != "Zezima" {
+		t.Errorf("event %+v with %+v, want %+v", e, e.LevelUp, want)
 	}
 
 	for name, bad := range map[string]*loginpb.FeedEvent{
