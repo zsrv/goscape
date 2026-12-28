@@ -34,6 +34,18 @@
 </form>
 {{else}}<p>You have no characters yet. <a href="/characters/new">Create one</a> first.</p>{{end}}
 
+{{if .Data.Feed}}
+<h2>Your characters in the event feed</h2>
+<p class="muted">Other people's software, such as a clan's chat bot, can be told at once when a character reaches a new level: the character's name, the skill and the level. It is never told where a character is, or which characters are yours. You can keep a character out. Its levels are on the hiscores all the same, after you log out.</p>
+<div class="scroll"><table><tr><th>Character</th><th>Event feed</th><th></th></tr>
+{{range .Data.Feed}}
+<tr><td>{{.Name}}</td><td>{{if .Hidden}}kept out{{else}}in it{{end}}</td><td><form class="inline" method="post" action="/settings/feed">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="character" value="{{.ID}}"><input type="hidden" name="hide" value="{{if .Hidden}}0{{else}}1{{end}}">
+  <button type="submit">{{if .Hidden}}Let it in{{else}}Keep it out{{end}}</button>
+</form></td></tr>
+{{end}}</table></div>
+{{end}}
+
 <h2>Email address</h2>
 <p>Your address is <strong>{{.Account.Email}}</strong>. It is what you log in to this site with, and where password-reset links are sent.</p>
 {{if .Data.PendingEmail}}

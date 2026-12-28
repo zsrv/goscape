@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/zsrv/goscape/pkg/feed"
 )
 
 // ErrIdentityBurned is a third-party identity that vouched for an account
@@ -194,6 +196,28 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64, now time.Tim
 			`UPDATE account SET password = ?, registration_ip = '', staff_mod_level = 0, deleted_at = ? WHERE id IN `+mine,
 			SentinelGamePassword, now, accountID); err != nil {
 			return err
+		}
+		// The event feed says that they are gone, each at a time of its own.
+		rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT game_account_id FROM portal_character WHERE account_id = ?`), accountID)
+		if err != nil {
+			return fmt.Errorf("account: delete account: characters: %w", err)
+		}
+		defer rows.Close()
+		var chars []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return fmt.Errorf("account: delete account: characters: %w", err)
+			}
+			chars = append(chars, id)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("account: delete account: characters: %w", err)
+		}
+		for _, id := range chars {
+			if err := feed.Deleted(ctx, s.db, tx, id, now); err != nil {
+				return err
+			}
 		}
 		for _, table := range tables {
 			if _, err := exec(table, `DELETE FROM `+table+` WHERE account_id IN `+mine, accountID); err != nil {
