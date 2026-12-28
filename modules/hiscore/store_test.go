@@ -232,6 +232,30 @@ func TestPlayerCard_NeverExported(t *testing.T) {
 	}
 }
 
+// What comes out is in UTC, as the API's document says, whatever zone the
+// database gives a time in: PostgreSQL's have that of the server.
+func TestTimesAreInUTC(t *testing.T) {
+	db := createTestDB(t)
+	store := NewStore(db)
+	acct := insertAccount(t, db, "traveller", 0, nil)
+	insertHiscore(t, db, "hiscore", acct, "main", 1, 50, 1_000_000, testClock.In(time.FixedZone("CEST", 2*3600)))
+
+	card, err := store.PlayerCard(t.Context(), "main", acct, testClock)
+	if err != nil || len(card.Skills) != 1 {
+		t.Fatalf("%+v (%v)", card, err)
+	}
+	board, err := store.LeaderboardByOffset(t.Context(), "main", 1, 0, 10, testClock)
+	if err != nil || len(board) != 1 {
+		t.Fatalf("%+v (%v)", board, err)
+	}
+	want := testClock.Format(time.RFC3339)
+	for name, at := range map[string]time.Time{"card": card.Skills[0].UpdatedAt, "board": board[0].UpdatedAt} {
+		if got := at.Format(time.RFC3339); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+}
+
 // Boards are per-profile; a row under another profile is invisible here.
 func TestPlayerCard_ProfileIsolation(t *testing.T) {
 	db := createTestDB(t)
