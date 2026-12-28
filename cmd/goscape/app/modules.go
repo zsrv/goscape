@@ -274,7 +274,11 @@ func (g *App) initHiscore() (services.Service, error) {
 		return nil, err
 	}
 
-	h, err := hiscore.New(g.cfg.Hiscore, g.cfg.Database, logger, serv)
+	cfg := g.cfg.Hiscore
+	if g.cfg.Telemetry.Enabled { // as for the world, below
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/hiscore")
+	}
+	h, err := hiscore.New(cfg, g.cfg.Database, logger, serv)
 	if err != nil {
 		// server.New already bound the listener; failing here would
 		// otherwise leak the socket (same posture as initOnDemand).
@@ -522,14 +526,15 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 		Login:         {Common, Database, Telemetry},
 		World:         {Common, Login, Friends, Telemetry, PacketCapture},
 		Account:       {Common, Database},
-		Hiscore:       {Common, Database},
+		Hiscore:       {Common, Database, Telemetry},
 		Website:       {Common, Database},
 		Developer:     {Common, Database},
 		Telemetry:     {Common},
 		PacketCapture: {Common, Telemetry},
 
 		// Telemetry and PacketCapture are not listed here: both are
-		// user-invisible and arrive as dependencies of login and world.
+		// user-invisible and arrive as dependencies of login, world and
+		// hiscore.
 		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Website, Developer},
 	}
 
