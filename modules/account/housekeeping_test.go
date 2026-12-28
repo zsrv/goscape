@@ -12,6 +12,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
 // seedLiveAndExpired writes, to every table that runs out, rows for an
@@ -228,7 +229,7 @@ func TestAccountModule_DeletesExpired(t *testing.T) {
 	}
 	cfg := defaultConfig(t)
 	cfg.Enable = true
-	cfg.HTTPListenPort, cfg.GRPCListenPort = freePort(t), freePort(t)
+	cfg.HTTPListenPort, cfg.GRPCListenPort = testport.Free(t), testport.Free(t)
 	cfg.PublicURL = fmt.Sprintf("http://127.0.0.1:%d", cfg.HTTPListenPort)
 	want := seedLiveAndExpired(t, db, cfg, time.Now().UTC())
 	a, err := New(cfg, dbCfg, slog.Default())
