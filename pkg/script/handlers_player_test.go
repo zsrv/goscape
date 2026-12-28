@@ -983,7 +983,7 @@ func TestStatHealNeverLowersCurrent(t *testing.T) {
 	}
 }
 
-func TestStatAdvanceForwardsToAddXP(t *testing.T) {
+func TestStatAdvanceForwardsToAwardXP(t *testing.T) {
 	// TS popInts(2) = [stat, xp]; stack top = xp.
 	mp := &mockPlayer{}
 
@@ -1003,11 +1003,14 @@ func TestStatAdvanceForwardsToAddXP(t *testing.T) {
 	if err := Execute(state); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if len(mp.addXPCalls) != 1 {
-		t.Fatalf("addXPCalls: got %d, want 1", len(mp.addXPCalls))
+	if len(mp.awardXPCalls) != 1 {
+		t.Fatalf("awardXPCalls: got %d, want 1", len(mp.awardXPCalls))
 	}
-	if got := mp.addXPCalls[0]; got.id != 7 || got.xp != 250 {
+	if got := mp.awardXPCalls[0]; got.id != 7 || got.xp != 250 {
 		t.Errorf("STAT_ADVANCE: got %+v, want {id:7,xp:250}", got)
+	}
+	if mp.awardXPCalls[0].by != state {
+		t.Error("STAT_ADVANCE did not hand on the run that awards the xp")
 	}
 }
 
@@ -4068,8 +4071,8 @@ func TestHandleStatAdvanceNullRejected(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.wantSubstr) {
 				t.Errorf("error: got %q, want substring %q", err.Error(), tc.wantSubstr)
 			}
-			if len(mp.addXPCalls) != 0 {
-				t.Errorf("addXPCalls: should not have been called, got %d", len(mp.addXPCalls))
+			if len(mp.awardXPCalls) != 0 {
+				t.Errorf("awardXPCalls: should not have been called, got %d", len(mp.awardXPCalls))
 			}
 		})
 	}

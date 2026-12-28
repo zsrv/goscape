@@ -199,6 +199,12 @@ type mockNpcOp struct {
 // handler-test inspection. NAI-39.
 type mockHintCoord struct{ offset, x, z, height int }
 
+// awardXPCall is one AwardXP call a mockPlayer recorded.
+type awardXPCall struct {
+	id, xp int
+	by     *ScriptState
+}
+
 // mockPlayer is defined here for use in runner_test and handlers_test.
 // It is also used in handlers_test.go in the same package.
 type mockPlayer struct {
@@ -254,7 +260,7 @@ type mockPlayer struct {
 	setCurLevelCalls []struct{ id, level int }
 	// curLevelSticks makes SetCurLevel update levels as well as record.
 	curLevelSticks bool
-	addXPCalls     []struct{ id, xp int }
+	awardXPCalls   []awardXPCall
 
 	lastPlayAnim      struct{ seqID, delay int }
 	playAnimCalls     int
@@ -712,8 +718,8 @@ func (m *mockPlayer) SetCurLevel(id int, level int) {
 	}
 }
 
-func (m *mockPlayer) AddXP(id int, xp int, allowMulti bool) {
-	m.addXPCalls = append(m.addXPCalls, struct{ id, xp int }{id, xp})
+func (m *mockPlayer) AwardXP(id int, xp int, by *ScriptState) {
+	m.awardXPCalls = append(m.awardXPCalls, awardXPCall{id, xp, by})
 }
 
 // S5c: animation.

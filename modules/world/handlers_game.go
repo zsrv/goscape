@@ -952,7 +952,9 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// parseInt, not tryParseInt: an argument it cannot read is NaN,
 			// and setLevel makes NaN a base and current level of 0 (see
 			// setLevelJS), not the level 1 a default of 0 would clamp to.
-			p.setLevelJS(stat, jsnum.ParseInt(args[1]))
+			p.recordXP(stat, xpByCommand("setstat"), func() {
+				p.setLevelJS(stat, jsnum.ParseInt(args[1]))
+			})
 		case "advancestat":
 			// TS L415-431 — zero stats/baseLevels/levels then AddXP to
 			// reach `level`. AddXP fires [changestat,X] and [advancestat,X]
@@ -979,22 +981,24 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			if len(args) > 1 {
 				level = jsnum.ParseInt(args[1])
 			}
-			p.stats[stat] = 0
-			p.baseLevels[stat] = 1
-			p.levels[stat] = 1
-			if xp, ok := objtype.ExpByLevelJS(level); ok {
-				// allowMulti=false: the exact xp of the level, whatever
-				// node_xp_rate is (M7).
-				p.AddXP(stat, xp, false)
-			} else {
-				// addXp(stat, undefined, false) (Player.ts:1819-1893).
-				// Neither `xp < 0` nor `xp == 0` holds for undefined, so
-				// neither early exit is taken; `stats[stat] += undefined *
-				// 1` stores NaN in the Int32Array as 0; the level stays 1;
-				// and the combat-level check that ends addXp runs — on a
-				// base level this arm has just set to 1.
-				p.recomputeCombatLevel(true)
-			}
+			p.recordXP(stat, xpByCommand("advancestat"), func() {
+				p.stats[stat] = 0
+				p.baseLevels[stat] = 1
+				p.levels[stat] = 1
+				if xp, ok := objtype.ExpByLevelJS(level); ok {
+					// allowMulti=false: the exact xp of the level, whatever
+					// node_xp_rate is (M7).
+					p.AddXP(stat, xp, false)
+				} else {
+					// addXp(stat, undefined, false) (Player.ts:1819-1893).
+					// Neither `xp < 0` nor `xp == 0` holds for undefined, so
+					// neither early exit is taken; `stats[stat] += undefined *
+					// 1` stores NaN in the Int32Array as 0; the level stays 1;
+					// and the combat-level check that ends addXp runs — on a
+					// base level this arm has just set to 1.
+					p.recomputeCombatLevel(true)
+				}
+			})
 		case "give":
 			// TS L288-302 — give <obj> [count]. Count clamps to
 			// [1, 0x7fffffff] (default 1). Routes through Player.InvAdd
@@ -1025,11 +1029,11 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 			// reserved/unused so the call has no in-game effect, but
 			// TS-fidelity requires the SetStat invocation.
 			for i := range objtype.PlayerStatCount {
+				level := 1
 				if i == objtype.PlayerStatHitpoints {
-					p.SetStat(i, 10)
-				} else {
-					p.SetStat(i, 1)
+					level = 10
 				}
+				p.recordXP(i, xpByCommand("minme"), func() { p.SetStat(i, level) })
 			}
 		case "locadd":
 			// TS L441-452 — admin spawn. Resolves LocType by debugname,
