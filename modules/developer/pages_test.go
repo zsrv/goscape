@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/apiaccess"
 )
 
 // TestPortal goes through what the portal is for: a team, somebody else in
@@ -91,11 +93,11 @@ func TestPortal(t *testing.T) {
 			rows.Close()
 		}
 	}
-	if n := r.number(`SELECT COUNT(*) FROM developer_secret WHERE secret_hash = ?`, hash(one)); n != 1 {
+	if n := r.number(`SELECT COUNT(*) FROM developer_secret WHERE secret_hash = ?`, apiaccess.Hash(one)); n != 1 {
 		t.Error("the secret's hash is not in the database: nobody could check it")
 	}
 
-	bob.did(app + "/secrets/" + r.secretID(hash(one)) + "/delete")
+	bob.did(app + "/secrets/" + r.secretID(apiaccess.Hash(one)) + "/delete")
 	bob.get(app).has(t, 200, "!Two secrets is the most", "!<code>"+one[len(one)-4:]+"</code>", "<code>"+two[len(two)-4:]+"</code>")
 	bob.secret(app, "test")
 
@@ -168,7 +170,8 @@ func (r *realm) everything() string {
 	var b strings.Builder
 	for _, q := range []string{
 		`SELECT public_id || name FROM developer_team`, `SELECT public_id || role FROM developer_member`, `SELECT public_id FROM developer_invitation`,
-		`SELECT public_id || name || description FROM developer_app`, `SELECT public_id FROM developer_secret`,
+		`SELECT public_id || name || description || pause_reason FROM developer_app`, `SELECT permission || CAST(per_minute AS TEXT) FROM developer_grant`,
+		`SELECT public_id || decision FROM developer_request`, `SELECT public_id FROM developer_secret`,
 	} {
 		rows, err := r.db.QueryContext(r.t.Context(), q+` ORDER BY 1`)
 		if err != nil {
@@ -186,7 +189,7 @@ func (r *realm) everything() string {
 	return b.String()
 }
 
-var routeRE = regexp.MustCompile(`mux\.Handle\("([A-Z]+ [^"]+)", s\.member\(`)
+var routeRE = regexp.MustCompile(`mux\.Handle\("([A-Z]+ [^"]+)", s\.(?:member|admin)\(`)
 
 // TestAccess tries every page and form as somebody who must not get at it. A
 // route that is added has to be added here.
@@ -200,6 +203,10 @@ func TestAccess(t *testing.T) {
 	app := lead.app(team, "App")
 	secret := lead.secret(app, "test")
 	open := lead.invite(team, "member")
+	lead.did(app+"/access", "api", "hiscores", "purpose", "Ranks")
+	lead.did(app+"/access", "api", "hiscores", "purpose", "Ranks", "per_minute", "900")
+	request := r.requestOf(app)
+	admin := "/admin" + app
 	var invitation string
 	if err := r.db.QueryRowContext(t.Context(), `SELECT public_id FROM developer_invitation`).Scan(&invitation); err != nil {
 		t.Fatal(err)
@@ -226,7 +233,16 @@ func TestAccess(t *testing.T) {
 		"POST /apps/{app}/edit":                              {app + "/edit", []string{"name", "x"}, 422, false},
 		"POST /apps/{app}/delete":                            {app + "/delete", []string{"confirm", "App"}, 403, false},
 		"POST /apps/{app}/secrets":                           {app + "/secrets", []string{"environment", "none"}, 404, false},
-		"POST /apps/{app}/secrets/{secret}/delete":           {app + "/secrets/" + r.secretID(hash(secret)) + "/delete", nil, 0, false}, // works; see TestPortal
+		"POST /apps/{app}/secrets/{secret}/delete":           {app + "/secrets/" + r.secretID(apiaccess.Hash(secret)) + "/delete", nil, 0, false}, // works; see TestPortal
+		"GET /apps/{app}/usage":                              {app + "/usage", nil, 200, false},
+		"POST /apps/{app}/access":                            {app + "/access", []string{"api", "hiscores", "per_minute", "x"}, 422, false},
+		"POST /apps/{app}/access/{request}/delete":           {app + "/access/" + request + "/delete", nil, 0, false}, // works; see TestAPIs_HigherLimit
+		"GET /admin":                                         {"/admin", nil, 404, false},
+		"POST /admin/requests/{request}":                     {"/admin/requests/" + request, []string{"decision", "approved", "per_minute", "900"}, 404, false},
+		"GET /admin/apps/{app}":                              {admin, nil, 404, false},
+		"POST /admin/apps/{app}/limit":                       {admin + "/limit", []string{"permission", "hiscores:read", "per_minute", "900"}, 404, false},
+		"POST /admin/apps/{app}/pause":                       {admin + "/pause", []string{"reason", "x"}, 404, false},
+		"POST /admin/apps/{app}/resume":                      {admin + "/resume", nil, 404, false},
 		"POST /teams/{team}/invitations/{invitation}/delete": {team + "/invitations/" + invitation + "/delete", nil, 403, false},
 		"POST /teams/{team}/members/{member}/role":           {team + "/members/" + r.memberIn(team, member) + "/role", []string{"role", "lead"}, 403, false},
 		"POST /teams/{team}/members/{member}/delete":         {team + "/members/" + r.memberIn(team, lead) + "/delete", nil, 403, false},
@@ -272,6 +288,12 @@ func TestAccess(t *testing.T) {
 			if rt.member != 0 {
 				if a := member.send(method, rt.path, "member", form(member)); a.status != rt.member {
 					t.Errorf("a member: %d, want %d: %s", a.status, rt.member, a.body)
+				}
+			}
+			// What is an administrator's is not the lead's either.
+			if strings.Contains(m[1], " /admin") {
+				if a := lead.send(method, rt.path, "lead", form(lead)); a.status != 404 {
+					t.Errorf("the lead: %d: %s", a.status, a.body)
 				}
 			}
 			// The lead, from a form that is not ours.
@@ -476,7 +498,7 @@ func TestStore_AppsOfOthers(t *testing.T) {
 		t.Errorf("apps of eve: %+v, %v", apps, err)
 	}
 	// Through an app of one's own there is no way to another's secret.
-	eve.post(theirs + "/secrets/" + r.secretID(hash(raw)) + "/delete")
+	eve.post(theirs + "/secrets/" + r.secretID(apiaccess.Hash(raw)) + "/delete")
 	if n := r.number(`SELECT COUNT(*) FROM developer_secret`); n != 1 {
 		t.Error("eve deleted a secret of alice's app")
 	}
@@ -598,6 +620,10 @@ func TestTidy(t *testing.T) {
 	bob.did(fine+"/members/"+r.memberIn(fine, carol)+"/role", "role", "member")
 	bob.invite(fine, "member")
 	alice.get("/")
+	client := r.clientOf(bobs, "production")
+	for _, day := range []string{"2026-10-06", "2026-10-07"} { // 90 days and a week later
+		r.exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) VALUES (?, 'hiscores:read', ?, 1, 0)`, client, day)
+	}
 
 	// Alice deletes their account (modules/account, Store.DeleteAccount).
 	r.exec(`DELETE FROM portal_account WHERE id = ?`, alice.id)
@@ -613,12 +639,22 @@ func TestTidy(t *testing.T) {
 	if n := r.number(`SELECT COUNT(*) FROM developer_invitation`); n != 0 {
 		t.Errorf("%d invitations that have run out", n)
 	}
+	if n := r.number(`SELECT COUNT(*) FROM developer_usage WHERE day = '2026-10-06'`); n != 1 || r.number(`SELECT COUNT(*) FROM developer_usage`) != 2 {
+		t.Error("usage from less than 90 days ago is gone")
+	}
+	r.pass(24 * time.Hour)
+	if err := r.store.tidy(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := r.number(`SELECT COUNT(*) FROM developer_usage`); n != 1 {
+		t.Errorf("%d days of usage, want the one that is not too old", n)
+	}
 	// Bob has been in it longest.
 	bob.get(shared).has(t, 200, "Invite somebody", "App", "!Alice")
 	carol.get(shared).has(t, 200, "!Invite somebody")
 	bob.get(fine).has(t, 200, "Invite somebody")
 	carol.get(fine).has(t, 200, "!Invite somebody")
-	if n := r.number(`SELECT COUNT(*) FROM developer_secret WHERE secret_hash = ?`, hash(secret)); n != 1 {
+	if n := r.number(`SELECT COUNT(*) FROM developer_secret WHERE secret_hash = ?`, apiaccess.Hash(secret)); n != 1 {
 		t.Error("the app that stays lost its secret")
 	}
 	// What bob made is there without their name once they are gone too.

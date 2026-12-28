@@ -3,6 +3,7 @@ package developer
 import (
 	"net/http"
 
+	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/portallogin"
 )
 
@@ -16,8 +17,10 @@ type teamWithApps struct {
 }
 
 type homeData struct {
-	Teams []teamWithApps
-	Form  nameForm
+	Teams   []teamWithApps
+	Form    nameForm
+	Admin   bool
+	Waiting int // requests that administrators have to decide
 }
 
 // nameForm is a form with a name to type, with what was typed when it was no
@@ -60,6 +63,13 @@ func (s *site) home(w http.ResponseWriter, r *http.Request, status int, form nam
 		byTeam[a.TeamID] = append(byTeam[a.TeamID], a)
 	}
 	d := homeData{Form: form}
+	if d.Admin, err = s.store.isAdmin(ctx, me); err == nil && d.Admin {
+		d.Waiting, err = s.store.waiting(ctx)
+	}
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
 	for _, t := range teams {
 		d.Teams = append(d.Teams, teamWithApps{t, byTeam[t.ID]})
 	}
@@ -305,25 +315,42 @@ type appData struct {
 	App     app
 	Team    team
 	Clients []client
+	Access  []access
 	Delete  nameForm
 }
 
-func (s *site) handleApp(w http.ResponseWriter, r *http.Request) {
-	s.appPage(w, r, http.StatusOK, nameForm{})
+// access is how an app stands with one API.
+type access struct {
+	API  api
+	Has  *grant
+	Last *request // what the team asked for last, with the answer if there is one
+	Form accessForm
 }
 
-func (s *site) appPage(w http.ResponseWriter, r *http.Request, status int, del nameForm) {
+func (s *site) handleApp(w http.ResponseWriter, r *http.Request) {
+	s.appPage(w, r, http.StatusOK, nil)
+}
+
+// appPage shows an app; edit changes what is on the page before it goes out.
+func (s *site) appPage(w http.ResponseWriter, r *http.Request, status int, edit func(*appData)) {
 	a, t, err := s.appAndTeam(r)
 	if err != nil {
 		s.problem(w, r, err)
 		return
 	}
-	clients, err := s.store.clients(r.Context(), a)
-	if err != nil {
+	d := appData{App: a, Team: t}
+	if d.Clients, err = s.store.clients(r.Context(), a); err != nil {
 		s.problem(w, r, err)
 		return
 	}
-	s.render(w, r, status, "app.html", appData{App: a, Team: t, Clients: clients, Delete: del})
+	if d.Access, err = s.accessOf(r.Context(), a); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if edit != nil {
+		edit(&d)
+	}
+	s.render(w, r, status, "app.html", d)
 }
 
 func (s *site) handleEditApp(w http.ResponseWriter, r *http.Request) {
@@ -361,7 +388,9 @@ func (s *site) handleDeleteApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if typed, ok := confirmed(r, a.Name); !ok {
-		s.appPage(w, r, http.StatusUnprocessableEntity, nameForm{typed, "That is not the name of the app, so nothing was deleted."})
+		s.appPage(w, r, http.StatusUnprocessableEntity, func(d *appData) {
+			d.Delete = nameForm{typed, "That is not the name of the app, so nothing was deleted."}
+		})
 		return
 	}
 	if err := s.store.deleteApp(r.Context(), who(r).AccountID, a.ID); err != nil {
@@ -374,7 +403,7 @@ func (s *site) handleDeleteApp(w http.ResponseWriter, r *http.Request) {
 // secretMade is the one page that shows a secret.
 type secretMade struct {
 	App         app
-	Environment environment
+	Environment apiaccess.Environment
 	ClientID    string
 	Secret      string
 }
@@ -386,7 +415,7 @@ func (s *site) handleCreateSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The store knows no other environment than its own, and says so.
-	env := environment(r.PostForm.Get("environment"))
+	env := apiaccess.Environment(r.PostForm.Get("environment"))
 	clientID, raw, err := s.store.createSecret(r.Context(), who(r).AccountID, a.ID, env)
 	if err != nil {
 		s.problem(w, r, err)
