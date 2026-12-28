@@ -114,11 +114,7 @@ func says(p feed.Page) string {
 			out = append(out, "gone")
 			continue
 		}
-		var up feed.LevelUp
-		if err := json.Unmarshal(e.Data, &up); err != nil {
-			return err.Error()
-		}
-		out = append(out, fmt.Sprintf("%s %d", e.Player.Name, up.Level))
+		out = append(out, fmt.Sprintf("%s %d", *e.Player.Name, e.LevelUp.Level))
 	}
 	return strings.Join(out, ", ")
 }
@@ -148,7 +144,7 @@ func TestPublishAndRead(t *testing.T) {
 	got, err := json.Marshal(p.Events[0])
 	w.ok(err)
 	want := `{"id":"1","type":"LevelUp","time":"2026-12-28T11:59:57Z","player":{"id":"` + publicID + `","name":"Zezima"},` +
-		`"data":{"profile":"main","skill":"attack","level":50,"previousLevel":49,"totalLevel":150}}`
+		`"levelUp":{"profile":"main","skill":"attack","level":50,"previousLevel":49,"totalLevel":150}}`
 	if string(got) != want {
 		t.Errorf("event\n got %s\nwant %s", got, want)
 	}
@@ -166,6 +162,18 @@ func TestPublishAndRead(t *testing.T) {
 	}
 	w.want(w.read(0, feed.Filter{Players: []string{publicID}}, 10), "Zezima 50, Zezima 51")
 	w.want(w.read(0, feed.Filter{Types: []string{feed.TypeLevelUp}}, 10), "Zezima 50, Some One 15, Zezima 51")
+	// A filter means the same in the database and beside it.
+	for _, f := range []feed.Filter{{}, {Players: []string{publicID}}, {Players: []string{"x"}}, {Types: []string{feed.TypeLevelUp}}, {Types: []string{feed.TypePlayerDeleted}, Players: []string{publicID}}} {
+		var want []feed.Event
+		for _, e := range w.read(0, feed.Filter{}, 10).Events {
+			if f.Match(e) {
+				want = append(want, e)
+			}
+		}
+		if got := w.read(0, f, 10).Events; len(got) != len(want) || len(got) > 0 && got[0].Seq != want[0].Seq {
+			t.Errorf("%+v: %d events, want %d", f, len(got), len(want))
+		}
+	}
 	// Nothing that was asked for, and yet it has got further.
 	p = w.read(1, feed.Filter{Types: []string{feed.TypePlayerDeleted}, Players: []string{publicID, "x"}}, 10)
 	if len(p.Events) != 0 || p.Next != 3 || p.More {
@@ -289,9 +297,7 @@ func TestTidyDropsOldEvents(t *testing.T) {
 		}
 	}
 	w.want(w.read(2, feed.Filter{}, 10), "Zezima 52")
-	if first, err := feed.First(t.Context(), w.db); err != nil || first != 2 {
-		t.Errorf("first: %d (%v)", first, err)
-	}
+	w.want(w.read(feed.FromStart, feed.Filter{}, 10), "Zezima 52")
 	if last, err := feed.Last(t.Context(), w.db); err != nil || last != 3 {
 		t.Errorf("last: %d (%v)", last, err)
 	}
@@ -333,7 +339,7 @@ func TestDeleted(t *testing.T) {
 		p := w.read(next, feed.Filter{}, 100)
 		next = p.Next
 		for _, e := range p.Events {
-			if e.Type != feed.TypePlayerDeleted || e.Player.Name != "" || len(e.Data) != 0 || !e.Time.Equal(w.now) {
+			if e.Type != feed.TypePlayerDeleted || e.Player.Name != nil || e.LevelUp != nil || !e.Time.Equal(w.now) {
 				t.Errorf("at %v: %+v", w.now, e)
 			}
 			if _, ok := told[e.Player.ID]; ok {
@@ -354,7 +360,7 @@ func TestDeleted(t *testing.T) {
 	for id := range told {
 		got, err := json.Marshal(w.read(0, feed.Filter{Players: []string{id}}, 1).Events[0])
 		w.ok(err)
-		if want := fmt.Sprintf(`"player":{"id":"%s"}}`, id); !strings.HasSuffix(string(got), want) {
+		if want := fmt.Sprintf(`"player":{"id":"%s","name":null},"levelUp":null}`, id); !strings.HasSuffix(string(got), want) {
 			t.Errorf("event %s, want it to end in %s", got, want)
 		}
 		break
