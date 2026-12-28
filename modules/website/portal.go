@@ -77,7 +77,7 @@ func newPortalClient(cfg PortalConfig, log *slog.Logger) *portalClient {
 }
 
 func (c *portalClient) links(here string) portalLinks {
-	back := "?return_to=" + url.QueryEscape(here)
+	back := "?returnTo=" + url.QueryEscape(here)
 	return portalLinks{
 		Login:     c.public + "/login" + back,
 		Register:  c.public + "/register",
@@ -124,9 +124,9 @@ func (c *portalClient) session(ctx context.Context, token string) (visitor, erro
 	}
 	var body struct {
 		Authenticated bool   `json:"authenticated"`
-		CSRFToken     string `json:"csrf_token"`
+		CSRFToken     string `json:"csrfToken"`
 		Account       struct {
-			DisplayName string `json:"display_name"`
+			DisplayName string `json:"displayName"`
 		} `json:"account"`
 		Characters []struct {
 			Name string `json:"name"`

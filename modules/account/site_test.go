@@ -203,8 +203,15 @@ func TestAPISession(t *testing.T) {
 	if len(out.Characters) != 2 || out.Characters[0].Name != "zezima" || out.Characters[1].Name != "second_one" {
 		t.Errorf("characters: %+v", out.Characters)
 	}
+	// A character's id is its public one, the one the hiscores give it.
+	for _, ch := range out.Characters {
+		var want string
+		if err := s.db.QueryRowContext(t.Context(), s.db.Rebind(`SELECT public_id FROM account WHERE username = ?`), ch.Name).Scan(&want); err != nil || ch.ID != want || want == "" {
+			t.Errorf("%s: id %q, want %q (%v)", ch.Name, ch.ID, want, err)
+		}
+	}
 	if out.CSRFToken != csrfToken(cookie.Value) {
-		t.Errorf("csrf_token is not the session's")
+		t.Errorf("csrfToken is not the session's")
 	}
 	// Nothing of the session itself or of the password is in the reply.
 	if strings.Contains(string(body), cookie.Value) || strings.Contains(string(body), "argon2") {
@@ -223,14 +230,14 @@ func TestAPISession(t *testing.T) {
 		t.Errorf("with the admin group as well: %+v", out.Account)
 	}
 
-	// The reply's csrf_token logs the session out, as the document says.
+	// The reply's csrfToken logs the session out, as the document says.
 	resp, err := c.PostForm(srv.URL+"/logout", url.Values{"csrf": {out.CSRFToken}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
-		t.Fatalf("logout with the reply's csrf_token: %d", resp.StatusCode)
+		t.Fatalf("logout with the reply's csrfToken: %d", resp.StatusCode)
 	}
 	if _, out, _ := getSession(t, c, srv.URL, nil); out.Authenticated {
 		t.Fatal("still logged in after the logout")
@@ -309,7 +316,7 @@ func TestAPISession_CORS(t *testing.T) {
 	}
 }
 
-// return_to takes a person back to the website after a login, and only to
+// returnTo takes a person back to the website after a login, and only to
 // the website.
 // formMayEndAt is what a Chromium-based browser asks before it follows the
 // redirect after a form: is the target in the form-action of the page the
@@ -366,16 +373,16 @@ func TestLogin_ReturnsToTheWebsite(t *testing.T) {
 
 	// The form carries an address it may return to, and never one it may
 	// not: what is not echoed cannot be used to dress a phishing link up.
-	resp, _ := c.Get(srv.URL + "/login?return_to=" + url.QueryEscape(back))
-	if body := readBody(t, resp); !strings.Contains(body, `name="return_to" value="https://www.portal.test/hiscores?skill=overall"`) {
-		t.Fatalf("the login form does not carry return_to: %q", body)
+	resp, _ := c.Get(srv.URL + "/login?returnTo=" + url.QueryEscape(back))
+	if body := readBody(t, resp); !strings.Contains(body, `name="returnTo" value="https://www.portal.test/hiscores?skill=overall"`) {
+		t.Fatalf("the login form does not carry returnTo: %q", body)
 	}
 	if !formMayEndAt(t, resp, back) {
 		t.Fatalf("a browser would log in and then refuse to go back to the website: %q", resp.Header.Get("Content-Security-Policy"))
 	}
-	resp, _ = c.Get(srv.URL + "/login?return_to=" + url.QueryEscape("https://evil.test/"))
-	if body := readBody(t, resp); strings.Contains(body, "return_to") || strings.Contains(body, "evil.test") {
-		t.Fatalf("the login form echoes a return_to it will not use: %q", body)
+	resp, _ = c.Get(srv.URL + "/login?returnTo=" + url.QueryEscape("https://evil.test/"))
+	if body := readBody(t, resp); strings.Contains(body, "returnTo") || strings.Contains(body, "evil.test") {
+		t.Fatalf("the login form echoes a returnTo it will not use: %q", body)
 	}
 
 	for to, want := range map[string]string{
@@ -386,65 +393,65 @@ func TestLogin_ReturnsToTheWebsite(t *testing.T) {
 		"/settings/2fa":      "/settings/2fa",
 	} {
 		_, fresh := portalClient(t, p)
-		resp := postForm(t, fresh, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "return_to": {to}})
+		resp := postForm(t, fresh, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "returnTo": {to}})
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != want {
-			t.Errorf("login with return_to %q: %d → %q, want %q", to, resp.StatusCode, resp.Header.Get("Location"), want)
+			t.Errorf("login with returnTo %q: %d → %q, want %q", to, resp.StatusCode, resp.Header.Get("Location"), want)
 		}
 		if !hasCookie(fresh, srv.URL, sessionCookieName) {
-			t.Errorf("login with return_to %q gave no session", to)
+			t.Errorf("login with returnTo %q gave no session", to)
 		}
 	}
 
 	// A wrong password shows the form again, still carrying it.
 	_, fresh := portalClient(t, p)
-	resp = postForm(t, fresh, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"wrong"}, "return_to": {back}})
-	if body := readBody(t, resp); !strings.Contains(body, `name="return_to" value="https://www.portal.test/hiscores?skill=overall"`) {
-		t.Fatalf("return_to is lost after a wrong password: %q", body)
+	resp = postForm(t, fresh, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"wrong"}, "returnTo": {back}})
+	if body := readBody(t, resp); !strings.Contains(body, `name="returnTo" value="https://www.portal.test/hiscores?skill=overall"`) {
+		t.Fatalf("returnTo is lost after a wrong password: %q", body)
 	}
 
 	// Already logged in: straight back, without the form. Not for an
 	// address it would not return to.
-	resp, _ = c.Get(srv.URL + "/login?return_to=" + url.QueryEscape(back))
+	resp, _ = c.Get(srv.URL + "/login?returnTo=" + url.QueryEscape(back))
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("not logged in, and no form: %d", resp.StatusCode)
 	}
 	loggedIn := postForm(t, c, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}})
 	loggedIn.Body.Close()
-	resp, _ = c.Get(srv.URL + "/login?return_to=" + url.QueryEscape(back))
+	resp, _ = c.Get(srv.URL + "/login?returnTo=" + url.QueryEscape(back))
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != back {
 		t.Fatalf("logged in already: %d → %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	resp, _ = c.Get(srv.URL + "/login?return_to=" + url.QueryEscape("https://evil.test/"))
+	resp, _ = c.Get(srv.URL + "/login?returnTo=" + url.QueryEscape("https://evil.test/"))
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("logged in already, return_to elsewhere: %d → %q", resp.StatusCode, resp.Header.Get("Location"))
+		t.Fatalf("logged in already, returnTo elsewhere: %d → %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }
 
-// return_to survives the second step of a two-factor login.
+// returnTo survives the second step of a two-factor login.
 func TestLogin_ReturnsToTheWebsite_TwoFactor(t *testing.T) {
 	p, s, srv, c := sitePortal(t, nil)
 	id := verifiedAccount(t, s, "a@example.com")
 	f := enableTwoFactor(t, p, s, id)
 	back := siteOrigin + "/news"
 
-	resp := postForm(t, c, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "return_to": {back}})
+	resp := postForm(t, c, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "returnTo": {back}})
 	resp.Body.Close()
-	step := "/login/2fa?return_to=" + url.QueryEscape(back)
+	step := "/login/2fa?returnTo=" + url.QueryEscape(back)
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != step {
 		t.Fatalf("password step: %d → %q, want %q", resp.StatusCode, resp.Header.Get("Location"), step)
 	}
 	resp, _ = c.Get(srv.URL + step)
-	if body := readBody(t, resp); !strings.Contains(body, `name="return_to" value="https://www.portal.test/news"`) {
-		t.Fatalf("the code form does not carry return_to: %q", body)
+	if body := readBody(t, resp); !strings.Contains(body, `name="returnTo" value="https://www.portal.test/news"`) {
+		t.Fatalf("the code form does not carry returnTo: %q", body)
 	}
 	if !formMayEndAt(t, resp, back) {
 		t.Fatalf("a browser would log in and then refuse to go back to the website: %q", resp.Header.Get("Content-Security-Policy"))
 	}
-	resp = postForm(t, c, srv.URL+"/login/2fa", url.Values{"code": {f.code()}, "return_to": {back}})
+	resp = postForm(t, c, srv.URL+"/login/2fa", url.Values{"code": {f.code()}, "returnTo": {back}})
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != back {
 		t.Fatalf("code step: %d → %q, want %q", resp.StatusCode, resp.Header.Get("Location"), back)
@@ -453,15 +460,15 @@ func TestLogin_ReturnsToTheWebsite_TwoFactor(t *testing.T) {
 	// Elsewhere is dropped at the first step already.
 	f.nextStep()
 	_, fresh := portalClient(t, p)
-	resp = postForm(t, fresh, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "return_to": {"https://evil.test/"}})
+	resp = postForm(t, fresh, srv.URL+"/login", url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "returnTo": {"https://evil.test/"}})
 	resp.Body.Close()
 	if resp.Header.Get("Location") != "/login/2fa" {
-		t.Fatalf("password step with return_to elsewhere: → %q", resp.Header.Get("Location"))
+		t.Fatalf("password step with returnTo elsewhere: → %q", resp.Header.Get("Location"))
 	}
-	resp = postForm(t, fresh, srv.URL+"/login/2fa", url.Values{"code": {f.code()}, "return_to": {"https://evil.test/"}})
+	resp = postForm(t, fresh, srv.URL+"/login/2fa", url.Values{"code": {f.code()}, "returnTo": {"https://evil.test/"}})
 	resp.Body.Close()
 	if resp.Header.Get("Location") != "/dashboard" {
-		t.Fatalf("code step with return_to elsewhere: → %q", resp.Header.Get("Location"))
+		t.Fatalf("code step with returnTo elsewhere: → %q", resp.Header.Get("Location"))
 	}
 }
 
@@ -476,7 +483,7 @@ func TestLogout_ReturnsToTheWebsite(t *testing.T) {
 			_, cookie := loginTestAccount(t, p, s, "a@example.com")
 			u, _ := url.Parse(srv.URL)
 			c.Jar.SetCookies(u, []*http.Cookie{cookie})
-			resp := postForm(t, c, srv.URL+"/logout", url.Values{"return_to": {to}})
+			resp := postForm(t, c, srv.URL+"/logout", url.Values{"returnTo": {to}})
 			resp.Body.Close()
 			if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != want {
 				t.Errorf("%d → %q, want %q", resp.StatusCode, resp.Header.Get("Location"), want)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 )
 
 // ErrBadCursor marks a cursor that is absent, malformed, or not
@@ -22,7 +23,9 @@ var ErrBadCursor = errors.New("hiscore: malformed cursor")
 type Cursor struct {
 	ValueX10  int64     `json:"v"`
 	UpdatedAt time.Time `json:"d"`
-	AccountID int64     `json:"a"`
+	// PlayerID is the public id of that row's player. A cursor can be read
+	// by whoever holds it, so account.id does not go into one.
+	PlayerID string `json:"p"`
 	// Rank is the rank of the NEXT row to return. Because the ordering
 	// is total, carrying it forward yields true absolute ranks rather
 	// than position-within-page.
@@ -63,8 +66,13 @@ func DecodeCursor(s string) (Cursor, error) {
 	}
 	// A decoded cursor must name a real position: ranks are 1-based, so
 	// rank 0 here means the token was not produced by Encode.
-	if c.Rank < 1 || c.AccountID < 1 {
+	if c.Rank < 1 {
 		return Cursor{}, ErrBadCursor
 	}
+	id, err := uuid.Parse(c.PlayerID)
+	if err != nil {
+		return Cursor{}, ErrBadCursor
+	}
+	c.PlayerID = id.String()
 	return c, nil
 }
