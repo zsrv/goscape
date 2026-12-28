@@ -108,6 +108,8 @@ type WorldEnvelope struct {
 	//	*WorldEnvelope_DoorState
 	//	*WorldEnvelope_PacketReceived
 	//	*WorldEnvelope_ScriptError
+	//	*WorldEnvelope_Experience
+	//	*WorldEnvelope_LevelUp
 	Payload       isWorldEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -280,6 +282,24 @@ func (x *WorldEnvelope) GetScriptError() *ScriptErrorEvent {
 	return nil
 }
 
+func (x *WorldEnvelope) GetExperience() *ExperienceEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*WorldEnvelope_Experience); ok {
+			return x.Experience
+		}
+	}
+	return nil
+}
+
+func (x *WorldEnvelope) GetLevelUp() *LevelUpEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*WorldEnvelope_LevelUp); ok {
+			return x.LevelUp
+		}
+	}
+	return nil
+}
+
 type isWorldEnvelope_Payload interface {
 	isWorldEnvelope_Payload()
 }
@@ -320,6 +340,14 @@ type WorldEnvelope_ScriptError struct {
 	ScriptError *ScriptErrorEvent `protobuf:"bytes,108,opt,name=script_error,json=scriptError,proto3,oneof"`
 }
 
+type WorldEnvelope_Experience struct {
+	Experience *ExperienceEvent `protobuf:"bytes,109,opt,name=experience,proto3,oneof"`
+}
+
+type WorldEnvelope_LevelUp struct {
+	LevelUp *LevelUpEvent `protobuf:"bytes,110,opt,name=level_up,json=levelUp,proto3,oneof"`
+}
+
 func (*WorldEnvelope_TilePosition) isWorldEnvelope_Payload() {}
 
 func (*WorldEnvelope_Combat) isWorldEnvelope_Payload() {}
@@ -337,6 +365,10 @@ func (*WorldEnvelope_DoorState) isWorldEnvelope_Payload() {}
 func (*WorldEnvelope_PacketReceived) isWorldEnvelope_Payload() {}
 
 func (*WorldEnvelope_ScriptError) isWorldEnvelope_Payload() {}
+
+func (*WorldEnvelope_Experience) isWorldEnvelope_Payload() {}
+
+func (*WorldEnvelope_LevelUp) isWorldEnvelope_Payload() {}
 
 type TilePositionEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -987,11 +1019,240 @@ func (x *ScriptErrorEvent) GetTick() int64 {
 	return 0
 }
 
+// ExperienceEvent is a change of a player's experience in one skill: what they
+// were awarded, what it made their total, and the script that awarded it.
+//
+// Experience is counted in tenths of a point, as the game stores it: 250 is 25
+// points on the player's screen. Adding up gained for a skill gives the change
+// of its total; an award that changes nothing (the total is at its cap) leaves
+// no event.
+type ExperienceEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// skill is the skill's name as scripts spell it: attack, runecraft.
+	Skill string `protobuf:"bytes,1,opt,name=skill,proto3" json:"skill,omitempty"`
+	// gained is the change of the total, after the world's multiplier (rate) and
+	// the cap. It is below zero only when a staff command lowered the total.
+	Gained int64 `protobuf:"varint,2,opt,name=gained,proto3" json:"gained,omitempty"`
+	// total is the experience in the skill after the change.
+	Total int32 `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`
+	// level is the skill's level after the change, without boosts or drains.
+	Level int32 `protobuf:"varint,4,opt,name=level,proto3" json:"level,omitempty"`
+	// rate is the multiplier the world applied (world.node_xp_rate), so that
+	// worlds with different ones can be compared; 1 where none is applied.
+	Rate int32 `protobuf:"varint,5,opt,name=rate,proto3" json:"rate,omitempty"`
+	// script is the script the run began with, for example the trigger of the
+	// tree that was cut or of the creature that was fought. For a staff command
+	// of the server itself it is the command: ::setstat.
+	Script string `protobuf:"bytes,6,opt,name=script,proto3" json:"script,omitempty"`
+	// by_command is true when staff made the change with a command, a script's
+	// or the server's: nobody earned it by playing.
+	ByCommand bool `protobuf:"varint,7,opt,name=by_command,json=byCommand,proto3" json:"by_command,omitempty"`
+	// coord is coordgrid.PackCoord(level, x, z) of the player.
+	Coord         int32 `protobuf:"varint,8,opt,name=coord,proto3" json:"coord,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExperienceEvent) Reset() {
+	*x = ExperienceEvent{}
+	mi := &file_events_v1_world_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExperienceEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExperienceEvent) ProtoMessage() {}
+
+func (x *ExperienceEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_world_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExperienceEvent.ProtoReflect.Descriptor instead.
+func (*ExperienceEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_world_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ExperienceEvent) GetSkill() string {
+	if x != nil {
+		return x.Skill
+	}
+	return ""
+}
+
+func (x *ExperienceEvent) GetGained() int64 {
+	if x != nil {
+		return x.Gained
+	}
+	return 0
+}
+
+func (x *ExperienceEvent) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ExperienceEvent) GetLevel() int32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *ExperienceEvent) GetRate() int32 {
+	if x != nil {
+		return x.Rate
+	}
+	return 0
+}
+
+func (x *ExperienceEvent) GetScript() string {
+	if x != nil {
+		return x.Script
+	}
+	return ""
+}
+
+func (x *ExperienceEvent) GetByCommand() bool {
+	if x != nil {
+		return x.ByCommand
+	}
+	return false
+}
+
+func (x *ExperienceEvent) GetCoord() int32 {
+	if x != nil {
+		return x.Coord
+	}
+	return 0
+}
+
+// LevelUpEvent is a player's level in one skill going up, by however many
+// levels at once. It follows the ExperienceEvent of the change that caused it.
+type LevelUpEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// skill is the skill's name as scripts spell it: attack, runecraft.
+	Skill     string `protobuf:"bytes,1,opt,name=skill,proto3" json:"skill,omitempty"`
+	FromLevel int32  `protobuf:"varint,2,opt,name=from_level,json=fromLevel,proto3" json:"from_level,omitempty"`
+	ToLevel   int32  `protobuf:"varint,3,opt,name=to_level,json=toLevel,proto3" json:"to_level,omitempty"`
+	// total_level is the sum of the levels of all skills, and combat_level the
+	// combat level, both after the change.
+	TotalLevel  int32 `protobuf:"varint,4,opt,name=total_level,json=totalLevel,proto3" json:"total_level,omitempty"`
+	CombatLevel int32 `protobuf:"varint,5,opt,name=combat_level,json=combatLevel,proto3" json:"combat_level,omitempty"`
+	// played_ticks is how long the character has been played in all, in game
+	// ticks of 0.6 seconds.
+	PlayedTicks int64 `protobuf:"varint,6,opt,name=played_ticks,json=playedTicks,proto3" json:"played_ticks,omitempty"`
+	// by_command is true when staff made the change with a command.
+	ByCommand bool `protobuf:"varint,7,opt,name=by_command,json=byCommand,proto3" json:"by_command,omitempty"`
+	// coord is coordgrid.PackCoord(level, x, z) of the player.
+	Coord         int32 `protobuf:"varint,8,opt,name=coord,proto3" json:"coord,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LevelUpEvent) Reset() {
+	*x = LevelUpEvent{}
+	mi := &file_events_v1_world_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LevelUpEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LevelUpEvent) ProtoMessage() {}
+
+func (x *LevelUpEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_events_v1_world_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LevelUpEvent.ProtoReflect.Descriptor instead.
+func (*LevelUpEvent) Descriptor() ([]byte, []int) {
+	return file_events_v1_world_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *LevelUpEvent) GetSkill() string {
+	if x != nil {
+		return x.Skill
+	}
+	return ""
+}
+
+func (x *LevelUpEvent) GetFromLevel() int32 {
+	if x != nil {
+		return x.FromLevel
+	}
+	return 0
+}
+
+func (x *LevelUpEvent) GetToLevel() int32 {
+	if x != nil {
+		return x.ToLevel
+	}
+	return 0
+}
+
+func (x *LevelUpEvent) GetTotalLevel() int32 {
+	if x != nil {
+		return x.TotalLevel
+	}
+	return 0
+}
+
+func (x *LevelUpEvent) GetCombatLevel() int32 {
+	if x != nil {
+		return x.CombatLevel
+	}
+	return 0
+}
+
+func (x *LevelUpEvent) GetPlayedTicks() int64 {
+	if x != nil {
+		return x.PlayedTicks
+	}
+	return 0
+}
+
+func (x *LevelUpEvent) GetByCommand() bool {
+	if x != nil {
+		return x.ByCommand
+	}
+	return false
+}
+
+func (x *LevelUpEvent) GetCoord() int32 {
+	if x != nil {
+		return x.Coord
+	}
+	return 0
+}
+
 var File_events_v1_world_proto protoreflect.FileDescriptor
 
 const file_events_v1_world_proto_rawDesc = "" +
 	"\n" +
-	"\x15events/v1/world.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb0\x06\n" +
+	"\x15events/v1/world.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa4\a\n" +
 	"\rWorldEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -1012,7 +1273,11 @@ const file_events_v1_world_proto_rawDesc = "" +
 	"\n" +
 	"door_state\x18j \x01(\v2\x19.events.v1.DoorStateEventH\x00R\tdoorState\x12I\n" +
 	"\x0fpacket_received\x18k \x01(\v2\x1e.events.v1.PacketReceivedEventH\x00R\x0epacketReceived\x12@\n" +
-	"\fscript_error\x18l \x01(\v2\x1b.events.v1.ScriptErrorEventH\x00R\vscriptErrorB\t\n" +
+	"\fscript_error\x18l \x01(\v2\x1b.events.v1.ScriptErrorEventH\x00R\vscriptError\x12<\n" +
+	"\n" +
+	"experience\x18m \x01(\v2\x1a.events.v1.ExperienceEventH\x00R\n" +
+	"experience\x124\n" +
+	"\blevel_up\x18n \x01(\v2\x17.events.v1.LevelUpEventH\x00R\alevelUpB\t\n" +
 	"\apayload\"E\n" +
 	"\x11TilePositionEvent\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
@@ -1066,7 +1331,29 @@ const file_events_v1_world_proto_rawDesc = "" +
 	"\x13SUBJECT_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSUBJECT_PLAYER\x10\x01\x12\x0f\n" +
 	"\vSUBJECT_NPC\x10\x02\x12\x11\n" +
-	"\rSUBJECT_WORLD\x10\x03B&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
+	"\rSUBJECT_WORLD\x10\x03\"\xcc\x01\n" +
+	"\x0fExperienceEvent\x12\x14\n" +
+	"\x05skill\x18\x01 \x01(\tR\x05skill\x12\x16\n" +
+	"\x06gained\x18\x02 \x01(\x03R\x06gained\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\x05R\x05total\x12\x14\n" +
+	"\x05level\x18\x04 \x01(\x05R\x05level\x12\x12\n" +
+	"\x04rate\x18\x05 \x01(\x05R\x04rate\x12\x16\n" +
+	"\x06script\x18\x06 \x01(\tR\x06script\x12\x1d\n" +
+	"\n" +
+	"by_command\x18\a \x01(\bR\tbyCommand\x12\x14\n" +
+	"\x05coord\x18\b \x01(\x05R\x05coord\"\xfa\x01\n" +
+	"\fLevelUpEvent\x12\x14\n" +
+	"\x05skill\x18\x01 \x01(\tR\x05skill\x12\x1d\n" +
+	"\n" +
+	"from_level\x18\x02 \x01(\x05R\tfromLevel\x12\x19\n" +
+	"\bto_level\x18\x03 \x01(\x05R\atoLevel\x12\x1f\n" +
+	"\vtotal_level\x18\x04 \x01(\x05R\n" +
+	"totalLevel\x12!\n" +
+	"\fcombat_level\x18\x05 \x01(\x05R\vcombatLevel\x12!\n" +
+	"\fplayed_ticks\x18\x06 \x01(\x03R\vplayedTicks\x12\x1d\n" +
+	"\n" +
+	"by_command\x18\a \x01(\bR\tbyCommand\x12\x14\n" +
+	"\x05coord\x18\b \x01(\x05R\x05coordB&Z$github.com/zsrv/goscape/pkg/eventspbb\x06proto3"
 
 var (
 	file_events_v1_world_proto_rawDescOnce sync.Once
@@ -1081,7 +1368,7 @@ func file_events_v1_world_proto_rawDescGZIP() []byte {
 }
 
 var file_events_v1_world_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_events_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_events_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_events_v1_world_proto_goTypes = []any{
 	(ScriptErrorEvent_Subject)(0), // 0: events.v1.ScriptErrorEvent.Subject
 	(*WorldEnvelope)(nil),         // 1: events.v1.WorldEnvelope
@@ -1094,10 +1381,12 @@ var file_events_v1_world_proto_goTypes = []any{
 	(*DoorStateEvent)(nil),        // 8: events.v1.DoorStateEvent
 	(*PacketReceivedEvent)(nil),   // 9: events.v1.PacketReceivedEvent
 	(*ScriptErrorEvent)(nil),      // 10: events.v1.ScriptErrorEvent
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*ExperienceEvent)(nil),       // 11: events.v1.ExperienceEvent
+	(*LevelUpEvent)(nil),          // 12: events.v1.LevelUpEvent
+	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
 }
 var file_events_v1_world_proto_depIdxs = []int32{
-	11, // 0: events.v1.WorldEnvelope.ts:type_name -> google.protobuf.Timestamp
+	13, // 0: events.v1.WorldEnvelope.ts:type_name -> google.protobuf.Timestamp
 	2,  // 1: events.v1.WorldEnvelope.tile_position:type_name -> events.v1.TilePositionEvent
 	3,  // 2: events.v1.WorldEnvelope.combat:type_name -> events.v1.CombatEvent
 	4,  // 3: events.v1.WorldEnvelope.interaction:type_name -> events.v1.InteractionEvent
@@ -1107,12 +1396,14 @@ var file_events_v1_world_proto_depIdxs = []int32{
 	8,  // 7: events.v1.WorldEnvelope.door_state:type_name -> events.v1.DoorStateEvent
 	9,  // 8: events.v1.WorldEnvelope.packet_received:type_name -> events.v1.PacketReceivedEvent
 	10, // 9: events.v1.WorldEnvelope.script_error:type_name -> events.v1.ScriptErrorEvent
-	0,  // 10: events.v1.ScriptErrorEvent.subject:type_name -> events.v1.ScriptErrorEvent.Subject
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 10: events.v1.WorldEnvelope.experience:type_name -> events.v1.ExperienceEvent
+	12, // 11: events.v1.WorldEnvelope.level_up:type_name -> events.v1.LevelUpEvent
+	0,  // 12: events.v1.ScriptErrorEvent.subject:type_name -> events.v1.ScriptErrorEvent.Subject
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_world_proto_init() }
@@ -1130,6 +1421,8 @@ func file_events_v1_world_proto_init() {
 		(*WorldEnvelope_DoorState)(nil),
 		(*WorldEnvelope_PacketReceived)(nil),
 		(*WorldEnvelope_ScriptError)(nil),
+		(*WorldEnvelope_Experience)(nil),
+		(*WorldEnvelope_LevelUp)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1137,7 +1430,7 @@ func file_events_v1_world_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_world_proto_rawDesc), len(file_events_v1_world_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
