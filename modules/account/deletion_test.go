@@ -162,6 +162,21 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	exec(`INSERT INTO friendlist (profile, account_id, friend_account_id) VALUES ('main', ?, ?)`, theirs, mine)
 	exec(`INSERT INTO ignorelist (profile, account_id, value) VALUES ('main', ?, 'someone')`, mine)
 
+	// Their part in the developer portal (modules/developer): a team of
+	// their own, and what they made in one that has others in it.
+	exec(`INSERT INTO developer_team (id, public_id, name, personal_account_id, created_at) VALUES (7001, 't1', 'Personal', ?, ?)`, id, now)
+	exec(`INSERT INTO developer_team (id, public_id, name, created_at) VALUES (7002, 't2', 'Shared', ?)`, now)
+	for i, m := range []struct{ team, account int64 }{{7001, id}, {7002, id}, {7002, other}} {
+		exec(`INSERT INTO developer_member (public_id, team_id, account_id, role, joined_at) VALUES (?, ?, ?, 'lead', ?)`, fmt.Sprintf("m%d", i), m.team, m.account, now)
+	}
+	for i, team := range []int64{7001, 7002} {
+		app, client := 8001+int64(i), fmt.Sprintf("client-%d", i)
+		exec(`INSERT INTO developer_app (id, public_id, team_id, name, description, created_by, created_at) VALUES (?, ?, ?, ?, 'x', ?, ?)`, app, fmt.Sprintf("a%d", i), team, fmt.Sprintf("app %d", i), id, now)
+		exec(`INSERT INTO developer_client (client_id, app_id, environment) VALUES (?, ?, 'test')`, client, app)
+		exec(`INSERT INTO developer_secret (public_id, client_id, slot, secret_hash, hint, created_by, created_at) VALUES (?, ?, 1, ?, 'x', ?, ?)`, client, client, client, id, now)
+	}
+	exec(`INSERT INTO developer_invitation (public_id, team_id, token_hash, role, created_by, created_at, expires_at) VALUES ('i1', 7002, 'i1', 'lead', ?, ?, ?)`, id, now, now)
+
 	// Asked for with the wrong password, nothing happens.
 	resp := postForm(t, client, srv.URL+"/settings/delete", deletionForm(raw, url.Values{"current": {"wrong-one"}}))
 	if body := readBody(t, resp); !strings.Contains(body, currentPasswordWrongMsg) {
@@ -232,6 +247,21 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		// audit log's entries about the account keep saying which one.
 		if strings.HasPrefix(v, "portal_") && strings.Contains(v, "account_id=") && strings.HasSuffix(v, fmt.Sprintf("account_id=%d", id)) {
 			t.Errorf("a row of the deleted account: %s", v)
+		}
+		if strings.HasPrefix(v, "developer_") {
+			for _, col := range []string{"account_id", "created_by"} {
+				if strings.HasSuffix(v, fmt.Sprintf("%s=%d", col, id)) {
+					t.Errorf("a row of the deleted account: %s", v)
+				}
+			}
+		}
+	}
+	// The team with others in it keeps its software; the one of their own
+	// is gone with everything in it.
+	for _, table := range []string{"developer_team", "developer_member", "developer_app", "developer_client", "developer_secret"} {
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s: %d rows, want the one of the team that stays (%v)", table, n, err)
 		}
 	}
 	for _, table := range []string{"session", "account_login", "hiscore", "hiscore_large"} {

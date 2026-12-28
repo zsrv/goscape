@@ -93,7 +93,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer
 
 #############
 # Variables #
@@ -202,6 +202,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-admin-pprof
 	$(MAKE) helm-test-production
 	$(MAKE) helm-test-website
+	$(MAKE) helm-test-developer
 
 # The profiler shows what the process holds in memory, so it is opt-in: a
 # default render must not turn it on, the value must reach the config when it
@@ -413,6 +414,40 @@ helm-test-website: ## render the website variants, including the guard rails
 	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
 		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
 		$(WEBSITE_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
+
+# The developer portal is no use without the account portal's login, so the
+# chart insists on everything that takes.
+helm-test-developer: DEVELOPER_ON := --set goscape.developer.enabled=true \
+		--set goscape.developer.publicUrl=https://developers.example.test
+helm-test-developer: PORTAL_ON := --set goscape.account.enabled=true \
+		--set goscape.account.publicUrl=https://account.example.test \
+		--set goscape.account.cookieDomain=example.test
+helm-test-developer: ## render the developer portal variants, including the guard rails
+	@set -e; \
+	T="helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml"; \
+	echo "  alone beside the portal, and with the website: both are named to it"; \
+	$$T $(DEVELOPER_ON) $(PORTAL_ON) | grep -A1 'origins:' | grep -q 'https://developers.example.test'; \
+	$$T $(DEVELOPER_ON) $(PORTAL_ON) | grep -q 'cookie_domain: example.test'; \
+	$$T $(DEVELOPER_ON) $(PORTAL_ON) | grep -q 'public_url: https://developers.example.test'; \
+	$$T $(DEVELOPER_ON) $(PORTAL_ON) --set goscape.website.enabled=true --set goscape.website.publicUrl=https://www.example.test \
+		| grep -A2 'origins:' | grep -c 'https://\(www\|developers\).example.test' | grep -qx 2; \
+	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
+		$(DEVELOPER_ON) $(PORTAL_ON) --set networkPolicy.enabled=true --set developerIngress.enabled=true \
+		--set developerIngress.hosts[0].host=developers.example.test \
+		--set developerIngress.hosts[0].paths[0].path=/ \
+		--set developerIngress.hosts[0].paths[0].pathType=Prefix \
+		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8085$$' | grep -qx 4; \
+	echo "  default render has no developer portal"; \
+	if $$T | grep -q 'developer'; then echo "    FAIL: the default render mentions the developer portal"; exit 1; fi; \
+	echo "  guards: public URL, account portal, cookie domain, World mode, Ingress"; \
+	if $$T $(PORTAL_ON) --set goscape.developer.enabled=true >/dev/null 2>&1; then echo "    FAIL: no publicUrl"; exit 1; fi; \
+	if $$T $(DEVELOPER_ON) >/dev/null 2>&1; then echo "    FAIL: no account portal"; exit 1; fi; \
+	if $$T $(DEVELOPER_ON) $(PORTAL_ON) --set goscape.account.cookieDomain= >/dev/null 2>&1; then echo "    FAIL: no cookieDomain"; exit 1; fi; \
+	if $$T $(PORTAL_ON) --set developerIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the developer portal"; exit 1; fi; \
+	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
+		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
+		$(DEVELOPER_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
 
 #############
 # Releasing #

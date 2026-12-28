@@ -127,7 +127,7 @@ func TestSetupModuleManager_CommonIsInvisible(t *testing.T) {
 // Database (task 3, database module) is the migration anchor and sits
 // between Common and every DB-using module: Friends:{Common,Database},
 // Login:{Common,Database}, Account:{Common,Database},
-// Hiscore:{Common,Database}, Website:{Common,Database}. Telemetry is the emitter anchor — every
+// Hiscore:{Common,Database}, Website:{Common,Database}, Developer:{Common,Database}. Telemetry is the emitter anchor — every
 // module that emits events (login, world) depends on it so the Emitter is
 // registered before the first emit call; PacketCapture sits between it and
 // world, which takes its Tapper at init time.
@@ -149,9 +149,10 @@ func TestSetupModuleManager_DAGTopology(t *testing.T) {
 		Account:       {"common", Database},
 		Hiscore:       {"common", Database},
 		Website:       {"common", Database},
+		Developer:     {"common", Database},
 		Telemetry:     {"common"},
 		PacketCapture: {"common", Telemetry},
-		SingleBinary:  {OnDemand, Friends, Login, World, Account, Hiscore, Website},
+		SingleBinary:  {OnDemand, Friends, Login, World, Account, Hiscore, Website, Developer},
 	}
 	for mod, expected := range want {
 		got := g.deps[mod]

@@ -74,4 +74,10 @@ spec:
         - port: {{ .Values.goscape.ports.websiteHTTP }}
           protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.developer.enabled }}
+    # Developer portal, likewise.
+    - ports:
+        - port: {{ .Values.goscape.ports.developerHTTP }}
+          protocol: TCP
+    {{- end }}
 {{- end }}
