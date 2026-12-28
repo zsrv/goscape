@@ -139,14 +139,7 @@ func (a *api) handleStream(w http.ResponseWriter, r *http.Request, c caller) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	rc := http.NewResponseController(w)
-	// The server's own would end the stream: Go takes the time that a request
-	// may take to be read for the time that the other side may be silent.
-	if err := rc.SetReadDeadline(time.Time{}); err != nil {
-		a.internal(w, "prepare stream", err)
-		return
-	}
-	s := &stream{w: w, rc: rc, filter: f, after: after}
+	s := &stream{w: w, rc: http.NewResponseController(w), filter: f, after: after}
 	// Not all of them at the same moment after a restart.
 	s.line("retry: ", strconv.Itoa(3000+rand.IntN(4000)))
 	for from != "" {
