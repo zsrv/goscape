@@ -73,7 +73,7 @@ func TestAppToken(t *testing.T) {
 
 	a := askToken(t, srv.URL, "app-test", "secret-test", grant)
 	raw, _ := a.body["access_token"].(string)
-	if a.status != 200 || raw == "" || a.body["token_type"] != "Bearer" || a.body["expires_in"] != 3600.0 || a.body["scope"] != apiaccess.HiscoresRead || a.header.Get("Cache-Control") != "no-store" {
+	if a.status != 200 || raw == "" || a.body["token_type"] != "Bearer" || a.body["expires_in"] != 3600.0 || a.body["scope"] != apiaccess.FeedRead+" "+apiaccess.HiscoresRead || a.header.Get("Cache-Control") != "no-store" {
 		t.Errorf("%d %v %v", a.status, a.header, a.body)
 	}
 	if a := askToken(t, srv.URL, "", "", body); a.status != 200 || a.body["access_token"] == raw {

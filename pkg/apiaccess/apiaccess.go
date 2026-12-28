@@ -50,9 +50,11 @@ func (e Environment) Title() string {
 const (
 	// HiscoresRead is the hiscores API, all of it.
 	HiscoresRead = "hiscores:read"
+	// FeedRead is the event feed, all of it.
+	FeedRead = "feed:read"
 )
 
-var permissions = []string{HiscoresRead}
+var permissions = []string{FeedRead, HiscoresRead}
 
 // Known is whether there is such a permission.
 func Known(permission string) bool { return slices.Contains(permissions, permission) }
