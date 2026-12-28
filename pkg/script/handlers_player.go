@@ -651,7 +651,7 @@ func handleStatHeal(s *ScriptState) error {
 }
 
 // handleStatAdvance implements STAT_ADVANCE. TS pops (stat, xp); stack
-// top is xp. Forwards to Self.AddXP with allowMulti=true, mirroring TS
+// top is xp. Forwards to Self.AwardXP, TS addXp with allowMulti=true, mirroring TS
 // PlayerOps.ts:765 (`state.activePlayer.addXp(stat, xp)` — addXp's
 // allowMulti defaults to true), so the node_xp_rate multiplier is applied
 // (M7).
@@ -683,7 +683,7 @@ func handleStatAdvance(s *ScriptState) error {
 	if xp < 0 {
 		return throwf("Invalid xp parameter for addXp call: Stat was: %d, Exp was: %d", id, xp)
 	}
-	s.activePlayer().AddXP(id, xp, true)
+	s.activePlayer().AwardXP(id, xp, s)
 	return nil
 }
 

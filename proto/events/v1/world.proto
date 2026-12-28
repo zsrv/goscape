@@ -35,6 +35,8 @@ message WorldEnvelope {
     DoorStateEvent door_state = 106;
     PacketReceivedEvent packet_received = 107;
     ScriptErrorEvent script_error = 108;
+    ExperienceEvent experience = 109;
+    LevelUpEvent level_up = 110;
   }
 }
 
@@ -142,4 +144,55 @@ message ScriptErrorEvent {
   int32 npc_type = 10;
   // tick is the world's cycle counter when the error was raised.
   int64 tick = 11;
+}
+
+// ExperienceEvent is a change of a player's experience in one skill: what they
+// were awarded, what it made their total, and the script that awarded it.
+//
+// Experience is counted in tenths of a point, as the game stores it: 250 is 25
+// points on the player's screen. Adding up gained for a skill gives the change
+// of its total; an award that changes nothing (the total is at its cap) leaves
+// no event.
+message ExperienceEvent {
+  // skill is the skill's name as scripts spell it: attack, runecraft.
+  string skill = 1;
+  // gained is the change of the total, after the world's multiplier (rate) and
+  // the cap. It is below zero only when a staff command lowered the total.
+  int64 gained = 2;
+  // total is the experience in the skill after the change.
+  int32 total = 3;
+  // level is the skill's level after the change, without boosts or drains.
+  int32 level = 4;
+  // rate is the multiplier the world applied (world.node_xp_rate), so that
+  // worlds with different ones can be compared; 1 where none is applied.
+  int32 rate = 5;
+  // script is the script the run began with, for example the trigger of the
+  // tree that was cut or of the creature that was fought. For a staff command
+  // of the server itself it is the command: ::setstat.
+  string script = 6;
+  // by_command is true when staff made the change with a command, a script's
+  // or the server's: nobody earned it by playing.
+  bool by_command = 7;
+  // coord is coordgrid.PackCoord(level, x, z) of the player.
+  int32 coord = 8;
+}
+
+// LevelUpEvent is a player's level in one skill going up, by however many
+// levels at once. It follows the ExperienceEvent of the change that caused it.
+message LevelUpEvent {
+  // skill is the skill's name as scripts spell it: attack, runecraft.
+  string skill = 1;
+  int32 from_level = 2;
+  int32 to_level = 3;
+  // total_level is the sum of the levels of all skills, and combat_level the
+  // combat level, both after the change.
+  int32 total_level = 4;
+  int32 combat_level = 5;
+  // played_ticks is how long the character has been played in all, in game
+  // ticks of 0.6 seconds.
+  int64 played_ticks = 6;
+  // by_command is true when staff made the change with a command.
+  bool by_command = 7;
+  // coord is coordgrid.PackCoord(level, x, z) of the player.
+  int32 coord = 8;
 }

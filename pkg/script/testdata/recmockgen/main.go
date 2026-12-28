@@ -35,6 +35,12 @@ var wrappers = []struct{ iface, wrapper, mock string }{
 	{"LocOps", "recLocOps", "fakeLocOps"},
 }
 
+// loggedAs names the methods that are goscape's own variants of one the
+// reference has, and which: a vector knows only the reference's.
+var loggedAs = map[string]string{
+	"AddObjOnDeath": "AddObj",
+}
+
 func main() {
 	dir := "pkg/script"
 	fset := token.NewFileSet()
@@ -136,7 +142,14 @@ func main() {
 			for _, a := range args {
 				logArgs = append(logArgs, strings.TrimSuffix(a, "..."))
 			}
-			fmt.Fprintf(&body, "\nfunc (r *%s) %s(%s)%s {\n", w.wrapper, m.Names[0].Name, strings.Join(params, ", "), res)
+			name := m.Names[0].Name
+			if same := loggedAs[name]; same != "" {
+				fmt.Fprintf(&body, "\n// %s is logged as the %s it is in Engine-TS.", name, same)
+				fmt.Fprintf(&body, "\nfunc (r *%s) %s(%s)%s {\n", w.wrapper, name, strings.Join(params, ", "), res)
+				fmt.Fprintf(&body, "\treturn r.%s(%s)\n}\n", same, strings.Join(args, ", "))
+				continue
+			}
+			fmt.Fprintf(&body, "\nfunc (r *%s) %s(%s)%s {\n", w.wrapper, name, strings.Join(params, ", "), res)
 			fmt.Fprintf(&body, "\tr.rec.call(r.label, %q, %t", m.Names[0].Name, len(results) > 0)
 			for _, a := range logArgs {
 				fmt.Fprintf(&body, ", %s", a)
