@@ -1,0 +1,117 @@
+# The developer portal
+
+`developer` is the site on which people register the software they write for your
+server's APIs. It is a **goscape extension** with no equivalent in upstream
+Engine-TS. People log in with the account they play with, at the
+[account portal](accounts.md); there is no separate developer account.
+
+!!! note "The APIs do not ask for credentials yet"
+    People can register their software here and set up its credentials. The
+    [Hiscores API](hiscores-api.md) stays open to everybody as before, and
+    nothing checks a credential. The portal's pages say the same.
+
+## Enabling it
+
+It needs the account portal, and a host name of its own under the same domain:
+
+```yaml
+account:
+  enable: true
+  public_url: https://account.example.com
+  website:
+    origins: ["https://developers.example.com"]   # the developer portal's public_url
+  session:
+    cookie_domain: example.com                    # the domain both are under
+
+developer:
+  enable: true
+  public_url: https://developers.example.com
+  http_listen_address: 127.0.0.1
+  http_listen_port: 8085
+  portal:
+    url: https://account.example.com              # the account portal's public_url
+    internal_url: http://127.0.0.1:8081           # optional: how this process reaches it
+```
+
+If you also run [the game's website](website.md), name both in `origins`. A
+process that runs the account portal and the developer portal says in the log at
+startup when one of these settings is missing.
+
+It reads and writes the central database (the `database:` block shared with
+`login`), so with the SQLite backend it has to run where that file is. It is
+meant to face the internet, behind a reverse proxy that terminates TLS; list that
+proxy in `developer.trusted_proxies`, as for
+[the website](website.md#enabling-it).
+
+When the account portal does not answer, nobody can use the developer portal: it
+answers `503` until it does.
+
+## Who can use it
+
+Anybody with an account that has
+
+- a **verified email address**, and
+- **two-factor login with an authenticator app**. A code by mail is not enough
+  here, as it is not for staff characters
+  ([why](accounts.md#two-factor-login)).
+
+Whoever lacks one of them is told which, with a link to where to set it up.
+
+## Teams
+
+Teams own the apps. Everybody has a **personal team**, for apps they look after
+alone. To work with others, somebody creates a team and invites them.
+
+| Role | Can |
+|---|---|
+| Member | See the team, register and edit its apps, create and delete their secrets, leave. |
+| Lead | That, and invite and remove people, change roles, rename the team, delete apps and the team. |
+
+- An **invitation is a link** that lets one person in, and is good for seven days.
+  The portal mails nobody: the lead sends the link. It asks the person before they
+  join, and tells them under which name the team will see them.
+- People are shown by the [name they picked](accounts.md) for use outside the
+  game, or as "No name picked". Nobody sees an email address.
+- A team always has a lead: the last one cannot leave or step down.
+- When a lead stops being one, the invitations they made stop working.
+- **Whoever leaves a team may still know the secrets of its apps.** Replace those
+  they had.
+
+## Apps and their credentials
+
+An app has a **client ID** for testing and another for production, and up to
+**two secrets** for each. Two is what it takes to change a secret without
+stopping the software: create the second, switch over to it, delete the first.
+
+A secret is shown once, when it is created. The database keeps a hash of it and
+its last four characters, by which people tell two of them apart.
+
+## Limits
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `developer.limits.teams_per_person` | `5` | Teams one person can lead before they can create no more. The personal team does not count. |
+| `developer.limits.apps_per_team` | `10` | Apps one team can have. |
+| `developer.limits.members_per_team` | `25` | People one team can have, open invitations included. |
+| `developer.request_limit` | `120` | Pages one address may ask for in a minute; `0` for no limit. |
+
+Lowering one takes nothing away from a team that has more already.
+
+## What is on record
+
+Everything done here is in the account portal's audit log, with who did it:
+actions that begin with `developer.`, about `developer_team:<id>` or
+`developer_app:<id>`. A secret is named by its id there, never by itself.
+
+## When an account is deleted
+
+The personal team is deleted with its owner's account, and its apps with it. In a
+team with others the apps stay, without the name of whoever made them. If that
+leaves the team without a lead, the person who has been in it longest becomes one,
+within an hour. A team with nobody left is deleted.
+
+## On Kubernetes
+
+`goscape.developer.enabled=true` and `goscape.developer.publicUrl`, on a release
+that runs the account portal. See the bullet in
+[Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

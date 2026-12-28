@@ -23,6 +23,7 @@ file). The selectable targets are:
 | `account` | Player portal (SSR web app) + AccountService gRPC only |
 | `hiscore` | HTTP hiscores API only |
 | `website` | The game's website only (news, hiscores, players online) |
+| `developer` | The developer portal only (people register the software they write for the APIs) |
 | `all` | All of the above (this is the default) |
 
 Running `all` in one process gives you a self-contained server that needs no
@@ -47,6 +48,7 @@ graph TD
     all --> account
     all --> hiscore
     all --> website
+    all --> developer
 
     ondemand[ondemand] --> world
     ondemand --> common
@@ -69,6 +71,9 @@ graph TD
 
     website[website] --> database
     website --> common
+
+    developer[developer] --> database
+    developer --> common
 
     database[database] --> common
 
@@ -138,22 +143,25 @@ from built-in defaults. Every port and bind address is configurable.
 | Game world | `world` | TCP | 43594 |
 | Hiscores API | `hiscore` | HTTP | 8082 |
 
-The `account` and `website` modules are part of the `all` target but ship
-**disabled** (their `enable` defaults to `false`), so they are not in the bundled
-example and add no listener until you turn them on. When enabled they open three:
+The `account`, `website` and `developer` modules are part of the `all` target but
+ship **disabled** (their `enable` defaults to `false`), so they are not in the
+bundled example and add no listener until you turn them on. When enabled they open
+four:
 
 | Listener | Module | Protocol | Default port |
 |----------|--------|----------|--------------|
 | Player portal | `account` | HTTP | 8081 |
 | AccountService | `account` | gRPC | 2006 |
 | The game's website | `website` | HTTP | 8084 |
+| Developer portal | `developer` | HTTP | 8085 |
 
 All are safe to enable alongside everything else: `2006` was chosen so the account
 module does not collide with the friends server on `2005`. What the account module
 does, how game logins are routed through it and how a website shares its login are
 in [Accounts and the portal](accounts.md); the website is described in
-[The game's website](website.md), and logging in to a forum or a wiki with the
-same account in [Logging in to other software](single-sign-on.md).
+[The game's website](website.md), the developer portal in
+[The developer portal](developer-portal.md), and logging in to a forum or a wiki
+with the same account in [Logging in to other software](single-sign-on.md).
 
 The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a

@@ -15,9 +15,9 @@ Two choices shape every layout:
   the modules, the [dependency graph](index.md#module-dependency-graph), and the
   [network listeners](index.md#network-surfaces-and-ports) they expose.
 - **Which database backend the central database uses.** `login`, `friends`,
-  `account`, `hiscore` and `website` are the modules that use the central database
-  (`hiscore` and `website` only read it, and `account` and `website` run only when
-  you enable them); `sqlite` keeps it in
+  `account`, `hiscore`, `website` and `developer` are the modules that use the
+  central database (`hiscore` and `website` only read it, and `account`, `website`
+  and `developer` run only when you enable them); `sqlite` keeps it in
   a local file, while `postgres` makes it a network service. See
   [Configuration](configuration.md#choosing-a-database-backend) for the
   `database:` section.
@@ -255,8 +255,8 @@ layouts for Kubernetes. You install it **once per role**, choosing the role with
 | `Management` | StatefulSet | login + friends + hiscore | PVC |
 | `World` | Deployment | ondemand + world (dials Management) | none |
 
-The `account` and `website` modules ride on the two stateful modes but are off
-unless you turn them on — see the two bullets below.
+The `account`, `website` and `developer` modules ride on the two stateful modes but
+are off unless you turn them on — see the bullets below.
 
 The chart renders `world.node_production: true` (`goscape.node.production`),
 unlike the server's own default; set it to `false` only for a development
@@ -327,6 +327,11 @@ operators:
   items go in `goscape.website.news` (file name to Markdown) or in a ConfigMap of
   your own named by `goscape.website.existingNewsConfigMap`; changing them does
   not restart the pod. See [The game's website](website.md).
+- **So is the developer portal.** Set `goscape.developer.enabled=true` with
+  `goscape.developer.publicUrl` on a release that runs the account portal, which
+  it needs, and `goscape.account.cookieDomain` as for the website;
+  `developerIngress` publishes it on its own host name. See
+  [The developer portal](developer-portal.md).
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with

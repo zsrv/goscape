@@ -182,8 +182,9 @@ An owner can have the website ask for a code as well as the password, under
   guessed or reused password is. It does nothing against somebody who reads the
   mailbox, because the mailbox also resets the password.
 
-Where this page says two-factor login is **required** — for staff characters, and
-for admins with `account.two_factor.admin_required` — it means the app.
+Where two-factor login is **required** — for staff characters, for admins with
+`account.two_factor.admin_required`, and for the
+[developer portal](developer-portal.md) — it means the app.
 
 ### Mail about the account
 
@@ -297,8 +298,9 @@ the account is logged in to.
 
 The game website does not log anybody in. The portal keeps the login pages and
 the session, and the website asks the portal whose session the browser has.
-goscape has [a website of its own](website.md) that does this; what follows is
-for any other.
+goscape has [a website of its own](website.md) and a
+[developer portal](developer-portal.md) that do this; what follows is for any
+other.
 
 ```yaml
 account:
@@ -328,7 +330,8 @@ account:
     {
       "authenticated": true,
       "account": {"id": 42, "email": "someone@example.com", "emailVerified": true,
-                  "displayName": "Some Name", "twoFactor": false, "admin": false,
+                  "displayName": "Some Name", "twoFactor": false,
+                  "twoFactorMethod": "None", "admin": false,
                   "createdAt": "2026-12-23T10:00:00Z"},
       "characters": [{"id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "some_name",
                       "createdAt": "2026-12-23T10:05:00Z"}],
@@ -342,7 +345,8 @@ account:
     which. `account.id` is the stable identifier of the person — an email
     address can change, the id does not, so key stored data on it.
     `displayName` is the name to show: that of the character the owner picked,
-    or empty until they have picked one. It can change too. `admin`
+    or empty until they have picked one. It can change too. `twoFactorMethod`
+    is `None`, `App` or `Mail`: ask for `App` where a second factor matters. `admin`
     means the portal's admin group and says nothing about staff rights in the
     game, which belong to a character. A character's `id` is the one the
     [hiscores API](hiscores-api.md#how-players-are-named) gives it: it is the
@@ -418,6 +422,7 @@ in.
 | The email address, the password, the two-factor secret, linked identities, website logins, known and approved networks | The characters' **names**, so that nobody else is given them |
 | The characters' save files, in every profile, and their hiscores, friend and ignore lists and login history | **Bans and mutes** on the characters |
 | The details of the audit log's rows about the account | Those rows themselves, without details, until `retention.audit_log` |
+| Their personal team in the [developer portal](developer-portal.md#when-an-account-is-deleted), with its apps | Apps of teams that have others in them, without the owner's name |
 | | Each character's public id, the one the hiscores API named it by. It says nothing about the owner, and nobody else is given it. |
 | | A **hash** of a linked Discord account, so that it cannot vouch for another account here. An admin can release it. |
 

@@ -91,6 +91,8 @@ with an email address and create your characters. On such a server:
   *Settings* is where you pick which. The operator may let you log in to a forum
   or a wiki with the same account; it shows that name there, and is never given
   your password.
+- If you **write software** for the game's APIs, the operator may run a developer
+  portal on which you register it, with the same account.
 - Pick a password nobody would guess: common words, runs like `qwerty123`, and
   your own address or character names are refused. Two or three short unrelated
   words are easy to remember and make a good one.

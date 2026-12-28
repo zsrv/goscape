@@ -12,6 +12,10 @@ Hiscore data is written by the `login` module on every player logout. This
 module never writes; it only reads the central database's hiscore tables and
 renders them as JSON.
 
+Anybody may call it, without registering. The
+[developer portal](developer-portal.md) lets people register the software they write
+for it, but this API asks for no credentials yet.
+
 Visibility is filtered **twice**:
 
 - **At write time** — `login` skips accounts with a staff level above 1 and

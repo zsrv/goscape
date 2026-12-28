@@ -47,9 +47,9 @@ separate database server) are required** to run it.
 ## What the bundled preset starts
 
 The bundled file sets `target: all`, so a single process runs the whole game
-server. (`all` also covers the `account` and `website` modules, but the portal and
-the website stay off: their `enable` key defaults to `false` and the bundled file
-does not set it.)
+server. (`all` also covers the `account`, `website` and `developer` modules, but
+those stay off: their `enable` key defaults to `false` and the bundled file does not
+set it.)
 It opens the following network listeners:
 
 | Port | Module | Protocol | What it is for |
