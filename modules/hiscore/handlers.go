@@ -62,7 +62,7 @@ type api struct {
 	sourceIPs *middleware.SourceIPExtractor
 	limiter   *backstop       // for callers without a token
 	gate      *apiaccess.Gate // for registered software
-	metrics   *metrics        // nil when nothing is measured
+	metrics   *apiaccess.Metrics
 	now       func() time.Time
 	log       *slog.Logger
 }
@@ -77,7 +77,7 @@ func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hiscore: source IP extractor: %w", err)
 	}
-	m, err := newMetrics(cfg.Meter)
+	m, err := apiaccess.NewMetrics(cfg.Meter, "hiscores")
 	if err != nil {
 		return nil, fmt.Errorf("hiscore: metrics: %w", err)
 	}
@@ -164,7 +164,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 		token, registered := apiaccess.Bearer(r)
 		if !registered {
 			ok := a.limiter.allow(c.limiterKey(), a.now())
-			a.metrics.request(r.Context(), a.env, false, ok)
+			a.metrics.Request(r.Context(), a.env, false, ok)
 			if !ok {
 				a.log.Warn("hiscore: rate limited", callerAttrs(c)...)
 				w.Header().Set("Retry-After", "60")
@@ -179,7 +179,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 			return a.limiter.allow(c.addressKey(), a.now())
 		})
 		if refusal, ok := errors.AsType[*apiaccess.Refusal](err); ok {
-			a.metrics.request(r.Context(), a.env, true, false)
+			a.metrics.Request(r.Context(), a.env, true, false)
 			a.log.Debug("hiscore: app refused", append(callerAttrs(c), slog.String("code", refusal.Code))...)
 			if err := refusal.Write(w); err != nil {
 				a.log.Debug("hiscore: writing error response", slog.Any("err", err))
@@ -190,7 +190,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 			a.internal(w, r, "admit app", err)
 			return
 		}
-		a.metrics.request(r.Context(), a.env, true, true)
+		a.metrics.Request(r.Context(), a.env, true, true)
 		h(w, r.WithContext(context.WithValue(r.Context(), appKey{}, app)))
 	}
 }
