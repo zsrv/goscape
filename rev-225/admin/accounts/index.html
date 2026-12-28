@@ -3142,9 +3142,9 @@ for any other.</p>
 </span></code></pre></div>
 <ul>
 <li><strong>To send somebody to log in</strong>, link to
-  <code>https://account.example.com/login?return_to=https://www.example.com/somewhere</code>.
+  <code>https://account.example.com/login?returnTo=https://www.example.com/somewhere</code>.
   After a completed login — the second factor included — the portal sends the
-  browser back. <code>return_to</code> is honoured only for an address on one of
+  browser back. <code>returnTo</code> is honoured only for an address on one of
   <code>website.origins</code> (or a path on the portal itself); anything else lands on
   the portal's dashboard. A browser that is already logged in is sent straight
   back.</li>
@@ -3156,24 +3156,30 @@ for any other.</p>
 </span></code></pre></div>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nt">&quot;authenticated&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">&quot;account&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;email&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;someone@example.com&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;email_verified&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">              </span><span class="nt">&quot;display_name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Some Name&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;two_factor&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;admin&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">              </span><span class="nt">&quot;created_at&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2026-12-23T10:00:00Z&quot;</span><span class="p">},</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nt">&quot;characters&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;some_name&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;created_at&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2026-12-23T10:05:00Z&quot;</span><span class="p">}],</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="nt">&quot;csrf_token&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">  </span><span class="nt">&quot;urls&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;login&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;logout&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;register&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">           </span><span class="nt">&quot;dashboard&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;settings&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">}</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="p">}</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">&quot;account&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;email&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;someone@example.com&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;emailVerified&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">              </span><span class="nt">&quot;displayName&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Some Name&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;twoFactor&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;admin&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">              </span><span class="nt">&quot;createdAt&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2026-12-23T10:00:00Z&quot;</span><span class="p">},</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nt">&quot;characters&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;some_name&quot;</span><span class="p">,</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">                  </span><span class="nt">&quot;createdAt&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2026-12-23T10:05:00Z&quot;</span><span class="p">}],</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">  </span><span class="nt">&quot;csrfToken&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">  </span><span class="nt">&quot;urls&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;login&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;logout&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;register&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">           </span><span class="nt">&quot;dashboard&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;settings&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;…&quot;</span><span class="p">}</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>It answers <code>200</code> whether or not anybody is logged in; <code>authenticated</code> says
 which. <code>account.id</code> is the stable identifier of the person — an email
 address can change, the id does not, so key stored data on it.
-<code>display_name</code> is the name to show: that of the character the owner picked,
+<code>displayName</code> is the name to show: that of the character the owner picked,
 or empty until they have picked one. It can change too. <code>admin</code>
 means the portal's admin group and says nothing about staff rights in the
-game, which belong to a character.
+game, which belong to a character. A character's <code>id</code> is the one the
+<a href="../hiscores-api/#how-players-are-named">hiscores API</a> gives it: it is the
+character's for good, while the name may change.</p>
+<p>A portal that cannot read the session answers <code>500</code> with an error of the
+<a href="../hiscores-api/#errors">same shape</a> as the hiscores API's. Treat the person
+as not logged in for the moment.
 - <strong>To log out</strong>, post a form to <code>urls.logout</code> with the field <code>csrf</code> (the
-  reply's <code>csrf_token</code>) and, optionally, <code>return_to</code>.</p>
+  reply's <code>csrfToken</code>) and, optionally, <code>returnTo</code>.</p>
 </li>
 </ul>
 <p>The website's own server can ask the same question by passing on the <code>Cookie</code>
@@ -3193,7 +3199,7 @@ session cookie along with a request from another site. Software on
 number: <code>account.id</code> here is the subject (<code>sub</code>) there.</p>
 </div>
 <p>All three settings are off by default: with <code>website.origins</code> empty, only the
-portal's own pages can read the session and <code>return_to</code> can only point at the
+portal's own pages can read the session and <code>returnTo</code> can only point at the
 portal.</p>
 <h2 id="what-is-kept-and-for-how-long">What is kept, and for how long<a class="headerlink" href="#what-is-kept-and-for-how-long" title="Permanent link">&para;</a></h2>
 <p>The portal deletes what has run out when it starts and once an hour: website
@@ -3262,6 +3268,10 @@ in.</p>
 <tr>
 <td>The details of the audit log's rows about the account</td>
 <td>Those rows themselves, without details, until <code>retention.audit_log</code></td>
+</tr>
+<tr>
+<td></td>
+<td>Each character's public id, the one the hiscores API named it by. It says nothing about the owner, and nobody else is given it.</td>
 </tr>
 <tr>
 <td></td>
@@ -3404,7 +3414,7 @@ looks like one network to the guessing limit.</p>
 <tr>
 <td><code>account.website.origins</code></td>
 <td><code>[]</code></td>
-<td>Origins that may read the session and be a <code>return_to</code> target.</td>
+<td>Origins that may read the session and be a <code>returnTo</code> target.</td>
 </tr>
 <tr>
 <td><code>account.oidc.signing_keys</code> / <code>clients</code></td>
