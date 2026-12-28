@@ -42,6 +42,9 @@ type fakeLoginClient struct {
 	// goroutine winning the race.
 	playerLogoutFired chan struct{}
 
+	// reportFeed, when non-nil, answers ReportFeedEvents.
+	reportFeed func(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error
+
 	closed bool
 }
 
@@ -126,6 +129,13 @@ func (f *fakeLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMut
 	case f.playerMuteReqs <- req:
 	default:
 	}
+}
+
+func (f *fakeLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error {
+	if f.reportFeed == nil {
+		return nil
+	}
+	return f.reportFeed(ctx, req)
 }
 
 func (f *fakeLoginClient) Close() error {
