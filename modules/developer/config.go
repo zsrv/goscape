@@ -58,6 +58,7 @@ type LimitsConfig struct {
 // APIsConfig has a section for every API that goscape has.
 type APIsConfig struct {
 	Hiscores APIConfig `yaml:"hiscores"`
+	Feed     APIConfig `yaml:"feed"`
 }
 
 // APIConfig is how the portal offers one API. It has to be told: the API may
@@ -125,6 +126,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Limits.AppsPerTeam, "developer.apps-per-team", 10, "Apps one team can have.")
 	f.IntVar(&c.Limits.MembersPerTeam, "developer.members-per-team", 25, "People one team can have, open invitations included.")
 	c.APIs.Hiscores.registerFlags(f, "hiscores", approvalAutomatic, 600)
+	c.APIs.Feed.registerFlags(f, "feed", approvalReview, 60)
 	f.IntVar(&c.RequestLimit, "developer.request-limit", 120, "Requests one address may make in a minute. 0 switches the limit off.")
 }
 
@@ -157,7 +159,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("developer: limits.%s must be at least 1, got %d", l.name, l.value)
 		}
 	}
-	if err := c.APIs.Hiscores.validate("hiscores"); err != nil {
+	if err := errors.Join(c.APIs.Hiscores.validate("hiscores"), c.APIs.Feed.validate("feed")); err != nil {
 		return fmt.Errorf("developer: %w", err)
 	}
 	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
