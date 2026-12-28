@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/hiscore"
 )
 
@@ -14,25 +15,56 @@ func TestCatalogue(t *testing.T) {
 		t.Errorf("nothing offered: %v %v", apis, err)
 	}
 	cfg := testConfig(t).APIs
-	cfg.Hiscores.URL = "https://api.example.test/game"
+	cfg.Hiscores.URL, cfg.Feed.URL = "https://api.example.test/game", "https://feed.example.test"
 	apis, err := catalogue(cfg, "https://account.example.test/oidc/token")
-	if err != nil || len(apis) != 1 {
+	if err != nil || len(apis) != 2 {
 		t.Fatalf("%v %v", apis, err)
 	}
-	a := apis[0]
-	for _, want := range []string{`- url: "https://api.example.test/game"`, `- url: "https://api.example.test/game/test"`, `tokenUrl: "https://account.example.test/oidc/token"`} {
-		if !strings.Contains(string(a.Raw), want) {
-			t.Errorf("the document lacks %s", want)
+	for i, c := range []struct {
+		url, original string
+		automatic     bool
+		perMinute     int
+		operations    []string
+	}{
+		{cfg.Hiscores.URL, string(hiscore.OpenAPI()), true, 600, []string{"GET /v1/leaderboards/{skill}", "GET /v1/players/{player}", "GET /v1/skills"}},
+		{cfg.Feed.URL, string(feed.OpenAPI()), false, 60, []string{"GET /v1/events", "GET /v1/events/stream"}},
+	} {
+		a := apis[i]
+		for _, want := range []string{`- url: "` + c.url + `"`, `- url: "` + c.url + `/test"`, `tokenUrl: "https://account.example.test/oidc/token"`} {
+			if !strings.Contains(string(a.Raw), want) {
+				t.Errorf("the document of %s lacks %s", a.ID, want)
+			}
+		}
+		if strings.Contains(string(a.Raw), "localhost") || strings.Contains(c.original, "example.test") {
+			t.Errorf("an address in the document of %s is not this deployment's, or the original was written to", a.ID)
+		}
+		if a.Automatic != c.automatic || a.PerMinute != c.perMinute || a.Doc.Version == "" || !strings.Contains(string(a.Doc.About), "<h2>When to use it</h2>") {
+			t.Errorf("%+v", a)
+		}
+		if ops := operations(t, a); !slices.Equal(ops, c.operations) {
+			t.Errorf("operations %v, want %v", ops, c.operations)
+		}
+		if !slices.Contains(a.Doc.Codes, "RateLimited") {
+			t.Errorf("codes: %v", a.Doc.Codes)
 		}
 	}
-	if strings.Contains(string(a.Raw), "localhost") || strings.Contains(string(hiscore.OpenAPI()), "example.test") {
-		t.Error("an address in the document is not this deployment's, or the original was written to")
-	}
-	if !a.Automatic || a.PerMinute != 600 || a.Doc.Version == "" || !strings.Contains(string(a.Doc.About), "<h2>When to use it</h2>") {
-		t.Errorf("%+v", a)
-	}
 
-	// The reference has everything the document describes.
+	// Members keep their order, and null and numbers are what they were.
+	if ex := apis[0].Doc.Operations[1].Example; strings.Index(ex, `"player"`) > strings.Index(ex, `"profile"`) || !strings.Contains(ex, `"rank": null`) || !strings.Contains(ex, `"level": 1893`) {
+		t.Errorf("example: %s", ex)
+	}
+	if ex := apis[1].Doc.Operations[1].Example; !strings.Contains(ex, "\nid: 48214\ndata: {") {
+		t.Errorf("example of a stream: %s", ex)
+	}
+	if _, err := withAddresses([]byte("openapi: 3.0.3\n"), "a", "b", "c", "d"); err == nil {
+		t.Error("a document without the addresses to replace")
+	}
+}
+
+// operations lists what the reference has, and checks that everything the
+// document describes is there.
+func operations(t *testing.T, a api) []string {
+	t.Helper()
 	var paths []string
 	for _, op := range a.Doc.Operations {
 		paths = append(paths, op.Method+" "+op.Path)
@@ -49,21 +81,9 @@ func TestCatalogue(t *testing.T) {
 				t.Errorf("%s: response %+v", op.Path, r)
 			}
 		}
-		if !json.Valid([]byte(op.Example)) {
+		if !json.Valid([]byte(op.Example)) && op.ID != "streamEvents" {
 			t.Errorf("%s: the example is not JSON: %s", op.Path, op.Example)
 		}
 	}
-	if want := []string{"GET /v1/leaderboards/{skill}", "GET /v1/players/{player}", "GET /v1/skills"}; !slices.Equal(paths, want) {
-		t.Errorf("operations %v, want %v", paths, want)
-	}
-	if !slices.Contains(a.Doc.Codes, "RateLimited") {
-		t.Errorf("codes: %v", a.Doc.Codes)
-	}
-	// Members keep their order, and null and numbers are what they were.
-	if ex := a.Doc.Operations[1].Example; strings.Index(ex, `"player"`) > strings.Index(ex, `"profile"`) || !strings.Contains(ex, `"rank": null`) || !strings.Contains(ex, `"level": 1893`) {
-		t.Errorf("example: %s", ex)
-	}
-	if _, err := withAddresses([]byte("openapi: 3.0.3\n"), "a", "b", "c"); err == nil {
-		t.Error("a document without the addresses to replace")
-	}
+	return paths
 }

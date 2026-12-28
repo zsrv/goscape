@@ -33,6 +33,7 @@ func testConfig(t *testing.T) Config {
 	c.Portal.URL = "http://account.example.test"
 	c.RequestLimit = 0
 	c.APIs.Hiscores.URL = "http://api.example.test"
+	c.APIs.Feed.URL = "http://feed.example.test"
 	return c
 }
 

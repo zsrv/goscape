@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -35,9 +36,12 @@ func (r *realm) clientOf(app, env string) (id string) {
 func TestAPIs_Pages(t *testing.T) {
 	r := newRealm(t, nil)
 	r.send("GET", "/", "", nil).has(t, 200, `<a href="/apis">APIs</a>`, "See what there is", "!No API is offered")
-	r.send("GET", "/apis", "", nil).has(t, 200, `<a href="/apis/hiscores">Hiscores</a>`, "gets access at once")
+	r.send("GET", "/apis", "", nil).has(t, 200, `<a href="/apis/hiscores">Hiscores</a>`, "gets access at once", `<a href="/apis/feed">Event feed</a>`, "An administrator decides")
 	r.send("GET", "/apis/hiscores", "", nil).has(t, 200, "http://account.example.test/oidc/token", "http://api.example.test/test/v1/players/Tester%20001",
-		"<code>GET /v1/leaderboards/{skill}</code>", "<code>RateLimited</code>", `<td class="num">600</td>`, "press <em>Get access</em>", "!localhost", "!&lt;p&gt;", "Log in")
+		"<code>GET /v1/leaderboards/{skill}</code>", "<code>RateLimited</code>", `<td class="num">600</td>`, "press <em>Get access</em>", "!localhost", "!&lt;p&gt;", "Log in", "!curl -N")
+	r.send("GET", "/apis/feed", "", nil).has(t, 200, "http://feed.example.test/test/v1/events?limit=5", "curl -N", "http://feed.example.test/test/v1/events/stream", "<code>GET /v1/events/stream</code>",
+		"the name <code>end</code>", "<code>TooManyStreams</code>", `<td class="num">60</td>`, "ask for access on your", "!localhost", "!&lt;p&gt;")
+	r.send("GET", "/apis/feed/openapi.yaml", "", nil).has(t, 200, `url: "http://feed.example.test/test"`, "!localhost")
 	doc := r.send("GET", "/apis/hiscores/openapi.yaml", "", nil)
 	doc.has(t, 200, "openapi: 3.0.3", `url: "http://api.example.test/test"`, "!localhost")
 	if ct := doc.header.Get("Content-Type"); !strings.HasPrefix(ct, "application/yaml") {
@@ -51,6 +55,7 @@ func TestAPIs_Pages(t *testing.T) {
 		r := newRealm(t, func(c *Config) { c.APIs.Hiscores.Approval = approvalReview })
 		r.send("GET", "/apis", "", nil).has(t, 200, "An administrator decides")
 		r.send("GET", "/apis/hiscores", "", nil).has(t, 200, "ask for access on your")
+		r.send("GET", "/apis", "", nil).has(t, 200, "!gets access at once")
 	})
 	t.Run("without an API", func(t *testing.T) {
 		r := newRealm(t, func(c *Config) { c.APIs = APIsConfig{} })
@@ -63,7 +68,7 @@ func TestAPIs_Pages(t *testing.T) {
 
 // Access that is given at once is there at once, for tokens too.
 func TestAPIs_Automatic(t *testing.T) {
-	r := newRealm(t, nil)
+	r := newRealm(t, func(c *Config) { c.APIs.Feed = APIConfig{} })
 	alice := r.enter("alice")
 	app := alice.app(alice.team("Team"), "App")
 	live := alice.secret(app, "production")
@@ -232,7 +237,17 @@ func TestAdmin_Apps(t *testing.T) {
 		root.get("/admin?q="+url.QueryEscape(query)).has(t, 200, want...)
 	}
 
-	bob.get(busy+"/usage").has(t, 200, "2026-12-28", "1,234,567", ">89<", "4,321", "2026-12-21", "77,777", "!55,555", "!2026-11-28", "!No requests")
+	// By the day and the API, and by the permission of one that there is no more.
+	r.exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) VALUES (?, 'feed:read', '2026-12-28', 606, 7), (?, 'old:read', '2026-12-22', 505, 6)`, r.clientOf(busy, "test"), r.clientOf(busy, "test"))
+	usage := bob.get(busy + "/usage")
+	usage.has(t, 200, "2026-12-28", "1,234,567", ">89<", "4,321", "2026-12-21", "77,777", "!55,555", "!2026-11-28", "!No requests")
+	var days []string
+	for _, row := range regexp.MustCompile(`(?s)<tr><td>(.*?)</td></tr>`).FindAllStringSubmatch(usage.body, -1) {
+		days = append(days, strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(row[1], " ")), " "))
+	}
+	if want := []string{"2026-12-28 Event feed 0 0 606 7", "2026-12-28 Hiscores 1,234,567 89 4,321 0", "2026-12-22 Hiscores 1,000 1 0 0", "2026-12-22 old:read 0 0 505 6", "2026-12-21 Hiscores 77,777 0 0 0"}; !slices.Equal(days, want) {
+		t.Errorf("%q", days)
+	}
 	alice.get(alice.app(alice.team("Other"), "New")+"/usage").has(t, 200, "No requests in the last 30 days")
 
 	page := "/admin" + busy
