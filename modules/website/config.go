@@ -5,12 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/dskit/server"
+	"github.com/zsrv/goscape/pkg/portallogin"
 )
 
 // Config is the website module's configuration. The embedded server.Config
@@ -38,7 +38,9 @@ type Config struct {
 	// Empty means the site has no news.
 	NewsDir string `yaml:"news_dir"`
 
-	Portal PortalConfig `yaml:"portal"`
+	// Portal names the account portal the site shares its login with. Without
+	// an address the site is one nobody logs in to.
+	Portal portallogin.Config `yaml:"portal"`
 
 	// TrustedProxies names the reverse proxies whose X-Forwarded-For header
 	// is believed, as CIDRs, as account.trusted_proxies does.
@@ -47,18 +49,6 @@ type Config struct {
 	// RequestLimit bounds the pages one address may ask for in a minute. 0
 	// switches the limit off.
 	RequestLimit int `yaml:"request_limit"`
-}
-
-// PortalConfig names the account portal the website shares its login with.
-type PortalConfig struct {
-	// URL is the portal's public address (its account.public_url): where
-	// people are sent to log in, register and log out. Empty means a site
-	// nobody logs in to.
-	URL string `yaml:"url"`
-
-	// InternalURL is where this process reaches the portal to ask whose
-	// session a visitor has. Empty means URL.
-	InternalURL string `yaml:"internal_url"`
 }
 
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
@@ -80,8 +70,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.PlayURL, "website.play-url", "", "Where \"Play now\" leads. Empty leaves the link out.")
 	f.StringVar(&c.Profile, "website.profile", "main", "Game profile whose hiscores and players online are shown.")
 	f.StringVar(&c.NewsDir, "website.news-dir", "", "Directory holding the news, one Markdown file an item. Empty means no news.")
-	f.StringVar(&c.Portal.URL, "website.portal-url", "", "Public address of the account portal people log in on (its account.public_url). Empty means a site nobody logs in to.")
-	f.StringVar(&c.Portal.InternalURL, "website.portal-internal-url", "", "Address this process reaches the account portal under. Empty means website.portal-url.")
+	c.Portal.RegisterFlags(f, "website", "Empty means a site nobody logs in to.")
 	f.IntVar(&c.RequestLimit, "website.request-limit", 120, "Pages one address may ask for in a minute. 0 switches the limit off.")
 }
 
@@ -94,15 +83,8 @@ func (c *Config) Validate() error {
 	if c.PublicURL == "" {
 		return errors.New("website: public_url is required when the website is enabled")
 	}
-	u, err := httpURL("public_url", c.PublicURL)
-	if err != nil {
-		return err
-	}
-	switch {
-	case u.Path != "" || c.PublicURL != strings.ToLower(c.PublicURL):
-		return fmt.Errorf("website: public_url %q must be a lower-case scheme and host and nothing more, such as \"https://www.example.com\"", c.PublicURL)
-	case (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80"):
-		return fmt.Errorf("website: public_url %q must leave the default port out, as browsers do", c.PublicURL)
+	if err := portallogin.ValidateSite(c.PublicURL); err != nil {
+		return fmt.Errorf("website: %w", err)
 	}
 	if strings.TrimSpace(c.Title) == "" {
 		return errors.New("website: title must not be empty")
@@ -115,16 +97,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("website: play_url: %w", err)
 		}
 	}
-	if c.Portal.URL == "" && c.Portal.InternalURL != "" {
-		return errors.New("website: portal.internal_url needs portal.url: that is where people are sent to log in")
-	}
-	for name, raw := range map[string]string{"portal.url": c.Portal.URL, "portal.internal_url": c.Portal.InternalURL} {
-		if raw == "" {
-			continue
-		}
-		if _, err := httpURL(name, raw); err != nil {
-			return err
-		}
+	if err := c.Portal.Validate(); err != nil {
+		return fmt.Errorf("website: %w", err)
 	}
 	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return fmt.Errorf("website: %w", err)
@@ -135,43 +109,11 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// httpURL parses a base address: http or https, a host, no trailing slash
-// and nothing after the path.
-func httpURL(name, raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") ||
-		u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(raw, "/") {
-		return nil, fmt.Errorf("website: %s %q must be an address such as \"https://account.example.com\", without a trailing slash", name, raw)
-	}
-	// The value goes into a response header (Content-Security-Policy).
-	if strings.ContainsAny(u.Host, " ;,'\"") {
-		return nil, fmt.Errorf("website: %s %q has characters that do not belong in a host name", name, raw)
-	}
-	return u, nil
-}
-
 // PortalHints says what about this website's settings and the portal's keeps
-// the two from sharing a login, in words for the log. It is for a process
-// that runs both: neither module sees the other's settings on its own, and
-// each half looks complete by itself.
+// the two from sharing a login. See portallogin.Config.Hints.
 func (c *Config) PortalHints(portalOrigins []string, cookieDomain string) []string {
-	if !c.Enable || c.Portal.URL == "" {
+	if !c.Enable {
 		return nil
 	}
-	pub, err1 := url.Parse(c.PublicURL)
-	portal, err2 := url.Parse(c.Portal.URL)
-	if err1 != nil || err2 != nil {
-		return nil
-	}
-	var hints []string
-	if !slices.Contains(portalOrigins, c.PublicURL) {
-		hints = append(hints, fmt.Sprintf("account.website.origins does not name %s: the portal will not send people back to the website after they log in or out", c.PublicURL))
-	}
-	host := pub.Hostname()
-	shared := host == portal.Hostname() ||
-		cookieDomain != "" && (host == cookieDomain || strings.HasSuffix(host, "."+cookieDomain))
-	if !shared {
-		hints = append(hints, fmt.Sprintf("account.session.cookie_domain %q does not cover %s: the website is never sent the session and will show everybody as logged out", cookieDomain, host))
-	}
-	return hints
+	return c.Portal.Hints(c.PublicURL, portalOrigins, cookieDomain)
 }
