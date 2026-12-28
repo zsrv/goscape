@@ -200,6 +200,13 @@ the wealth event of whoever picks the item up (`ItemPickedUpEvent.dropped_on_dea
 opcode that drops what a player carries on their death must use it too. `StakeLostEvent` is
 the third way wealth changes hands, beside trades and pickups.
 
+A player's experience in a skill changes through `Player.recordXP`
+(`modules/world/experience_event.go`) and nowhere else: it runs the change, compares before and
+after, and sends `ExperienceEvent` and, when the level rose, `LevelUpEvent`. `AddXP`, `SetStat` and
+`setLevelJS` are the reference's and send nothing by themselves, so wrap a new caller
+(`TestExperienceIsOnlyChangedThroughRecordXP` fails otherwise) and set `by_command` when staff did it
+rather than play. Amounts are tenths of a point, as the game stores them.
+
 A login event says three things about the owner's portal account (`LoginEvent.account_age_days`, `disposable_email`, `discord_age_days`), worked out by the account service (`ownerFacts`). They are there so that the address and the Discord id never have to be in an event: add a fact, not the data it comes from.
 
 Three event kinds are goscape's own operational records, not gameplay:
