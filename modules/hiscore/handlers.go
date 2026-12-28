@@ -13,8 +13,10 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/problem"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
@@ -25,20 +27,21 @@ import (
 //go:embed openapi.yaml
 var openAPISpec []byte
 
-// Error codes. These are part of the public contract.
+// Error codes (problem.Details.Code). These are part of the public contract.
 const (
-	codeNotFound       = "not_found"
-	codeInvalidRequest = "invalid_request"
-	codeRateLimited    = "rate_limited"
-	codeInternal       = "internal"
+	codeEndpointNotFound = "EndpointNotFound"
+	codePlayerNotFound   = "PlayerNotFound"
+	codeSkillNotFound    = "SkillNotFound"
+	codeInvalidParameter = "InvalidParameter"
+	codeRateLimited      = "RateLimited"
+	codeInternalError    = "InternalError"
 )
 
-type errorEnvelope struct {
-	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
+// The details that more than one place answers with.
+const (
+	detailPlayerNotFound = "No player of that id or name has a standing to show."
+	detailInternalError  = "The server failed to answer. Try again later."
+)
 
 // api holds the HTTP surface. now is injectable so tests can freeze the
 // clock that drives the visibility filter and the limiter. It must
@@ -78,13 +81,14 @@ func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
 // applies the backstop limiter.
 func (a *api) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/skills", a.guard(a.handleSkills))
-	mux.HandleFunc("GET /v1/players/{name}", a.guard(a.handlePlayer))
+	mux.HandleFunc("GET /v1/players/{player}", a.guard(a.handlePlayer))
 	mux.HandleFunc("GET /v1/leaderboards/{skill}", a.guard(a.handleLeaderboard))
 	mux.HandleFunc("GET /v1/openapi.yaml", a.guard(a.handleOpenAPI))
 	// A catch-all so unmatched paths get the JSON error shape rather
 	// than net/http's text 404.
 	mux.HandleFunc("/", a.guard(func(w http.ResponseWriter, r *http.Request) {
-		a.writeError(w, http.StatusNotFound, codeNotFound, "no such resource")
+		a.writeError(w, http.StatusNotFound, codeEndpointNotFound,
+			"There is nothing to GET at this address. /v1/openapi.yaml describes what there is.")
 	}))
 }
 
@@ -119,7 +123,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 			a.log.Warn("hiscore: rate limited", callerAttrs(c)...)
 			w.Header().Set("Retry-After", "60")
 			a.writeError(w, http.StatusTooManyRequests, codeRateLimited,
-				"too many requests; retry after 60s")
+				"Too many requests. Wait as many seconds as the Retry-After header says.")
 			return
 		}
 		h(w, r)
@@ -150,7 +154,7 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 	body, err := json.Marshal(v)
 	if err != nil {
 		a.log.Error("hiscore: encoding response", slog.Any("err", err))
-		a.writeError(w, http.StatusInternalServerError, codeInternal, "internal error")
+		a.writeError(w, http.StatusInternalServerError, codeInternalError, detailInternalError)
 		return
 	}
 
@@ -176,18 +180,17 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 	}
 }
 
-func (a *api) writeError(w http.ResponseWriter, status int, code, msg string) {
-	var env errorEnvelope
-	env.Error.Code = code
-	env.Error.Message = msg
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	// Errors are per-caller and must not be cached at the edge.
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(env); err != nil {
+func (a *api) writeError(w http.ResponseWriter, status int, code, detail string) {
+	if err := problem.Write(w, problem.New(status, code, detail)); err != nil {
 		a.log.Debug("hiscore: writing error response", slog.Any("err", err))
 	}
+}
+
+// player is how a response names a character, everywhere it names one. ID is
+// for software to remember them by (account.public_id): a name may change.
+type player struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // skillEntry is one row of a player card. Pointer fields are null in
@@ -202,11 +205,11 @@ type skillEntry struct {
 	Rank      *int64     `json:"rank"`
 	Level     *int       `json:"level"`
 	XP        *int64     `json:"xp"`
-	UpdatedAt *time.Time `json:"updated_at"`
+	UpdatedAt *time.Time `json:"updatedAt"`
 }
 
 type playerResponse struct {
-	Name    string       `json:"name"`
+	Player  player       `json:"player"`
 	Profile string       `json:"profile"`
 	Overall *skillEntry  `json:"overall"`
 	Skills  []skillEntry `json:"skills"`
@@ -216,18 +219,25 @@ type playerResponse struct {
 // the ONLY place the x10 representation is divided out.
 func wholeXP(valueX10 int64) int64 { return valueX10 / 10 }
 
+// lookup finds the character a path names, by id or by name. The two cannot
+// be confused: an id is longer than any name can be.
+func (a *api) lookup(r *http.Request, idOrName string, now time.Time) (Account, error) {
+	if id, err := uuid.Parse(idOrName); err == nil {
+		return a.store.LookupAccountByPublicID(r.Context(), id.String(), now)
+	}
+	safeName := jstring.ToSafeName(idOrName)
+	if safeName == "" {
+		return Account{}, ErrNotFound
+	}
+	return a.store.LookupAccountByName(r.Context(), safeName, now)
+}
+
 func (a *api) handlePlayer(w http.ResponseWriter, r *http.Request) {
 	profile := a.profileParam(r)
-	safeName := jstring.ToSafeName(r.PathValue("name"))
-	if safeName == "" {
-		a.writeError(w, http.StatusBadRequest, codeInvalidRequest, "player name is required")
-		return
-	}
-
 	now := a.now()
-	acct, err := a.store.LookupAccountByName(r.Context(), safeName, now)
+	acct, err := a.lookup(r, r.PathValue("player"), now)
 	if errors.Is(err, ErrNotFound) {
-		a.writeError(w, http.StatusNotFound, codeNotFound, "player not found")
+		a.writeError(w, http.StatusNotFound, codePlayerNotFound, detailPlayerNotFound)
 		return
 	}
 	if err != nil {
@@ -243,7 +253,7 @@ func (a *api) handlePlayer(w http.ResponseWriter, r *http.Request) {
 	// A visible account that has never been exported is reported the
 	// same as an unknown one: there is no standing to show.
 	if card.Overall == nil && len(card.Skills) == 0 {
-		a.writeError(w, http.StatusNotFound, codeNotFound, "player not found")
+		a.writeError(w, http.StatusNotFound, codePlayerNotFound, detailPlayerNotFound)
 		return
 	}
 
@@ -257,7 +267,7 @@ func (a *api) handlePlayer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := playerResponse{
-		Name:    jstring.ToDisplayName(acct.Username),
+		Player:  player{ID: acct.PublicID, Name: jstring.ToDisplayName(acct.Username)},
 		Profile: profile,
 		Skills:  make([]skillEntry, 0, len(Skills())),
 	}
@@ -302,15 +312,15 @@ func (a *api) profileParam(r *http.Request) string {
 func (a *api) internal(w http.ResponseWriter, r *http.Request, what string, err error) {
 	attrs := append([]any{slog.Any("err", err)}, callerAttrs(a.identify(r))...)
 	a.log.Error("hiscore: "+what, attrs...)
-	a.writeError(w, http.StatusInternalServerError, codeInternal, "internal error")
+	a.writeError(w, http.StatusInternalServerError, codeInternalError, detailInternalError)
 }
 
 type boardEntry struct {
 	Rank      int64     `json:"rank"`
-	Name      string    `json:"name"`
+	Player    player    `json:"player"`
 	Level     int       `json:"level"`
 	XP        int64     `json:"xp"`
-	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type leaderboardResponse struct {
@@ -321,13 +331,14 @@ type leaderboardResponse struct {
 	// Bulk readers should follow it rather than incrementing offset:
 	// OFFSET is O(offset), so an offset walk of the whole board is
 	// quadratic while a cursor walk is linear.
-	NextCursor string `json:"next_cursor"`
+	NextCursor string `json:"nextCursor"`
 }
 
 func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 	skill, ok := SkillByName(r.PathValue("skill"))
 	if !ok {
-		a.writeError(w, http.StatusBadRequest, codeInvalidRequest, "unknown skill")
+		a.writeError(w, http.StatusNotFound, codeSkillNotFound,
+			"There is no board of that name. /v1/skills lists the names; overall is one too.")
 		return
 	}
 
@@ -336,8 +347,8 @@ func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 
 	limit, err := a.intParam(q, "limit", a.cfg.DefaultLimit)
 	if err != nil || limit < 1 || limit > a.cfg.MaxLimit {
-		a.writeError(w, http.StatusBadRequest, codeInvalidRequest,
-			fmt.Sprintf("limit must be an integer in [1, %d]", a.cfg.MaxLimit))
+		a.writeError(w, http.StatusBadRequest, codeInvalidParameter,
+			fmt.Sprintf("limit must be a whole number from 1 to %d.", a.cfg.MaxLimit))
 		return
 	}
 
@@ -351,8 +362,8 @@ func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 	// guessing which one they meant.
 	hasOffset := q.Has("offset")
 	if rawCursor != "" && hasOffset {
-		a.writeError(w, http.StatusBadRequest, codeInvalidRequest,
-			"offset and cursor are mutually exclusive")
+		a.writeError(w, http.StatusBadRequest, codeInvalidParameter,
+			"Send offset or cursor, not both.")
 		return
 	}
 
@@ -362,15 +373,15 @@ func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 	if rawCursor != "" {
 		cur, cerr := DecodeCursor(rawCursor)
 		if cerr != nil {
-			a.writeError(w, http.StatusBadRequest, codeInvalidRequest, "malformed cursor")
+			a.writeError(w, http.StatusBadRequest, codeInvalidParameter, "cursor must be the nextCursor of an earlier page, unchanged. Start again without it.")
 			return
 		}
 		rows, err = a.store.LeaderboardByCursor(r.Context(), profile, skill.Type, cur, limit, now)
 	} else {
 		offset, oerr := a.intParam(q, "offset", 0)
 		if oerr != nil || offset < 0 {
-			a.writeError(w, http.StatusBadRequest, codeInvalidRequest,
-				"offset must be a non-negative integer")
+			a.writeError(w, http.StatusBadRequest, codeInvalidParameter,
+				"offset must be a whole number, 0 or more.")
 			return
 		}
 		// Overflow-free form of offset+limit > LeaderboardMaxRank: both
@@ -378,8 +389,8 @@ func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 		// >= 0), so offset+limit itself is never computed and cannot
 		// wrap past math.MaxInt64 into a falsely-passing negative.
 		if offset > a.cfg.LeaderboardMaxRank-limit {
-			a.writeError(w, http.StatusBadRequest, codeInvalidRequest,
-				fmt.Sprintf("offset+limit must not exceed %d; use cursor paging for deep reads",
+			a.writeError(w, http.StatusBadRequest, codeInvalidParameter,
+				fmt.Sprintf("offset and limit together must not exceed %d. Page with cursor to read further.",
 					a.cfg.LeaderboardMaxRank))
 			return
 		}
@@ -399,7 +410,7 @@ func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		resp.Entries = append(resp.Entries, boardEntry{
 			Rank:      row.Rank,
-			Name:      jstring.ToDisplayName(row.Username),
+			Player:    player{ID: row.PublicID, Name: jstring.ToDisplayName(row.Username)},
 			Level:     row.Level,
 			XP:        wholeXP(row.ValueX10),
 			UpdatedAt: row.UpdatedAt,
@@ -416,7 +427,7 @@ func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 		resp.NextCursor = Cursor{
 			ValueX10:  last.ValueX10,
 			UpdatedAt: last.UpdatedAt,
-			AccountID: last.AccountID,
+			PlayerID:  last.PublicID,
 			Rank:      last.Rank + 1,
 		}.Encode()
 	}

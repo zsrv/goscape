@@ -693,7 +693,7 @@ func (w *oidcWorld) login(c *http.Client, to *url.URL) *url.URL {
 	if body := readBody(w.T, resp); resp.StatusCode != http.StatusOK || !strings.Contains(body, `name="password"`) {
 		w.Fatalf("no login form: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	form := url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "return_to": {to.Query().Get("return_to")}}
+	form := url.Values{"email": {"a@example.com"}, "password": {"hunter22!"}, "returnTo": {to.Query().Get("returnTo")}}
 	u, _ := url.Parse(w.base)
 	for _, ck := range c.Jar.Cookies(u) {
 		if ck.Name == sessionCookieName {
@@ -773,16 +773,16 @@ func TestOIDC_NoCharacterYet(t *testing.T) {
 	if resp, body := w.answer(w.request(nil), "yes"); w.sentTo(resp, body) != nil {
 		t.Fatal("a code for an account without a name")
 	}
-	m := regexp.MustCompile(`href="(/characters/new\?return_to=[^"]+)"`).FindStringSubmatch(body)
+	m := regexp.MustCompile(`href="(/characters/new\?returnTo=[^"]+)"`).FindStringSubmatch(body)
 	if m == nil {
 		t.Fatal("no way to a character")
 	}
 	_, body = w.get(html.UnescapeString(m[1]))
-	m = regexp.MustCompile(`name="return_to" value="([^"]+)"`).FindStringSubmatch(body)
+	m = regexp.MustCompile(`name="returnTo" value="([^"]+)"`).FindStringSubmatch(body)
 	if m == nil {
 		t.Fatalf("the form forgets where the person came from: %q", body)
 	}
-	resp, body = w.post("/characters/new", url.Values{"name": {"ash"}, "return_to": {html.UnescapeString(m[1])}})
+	resp, body = w.post("/characters/new", url.Values{"name": {"ash"}, "returnTo": {html.UnescapeString(m[1])}})
 	to := w.sentTo(resp, body)
 	if to == nil || to.Path != "/oidc/authorize" {
 		t.Fatalf("after making one: %d %v", resp.StatusCode, to)

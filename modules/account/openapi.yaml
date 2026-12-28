@@ -1,10 +1,22 @@
 openapi: 3.0.3
 info:
   title: goscape account API
-  version: "1"
+  version: 1.0.0
   description: |
     What the game website needs to share the account portal's login: one
     call that says who the browser is logged in as.
+
+    ## When to use it
+
+    For a website of the operator's own, on the same site as the portal, that
+    wants to greet people by name, show them their characters, or offer
+    something to people who are logged in.
+
+    Software that is somebody else's, or on another site, cannot be given the
+    session cookie. For that the portal is an OpenID Connect provider; see
+    `/.well-known/openid-configuration` on the portal.
+
+    ## How to use it
 
     The portal owns the login. It serves the pages a person logs in,
     registers and manages their account on, and it holds the session, in a
@@ -26,39 +38,64 @@ info:
       at all, the portal sets it for the parent domain
       (`account.session.cookie_domain`).
 
-    Sending people to log in and back: link to `urls.login` with a
-    `return_to` parameter holding the address to come back to. The portal
+    ## Sending people to log in and back
+
+    Link to `urls.login` with a
+    `returnTo` parameter holding the address to come back to. The portal
     sends the browser there after a completed login, the second factor
     included, if the address is on one of `account.website.origins` (or is a
     path on the portal itself); otherwise the person lands on the portal's
     dashboard. A browser that is already logged in is sent straight back.
     Logging out is a form `POST` to `urls.logout` with the fields `csrf`
-    (the reply's `csrf_token`) and, optionally, `return_to`.
+    (the reply's `csrfToken`) and, optionally, `returnTo`.
 
-    Things that hold for every operation:
+    ## What holds for every operation
 
+    - A reply may be given new fields at any time; ignore those you do not
+      know. What is described here stays as it is: a change that would break
+      your software comes as a new version beside this one.
     - Replies are never to be cached (`Cache-Control: no-store`), except this
       document.
     - Timestamps are RFC 3339, in UTC.
     - `account.id` is the stable identifier of the person. An email address
       can change; the id does not, and it is what to key stored data on. (It
       is also the id that game login events carry as `portal_account_id`.)
+    - A character's `id` is the same as in the hiscores API: it is the
+      character's for good, while the name may change.
+
+    ## Errors
+
+    An error is `application/problem+json` (RFC 9457), of the shape described
+    by `Problem`. Decide on `code`, which does not change; `detail` is for a
+    person and may be reworded. When `retryable` is true, the same request may
+    succeed later. Nobody being logged in is not an error.
+
+    ## Related
+
+    The hiscores API, `/v1/openapi.yaml` on its own address, shows how a
+    character ranks: pass it a character's `id` or `name`.
 
     This document is served by the portal itself at `/api/v1/openapi.yaml`.
+  contact:
+    name: goscape
+    url: https://github.com/zsrv/goscape/issues
+  license:
+    name: MIT
+    url: https://github.com/zsrv/goscape/blob/main/LICENSE
 servers:
   - url: http://localhost:8081
     description: The module's default listener. Replace it with the portal's public address (`account.public_url`).
 tags:
-  - name: session
-    description: Who the browser is logged in as.
   - name: meta
     description: The API's own description.
+  - name: session
+    description: Who the browser is logged in as.
 paths:
   /api/v1/session:
     get:
       tags: [session]
       operationId: getSession
-      summary: Whose session the browser has
+      summary: Get whose session the browser has
       description: |
         Answers `200` whether or not anybody is logged in; `authenticated`
         says which. A session of an account that has been disabled counts as
@@ -66,19 +103,17 @@ paths:
 
         Asking counts as use of the session: it does not go idle while a
         page keeps asking.
+      security:
+        - {}
+        - sessionCookie: []
       parameters:
-        - name: Cookie
-          in: header
-          required: false
-          description: The portal's session cookie, `goscape_session`. A browser sends it by itself; a server passes on the one it was sent.
-          schema:
-            type: string
         - name: Origin
           in: header
           required: false
           description: Sent by browsers on a request from another origin. One of `account.website.origins` is answered with the headers that let it read the reply.
           schema:
             type: string
+          example: https://www.example.com
       responses:
         "200":
           description: The session, or the fact that there is none.
@@ -99,16 +134,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Session"
+              examples:
+                loggedIn:
+                  summary: Somebody is logged in
+                  value:
+                    authenticated: true
+                    account:
+                      id: 7
+                      email: somebody@example.com
+                      emailVerified: true
+                      displayName: Zezima
+                      twoFactor: true
+                      admin: false
+                      createdAt: "2026-12-23T00:00:00Z"
+                    characters:
+                      - id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                        name: zezima
+                        createdAt: "2026-12-23T00:00:00Z"
+                    csrfToken: 3q2-7wAAAAAAAAAAAAAAAA
+                    urls:
+                      login: https://account.example.com/login
+                      logout: https://account.example.com/logout
+                      register: https://account.example.com/register
+                      dashboard: https://account.example.com/dashboard
+                      settings: https://account.example.com/settings/password
+                nobody:
+                  summary: Nobody is logged in
+                  value:
+                    authenticated: false
+                    account: null
+                    characters: []
+                    csrfToken: ""
+                    urls:
+                      login: https://account.example.com/login
+                      logout: https://account.example.com/logout
+                      register: https://account.example.com/register
+                      dashboard: https://account.example.com/dashboard
+                      settings: https://account.example.com/settings/password
         "500":
-          description: The portal could not read the session.
-          content:
-            text/plain:
+          description: |
+            The portal could not read the session. Treat the person as not
+            logged in for now, and ask again on their next page.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
               schema:
                 type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Internal Server Error
+                status: 500
+                detail: The portal could not read the session. Try again later.
+                code: InternalError
+                retryable: true
     options:
       tags: [session]
       operationId: preflightSession
-      summary: CORS preflight for getSession
+      summary: Answer the CORS preflight for getSession
       description: Answers `204` with the CORS headers for an `Origin` that is one of `account.website.origins`, and without them for any other.
       responses:
         "204":
@@ -117,20 +203,33 @@ paths:
     get:
       tags: [meta]
       operationId: getOpenAPI
-      summary: This document
+      summary: Get this document
+      description: The OpenAPI description of this API, as you are reading it.
       responses:
         "200":
-          description: The OpenAPI description of this API.
+          description: The document.
+          headers:
+            Cache-Control:
+              description: "`public, max-age=300`."
+              schema:
+                type: string
           content:
             application/yaml:
               schema:
                 type: string
+              example: "openapi: 3.0.3"
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: goscape_session
+      description: The portal's session cookie. A browser sends it by itself; a server passes on the one it was sent.
   schemas:
     Session:
       type: object
-      additionalProperties: false
-      required: [authenticated, account, characters, csrf_token, urls]
+      description: Who is logged in, if anybody, and where on the portal to send people.
+      required: [authenticated, account, characters, csrfToken, urls]
       properties:
         authenticated:
           type: boolean
@@ -145,7 +244,7 @@ components:
           description: The account's game characters, oldest first. Empty when nobody is logged in.
           items:
             $ref: "#/components/schemas/Character"
-        csrf_token:
+        csrfToken:
           type: string
           description: |
             The value to send as the `csrf` field of a form posted to the
@@ -156,25 +255,28 @@ components:
           $ref: "#/components/schemas/URLs"
     Account:
       type: object
-      additionalProperties: false
-      required: [id, email, email_verified, display_name, two_factor, admin, created_at]
+      description: The person's account on the portal.
+      required: [id, email, emailVerified, displayName, twoFactor, admin, createdAt]
       properties:
         id:
           type: integer
           format: int64
+          minimum: 1
           description: The stable identifier of the person.
         email:
           type: string
+          format: email
           description: The address the account logs in with. It can change.
-        email_verified:
+        emailVerified:
           type: boolean
-        display_name:
+          description: Whether the owner has shown that the address is theirs.
+        displayName:
           type: string
           description: |
             The name the person goes by outside the game, as it is shown: the
             name of one of their characters, which they picked. Empty until
             they have picked one. It can change; `id` is what to key on.
-        two_factor:
+        twoFactor:
           type: boolean
           description: Whether the account has two-factor login turned on.
         admin:
@@ -183,38 +285,75 @@ components:
             Whether the account administers the portal. This says nothing
             about staff rights in the game, which belong to a character and
             not to the account.
-        created_at:
+        createdAt:
           type: string
           format: date-time
+          description: When the account was made.
     Character:
       type: object
-      additionalProperties: false
-      required: [name, created_at]
+      description: One of the account's game characters.
+      required: [id, name, createdAt]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: The character's public id, by which to remember it. The hiscores API takes it.
         name:
           type: string
-          description: The character's login name, lower case with `_` for a space. It is the name the hiscores API takes.
-        created_at:
+          description: The character's login name, lower case with `_` for a space. The hiscores API takes it too. It may change.
+        createdAt:
           type: string
           format: date-time
+          description: When the character was made.
     URLs:
       type: object
       description: Where on the portal to send people. Absolute addresses, built from `account.public_url`.
-      additionalProperties: false
       required: [login, logout, register, dashboard, settings]
       properties:
         login:
           type: string
-          description: The login page. Takes `return_to`.
+          format: uri
+          description: The login page. Takes `returnTo`.
         logout:
           type: string
-          description: Where to `POST` the logout form (`csrf`, and optionally `return_to`).
+          format: uri
+          description: Where to `POST` the logout form (`csrf`, and optionally `returnTo`).
         register:
           type: string
+          format: uri
           description: The page an account is made on.
         dashboard:
           type: string
+          format: uri
           description: The account's own page, with its characters and where new ones are made.
         settings:
           type: string
+          format: uri
           description: Password, email address and two-factor login.
+    Problem:
+      type: object
+      description: An error, as RFC 9457 describes one, with a stable `code` and whether to try again.
+      required: [type, title, status, detail, code, retryable]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: "Always `about:blank`: `code` tells the kind of problem."
+        title:
+          type: string
+          description: The HTTP status in words.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: The HTTP status.
+        detail:
+          type: string
+          description: What is wrong and what to do about it, for a person to read. May be reworded.
+        code:
+          type: string
+          description: The stable name of the problem. Decide on this. New ones can be added.
+          x-extensible-enum: [InternalError]
+        retryable:
+          type: boolean
+          description: Whether the same request may succeed later. When false, change the request first.

@@ -204,6 +204,15 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		}
 	}
 
+	publicID := func() (out string) {
+		t.Helper()
+		if err := s.db.QueryRowContext(ctx, `SELECT public_id FROM account WHERE username = 'zezima'`).Scan(&out); err != nil || out == "" {
+			t.Fatalf("public id %q: %v", out, err)
+		}
+		return out
+	}
+	idBefore := publicID()
+
 	clock = wantDue
 	p.runDeletions(ctx)
 	if m := mailer.last(t); mailer.count() != 3 || m.To != "a@example.com" || !strings.Contains(m.Subject, "was deleted") {
@@ -249,6 +258,11 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	var level int
 	if err := s.db.QueryRowContext(ctx, `SELECT staff_mod_level FROM account WHERE username = 'zezima'`).Scan(&level); err != nil || level != 0 {
 		t.Errorf("staff level of a deleted character: %d %v", level, err)
+	}
+	// The id other software knows a deleted character by stays theirs: it is
+	// how that software can be told, and nobody else is given it.
+	if got := publicID(); got != idBefore {
+		t.Errorf("public id after the deletion: %s, was %s", got, idBefore)
 	}
 	if a := auditActions(t, s, "character.ban"); len(a) != 1 || a[0].Details == "" {
 		t.Errorf("the ban's audit row: %+v", a)

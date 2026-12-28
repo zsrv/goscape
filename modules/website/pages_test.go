@@ -187,7 +187,7 @@ func fakePortal(t *testing.T, reply http.HandlerFunc) (*httptest.Server, *atomic
 }
 
 func TestVisitor(t *testing.T) {
-	const loggedIn = `{"authenticated":true,"csrf_token":"t0ken\"","characters":[{"name":"some_one"}]}`
+	const loggedIn = `{"authenticated":true,"csrfToken":"t0ken\"","characters":[{"name":"some_one"}]}`
 	portal, calls := fakePortal(t, func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Cookie"); got != "goscape_session=good" {
 			t.Errorf("the portal was sent the cookies %q, want the session alone", got)
@@ -203,7 +203,7 @@ func TestVisitor(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Error("a visitor without a session cost a call to the portal")
 	}
-	if want := `href="https://account.example.test/login?return_to=http%3A%2F%2Fwww.example.test%2Fnews%3Fpage%3D1"`; !strings.Contains(body, want) {
+	if want := `href="https://account.example.test/login?returnTo=http%3A%2F%2Fwww.example.test%2Fnews%3Fpage%3D1"`; !strings.Contains(body, want) {
 		t.Errorf("no way to log in and come back: %s", body)
 	}
 	if got := resp.Header.Get("Cache-Control"); got != "private, no-cache" {
@@ -219,7 +219,7 @@ func TestVisitor(t *testing.T) {
 	for _, want := range []string{
 		`<form method="post" action="https://account.example.test/logout">`,
 		`name="csrf" value="t0ken&#34;"`,
-		`name="return_to" value="http://www.example.test/"`,
+		`name="returnTo" value="http://www.example.test/"`,
 		`<a href="/hiscores/player/some_one">Some One</a>`,
 		`href="https://account.example.test/dashboard"`,
 	} {

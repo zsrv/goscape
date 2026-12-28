@@ -4,7 +4,7 @@
 {{if .Data}}<p class="flash error">{{.Data}}</p>{{end}}
 <form class="stack" method="post" action="/characters/new">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  {{if .ReturnTo}}<input type="hidden" name="return_to" value="{{.ReturnTo}}">{{end}}
+  {{if .ReturnTo}}<input type="hidden" name="returnTo" value="{{.ReturnTo}}">{{end}}
   <label>Character name
     <input name="name" required maxlength="12" pattern="[A-Za-z0-9_ ]{1,12}">
     <span class="muted">1-12 characters: letters, numbers, spaces or underscores. This is the name you log into the game with (using your account password).</span>

@@ -156,7 +156,7 @@ func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 	// to log in goes straight back.
 	// again: it was sent here to log in anew all the same (oidc_authorize.go).
 	if ctxAccount(r) != nil && r.FormValue("again") == "" {
-		if to := p.returnTarget(r.FormValue("return_to")); to != "" {
+		if to := p.returnTarget(r.FormValue("returnTo")); to != "" {
 			http.Redirect(w, r, to, http.StatusFound)
 			return
 		}

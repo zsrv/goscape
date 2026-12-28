@@ -25,8 +25,19 @@ type Character struct {
 	ID            int64
 	AccountID     int64
 	GameAccountID int64
+	PublicID      string // account.public_id: the id other software knows it by
 	Username      string
 	CreatedAt     time.Time
+}
+
+// selectCharacter reads what scanCharacter scans; add a WHERE on pc.
+const selectCharacter = `SELECT pc.id, pc.account_id, pc.game_account_id, a.public_id, pc.username, pc.created_at
+	 FROM portal_character pc JOIN account a ON a.id = pc.game_account_id `
+
+func scanCharacter(scan func(...any) error) (Character, error) {
+	var ch Character
+	err := scan(&ch.ID, &ch.AccountID, &ch.GameAccountID, &ch.PublicID, &ch.Username, &ch.CreatedAt)
+	return ch, err
 }
 
 // NormalizeCharacterName lowercases, maps spaces to underscores, and
@@ -258,11 +269,8 @@ func (s *Store) CreateCharacter(ctx context.Context, accountID int64, name strin
 	}
 	committed = true
 
-	var ch Character
-	err = s.db.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id, account_id, game_account_id, username, created_at
-		 FROM portal_character WHERE username = ?`), name).
-		Scan(&ch.ID, &ch.AccountID, &ch.GameAccountID, &ch.Username, &ch.CreatedAt)
+	ch, err := scanCharacter(s.db.QueryRowContext(ctx, s.db.Rebind(
+		selectCharacter+`WHERE pc.username = ?`), name).Scan)
 	if err != nil {
 		return Character{}, fmt.Errorf("account: reload character: %w", err)
 	}
@@ -271,16 +279,15 @@ func (s *Store) CreateCharacter(ctx context.Context, accountID int64, name strin
 
 func (s *Store) CharactersByAccount(ctx context.Context, accountID int64) ([]Character, error) {
 	rows, err := s.db.QueryContext(ctx, s.db.Rebind(
-		`SELECT id, account_id, game_account_id, username, created_at
-		 FROM portal_character WHERE account_id = ? ORDER BY id`), accountID)
+		selectCharacter+`WHERE pc.account_id = ? ORDER BY pc.id`), accountID)
 	if err != nil {
 		return nil, fmt.Errorf("account: characters: %w", err)
 	}
 	defer rows.Close()
 	var out []Character
 	for rows.Next() {
-		var ch Character
-		if err := rows.Scan(&ch.ID, &ch.AccountID, &ch.GameAccountID, &ch.Username, &ch.CreatedAt); err != nil {
+		ch, err := scanCharacter(rows.Scan)
+		if err != nil {
 			return nil, fmt.Errorf("account: scan character: %w", err)
 		}
 		out = append(out, ch)
@@ -343,11 +350,8 @@ func (s *Store) LiveGameLogins(ctx context.Context, accountID int64) ([]gameLogi
 // CharacterWithAccount resolves a game login: character name → owning
 // portal account. Used by VerifyGameLogin.
 func (s *Store) CharacterWithAccount(ctx context.Context, username string) (*Character, *PortalAccount, error) {
-	var ch Character
-	err := s.db.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id, account_id, game_account_id, username, created_at
-		 FROM portal_character WHERE username = ?`), username).
-		Scan(&ch.ID, &ch.AccountID, &ch.GameAccountID, &ch.Username, &ch.CreatedAt)
+	ch, err := scanCharacter(s.db.QueryRowContext(ctx, s.db.Rebind(
+		selectCharacter+`WHERE pc.username = ?`), username).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, ErrNotFound
 	}
