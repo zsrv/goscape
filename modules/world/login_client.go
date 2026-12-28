@@ -22,6 +22,7 @@ type LoginClient interface {
 	PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) // TS player_force_logout; see grpcLoginClient.PlayerForceLogout
 	PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest)
 	PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest)
+	ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error
 	Close() error
 }
 
@@ -128,4 +129,11 @@ func (c *grpcLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMut
 			slog.Any("err", err),
 		)
 	}
+}
+
+// ReportFeedEvents tells the login service what happened to players that the
+// public event feed may say. What to do about an error is feedReports' matter.
+func (c *grpcLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error {
+	_, err := c.client.ReportFeedEvents(ctx, req)
+	return err
 }

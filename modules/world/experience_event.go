@@ -8,6 +8,7 @@ import (
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
+	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 	"github.com/zsrv/goscape/pkg/telemetry"
@@ -44,7 +45,9 @@ func (p *Player) AwardXP(id int, xp int, by *script.ScriptState) {
 // recordXP runs change, which may alter the player's experience in stat, and
 // publishes what came of it through the telemetry seam (a no-op unless the
 // telemetry module has installed an emitter): an ExperienceEvent if the total
-// is not what it was, and a LevelUpEvent if the level is higher.
+// is not what it was, and a LevelUpEvent if the level is higher. A level that
+// was reached by playing is also reported for the public event feed
+// (feedReports), which is something else: that one is for everybody.
 //
 // It compares before and after instead of reporting from inside AddXP and
 // SetStat: those are the reference's, and a staff command also writes the same
@@ -113,6 +116,21 @@ func (p *Player) recordXP(stat int, cause xpCause, change func()) {
 				},
 			},
 		})
+		// What staff do with a command is no achievement, and nobody's to
+		// hear about.
+		if !cause.byCommand {
+			s.feedReports.add(&loginpb.FeedEvent{
+				EventId:   uuid.New().String(),
+				AccountId: p.accountID,
+				At:        timestamppb.Now(),
+				Kind: &loginpb.FeedEvent_LevelUp{LevelUp: &loginpb.FeedLevelUp{
+					Skill:      objtype.PlayerStatNames[stat],
+					FromLevel:  int32(levelBefore),
+					ToLevel:    int32(levelAfter),
+					TotalLevel: p.totalLevel(),
+				}},
+			})
+		}
 	}
 }
 
