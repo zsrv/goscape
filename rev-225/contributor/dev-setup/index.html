@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -1095,7 +1188,7 @@
   <span class="md-ellipsis">
     
   
-  page 1 (Man – Horvik)
+  page 1 (Man – Fancy dress shop owner)
 
     
   </span>
@@ -1122,7 +1215,7 @@
   <span class="md-ellipsis">
     
   
-  page 2 (Lowe – Fishing spot)
+  page 2 (Shop keeper – Fishing spot)
 
     
   </span>
@@ -2470,8 +2563,8 @@
 branch), and building this <strong>documentation site</strong> (the <code>docs-site</code> branch on the
 docs worktree). They are independent — pick whichever you are working on.</p>
 <h2 id="engine-toolchain">Engine: toolchain<a class="headerlink" href="#engine-toolchain" title="Permanent link">&para;</a></h2>
-<p>The engine requires <strong>Go 1.26 or newer</strong> (<code>go.mod</code> declares <code>go 1.26</code>; the
-release images pin <code>1.26.3</code>). No other toolchain is needed to build or test the
+<p>The engine requires <strong>Go 1.27 or newer</strong> (<code>go.mod</code> declares <code>go 1.27</code>; the
+release images pin <code>1.27.0</code>). No other toolchain is needed to build or test the
 server — the binary is statically linkable and its dependencies are pure Go.</p>
 <p>Builds set <code>CGO_ENABLED=0</code> so the result is a static binary with no libc
 dependency:</p>
@@ -2511,6 +2604,23 @@ dependency:</p>
 <code>CGO_ENABLED=0 go build -trimpath ./...</code>, <code>go vet ./...</code>, <code>go test ./...</code>, and
 <code>go test -race</code> on touched packages — is documented in the
 <a href="../porting-lessons/">Porting lessons</a> (§5, "Verification").</p>
+<p>CI holds every revision branch to two more things, and both can be run
+locally:</p>
+<ul>
+<li><strong>No known vulnerability the code can reach.</strong> <code>make vulncheck</code> runs
+  <a href="https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck">govulncheck</a> against
+  the Go vulnerability database (it needs the network). It follows the call
+  graph, so it reports a flaw only when goscape calls the affected function;
+  a finding names the module to raise, or says the fix is a newer Go release.
+  CI runs it on every push, and once a day for all revision branches, because
+  a new advisory can arrive against code nobody has changed.</li>
+<li><strong>Third-party actions pinned by commit.</strong> Every action a workflow uses is
+  written as <code>owner/repo@&lt;full commit hash&gt; # vX.Y.Z</code>, never as <code>@v7</code>: a tag
+  can be moved to other code by whoever controls the action, a commit cannot.
+  A test fails on anything else (<code>go test ./cmd/goscape/app/ -run
+  TestWorkflowActionsArePinnedByCommit</code>). To move to a newer version of an
+  action, replace the hash and the comment together.</li>
+</ul>
 <h2 id="engine-packing-the-game-cache">Engine: packing the game cache<a class="headerlink" href="#engine-packing-the-game-cache" title="Permanent link">&para;</a></h2>
 <p>The server reads a <strong>packed cache</strong> (configs, compiled RuneScript, and maps)
 that <code>goscape-cli</code> builds from a Content source tree. <code>make pack</code> runs the packer:</p>
@@ -2548,7 +2658,7 @@ reference, music, places, and the revision-comparison table) are generated from
 each revision's Content tree and packed cache by <code>tools/docsgen</code>. You only need
 to re-run it when those inputs change — for example when a Content pin moves or a
 new revision is added:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python<span class="w"> </span>-m<span class="w"> </span>tools.docsgen<span class="w"> </span>--revision<span class="w"> </span><span class="m">274</span><span class="w">      </span><span class="c1"># one revision</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python<span class="w"> </span>-m<span class="w"> </span>tools.docsgen<span class="w"> </span>--revision<span class="w"> </span><span class="m">289</span><span class="w">      </span><span class="c1"># one revision</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>python<span class="w"> </span>-m<span class="w"> </span>tools.docsgen<span class="w"> </span>--revision<span class="w"> </span>all<span class="w">      </span><span class="c1"># every revision + the comparison table</span>
 </span></code></pre></div>
 <p><code>docsgen</code> reads its per-revision inputs (branch, content directory, cache
@@ -2561,8 +2671,8 @@ contributor without those reference trees typically edits the hand-written pages
 docs tree for one revision (copying <code>docs/</code>, applying that revision's overlay,
 injecting <code>REFERENCES.md</code>/<code>PORTING-LESSONS.md</code> as the pins and lessons pages, and
 rendering <code>mkdocs.yml</code> from the template), and then zensical renders it:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python<span class="w"> </span>tools/build.py<span class="w"> </span>assemble<span class="w"> </span>--revision<span class="w"> </span><span class="m">274</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>zensical<span class="w"> </span>build<span class="w"> </span>--strict<span class="w"> </span>-f<span class="w"> </span>.build/rev-274/mkdocs.yml
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python<span class="w"> </span>tools/build.py<span class="w"> </span>assemble<span class="w"> </span>--revision<span class="w"> </span><span class="m">289</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>zensical<span class="w"> </span>build<span class="w"> </span>--strict<span class="w"> </span>-f<span class="w"> </span>.build/rev-289/mkdocs.yml
 </span></code></pre></div>
 <p><code>--strict</code> turns warnings (such as broken internal links) into errors, so a
 clean strict build is the bar a docs change has to clear.</p>

@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2586,7 +2679,7 @@
 than the operator-facing tour in the <a href="../../admin/">Administrator's Guide</a>,
 which already covers the module set, the <code>--target</code> flag, the dependency graph,
 network surfaces, and data layout — read that first for the runtime picture; this
-page does not repeat it. Everything below describes the <code>rev-274</code> layout; the
+page does not repeat it. Everything below describes the <code>rev-289</code> layout; the
 same patterns hold across revision branches even where individual packages
 differ.</p>
 <h2 id="service-lifecycle-dskit">Service lifecycle (dskit)<a class="headerlink" href="#service-lifecycle-dskit" title="Permanent link">&para;</a></h2>
@@ -2619,7 +2712,7 @@ terminal <code>Failed</code> state instead of <code>Terminated</code>. The key t
 </ul>
 <h2 id="module-system-and-the-registration-pattern">Module system and the registration pattern<a class="headerlink" href="#module-system-and-the-registration-pattern" title="Permanent link">&para;</a></h2>
 <p>The named modules (<code>ondemand</code>, <code>world</code>, <code>login</code>, <code>friends</code>, <code>account</code>, <code>hiscore</code>,
-plus the invisible <code>common</code> and <code>database</code>) are wired by
+<code>website</code>, plus the invisible <code>common</code> and <code>database</code>) are wired by
 <code>pkg/dskit/modules.Manager</code>, which resolves
 the dependency graph and initialises modules in topological order. The wiring
 lives in <code>cmd/goscape/app/modules.go</code>:</p>

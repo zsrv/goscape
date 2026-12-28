@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2277,6 +2370,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#audit-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Audit step
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#documentation-step" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2543,6 +2647,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#audit-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Audit step
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#documentation-step" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2571,9 +2686,9 @@
 <h1 id="porting-a-new-revision">Porting a new revision<a class="headerlink" href="#porting-a-new-revision" title="Permanent link">&para;</a></h1>
 <p>This page turns the branch model into an ordered recipe. It operationalizes the
 "Future revisions" section of the <a href="../references-pins/">References &amp; pins</a> lockfile
-and the porting workflow in the <a href="../porting-lessons/">Porting lessons</a> (§2), and
-ends with the step that most recipes forget: adding the new revision to <strong>this
-documentation site</strong>. Read the <a href="../porting-lessons/">Porting lessons</a> in full
+and the porting workflow in the <a href="../porting-lessons/">Porting lessons</a> (§2),
+adds the audit that follows every port, and ends with the step that most
+recipes forget: adding the new revision to <strong>this documentation site</strong>. Read the <a href="../porting-lessons/">Porting lessons</a> in full
 first — the per-step rules below assume its philosophy (§1) and its TS→Go gotcha
 catalogue (§3).</p>
 <p>The core identity is simple: <strong>the Go port of revision <em>N</em> is the Go port of
@@ -2613,9 +2728,9 @@ operation, not a rewrite.</p>
 <p><strong>Bump the Content and compiler pins together with the engine.</strong> The pack
    pipeline is byte-parity-checked against the cache the upstream meta-repo packs,
    so the engine, the Content tree, and the RuneScript compiler move as a set.
-   The compiler is revision-dependent (RuneScriptTS for some revisions,
-   RuneScriptKt for others — the pins page records which per revision), so
-   re-verify the compiler and the resulting cache version bytes for the new pin.</p>
+   Every revision's engine bundles RuneScriptTS (the pins page records the
+   version), so check which version the new pin depends on and re-verify the
+   compiler's output and the cache version byte against it.</p>
 </li>
 <li>
 <p><strong>Record the new reference commits</strong> in <code>REFERENCES.md</code> under a new <code>## rev-N</code>
@@ -2646,6 +2761,64 @@ operation, not a rewrite.</p>
    §5.</p>
 </li>
 </ol>
+<h2 id="audit-step">Audit step<a class="headerlink" href="#audit-step" title="Permanent link">&para;</a></h2>
+<p>Translating the diff is the port. The audit is a second, separate pass over the
+same code, done after the port builds and its tests pass, with one question
+only: <strong>does each Go function do what its TS function does?</strong> It has found real
+differences on every revision it was run on, in code whose tests were green.
+Do it before the documentation step, and do the same on the client side
+(<code>goscape-client</code> against Client-Java) when the client is ported.</p>
+<p><strong>Scope.</strong> For a new revision the scope is the diffed code: every Go region the
+port touched (<code>git diff rev-&lt;N-1&gt; rev-N</code>) and every TS region in the upstream
+diff, whether or not you believe it needed a change. Add to that the pack
+pipeline if the diff touched it, and every tracker row that says <em>deferred</em>,
+<em>not ported</em> or <em>exception</em> for a region the new pin changed — the reason
+recorded for the old pin may no longer hold.</p>
+<p><strong>Method.</strong> A side-by-side function walk, line by line: the Go function open
+next to its TS function, read together from the first statement to the last.</p>
+<ul>
+<li>Compare the code, not its size. Matching instruction counts or matching
+  function lists prove nothing.</li>
+<li>Do not trust a comment that says something is "done elsewhere", "handled by
+  the caller" or "what TS does". Go to the place it names and read it. Such
+  comments are the first suspects (<a href="../porting-lessons/">Porting lessons</a> §3,
+  "Trust nothing that isn't the TS source").</li>
+<li>For each function, check in particular: the order of the operations and of
+  the packets written; every condition, including whether a bound is <code>&lt;</code> or
+  <code>&lt;=</code>; the numeric behaviour (truncation, wrap-around, signedness, what an
+  unreadable argument becomes); the defaults for arguments that are absent;
+  every early return; and what happens on the error path — TS throwing is not
+  the same as TS returning.</li>
+<li>A test that passes is not evidence either: a test can pin the bug it was
+  written around.</li>
+</ul>
+<p><strong>Record.</strong> Write every difference down as you find it, before fixing
+anything, in two lists: <em>confirmed</em> (you can show Go and TS disagree) and
+<em>unconfirmed</em> (they look different, and you have not shown it yet). Work the
+unconfirmed list first, by writing the test or by asking the running reference,
+until every entry is either confirmed or struck.</p>
+<p><strong>Decide.</strong> The default for a confirmed difference is to match TS, also where
+TS looks wrong: the aim is the behaviour of the original game, which is what
+upstream reproduces. The exceptions are the differences that protect the
+server or a player's data — a crash, a corrupted stream, a lost save. A
+difference that stays is an <code>EXCEPTION-DOCUMENTED</code> row in <code>PORTING.md</code> with an
+in-code <code>PORTING-EXCEPTION</code> marker; one that is fixed is a <code>FIXED</code> row.</p>
+<p><strong>Fix, most serious first.</strong> Each fix comes with a test that pins the TS
+behaviour, and the test has to be shown to catch the defect: take the fix out,
+watch the test fail, put it back. Where the behaviour is a matter of bytes or
+numbers, do not derive the expected values by reading TS — record them from the
+running reference. Two mechanisms exist for that: tests that run only when the
+reference checkout is given (<code>GOSCAPE_REF&lt;N&gt;_DIR=&lt;...&gt;/engine go test ./...</code>),
+and fixtures written by a small script run inside the TS engine and committed
+with it (for example <code>modules/world/testdata/packetlimits/gen.ts</code> and its
+<code>expected.json</code>).</p>
+<p><strong>Sweep the other revisions.</strong> A difference found in a function that exists on
+other revision branches is a question for each of them. Open the same function
+there, against <em>that</em> branch's pin, and fix it in the form that pin has — the
+pins differ, and a fix that is right for one is a new difference on another.</p>
+<p><strong>Close.</strong> Run the whole gate again on every branch you touched — plain, with
+the reference given, and with the race detector — and leave the tracker saying,
+for each entry, what was found and what was done about it.</p>
 <h2 id="documentation-step">Documentation step<a class="headerlink" href="#documentation-step" title="Permanent link">&para;</a></h2>
 <p>A revision is not fully ported until it appears on this site. The docs build is
 data-driven from one file, so the sequence is short (run it from the docs
@@ -2682,6 +2855,13 @@ worktree root, with the venv on <code>PATH</code> — see <a href="../dev-setup/
    updating it in step 5 of the engine steps above is also what publishes the new
    revision's pins to the <a href="../references-pins/">References &amp; pins</a> page — there is
    no separate page to edit.</p>
+<ol>
+<li><strong>Name it where the revisions are listed.</strong> The tables in <code>README.md</code>,
+   <code>CONTRIBUTING.md</code>, <code>SECURITY.md</code>, the <a href="../../">home page</a>, the
+   <a href="../branches/">Branch model</a> and the <a href="../../player/revision-comparison/">Revision comparison</a>,
+   and the two workflows on <code>main</code>: <code>docs.yml</code> assembles each revision's site and
+   <code>vulnerabilities.yml</code> scans each branch once a day.</li>
+</ol>
 
 
 

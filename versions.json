@@ -1,10 +1,15 @@
 [
   {
-    "version": "rev-274",
-    "title": "rev-274",
+    "version": "rev-289",
+    "title": "rev-289",
     "aliases": [
       "latest"
     ]
+  },
+  {
+    "version": "rev-274",
+    "title": "rev-274",
+    "aliases": []
   },
   {
     "version": "rev-254",

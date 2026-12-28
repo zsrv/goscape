@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2357,6 +2450,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Accounts and logging in">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#on-a-server-with-accounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On a server with accounts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2443,6 +2553,46 @@ storing and before checking it, so <code>Hunter2</code> and <code>hunter2</code>
 Whether auto-registration is on is the operator's choice; it is one of the login
 settings documented in the Administrator's Guide
 <a href="../admin/config-reference/">Config reference</a>.</p>
+<h3 id="on-a-server-with-accounts">On a server with accounts<a class="headerlink" href="#on-a-server-with-accounts" title="Permanent link">&para;</a></h3>
+<p>An operator can instead run the <strong>account portal</strong>, a website where you register
+with an email address and create your characters. On such a server:</p>
+<ul>
+<li>You log in to the game with a <strong>character's name</strong> and <strong>your account's
+  password</strong> — the same password as the website's, and this one is
+  case-sensitive. Nothing is created by a first login; make the character on the
+  website first, and verify your email address. An address at a provider of
+  throwaway mailboxes is not enough for that.</li>
+<li>After several wrong passwords in a row the server makes you wait, and the
+  client says "Login attempts exceeded." By default the wait starts at half a
+  minute and grows; the right password, once the wait is over, ends it.</li>
+<li>"Login server rejected session. Please try again." can mean the server is
+  waiting for you to <strong>approve the place you are logging in from</strong>. Log in to
+  the website from there — or, if you were mailed a link, open it — and try
+  again. By default this applies to accounts with two-factor login.</li>
+<li><em>Settings</em> is where you turn <strong>two-factor login</strong> on, with an authenticator app
+  or with codes sent by mail.</li>
+<li>You are mailed when your account is used from a new place. If it was not you,
+  set a new password.</li>
+<li>Outside the game you go by the <strong>name of one of your characters</strong>, and
+  <em>Settings</em> is where you pick which. The operator may let you log in to a forum
+  or a wiki with the same account; it shows that name there, and is never given
+  your password.</li>
+<li>Pick a password nobody would guess: common words, runs like <code>qwerty123</code>, and
+  your own address or character names are refused. Two or three short unrelated
+  words are easy to remember and make a good one.</li>
+<li>Changing your password, or resetting it, normally logs your characters out of
+  the game.</li>
+<li><em>Settings</em> on the website shows where you are logged in to it, and can log
+  those browsers out — one you left logged in somewhere, for example — and your
+  characters in the game with them.</li>
+<li><em>Settings</em> is also where you can <strong>delete your account</strong>. By default you have
+  30 days to change your mind: log in and take it back. After that your
+  characters, their progress and their hiscores are gone for good, and nobody
+  gets their names, you included.</li>
+<li>A character with a staff level can log in only while its account has two-factor
+  login on with an authenticator app. Your other characters are not affected.</li>
+</ul>
+<p>The operator's side of this is <a href="../admin/accounts/">Accounts and the portal</a>.</p>
 <h2 id="reference-tour">Reference tour<a class="headerlink" href="#reference-tour" title="Permanent link">&para;</a></h2>
 <p>The rest of the Player's Guide is generated directly from the server's game data
 for this revision, so the numbers and names match exactly what is live on a
@@ -2453,9 +2603,11 @@ between revisions, see <a href="revision-comparison/">Revision comparison</a>.</
 <li><strong><a href="commands/">Commands</a></strong> — the text commands you can type in chat. These come
   in two families: <code>::</code> <strong>engine cheat commands</strong> (built into the server engine)
   and <code>~</code> <strong>debugproc commands</strong> (defined in the game's RuneScript content; the
-  <code>~</code> prefix is itself configurable by the operator). Most commands are gated
-  behind <strong>staff moderator levels</strong> and exist for administration and testing — an
-  ordinary player account cannot run the bulk of them.</li>
+  <code>~</code> prefix is itself configurable by the operator). All of them are gated
+  behind <strong>staff levels</strong> and exist for administration and testing — an
+  ordinary player account cannot run any of them. The page lists, for each
+  engine command, the staff level it needs and whether it works on a
+  production world, a development world or both.</li>
 <li><strong><a href="items/">Items</a></strong> — every object in the game, from coins to equipment,
   with each one's description, shop value, and properties, spread across several
   pages.</li>

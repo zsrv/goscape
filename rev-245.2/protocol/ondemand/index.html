@@ -203,6 +203,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -465,6 +471,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -667,6 +679,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2419,6 +2512,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#revision-225" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Revision 225
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2564,6 +2668,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#revision-225" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Revision 225
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2606,10 +2721,14 @@ in <code>cmd/goscape/app/modules.go</code> (the module wiring) and dispatched by
 <p>A single <code>GET /</code> handler owns the root and internally dispatches by path. When
 the WebSocket bridge is enabled <em>and</em> a world connection handler is wired,
 <code>WebSocketHandler</code> takes <code>GET /</code>; otherwise <code>RootHandler</code> does. <code>WebSocketHandler</code>
-upgrades only requests carrying <code>Upgrade: websocket</code> (subject to an origin
-allowlist) and bridges the binary frames into the world server's TCP connection
+upgrades only requests carrying <code>Upgrade: websocket</code> (subject to
+<code>ondemand.websocket.allowed_origins</code>; any other origin gets 401) and bridges the binary frames into the world server's TCP connection
 handler — a browser client speaks the same RS2 framing over the WebSocket as a
-native client does over TCP. Any non-upgrade <code>GET /</code> request falls through to
+native client does over TCP. A message larger than
+<code>ondemand.websocket.max_payload_bytes</code> (1600 by default) closes the connection.
+Behind a reverse proxy, list the proxy in <code>ondemand.websocket.trusted_proxies</code>:
+otherwise address bans, login limits and the session log see the proxy's address
+for every player. Any non-upgrade <code>GET /</code> request falls through to
 <code>RootHandler</code>, so the static dispatch below is reached either way.</p>
 <p><code>RootHandler</code> checks these in order:</p>
 <table>
@@ -2621,6 +2740,11 @@ native client does over TCP. Any non-upgrade <code>GET /</code> request falls th
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>/</code> (exactly)</td>
+<td>A redirect to <code>/rs2.cgi</code></td>
+<td>—</td>
+</tr>
 <tr>
 <td><code>/crc</code></td>
 <td>The archive CRC table (see below)</td>
@@ -2691,7 +2815,8 @@ native client does over TCP. Any non-upgrade <code>GET /</code> request falls th
 <p>Notes:</p>
 <ul>
 <li>The eight archive routes each serve <code>cache.Read(0, N)</code> from the module's
-  read-only cache; a missing file returns <strong>404</strong>.</li>
+  read-only cache, and only for the CRC the archive has: the client asks for
+  <code>/title&lt;crc&gt;</code>, and any other number returns <strong>404</strong>, as a missing file does.</li>
 <li><code>/maps/{name}</code> only accepts names matching <code>^[ml]\d+_\d+$</code> (the <code>m{x}_{z}</code> /
   <code>l{x}_{z}</code> cache-key convention); anything else is 404, which also blocks path
   traversal out of the maps directory.</li>
@@ -2699,8 +2824,12 @@ native client does over TCP. Any non-upgrade <code>GET /</code> request falls th
   the Java-applet bootstrap when <code>plugin=1</code> <strong>and</strong> debug mode is on. It fills in
   node id, low-memory, members, and (for the applet) a port offset of
   <code>world port − 43594</code>.</li>
-<li>On rev-245.2 the older <code>/ondemand.zip</code> and <code>/build</code> static routes were
-  dropped upstream and are <strong>not</strong> served.</li>
+<li>With <code>ondemand.node_debug</code> on, revisions 254, 274 and 289 also serve the world map
+  at <code>/worldmap.jag</code>.</li>
+<li>The <code>/ondemand.zip</code> and <code>/build</code> routes that 244 to 254 once had were dropped
+  upstream and are <strong>not</strong> served on any revision. A client loads its models,
+  animations, songs and maps over the TCP channel below; a goscape-client from
+  before it had one cannot start against these servers.</li>
 </ul>
 <h3 id="crc"><code>/crc</code><a class="headerlink" href="#crc" title="Permanent link">&para;</a></h3>
 <p><code>/crc</code> returns the serialized archive CRC table — at rev-245.2 a fixed
@@ -2799,6 +2928,13 @@ per-zone files from <code>data/pack/client/maps/</code>.</p>
   by <code>(archive, file)</code> with a priority, which is how it pulls in on-demand assets
   (models, animations, and other content) after the initial connection.</li>
 </ul>
+<h3 id="revision-225">Revision 225<a class="headerlink" href="#revision-225" title="Permanent link">&para;</a></h3>
+<p>Revision 225 has neither the dat/idx store nor the TCP channel, and no
+versionlist. Its packed cache is a directory of files below
+<code>&lt;cache-path&gt;/client/</code>: <code>/crc</code> has the CRCs of <code>title</code>, <code>config</code>, <code>interface</code>,
+<code>media</code>, <code>models</code>, <code>textures</code>, <code>wordenc</code> and <code>sounds</code> and no trailer; the routes
+of those names serve the files; a song is <code>/&lt;name&gt;_&lt;crc&gt;.mid</code>. Jingles and maps
+come over the game connection.</p>
 <p>(These client-side behaviours are described from the server routes that serve
 them and the porting comments in the handlers, which cite the upstream
 <code>web.ts</code> / <code>OnDemandThread.ts</code> sources; the authoritative wire facts here are the

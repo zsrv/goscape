@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2466,125 +2559,202 @@
 <h1 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h1>
 <h2 id="engine-cheat-commands">Engine cheat commands<a class="headerlink" href="#engine-cheat-commands" title="Permanent link">&para;</a></h2>
 <p>Built into the server engine (<code>modules/world/handlers_game.go</code>).
-Gating varies by command: most require staff mod level 2, 3, or 4,
-and some additionally require a non-production world; a few (like
-<code>::say</code>) are ungated. See <code>modules/world/handlers_game.go</code> for each
-command's exact gate.</p>
+Each needs a minimum <strong>staff level</strong> on the account that types it; a
+command typed without it does nothing. Some also depend on the
+<strong>world</strong>: a <em>production</em> world is one started with
+<code>world.node_production: true</code>, a <em>development</em> world one started
+without it (the default).</p>
 <table>
 <thead>
 <tr>
 <th>Command</th>
+<th>Staff level</th>
+<th>World</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>::advancestat</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::ban</code></td>
+<td>2 (moderator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::broadcast</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
+</tr>
+<tr>
+<td><code>::closeoverlay</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::fly</code></td>
+<td>4 (developer)</td>
+<td>development only</td>
 </tr>
 <tr>
 <td><code>::getcoord</code></td>
+<td>2 (moderator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::getvar</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::getvarother</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::give</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::givecrap</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::givemany</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::giveother</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::kick</code></td>
+<td>2 (moderator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::locadd</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::minme</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::mute</code></td>
+<td>2 (moderator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::naive</code></td>
+<td>4 (developer)</td>
+<td>development only</td>
 </tr>
 <tr>
 <td><code>::npcadd</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::openmain</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
+</tr>
+<tr>
+<td><code>::openoverlay</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::random</code></td>
+<td>4 (developer)</td>
+<td>development only</td>
 </tr>
 <tr>
 <td><code>::reboot</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::rebuild</code></td>
+<td>4 (developer)</td>
+<td>development only</td>
 </tr>
 <tr>
 <td><code>::reload</code></td>
-</tr>
-<tr>
-<td><code>::say</code></td>
+<td>4 (developer)</td>
+<td>development only</td>
 </tr>
 <tr>
 <td><code>::serverdrop</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::setstat</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::setvar</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::setvarother</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::setvis</code></td>
+<td>2 (moderator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::slowreboot</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::snapshot</code></td>
+<td>3 (administrator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::speed</code></td>
+<td>4 (developer)</td>
+<td>development only</td>
 </tr>
 <tr>
 <td><code>::tele</code></td>
+<td>2 (moderator)</td>
+<td>any</td>
 </tr>
 <tr>
 <td><code>::teleother</code></td>
+<td>3 (administrator)</td>
+<td>production only</td>
 </tr>
 <tr>
 <td><code>::teleto</code></td>
+<td>2 (moderator)</td>
+<td>production only</td>
 </tr>
 </tbody>
 </table>
 <h2 id="script-commands-debugprocs">Script commands (debugprocs)<a class="headerlink" href="#script-commands-debugprocs" title="Permanent link">&para;</a></h2>
 <p>Defined in RuneScript content as <code>[debugproc,name]</code>. Invoked with the
 debugproc prefix (default <code>~</code>, configurable via
-<code>world.node-debugproc-char</code>).</p>
+<code>world.node_debugproc_char</code>).
+They can be run by staff level 4 or higher, on a development world only.</p>
 <table>
 <thead>
 <tr>
@@ -2851,6 +3021,12 @@ debugproc prefix (default <code>~</code>, configurable via
 <td><code>~huntall_secondary</code></td>
 </tr>
 <tr>
+<td><code>~ikd</code></td>
+</tr>
+<tr>
+<td><code>~iku</code></td>
+</tr>
+<tr>
 <td><code>~imp</code></td>
 </tr>
 <tr>
@@ -3091,6 +3267,9 @@ debugproc prefix (default <code>~</code>, configurable via
 <td><code>~random</code></td>
 </tr>
 <tr>
+<td><code>~random_event</code></td>
+</tr>
+<tr>
 <td><code>~reset</code></td>
 </tr>
 <tr>
@@ -3110,9 +3289,6 @@ debugproc prefix (default <code>~</code>, configurable via
 </tr>
 <tr>
 <td><code>~seq</code></td>
-</tr>
-<tr>
-<td><code>~server</code></td>
 </tr>
 <tr>
 <td><code>~setpp</code></td>

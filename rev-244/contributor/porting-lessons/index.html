@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2686,6 +2779,10 @@ delta). That makes it a branch operation:</p>
    with the branch; close rows using the closure shapes defined in
    <code>PORTING.md</code> §Tracking conventions (FIXED / EXCEPTION-DOCUMENTED /
    NO-DIVERGENCE / NOT-A-GAP).</li>
+<li><strong>Audit the port.</strong> Once it builds and its tests pass, walk the diffed
+   code function by function against TS, line by line, as a separate pass.
+   The procedure is the "Audit step" of the porting guide
+   (<code>docs/contributor/porting.md</code>).</li>
 </ol>
 <hr />
 <h2 id="3-ts-go-translation-gotchas">3. TS → Go translation gotchas<a class="headerlink" href="#3-ts-go-translation-gotchas" title="Permanent link">&para;</a></h2>
@@ -2762,8 +2859,9 @@ source before "fixing" anything that merely looks wrong — and before
 <li><strong>Mirror TS's data-driven dispatch.</strong> Discriminating types via Go pointer
   equality (instead of the data-driven check TS does) is fragile and broke
   default-value emission.</li>
-<li><strong><code>jagFileVersion=26</code>.</strong> Do not bump to 27 unless the upstream meta-repo
-  pins <code>@lostcityrs/runescript</code> past <code>750291c</code> (see <code>REFERENCES.md</code>).</li>
+<li><strong><code>jagFileVersion</code> follows the compiler pin.</strong> It is 27 on every revision
+  since the 2026-12 re-pin (225, 244 and 245.2 wrote 26 before); it moves only
+  when the engine's <code>COMPILER_VERSION</code> does (see <code>REFERENCES.md</code>).</li>
 </ul>
 <h3 id="process">Process<a class="headerlink" href="#process" title="Permanent link">&para;</a></h3>
 <ul>

@@ -207,6 +207,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -453,6 +459,12 @@
       
         
           
+        
+      
+        
+      
+        
+      
         
       
         
@@ -787,6 +799,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2666,8 +2759,8 @@ what the server is and how its parts fit together, start with the
 <h2 id="before-you-start">Before you start<a class="headerlink" href="#before-you-start" title="Permanent link">&para;</a></h2>
 <p>You need three things:</p>
 <ul>
-<li><strong>Go 1.26 or newer.</strong> goscape is compiled from source with the Go toolchain.
-  The minimum version is the one named in the project's <code>go.mod</code> (<code>go 1.26</code>); an
+<li><strong>Go 1.27 or newer.</strong> goscape is compiled from source with the Go toolchain.
+  The minimum version is the one named in the project's <code>go.mod</code> (<code>go 1.27</code>); an
   older toolchain refuses to build the module.</li>
 <li><strong>A packed game cache.</strong> The <code>ondemand</code> module serves the game cache to
   connecting clients, and the <code>world</code> module reads map data from it. Both read
@@ -2696,8 +2789,9 @@ modules persist to a local SQLite database file, so <strong>no external services
 separate database server) are required</strong> to run it.</p>
 <h2 id="what-the-bundled-preset-starts">What the bundled preset starts<a class="headerlink" href="#what-the-bundled-preset-starts" title="Permanent link">&para;</a></h2>
 <p>The bundled file sets <code>target: all</code>, so a single process runs the whole game
-server. (<code>all</code> also covers the <code>account</code> module, but the portal stays off: its
-<code>enable</code> key defaults to <code>false</code> and the bundled file does not set it.)
+server. (<code>all</code> also covers the <code>account</code> and <code>website</code> modules, but the portal and
+the website stay off: their <code>enable</code> key defaults to <code>false</code> and the bundled file
+does not set it.)
 It opens the following network listeners:</p>
 <table>
 <thead>
@@ -2749,6 +2843,14 @@ because the bundled file does not override them. Every port and bind address is 
 <p>On first run the server creates its state under a local <code>data</code> directory:
 <code>data/goscape.db</code> (the SQLite database) and <code>data/players/</code> (player save files).
 The overview page describes the <a href="../#data-layout">data layout</a> in full.</p>
+<div class="admonition warning">
+<p class="admonition-title">Everybody who logs in is a developer</p>
+<p>The bundled preset leaves <code>world.node_production</code> at its default, <code>false</code>,
+and then <strong>every</strong> player gets staff level 4, the developer commands
+included. That is what you want on your own machine. Set it to <code>true</code> before
+other people can reach the world — see
+<a href="../deployment/#before-you-let-other-people-in">Before you let other people in</a>.</p>
+</div>
 <h2 id="verify-a-config-before-booting">Verify a config before booting<a class="headerlink" href="#verify-a-config-before-booting" title="Permanent link">&para;</a></h2>
 <p>You can validate a configuration file — check that every key is understood and
 every value is legal — without starting the server:</p>

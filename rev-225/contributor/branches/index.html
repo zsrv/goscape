@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -1095,7 +1188,7 @@
   <span class="md-ellipsis">
     
   
-  page 1 (Man – Horvik)
+  page 1 (Man – Fancy dress shop owner)
 
     
   </span>
@@ -1122,7 +1215,7 @@
   <span class="md-ellipsis">
     
   
-  page 2 (Lowe – Fishing spot)
+  page 2 (Shop keeper – Fishing spot)
 
     
   </span>
@@ -2381,14 +2474,16 @@ branching is the natural operation.</p>
 branch to the branch cut from it, labelled with the exact commit on the parent
 branch where the cut was made:</p>
 <pre class="mermaid"><code>graph LR
-    r225["rev-225"] --&gt;|"cut at 21b66635"| r244["rev-244"]
-    r244 --&gt;|"cut at 2ecde050"| r2452["rev-245.2"]
-    r2452 --&gt;|"cut at 4b4c6106"| r254["rev-254"]
-    r254 --&gt;|"cut at d5e3234f"| r274["rev-274"]</code></pre>
-<p>Reading the chain: <code>rev-244</code> was cut from <code>rev-225</code> at commit <code>21b66635</code>;
-<code>rev-245.2</code> from <code>rev-244</code> at <code>2ecde050</code>; <code>rev-254</code> from <code>rev-245.2</code> at
-<code>4b4c6106</code>; and <code>rev-274</code> from <code>rev-254</code> at <code>d5e3234f</code>. <code>rev-225</code> is the root of
-the lineage and carries the full initial-port history.</p>
+    r225["rev-225"] --&gt;|"cut at b1bfd65a"| r244["rev-244"]
+    r244 --&gt;|"cut at 602586fd"| r2452["rev-245.2"]
+    r2452 --&gt;|"cut at 17602d17"| r254["rev-254"]
+    r254 --&gt;|"cut at 39857fbb"| r274["rev-274"]
+    r274 --&gt;|"cut at 9208aa8c"| r289["rev-289"]</code></pre>
+<p>Reading the chain: <code>rev-244</code> was cut from <code>rev-225</code> at commit <code>b1bfd65a</code>;
+<code>rev-245.2</code> from <code>rev-244</code> at <code>602586fd</code>; <code>rev-254</code> from <code>rev-245.2</code> at
+<code>17602d17</code>; <code>rev-274</code> from <code>rev-254</code> at <code>39857fbb</code>; and <code>rev-289</code> from <code>rev-274</code>
+at <code>9208aa8c</code>. <code>rev-225</code> is the root of the lineage and carries the full
+initial-port history.</p>
 <p>Each branch stands on its own: it has its own engine code, its own tooling, and
 its own CI. Revision branches deliberately <strong>do not share code packages</strong> — a
 fix that applies to several revisions is translated into each branch
@@ -2402,7 +2497,7 @@ that the port was built against. These are recorded in the
 <a href="../references-pins/">References &amp; pins</a> page (assembled from the repository's
 <code>REFERENCES.md</code>), which is treated as a <strong>lockfile</strong> for the port.</p>
 <p>The governing rule there is that <strong>branch names move, so the commit hash is the
-real pin.</strong> Upstream branches like Engine-TS <code>274</code> advance over time; the number
+real pin.</strong> Upstream branches like Engine-TS <code>289</code> advance over time; the number
 in a table cell is only a label. What actually defines "the revision this port
 corresponds to" is the pinned 40-character commit hash. When you need to know
 what a goscape branch was translated from — to reproduce a diff, to audit a

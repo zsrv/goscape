@@ -207,6 +207,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -469,6 +475,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -674,6 +686,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2577,6 +2670,10 @@ file). The selectable targets are:</p>
 <td>HTTP hiscores API only</td>
 </tr>
 <tr>
+<td><code>website</code></td>
+<td>The game's website only (news, hiscores, players online)</td>
+</tr>
+<tr>
 <td><code>all</code></td>
 <td>All of the above (this is the default)</td>
 </tr>
@@ -2599,6 +2696,7 @@ dependencies exactly as they are declared in the source. <strong>An arrow from A
     all --&gt; world
     all --&gt; account
     all --&gt; hiscore
+    all --&gt; website
 
     ondemand[ondemand] --&gt; world
     ondemand --&gt; common
@@ -2618,6 +2716,9 @@ dependencies exactly as they are declared in the source. <strong>An arrow from A
 
     hiscore[hiscore] --&gt; database
     hiscore --&gt; common
+
+    website[website] --&gt; database
+    website --&gt; common
 
     database[database] --&gt; common
 
@@ -2713,9 +2814,9 @@ from built-in defaults. Every port and bind address is configurable.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>account</code> module is part of the <code>all</code> target but ships <strong>disabled</strong>
-(<code>account.enable</code> defaults to <code>false</code>), so it is not in the bundled example and adds
-no listener until you turn it on. When enabled it opens two:</p>
+<p>The <code>account</code> and <code>website</code> modules are part of the <code>all</code> target but ship
+<strong>disabled</strong> (their <code>enable</code> defaults to <code>false</code>), so they are not in the bundled
+example and add no listener until you turn them on. When enabled they open three:</p>
 <table>
 <thead>
 <tr>
@@ -2738,10 +2839,20 @@ no listener until you turn it on. When enabled it opens two:</p>
 <td>gRPC</td>
 <td>2006</td>
 </tr>
+<tr>
+<td>The game's website</td>
+<td><code>website</code></td>
+<td>HTTP</td>
+<td>8084</td>
+</tr>
 </tbody>
 </table>
-<p>Both are safe to enable alongside everything else: <code>2006</code> was chosen so the account
-module does not collide with the friends server on <code>2005</code>.</p>
+<p>All are safe to enable alongside everything else: <code>2006</code> was chosen so the account
+module does not collide with the friends server on <code>2005</code>. What the account module
+does, how game logins are routed through it and how a website shares its login are
+in <a href="accounts/">Accounts and the portal</a>; the website is described in
+<a href="website/">The game's website</a>, and logging in to a forum or a wiki with the
+same account in <a href="single-sign-on/">Logging in to other software</a>.</p>
 <p>The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a
 second gRPC endpoint serving friends and ignore lists; the world module consults it —

@@ -205,6 +205,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -467,6 +473,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -669,6 +681,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -1095,7 +1188,7 @@
   <span class="md-ellipsis">
     
   
-  page 1 (Man – Horvik)
+  page 1 (Man – Fancy dress shop owner)
 
     
   </span>
@@ -1122,7 +1215,7 @@
   <span class="md-ellipsis">
     
   
-  page 2 (Lowe – Fishing spot)
+  page 2 (Shop keeper – Fishing spot)
 
     
   </span>
@@ -2010,6 +2103,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rev-289-go-branch-rev-289" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        rev-289 — Go branch <code>rev-289</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#future-revisions" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2428,6 +2532,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rev-289-go-branch-rev-289" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        rev-289 — Go branch <code>rev-289</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#future-revisions" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2479,14 +2594,14 @@ the portable URL / branch / commit do.</p>
 <td><strong>primary</strong> — authoritative translation source; every ported Go region maps to a TS function</td>
 <td><a href="https://github.com/LostCityRS/Engine-TS">https://github.com/LostCityRS/Engine-TS</a></td>
 <td><code>225</code></td>
-<td><code>e1dea19f256c7ff1a89d47024c811c755ad2184d</code></td>
+<td><code>ba0a2ae0c8792bc24dda88c819331c0e1a3313c1</code></td>
 </tr>
 <tr>
 <td>Content</td>
 <td>game content (<code>.rs2</code> scripts, configs, maps) packed and served by the server</td>
 <td><a href="https://github.com/LostCityRS/Content">https://github.com/LostCityRS/Content</a></td>
 <td><code>225</code></td>
-<td><code>9901aa27b60198afac49012f45f32e4eb4d5c012</code></td>
+<td><code>db45ea28d4c665ed39651c41fc08aed513092df2</code></td>
 </tr>
 <tr>
 <td>Client-Java</td>
@@ -2497,10 +2612,10 @@ the portable URL / branch / commit do.</p>
 </tr>
 <tr>
 <td>RuneScriptTS</td>
-<td>RuneScript compiler reference for <code>pkg/script</code> + the pack pipeline (<code>@lostcityrs/runescript</code>; Engine-TS at the pin above depends on <code>^0.9.4</code>)</td>
+<td>RuneScript compiler — <code>@lostcityrs/runescript</code> <code>0.9.8</code>, bundled by Engine-TS at the pin above; reference for <code>pkg/pack/compiler</code></td>
 <td><a href="https://github.com/LostCityRS/RuneScriptTS">https://github.com/LostCityRS/RuneScriptTS</a></td>
 <td><code>main</code></td>
-<td><code>750291cf59f55f64d8a9565d2607110b532dad94</code></td>
+<td><code>a2f7eda450e95690d8354ef090ba5998b36e3bb5</code> (the commit that sets version 0.9.8)</td>
 </tr>
 <tr>
 <td>Engine</td>
@@ -2523,10 +2638,23 @@ plus the local reference checkouts. The local working copies have since moved
 to 244 branches — the pins above are what the rev-225 port corresponds to,
 regardless of where those branches point now.)</p>
 <p>Notes:</p>
+<blockquote>
+<p><strong>Content moved again the same day</strong>, <code>88b48be9c</code> → <code>db45ea28d</code>: scripts and
+parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-225
+content sync", has the detail.</p>
+<p><strong>Re-pinned 2026-12-25</strong> — Engine-TS <code>e1dea19f</code> → <code>ba0a2ae0</code>, Content <code>9901aa27</code> →
+<code>88b48be9c</code>; Client-Java has not moved. Upstream replaced this branch's engine with
+the one of its 274 branch, so <code>git -C Engine-TS diff e1dea19f..ba0a2ae0</code> is not a
+work list: the Go branch was made from <code>rev-274</code> (at <code>fba2f4a3</code>) and the
+difference between the upstream heads of the neighbouring revisions
+(<code>git -C Engine-TS diff aade159f..ba0a2ae0</code>). docs/PORTING.md on the Go branch, "rev-225
+engine sync", says what changed and how it was checked. The notes below
+are the history of the pins before.</p>
+</blockquote>
 <ul>
-<li>The packer writes <code>jagFileVersion=26</code>; do <strong>not</strong> bump it to 27 unless the
-  upstream Server meta-repo pins <code>@lostcityrs/runescript</code> past <code>750291c</code>
-  (see <code>PORTING-LESSONS.md</code> §3, "Pack pipeline / byte parity").</li>
+<li>The packer writes <code>jagFileVersion=27</code> since the 2026-12-25 re-pin (26
+  before it), like every other revision: the engine refuses a script archive
+  of any other version, so a cache packed before has to be packed again.</li>
 </ul>
 <h2 id="rev-244-go-branch-rev-244">rev-244 — Go branch <code>rev-244</code><a class="headerlink" href="#rev-244-go-branch-rev-244" title="Permanent link">&para;</a></h2>
 <table>
@@ -2545,14 +2673,14 @@ regardless of where those branches point now.)</p>
 <td><strong>primary</strong> — authoritative translation source</td>
 <td><a href="https://github.com/LostCityRS/Engine-TS">https://github.com/LostCityRS/Engine-TS</a></td>
 <td><code>244</code></td>
-<td><code>9aadcec4e9560b810b5e5eee31aadc67f3b206cd</code></td>
+<td><code>aade159fef33a21cb9fdbf260fe0f03493cae0e7</code></td>
 </tr>
 <tr>
 <td>Content</td>
 <td>game content packed and served by the server</td>
 <td><a href="https://github.com/LostCityRS/Content">https://github.com/LostCityRS/Content</a></td>
 <td><code>244</code></td>
-<td><code>e5d0282e03b383efd3b2a81e63090e703ffb5399</code></td>
+<td><code>2b4ea53ebfabca15ac32a353e2377d3df3849890</code></td>
 </tr>
 <tr>
 <td>Client-Java</td>
@@ -2562,18 +2690,18 @@ regardless of where those branches point now.)</p>
 <td><code>01f1608842acb12901f7e4f3df25553f641cc86e</code></td>
 </tr>
 <tr>
-<td>RuneScriptKt</td>
-<td>RuneScript compiler — <strong>replaces RuneScriptTS in 244</strong> (see note)</td>
-<td><a href="https://github.com/LostCityRS/RuneScriptKt">https://github.com/LostCityRS/RuneScriptKt</a></td>
-<td>release tag <code>26</code></td>
-<td>jar sha256 <code>38e16e2c375cfdb0179cce1cab9c06d279cc7c30b0cbc298c97a37c4dca1851a</code> (the release-26 <code>RuneScriptCompiler.jar</code> is the effective pin — captured 2026-06-05 from the upstream-auto-downloaded, checksum-verified jar; local source checkout sits at tag <code>22</code> and is not used)</td>
+<td>RuneScriptTS</td>
+<td>RuneScript compiler — <code>@lostcityrs/runescript</code> <code>0.9.8</code>, bundled by Engine-TS at the pin above; reference for <code>pkg/pack/compiler</code></td>
+<td><a href="https://github.com/LostCityRS/RuneScriptTS">https://github.com/LostCityRS/RuneScriptTS</a></td>
+<td><code>main</code></td>
+<td><code>a2f7eda450e95690d8354ef090ba5998b36e3bb5</code> (the commit that sets version 0.9.8)</td>
 </tr>
 <tr>
-<td>cloudflare/zlib</td>
-<td>gzip byte-parity reference — bun's <code>node:zlib.gzipSync</code> (the upstream pack toolchain's gzip) is this vendored fork; goscape's <code>pkg/io/gziputil</code> ports its level-6 deflate bit-exactly (B6)</td>
-<td><a href="https://github.com/cloudflare/zlib">https://github.com/cloudflare/zlib</a></td>
-<td><code>gcc.amd64</code> lineage</td>
-<td><code>886098f3f339617b4243b286f5ed364b9989e245</code> (bun 1.2.20 <code>process.versions.zlib</code>; verified to reproduce all 4,764 reference cache gzip members byte-identically — stock zlib/zlib-ng/libdeflate do NOT)</td>
+<td>gzip</td>
+<td>the pack's gzip is node's <code>node:zlib</code> (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
 </tr>
 </tbody>
 </table>
@@ -2584,6 +2712,19 @@ rev-225 — have no 244-specific checkout yet; record them here if/when a
 244-specific need arises, otherwise the rev-225 pins remain the last-known
 reference.)</p>
 <p>Notes:</p>
+<blockquote>
+<p><strong>Content moved again the same day</strong>, <code>f1b50fa24</code> → <code>2b4ea53eb</code>: scripts and
+parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-244
+content sync", has the detail.</p>
+<p><strong>Re-pinned 2026-12-25</strong> — Engine-TS <code>9aadcec4</code> → <code>aade159f</code>, Content <code>e5d0282e0</code> →
+<code>f1b50fa24</code>; Client-Java has not moved. Upstream replaced this branch's engine with
+the one of its 274 branch, so <code>git -C Engine-TS diff 9aadcec4..aade159f</code> is not a
+work list: the Go branch was made from <code>rev-274</code> (at <code>fba2f4a3</code>) and the
+difference between the upstream heads of the neighbouring revisions
+(<code>git -C Engine-TS diff 8a984057..aade159f</code>). docs/PORTING.md on the Go branch, "rev-244
+engine sync", says what changed and how it was checked. The notes below
+are the history of the pins before.</p>
+</blockquote>
 <ul>
 <li><strong>The 225→244 diff is a clean work list.</strong> Unlike the client's Java
   references (divergent deob lineages), the Engine-TS <code>225</code> and <code>244</code> pins
@@ -2615,14 +2756,14 @@ reference.)</p>
 <td><strong>primary</strong> — authoritative translation source</td>
 <td><a href="https://github.com/LostCityRS/Engine-TS">https://github.com/LostCityRS/Engine-TS</a></td>
 <td><code>245.2</code></td>
-<td><code>3c16994ca4ba51b4e04f88316c1f7395b0c4bb8a</code></td>
+<td><code>8a984057262b3f0361abcc52ccd2e8ea613bbdd1</code></td>
 </tr>
 <tr>
 <td>Content</td>
 <td>game content packed and served by the server</td>
 <td><a href="https://github.com/LostCityRS/Content">https://github.com/LostCityRS/Content</a></td>
 <td><code>245.2</code></td>
-<td><code>cbcfe6706ef9f4093e5b8e4c9cfee93577346993</code></td>
+<td><code>ea36254dab1c67e381987730f0e93deb0fc507c0</code></td>
 </tr>
 <tr>
 <td>Client-Java</td>
@@ -2632,24 +2773,37 @@ reference.)</p>
 <td><code>176a85f7b423111c878a476e1ead048745e377c0</code></td>
 </tr>
 <tr>
-<td>RuneScriptKt</td>
-<td>RuneScript compiler</td>
-<td>—</td>
-<td>—</td>
-<td>unchanged from §rev-244 (release tag <code>26</code>; <code>ScriptProvider.COMPILER_VERSION = 26</code> at the 245.2 pin)</td>
+<td>RuneScriptTS</td>
+<td>RuneScript compiler — <code>@lostcityrs/runescript</code> <code>0.9.8</code>, bundled by Engine-TS at the pin above; reference for <code>pkg/pack/compiler</code></td>
+<td><a href="https://github.com/LostCityRS/RuneScriptTS">https://github.com/LostCityRS/RuneScriptTS</a></td>
+<td><code>main</code></td>
+<td><code>a2f7eda450e95690d8354ef090ba5998b36e3bb5</code> (the commit that sets version 0.9.8)</td>
 </tr>
 <tr>
-<td>cloudflare/zlib</td>
-<td>gzip byte-parity reference</td>
+<td>gzip</td>
+<td>the pack's gzip is node's <code>node:zlib</code> (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline</td>
 <td>—</td>
 <td>—</td>
-<td>unchanged from §rev-244 (<code>886098f3</code>)</td>
+<td>—</td>
 </tr>
 </tbody>
 </table>
 <p>(Commits captured 2026-06-09, matching the goscape-client <code>REFERENCES.md</code>
 rev-245.2 pins. Go branch <code>rev-245.2</code> is cut from <code>rev-244</code> at <code>602586fd</code>.)</p>
 <p>Notes:</p>
+<blockquote>
+<p><strong>Content moved again the same day</strong>, <code>8e793e291</code> → <code>ea36254da</code>: scripts and
+parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-245.2
+content sync", has the detail.</p>
+<p><strong>Re-pinned 2026-12-25</strong> — Engine-TS <code>3c16994c</code> → <code>8a984057</code>, Content <code>cbcfe6706</code> →
+<code>8e793e291</code>; Client-Java has not moved. Upstream replaced this branch's engine with
+the one of its 274 branch, so <code>git -C Engine-TS diff 3c16994c..8a984057</code> is not a
+work list: the Go branch was made from <code>rev-274</code> (at <code>fba2f4a3</code>) and the
+difference between the upstream heads of the neighbouring revisions
+(<code>git -C Engine-TS diff 6a3536c5..8a984057</code>). docs/PORTING.md on the Go branch, "rev-245.2
+engine sync", says what changed and how it was checked. The notes below
+are the history of the pins before.</p>
+</blockquote>
 <ul>
 <li><strong>Lineage:</strong> the upstream <code>245.2</code> branch diverged from the <code>244</code> lineage at
   merge-base <code>4095da3b</code>; most 244-era fixes were cherry-picked onto both
@@ -2680,14 +2834,14 @@ rev-245.2 pins. Go branch <code>rev-245.2</code> is cut from <code>rev-244</code
 <td><strong>primary</strong> — authoritative translation source</td>
 <td><a href="https://github.com/LostCityRS/Engine-TS">https://github.com/LostCityRS/Engine-TS</a></td>
 <td><code>254</code></td>
-<td><code>2e3bcf4392200e84dd15ce67008c5d41fa4537aa</code></td>
+<td><code>6a3536c5ccb2cac2860e01bae12ba8025f40635b</code></td>
 </tr>
 <tr>
 <td>Content</td>
 <td>game content packed and served by the server</td>
 <td><a href="https://github.com/LostCityRS/Content">https://github.com/LostCityRS/Content</a></td>
 <td><code>254</code></td>
-<td><code>caee3f2eb3eb3df60126e2be88c436dc2dc98e43</code></td>
+<td><code>a490bb8bce03315bb46f5aaadb9ab17fef638ac1</code></td>
 </tr>
 <tr>
 <td>Client-Java</td>
@@ -2705,17 +2859,17 @@ rev-245.2 pins. Go branch <code>rev-245.2</code> is cut from <code>rev-244</code
 </tr>
 <tr>
 <td>RuneScriptTS</td>
-<td>RuneScript compiler — <strong>returns at the advanced 254 pin</strong> (<code>@lostcityrs/runescript ^0.9.6</code>, <code>ScriptProvider.COMPILER_VERSION = 27</code>); replaces the RuneScriptKt release-26 jar used at 244/245.2</td>
+<td>RuneScript compiler — <code>@lostcityrs/runescript</code> <code>0.9.8</code>, bundled by Engine-TS at the pin above; reference for <code>pkg/pack/compiler</code></td>
 <td><a href="https://github.com/LostCityRS/RuneScriptTS">https://github.com/LostCityRS/RuneScriptTS</a></td>
 <td><code>main</code></td>
-<td>record the resolved 0.9.x commit when the pack-parity work pins it</td>
+<td><code>a2f7eda450e95690d8354ef090ba5998b36e3bb5</code> (the commit that sets version 0.9.8)</td>
 </tr>
 <tr>
-<td>cloudflare/zlib</td>
-<td>gzip byte-parity reference</td>
+<td>gzip</td>
+<td>the pack's gzip is node's <code>node:zlib</code> (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline</td>
 <td>—</td>
 <td>—</td>
-<td>unchanged from §rev-244 (<code>886098f3</code>)</td>
+<td>—</td>
 </tr>
 </tbody>
 </table>
@@ -2724,6 +2878,19 @@ the pin-advance note below. Content/Client-Java/rsbuf match the
 goscape-client <code>REFERENCES.md</code> rev-254 pins; their upstream tips have not
 moved. Go branch <code>rev-254</code> is cut from <code>rev-245.2</code> at <code>17602d17</code>.)</p>
 <p>Notes:</p>
+<blockquote>
+<p><strong>Content moved again the same day</strong>, <code>8753909ab</code> → <code>a490bb8bc</code>: scripts and
+parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-254
+content sync", has the detail.</p>
+<p><strong>Re-pinned 2026-12-25</strong> — Engine-TS <code>2e3bcf43</code> → <code>6a3536c5</code>, Content <code>caee3f2eb</code> →
+<code>8753909ab</code>; Client-Java has not moved. Upstream replaced this branch's engine with
+the one of its 274 branch, so <code>git -C Engine-TS diff 2e3bcf43..6a3536c5</code> is not a
+work list: the Go branch was made from <code>rev-274</code> (at <code>fba2f4a3</code>) and the
+difference between the upstream heads of the neighbouring revisions
+(<code>git -C Engine-TS diff fba2f4a3..6a3536c5</code>). docs/PORTING.md on the Go branch, "rev-254
+engine sync", says what changed and how it was checked. The notes below
+are the history of the pins before.</p>
+</blockquote>
 <ul>
 <li><strong>Pin advance (2026-06-10, user decision):</strong> the original capture pinned
   Engine-TS at the then-tip <code>43e02957</code>, but that engine cannot pack the
@@ -2767,14 +2934,14 @@ moved. Go branch <code>rev-254</code> is cut from <code>rev-245.2</code> at <cod
 <td><strong>primary</strong> — authoritative translation source</td>
 <td><a href="https://github.com/LostCityRS/Engine-TS">https://github.com/LostCityRS/Engine-TS</a></td>
 <td><code>274</code></td>
-<td><code>4c95f87efe00b068cadbd229d94736626907bd1a</code></td>
+<td><code>fba2f4a338d920ca8e6c905eca175243718f78a7</code></td>
 </tr>
 <tr>
 <td>Content</td>
 <td>game content packed and served by the server</td>
 <td><a href="https://github.com/LostCityRS/Content">https://github.com/LostCityRS/Content</a></td>
 <td><code>274</code></td>
-<td><code>376072662e78a314bf35bb18815be39521491a6b</code></td>
+<td><code>cc79618bfe0a9144df3f667ad8074b2f8b386f45</code></td>
 </tr>
 <tr>
 <td>Client-Java</td>
@@ -2792,16 +2959,16 @@ moved. Go branch <code>rev-254</code> is cut from <code>rev-245.2</code> at <cod
 </tr>
 <tr>
 <td>RuneScriptTS</td>
-<td>RuneScript compiler</td>
-<td>—</td>
-<td>—</td>
-<td>unchanged from §rev-254 (<code>@lostcityrs/runescript</code> <code>0.9.6</code>)</td>
+<td>RuneScript compiler — <code>@lostcityrs/runescript</code> <code>0.9.8</code>, bundled by Engine-TS at the pin above; reference for <code>pkg/pack/compiler</code></td>
+<td><a href="https://github.com/LostCityRS/RuneScriptTS">https://github.com/LostCityRS/RuneScriptTS</a></td>
+<td><code>main</code></td>
+<td><code>a2f7eda450e95690d8354ef090ba5998b36e3bb5</code> (the commit that sets version 0.9.8)</td>
 </tr>
 </tbody>
 </table>
 <p>(Commits captured 2026-06-12 from the Server274-ref reference worktrees;
-Engine-TS/Content re-pinned 2026-07-16 (see note 5). Go branch <code>rev-274</code> is
-cut from <code>rev-254</code> at <code>39857fbb</code>.)</p>
+Engine-TS/Content re-pinned 2026-07-16 (see note 5) and again 2026-08-31
+(see note 6). Go branch <code>rev-274</code> is cut from <code>rev-254</code> at <code>39857fbb</code>.)</p>
 <p>Notes:</p>
 <ol>
 <li>Go branch cut from <code>rev-254</code> at <code>39857fbb</code>.</li>
@@ -2820,6 +2987,100 @@ cut from <code>rev-254</code> at <code>39857fbb</code>.)</p>
    (31 content commits). Superseding work list =
    <code>git -C Engine-TS diff dee467c8..4c95f87e</code>. Note 2's work list above
    remains the historical record of the original 274 cut.</li>
+<li><strong>Re-pinned 2026-08-31</strong>: Engine-TS advanced <code>4c95f87e</code> → <code>1d25566c</code>
+   (2 engine commits); Content advanced <code>37607266</code> → <code>2b62ae68d</code>.
+   Superseding work list = <code>git -C Engine-TS diff 4c95f87e 1d25566c</code>, which
+   is effectively the single commit <code>8139461a</code> "Synced engine with 289
+   improvements" (94 files, +2,455/−6,716) — the other commit, <code>1d25566c</code>
+   itself, touches only <code>public/client/*.js</code> and is a no-op for goscape.
+   Notes 2 and 5 remain the historical record of the earlier work lists.</li>
+</ol>
+<p><code>@lostcityrs/runescript</code> advanced <code>0.9.6</code> → <code>0.9.7</code> with this sync. The
+   one behavioural delta found: the <code>logout</code> trigger no longer declares a
+   boolean return, and Content <code>687b6a1a1</code> rewrote <code>logout.rs2</code> to match.
+   Byte parity of <code>server/script.dat</code> against the 0.9.7-built reference is
+   the evidence that no further codegen delta exists.</p>
+<p><strong>Caution for the next porter:</strong> the <code>274-GOSCAPE</code> bookmarks in the
+   Engine-TS and Content checkouts were 4 commits stale between 2026-07-16
+   and this sync, which made the apparent work list four commits larger than
+   it really was. This file — not the bookmark — is the authority on the
+   porting baseline.</p>
+<ol>
+<li><strong>Re-pinned 2026-12-25</strong>: Engine-TS advanced <code>1d25566c</code> → <code>fba2f4a3</code>,
+   Content <code>2b62ae68d</code> → <code>77056a8b9</code>, <code>@lostcityrs/runescript</code> <code>0.9.7</code> →
+   <code>0.9.8</code>. The large pieces are a new pack pipeline (with macros and a script
+   optimiser), checks of the login seed, the trusted-proxy setting and a run of
+   engine fixes; upstream's unpack tools were deleted, so goscape's are its own
+   from here on. docs/PORTING.md on <code>rev-274</code> has the list.</li>
+<li><strong>Content moved again the same day</strong>: <code>77056a8b9</code> → <code>cc79618bf</code>, scripts and
+   parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-274
+   content sync", has the detail.</li>
+</ol>
+<h2 id="rev-289-go-branch-rev-289">rev-289 — Go branch <code>rev-289</code><a class="headerlink" href="#rev-289-go-branch-rev-289" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Repo</th>
+<th>Role</th>
+<th>URL</th>
+<th>Branch</th>
+<th>Pinned commit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Engine-TS</td>
+<td><strong>primary</strong> — authoritative translation source</td>
+<td><a href="https://github.com/LostCityRS/Engine-TS">https://github.com/LostCityRS/Engine-TS</a></td>
+<td><code>289</code></td>
+<td><code>d27dc32057ef024149732132639e6db28ee86f2c</code></td>
+</tr>
+<tr>
+<td>Content</td>
+<td>game content packed and served by the server</td>
+<td><a href="https://github.com/LostCityRS/Content">https://github.com/LostCityRS/Content</a></td>
+<td><code>289</code></td>
+<td><code>a922d4220611f13384058fed2843c512cd06cca1</code></td>
+</tr>
+<tr>
+<td>Client-Java</td>
+<td>the client this server speaks to; wire-protocol cross-check</td>
+<td><a href="https://github.com/LostCityRS/Client-Java">https://github.com/LostCityRS/Client-Java</a></td>
+<td><code>289</code></td>
+<td><code>6834c7255f559db5f1702b8b0e5e7286a7d61244</code></td>
+</tr>
+<tr>
+<td>Client-TS</td>
+<td>second client reference: reads better than the 289 Client-Java (note 3), and the source of goscape-client's icon references</td>
+<td><a href="https://github.com/LostCityRS/Client-TS">https://github.com/LostCityRS/Client-TS</a></td>
+<td><code>289</code></td>
+<td><code>5368ee96217eedcd37f9ad645826ec24a007dc0d</code></td>
+</tr>
+<tr>
+<td>RuneScriptTS</td>
+<td>RuneScript compiler — <code>@lostcityrs/runescript</code> <code>0.9.8</code>, bundled by Engine-TS at the pin above; reference for <code>pkg/pack/compiler</code></td>
+<td><a href="https://github.com/LostCityRS/RuneScriptTS">https://github.com/LostCityRS/RuneScriptTS</a></td>
+<td><code>main</code></td>
+<td><code>a2f7eda450e95690d8354ef090ba5998b36e3bb5</code> (the commit that sets version 0.9.8)</td>
+</tr>
+</tbody>
+</table>
+<p>(Commits captured 2026-12-25. Go branch <code>rev-289</code> is cut from <code>rev-274</code> at
+<code>9208aa8c</code>.)</p>
+<p>Notes:</p>
+<ol>
+<li>Work list = <code>git -C Engine-TS diff fba2f4a3..d27dc320</code>: 27 files outside
+   <code>tools/unpack</code>. It is short because most of what upstream calls "289" was on
+   its 274 branch first and came to goscape with the re-pins of rev-274 (its
+   notes 6 and 7). docs/PORTING.md on <code>rev-289</code>, "rev-289 audit trail", has the
+   correspondence table and how it was checked.</li>
+<li><strong>Upstream has its unpack tools again</strong> on this branch, so goscape's are held
+   to them here, which they are not on rev-274.</li>
+<li>The 289 Client-Java is a first deobfuscation: parameters are in another
+   order than in 274, many fields and methods have only numbers for names, and
+   constants are folded into the code. Diff it against 274 with that in mind;
+   <code>tools/javaref/followup/README.md</code> on goscape-client's <code>rev-289</code> branch says
+   what not to take from it.</li>
 </ol>
 <h2 id="future-revisions">Future revisions<a class="headerlink" href="#future-revisions" title="Permanent link">&para;</a></h2>
 <p>When porting revision <em>N</em>:</p>
@@ -2827,13 +3088,13 @@ cut from <code>rev-254</code> at <code>39857fbb</code>.)</p>
 <li>Add a <code>## rev-N</code> section below recording the reference commits used.</li>
 <li>Branch the Go code <code>rev-N</code> from <code>rev-225</code> (or the nearest prior revision).</li>
 <li>Diff the primary reference across the gap —
-   <code>git -C Engine-TS diff e1dea19f..&lt;rev-N commit&gt;</code> — and apply the
+   <code>git -C Engine-TS diff ba0a2ae0..&lt;rev-N commit&gt;</code> — and apply the
    corresponding Go deltas on the <code>rev-N</code> branch, so the Go branch diff
    mirrors the TS revision diff.</li>
-<li>Bump the <strong>Content</strong> and <strong>compiler</strong> pins in the same section (the
-   compiler is revision-dependent: RuneScriptTS for 225, RuneScriptKt for
-   244+) — the pack pipeline is byte-parity-checked against the cache the
-   upstream packs, so engine, content, and compiler move together.</li>
+<li>Bump the <strong>Content</strong> and <strong>compiler</strong> pins in the same section (since
+   2026-12 every revision's Engine-TS bundles the same compiler,
+   RuneScriptTS) — the pack pipeline is byte-parity-checked against the cache
+   the upstream packs, so engine, content, and compiler move together.</li>
 </ol>
 
 

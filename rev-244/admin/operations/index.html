@@ -16,7 +16,7 @@
         <link rel="prev" href="../helm-values/">
       
       
-        <link rel="next" href="../hiscores-api/">
+        <link rel="next" href="../accounts/">
       
       
         
@@ -191,6 +191,12 @@
       
         
           
+        
+      
+        
+      
+        
+      
         
       
         
@@ -453,6 +459,12 @@
       
         
           
+        
+      
+        
+      
+        
+      
         
       
         
@@ -859,6 +871,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-admin-listener-healthz-and-readyz-for-every-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The admin listener: <code>/healthz</code> and <code>/readyz</code> for every target
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Metrics
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#profiling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Profiling
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#logs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -917,6 +962,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Upgrading the binary">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrading-to-the-version-with-the-games-website" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrading to the version with the game's website
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrading-to-the-engine-of-december-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrading to the engine of December 2026
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -967,6 +1040,87 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2738,6 +2892,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-admin-listener-healthz-and-readyz-for-every-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The admin listener: <code>/healthz</code> and <code>/readyz</code> for every target
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Metrics
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#profiling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Profiling
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#logs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2795,6 +2982,34 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Upgrading the binary">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrading-to-the-version-with-the-games-website" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrading to the version with the game's website
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrading-to-the-engine-of-december-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrading to the engine of December 2026
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -3025,12 +3240,12 @@ connections but has stopped processing — a failure a plain port check cannot s
 <div class="admonition note">
 <p class="admonition-title">This is a readiness signal, not liveness</p>
 <p>A <code>503</code> means "do not send this instance traffic right now"; it does not mean
-"restart me". In the Helm chart <code>/healthz</code> is wired only as a <code>readinessProbe</code>
-(for the SingleBinary and World deployment modes, which always run OnDemand
-alongside the world). A <code>503</code> removes the pod from the Service endpoints and it
-self-heals on the next healthy tick — it never triggers a restart. Management-only
-pods (login + friends, with no OnDemand HTTP port) use a coarser TCP readiness
-check on the login port instead. No liveness probe is configured.</p>
+"restart me": the instance should be taken out of rotation and it heals
+itself on the next healthy tick. The Helm chart no longer probes this route by
+default — it probes the admin listener described below, which applies the
+same tick check to every deployment mode, Management included. With
+<code>admin.enabled: false</code> the chart falls back to this route as the readiness
+probe of the modes that run OnDemand.</p>
 </div>
 <h3 id="the-debugstatus-endpoint">The <code>/debug/status</code> endpoint<a class="headerlink" href="#the-debugstatus-endpoint" title="Permanent link">&para;</a></h3>
 <p><code>GET /debug/status</code> on the same HTTP server returns a small JSON snapshot for
@@ -3047,6 +3262,103 @@ eyeballing tick health and load:</p>
 <p><code>tick_ms</code> is the duration of the last tick cycle (the target cadence is ~600 ms), and
 <code>last_tick_age_ms</code> is how long ago the last tick landed — a rising value is the same
 signal <code>/healthz</code> turns into a <code>503</code>.</p>
+<h3 id="the-admin-listener-healthz-and-readyz-for-every-target">The admin listener: <code>/healthz</code> and <code>/readyz</code> for every target<a class="headerlink" href="#the-admin-listener-healthz-and-readyz-for-every-target" title="Permanent link">&para;</a></h3>
+<p>The OnDemand routes above exist only where OnDemand runs. A host running just
+<code>target: login</code> or <code>target: friends</code> serves no HTTP at all. The <strong>admin
+listener</strong> gives every target the same two probe routes on a port of its own:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">admin</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">listen</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;127.0.0.1:9100&quot;</span><span class="w">   </span><span class="c1"># empty (the default) = off</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /healthz</code></td>
+<td><strong>Liveness.</strong> <code>200</code> as soon as the process is up. It checks nothing else, on purpose: a process that is only not ready should be taken out of rotation, not restarted.</td>
+</tr>
+<tr>
+<td><code>GET /readyz</code></td>
+<td><strong>Readiness.</strong> <code>200</code> when no shutdown is in progress, every module is running and — where a world runs — its tick loop ticked recently; otherwise <code>503</code> with a reason and each module's state.</td>
+</tr>
+</tbody>
+</table>
+<p>Bind it where only you and your supervisor can reach it: <code>/readyz</code> names the
+modules a process runs and the state of each. The Helm chart turns it on by
+default (<code>admin.enabled</code>, port 8083) and points every workload's liveness and
+readiness probes at it; the port is in no Service.</p>
+<p>The login, friends and account gRPC ports also answer the standard
+<code>grpc.health.v1</code> health check, with the same whole-process verdict.</p>
+<h3 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">&para;</a></h3>
+<p>With the telemetry module on, the server exports OpenTelemetry metrics to the
+collector you name:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">telemetry</span><span class="p">:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nt">otlp</span><span class="p">:</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="nt">endpoint</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;otel-collector:4317&quot;</span>
+</span></code></pre></div>
+<p>A world then reports on itself. All durations are in milliseconds:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>goscape.world.players</code>, <code>goscape.world.npcs</code></td>
+<td>How many players and NPCs are in the world.</td>
+</tr>
+<tr>
+<td><code>goscape.world.cycle.duration</code></td>
+<td>How long each game cycle (tick) took. The budget is 600 ms; a world that regularly comes near it is overloaded.</td>
+</tr>
+<tr>
+<td><code>goscape.world.cycle.phase.duration</code></td>
+<td>The same, split by <code>goscape.world.cycle.phase</code>: <code>world</code>, <code>client_in</code>, <code>npc</code>, <code>player</code>, <code>logout</code>, <code>login</code>, <code>zone</code>, <code>client_out</code>, <code>cleanup</code>. This is where to look when the cycle is slow.</td>
+</tr>
+<tr>
+<td><code>goscape.world.network.io</code></td>
+<td>Bytes received from and sent to game clients, by <code>network.io.direction</code>.</td>
+</tr>
+<tr>
+<td><code>goscape.world.login.duration</code></td>
+<td>How long the login server took to answer each login. Its count is the number of login attempts.</td>
+</tr>
+<tr>
+<td><code>goscape.world.script.duration</code>, <code>.instructions</code>, <code>.runs</code></td>
+<td>What the content scripts cost, by <code>goscape.script.name</code>, for the 20 most expensive scripts of each minute; everything else is added up under <code>(other)</code>. A script that suddenly leads this list is the usual reason for a slow <code>player</code> or <code>npc</code> phase.</td>
+</tr>
+</tbody>
+</table>
+<p>The first five are the metrics the upstream engine keeps, under OpenTelemetry
+names; the script costs are a goscape addition. With telemetry off, the default,
+nothing is measured.</p>
+<h3 id="profiling">Profiling<a class="headerlink" href="#profiling" title="Permanent link">&para;</a></h3>
+<p>The metrics tell you <em>that</em> a cycle is slow or that memory grows. To see
+<em>where</em>, turn on the Go profiler on the admin listener:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">admin</span><span class="p">:</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">listen</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;127.0.0.1:9100&quot;</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nt">pprof</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                </span><span class="c1"># default false; needs `listen`</span>
+</span></code></pre></div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>go<span class="w"> </span>tool<span class="w"> </span>pprof<span class="w"> </span><span class="s1">&#39;http://127.0.0.1:9100/debug/pprof/profile?seconds=30&#39;</span><span class="w">   </span><span class="c1"># CPU, 30 s</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>go<span class="w"> </span>tool<span class="w"> </span>pprof<span class="w"> </span>http://127.0.0.1:9100/debug/pprof/heap<span class="w">                   </span><span class="c1"># memory</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>curl<span class="w"> </span><span class="s1">&#39;http://127.0.0.1:9100/debug/pprof/goroutine?debug=2&#39;</span><span class="w">             </span><span class="c1"># what every goroutine is doing</span>
+</span></code></pre></div>
+<p>In Kubernetes, set the chart's <code>admin.pprof: true</code> and reach the port with
+<code>kubectl port-forward</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Leave it off when you are not using it</p>
+<p>A heap profile shows what the process holds in memory and a CPU profile
+costs the process time for as long as the caller asks. Turn the profiler on
+only while the admin listener cannot be reached from outside the host or
+pod. The server refuses to start with <code>pprof: true</code> and no <code>listen</code>.</p>
+</div>
 <h3 id="logs">Logs<a class="headerlink" href="#logs" title="Permanent link">&para;</a></h3>
 <p>Logging is configured at the top level and, optionally, per module:</p>
 <ul>
@@ -3082,7 +3394,9 @@ higher <strong>and</strong> production mode.</p>
 <p class="admonition-title">Reboot commands are inert unless production mode is on</p>
 <p><code>::reboot</code> and <code>::slowreboot</code> only take effect when <code>world.node_production</code> is
 <code>true</code>. Under the default <code>world.node_production: false</code> they do nothing — the
-operator path for stopping the server is the OS signal above.</p>
+operator path for stopping the server is the OS signal above. (The Helm chart
+sets it to <code>true</code>.) A world other people can reach should have it on for
+<a href="../deployment/#before-you-let-other-people-in">a more important reason</a>.</p>
 </div>
 <p>When production mode is enabled:</p>
 <ul>
@@ -3122,7 +3436,7 @@ same config and cache. Watch for these couplings:</p>
    boot error — so a config carried forward from an older revision that still names a
    since-removed key will fail to start. Validate it before you cut over:</li>
 </ol>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>goscape<span class="w"> </span>--config.file<span class="w"> </span>/etc/goscape/goscape.yaml<span class="w"> </span>--config.verify<span class="o">=</span><span class="nb">true</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>goscape<span class="w"> </span>--config.file<span class="w"> </span>/etc/goscape/goscape.yaml<span class="w"> </span>--config.verify<span class="o">=</span><span class="nb">true</span>
 </span></code></pre></div>
 <p>Nothing binds a port; the command exits <code>0</code> if the config is valid. See
    <a href="../quickstart/#verify-a-config-before-booting">Verify a config before booting</a>.</p>
@@ -3140,6 +3454,96 @@ same config and cache. Watch for these couplings:</p>
    source with the new revision's tooling — see below.</p>
 </li>
 </ol>
+<h4 id="upgrading-to-the-version-with-the-games-website">Upgrading to the version with the game's website<a class="headerlink" href="#upgrading-to-the-version-with-the-games-website" title="Permanent link">&para;</a></h4>
+<p>These things behave differently from the version before it, on every revision:</p>
+<ul>
+<li><strong>The Helm chart turns production mode on</strong> (<code>goscape.node.production: true</code>).
+  Until now a chart-installed world gave every player staff level 4. After the
+  upgrade a character has the staff level stored for it, so set your staff's
+  first (<code>account.staff_mod_level</code> in the central database). The login rate
+  limits come on with it; if your load balancer hides the players' addresses,
+  read the chart README's upgrade note. Outside the chart nothing changes:
+  <code>world.node_production</code> still defaults to <code>false</code>, and the server now
+  <a href="../deployment/#before-you-let-other-people-in">warns about it</a>.</li>
+<li><strong>Staff characters need two-factor login</strong> on their portal account
+  (<code>account.two_factor.staff_required</code>). Only with <code>login.auth_mode: account</code>;
+  see <a href="../accounts/#staff-characters-need-two-factor-login">Staff characters need two-factor login</a>.</li>
+<li><strong>Audit log rows older than a year are deleted</strong>, and networks an account has
+  not logged in from for 180 days. Set <code>account.retention</code> before the upgrade to
+  keep them; see <a href="../accounts/#what-is-kept-and-for-how-long">What is kept, and for how long</a>.</li>
+<li><strong>Owners can delete their portal account</strong>, with 30 days to change their mind.
+  <code>account.deletion.wait: 0</code> leaves it out; see
+  <a href="../accounts/#deleting-an-account">Deleting an account</a>.</li>
+<li><strong>A verified email address is enough to create characters</strong>
+  (<code>account.gate.providers: [email, discord]</code>). Until now it took a linked
+  Discord account or an admin's approval. Set <code>providers: [discord]</code> to keep it
+  that way; see <a href="../accounts/#who-may-create-characters">Who may create characters</a>.</li>
+<li><strong>Owners are mailed about logins from new places</strong> and about changes to how
+  their account is got into; see
+  <a href="../accounts/#mail-about-the-account">Mail about the account</a>.</li>
+<li><strong>There is a new kind of auth event</strong>, <code>account_deleted</code>, and login events have
+  three more fields. Only with event export on. Software that reads the events
+  has to pass over a kind it does not know.</li>
+</ul>
+<h4 id="upgrading-to-the-engine-of-december-2026">Upgrading to the engine of December 2026<a class="headerlink" href="#upgrading-to-the-engine-of-december-2026" title="Permanent link">&para;</a></h4>
+<p>In December 2026 rev-225, rev-244, rev-245.2 and rev-254 moved to the engine
+upstream uses on rev-274, and rev-274 to its newest state. A server from before
+that needs these steps:</p>
+<ul>
+<li><strong>Pack the cache again</strong>, from the current content. rev-225, rev-244 and
+  rev-245.2 refuse the scripts of an older cache, and rev-225 takes its list of
+  songs from the pack.</li>
+<li>
+<p><strong>Remove the settings that are gone</strong> (not needed on rev-274). An unknown key
+  stops the start:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Gone from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>login.graceful_shutdown_timeout</code>, <code>world.graceful_shutdown_timeout</code></td>
+<td>rev-225 to rev-254</td>
+</tr>
+<tr>
+<td><code>world.node_max_npcs</code>, <code>world.node_max_players</code></td>
+<td>rev-225 to rev-254</td>
+</tr>
+<tr>
+<td><code>ondemand.websocket.ws_ondemand</code></td>
+<td>rev-244 to rev-254</td>
+</tr>
+<tr>
+<td><code>world.node_submit_input</code>, <code>world.node_walktrigger_setting</code>, <code>world.node_limit_bytes_per_tracking_session</code></td>
+<td>rev-225 to rev-245.2</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>On rev-225, rename</strong> <code>friends.node_profile</code> to <code>friends.profile</code>,
+  <code>world.node_rate_limit_address_login</code> to <code>world.node_ratelimit_address_login</code>
+  and <code>world.node_rate_limit_device_login</code> to
+  <code>world.node_ratelimit_device_login</code>.</p>
+</li>
+<li><strong>On rev-244, rev-245.2 and rev-254, update goscape-client together with the
+  server.</strong> The client gets its game files over the file connection now; the
+  <code>/ondemand.zip</code> an older one asks for is gone.</li>
+<li><strong>On every revision, set <code>ondemand.websocket.trusted_proxies</code> if browser
+  players come through a web proxy.</strong> List the proxy's addresses or networks.
+  Until now the server believed the address any visitor wrote into
+  <code>CF-Connecting-IP</code> or <code>X-Forwarded-For</code>; now it reads <code>X-Forwarded-For</code>, and
+  only from the proxies listed. Without the setting those players all have the
+  proxy's address, for address bans and login limits too.</li>
+</ul>
+<p>On rev-225 to rev-254 the server asks each client every few minutes for a short
+recording of its mouse and keyboard, and logs out one that sends nothing (not
+with <code>world.node_debug</code>). The original clients and goscape-client answer; a
+home-made client has to as well. Unless the player was reported, the recording
+is thrown away.</p>
 <h2 id="cache-packing">Cache packing<a class="headerlink" href="#cache-packing" title="Permanent link">&para;</a></h2>
 <p>The <strong>game cache</strong> is the packed data the server hands to clients and reads maps
 from. Two modules consume it: OnDemand serves cache archives to connecting clients
@@ -3147,7 +3551,7 @@ over HTTP, and the world server reads map data from <code>world.cache_path</code
 <code>./data/pack</code>).</p>
 <h3 id="packing-the-cache">Packing the cache<a class="headerlink" href="#packing-the-cache" title="Permanent link">&para;</a></h3>
 <p>Pack the cache with <code>make pack</code>, which drives the <code>goscape-cli pack</code> subcommand:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>pack
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>make<span class="w"> </span>pack
 </span></code></pre></div>
 <p>The Makefile passes three directories, each overridable as a make variable:</p>
 <table>
@@ -3181,7 +3585,7 @@ over HTTP, and the world server reads map data from <code>world.cache_path</code
 </tbody>
 </table>
 <p>For example, to pack from a different source tree into a different output directory:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>make<span class="w"> </span>pack<span class="w"> </span><span class="nv">CACHE_SRC_DIR</span><span class="o">=</span>/path/to/content<span class="w"> </span><span class="nv">CACHE_OUT_DIR</span><span class="o">=</span>/srv/goscape/pack
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>make<span class="w"> </span>pack<span class="w"> </span><span class="nv">CACHE_SRC_DIR</span><span class="o">=</span>/path/to/content<span class="w"> </span><span class="nv">CACHE_OUT_DIR</span><span class="o">=</span>/srv/goscape/pack
 </span></code></pre></div>
 <h3 id="when-to-repack">When to repack<a class="headerlink" href="#when-to-repack" title="Permanent link">&para;</a></h3>
 <p>Repack the cache whenever:</p>
@@ -3260,13 +3664,13 @@ deployments serve a cache packed with <code>make pack</code>.</p>
         
         
           
-          <a href="../hiscores-api/" class="md-footer__link md-footer__link--next" aria-label="Next: Hiscores API">
+          <a href="../accounts/" class="md-footer__link md-footer__link--next" aria-label="Next: Accounts and the portal">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Hiscores API
+                Accounts and the portal
               </div>
             </div>
             <div class="md-footer__button md-icon">

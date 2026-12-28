@@ -207,6 +207,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -469,6 +475,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -671,6 +683,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#before-you-let-other-people-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Before you let other people in
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1-single-binary-with-sqlite-development-and-small-deployments" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -776,6 +799,87 @@
     
   
   Operations runbook
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accounts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Accounts and the portal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../website/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The game's website
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../single-sign-on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging in to other software
 
     
   </span>
@@ -2420,6 +2524,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#before-you-let-other-people-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Before you let other people in
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1-single-binary-with-sqlite-development-and-small-deployments" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2504,8 +2619,9 @@ needs.</p>
   the modules, the <a href="../#module-dependency-graph">dependency graph</a>, and the
   <a href="../#network-surfaces-and-ports">network listeners</a> they expose.</li>
 <li><strong>Which database backend the central database uses.</strong> <code>login</code>, <code>friends</code>,
-  <code>account</code> and <code>hiscore</code> are the modules that use the central database (<code>hiscore</code>
-  only reads it, and <code>account</code> runs only when you enable it); <code>sqlite</code> keeps it in
+  <code>account</code>, <code>hiscore</code> and <code>website</code> are the modules that use the central database
+  (<code>hiscore</code> and <code>website</code> only read it, and <code>account</code> and <code>website</code> run only when
+  you enable them); <code>sqlite</code> keeps it in
   a local file, while <code>postgres</code> makes it a network service. See
   <a href="../configuration/#choosing-a-database-backend">Configuration</a> for the
   <code>database:</code> section.</li>
@@ -2514,6 +2630,24 @@ needs.</p>
 (login gRPC), <code>2005</code> (friends gRPC), and <code>8082</code> (hiscores HTTP) are the values from the overview's
 <a href="../#network-surfaces-and-ports">listener table</a>; every port and bind address
 is configurable through the <a href="../config-reference/">Config reference</a>.</p>
+<h2 id="before-you-let-other-people-in">Before you let other people in<a class="headerlink" href="#before-you-let-other-people-in" title="Permanent link">&para;</a></h2>
+<p>The defaults suit a server on your own machine. Three of them have to change
+before a world is open to others, whatever the layout:</p>
+<ul>
+<li><strong><code>world.node_production: true</code>.</strong> While it is <code>false</code>, the default and
+  upstream's, <strong>every player who logs in gets staff level 4</strong>: they can give
+  themselves items, move anywhere and use every developer command. With <code>true</code>
+  a character has the staff level stored for it (<code>account.staff_mod_level</code> in
+  the central database, <code>0</code> for a new one). It also turns on the login rate
+  limits and <code>::reboot</code>, and logs a player out whose script fails. A world that
+  listens on more than the loopback address with it off says so in a warning at
+  startup. The Helm chart sets it to <code>true</code>.</li>
+<li><strong>Your own login RSA key.</strong> The built-in one is public; see
+  <a href="../operations/#login-rsa-keys">Login RSA keys</a>.</li>
+<li><strong>The gRPC ports stay private</strong>: <code>2004</code>, <code>2005</code> and <code>2006</code>. If they have to
+  leave the host, set <code>internal_grpc.token</code>
+  (<a href="#3-multi-host-central-management-plus-world-hosts">scenario 3</a>).</li>
+</ul>
 <h2 id="1-single-binary-with-sqlite-development-and-small-deployments">1. Single binary with SQLite (development and small deployments)<a class="headerlink" href="#1-single-binary-with-sqlite-development-and-small-deployments" title="Permanent link">&para;</a></h2>
 <p>The simplest layout is one process that runs everything. Set <code>target: all</code> and the
 process starts every module you have enabled; with the default <code>sqlite</code> backend it
@@ -2657,6 +2791,24 @@ module at the management host with these keys:</p>
     wNworld --&gt;|gRPC :2005| friends</code></pre>
 <p><em>Figure 3: N world hosts dial one management host's login and friends gRPC
 endpoints; login and friends share one PostgreSQL database.</em></p>
+<div class="admonition warning">
+<p class="admonition-title">Give the services a shared secret</p>
+<p>In this layout the login and friends servers listen on an address other
+hosts can reach, and by default they answer <strong>any</strong> caller that can connect:
+one that can reach the login port can ask it to log a player in, save over a
+player or ban one, and one that can reach the friends port can send messages
+as any player. Set the same secret on every host:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">internal_grpc</span><span class="p">:</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">token</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;${GOSCAPE_INTERNAL_GRPC_TOKEN}&quot;</span><span class="w">   </span><span class="c1"># with --config.expand-env=true</span>
+</span></code></pre></div>
+<p>With it set, login and friends refuse a caller that does not present it and
+each world presents it on every call. Generate it with something like
+<code>openssl rand -hex 32</code>, give every process the same value, and change it by
+restarting all of them together — a process holding the old value is refused
+by one holding the new. The secret proves the caller is one of yours; it does
+not encrypt the connection, so keep these ports on a private network as well.
+Empty (the default) keeps the old behaviour: no check.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Match the friends profile to the world profile</p>
 <p>The friends server serves a single <code>profile</code> and rejects a world whose profile
@@ -2698,21 +2850,24 @@ layouts for Kubernetes. You install it <strong>once per role</strong>, choosing 
 </tr>
 </tbody>
 </table>
-<p>The <code>account</code> module rides on the two stateful modes but is off unless you turn
-it on — see the account portal bullet below.</p>
+<p>The <code>account</code> and <code>website</code> modules ride on the two stateful modes but are off
+unless you turn them on — see the two bullets below.</p>
+<p>The chart renders <code>world.node_production: true</code> (<code>goscape.node.production</code>),
+unlike the server's own default; set it to <code>false</code> only for a development
+cluster (<a href="#before-you-let-other-people-in">why</a>).</p>
 <p><code>SingleBinary</code> maps to scenario 1 and <code>Management</code> + <code>World</code> map to scenario 3: a
 single <code>Management</code> release (a StatefulSet with a PersistentVolumeClaim for its
 database) is dialed by any number of stateless <code>World</code> releases (a Deployment you
 can scale horizontally). Install one <code>World</code> release per world with a distinct
 release name and <code>goscape.node.id</code>, pointing each at the management Service:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>helm<span class="w"> </span>install<span class="w"> </span>goscape-mgmt<span class="w"> </span>./production/helm/goscape<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-f<span class="w"> </span>production/helm/goscape/management-values.yaml
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>helm<span class="w"> </span>install<span class="w"> </span>goscape-world-1<span class="w"> </span>./production/helm/goscape<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span>-f<span class="w"> </span>production/helm/goscape/world-values.yaml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>--set<span class="w"> </span>goscape.node.id<span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span>--set<span class="w"> </span>goscape.loginServerAddress<span class="o">=</span>goscape-mgmt:2004<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span>--set<span class="w"> </span>goscape.friendsServerAddress<span class="o">=</span>goscape-mgmt:2005
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>helm<span class="w"> </span>install<span class="w"> </span>goscape-mgmt<span class="w"> </span>./production/helm/goscape<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-f<span class="w"> </span>production/helm/goscape/management-values.yaml
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>helm<span class="w"> </span>install<span class="w"> </span>goscape-world-1<span class="w"> </span>./production/helm/goscape<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span>-f<span class="w"> </span>production/helm/goscape/world-values.yaml<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span>--set<span class="w"> </span>goscape.node.id<span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span>--set<span class="w"> </span>goscape.loginServerAddress<span class="o">=</span>goscape-mgmt:2004<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span>--set<span class="w"> </span>goscape.friendsServerAddress<span class="o">=</span>goscape-mgmt:2005
 </span></code></pre></div>
 <p>The chart's rendered values for every revision are captured on the
 <a href="../helm-values/">Helm values examples</a> page. A few chart-specific points matter to
@@ -2755,7 +2910,17 @@ behaves and how to catch a bad key before you deploy.</p>
   <code>publicUrl</code>, since that URL is the base of every emailed link and the OAuth
   redirect. Switching game login over to portal passwords is a separate flag,
   <code>goscape.account.gameLogin</code> — a change to how every player authenticates, so the
-  chart never implies it from the portal being on.</li>
+  chart never implies it from the portal being on. Letting a forum or a wiki log
+  people in with the same account is <code>goscape.account.oidc</code>, with a Secret of its
+  own; see <a href="../single-sign-on/">Logging in to other software</a>.</li>
+<li><strong>The game's website is opt-in too.</strong> Set <code>goscape.website.enabled=true</code> with
+  <code>goscape.website.publicUrl</code> on a <code>SingleBinary</code> or <code>Management</code> release;
+  <code>websiteIngress</code> publishes it on its own host name. With the portal in the same
+  release the two share the login, and the chart then asks for
+  <code>goscape.account.cookieDomain</code>, the domain both host names are under. News
+  items go in <code>goscape.website.news</code> (file name to Markdown) or in a ConfigMap of
+  your own named by <code>goscape.website.existingNewsConfigMap</code>; changing them does
+  not restart the pod. See <a href="../website/">The game's website</a>.</li>
 <li><strong>A custom login RSA key is a mounted Secret.</strong> In <code>World</code> and <code>SingleBinary</code>
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with
@@ -2763,6 +2928,14 @@ behaves and how to catch a bad key before you deploy.</p>
   <code>/etc/goscape-login-rsa</code> and wires it into <code>world.rsa_private_key_path</code>. The Java
   client must carry the matching public key or every login fails; leave
   <code>existingSecret</code> empty to keep the built-in key.</li>
+<li><strong>The shared secret between releases is a referenced Secret.</strong> A <code>World</code>
+  release dials the login and friends servers of a <code>Management</code> release, and
+  those answer any caller unless they share a secret (see the warning in the
+  multi-host section above). Create one Secret with a <code>token</code> key, name it in
+  <code>goscape.internalGrpc.existingSecret</code> on <strong>every</strong> release, and roll the
+  releases out together; the chart passes it to the server as
+  <code>internal_grpc.token</code>. It is worth setting on a <code>SingleBinary</code> release too,
+  where the services talk over the loopback address inside one pod.</li>
 </ul>
 <p>For PostgreSQL, set <code>goscape.database.backend=postgres</code> (in <code>Management</code> or
 <code>SingleBinary</code> mode) and supply the password through a referenced Secret rather than
