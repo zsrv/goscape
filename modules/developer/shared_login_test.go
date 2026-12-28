@@ -18,6 +18,7 @@ import (
 	"github.com/zsrv/goscape/modules/account"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
 // TestSharedLogin runs the real account portal and the real developer portal
@@ -32,11 +33,6 @@ func TestSharedLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		return l
-	}
-	freePort := func() int {
-		l := listen()
-		defer l.Close()
-		return l.Addr().(*net.TCPAddr).Port
 	}
 	run := func(s services.Service) {
 		if err := services.StartAndAwaitRunning(t.Context(), s); err != nil {
@@ -58,7 +54,7 @@ func TestSharedLogin(t *testing.T) {
 	var acctCfg account.Config
 	acctCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
 	acctCfg.Enable = true
-	acctCfg.HTTPListenPort, acctCfg.GRPCListenPort = freePort(), freePort()
+	acctCfg.HTTPListenPort, acctCfg.GRPCListenPort = testport.Free(t), testport.Free(t)
 	acctCfg.PublicURL = "http://127.0.0.1:" + strconv.Itoa(acctCfg.HTTPListenPort)
 	acctCfg.Argon2 = account.Argon2Config{MemoryKiB: 8 * 1024, Time: 1, Parallelism: 1}
 	acctCfg.Website.Origins = []string{cfg.PublicURL}

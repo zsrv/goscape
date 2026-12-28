@@ -3,7 +3,6 @@ package login_test
 import (
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -19,17 +18,8 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
-
-func freePort(t *testing.T) int {
-	t.Helper()
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lis.Close()
-	return lis.Addr().(*net.TCPAddr).Port
-}
 
 // TestE2E_PortalToGameLogin runs the whole story on real listeners:
 // register → verify (link from log-mailer is unavailable, so verify via
@@ -53,7 +43,7 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 
 	// Account module on real ports.
-	acctHTTP, acctGRPC := freePort(t), freePort(t)
+	acctHTTP, acctGRPC := testport.Free(t), testport.Free(t)
 	acctCfg := account.NewTestConfig()
 	acctCfg.Enable = true
 	acctCfg.HTTPListenPort = acctHTTP
@@ -69,7 +59,7 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(t.Context(), acctMod) })
 
 	// Login module in account mode on a real port.
-	loginPort := freePort(t)
+	loginPort := testport.Free(t)
 	loginCfg := login.NewTestConfig()
 	loginCfg.Enable = true
 	loginCfg.GRPCListenPort = loginPort

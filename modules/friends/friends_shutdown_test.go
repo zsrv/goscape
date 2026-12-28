@@ -2,7 +2,6 @@ package friends
 
 import (
 	"context"
-	"net"
 	"strconv"
 	"testing"
 	"time"
@@ -12,26 +11,8 @@ import (
 
 	"github.com/zsrv/goscape/pkg/friendspb"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
-
-// freeFriendsPort opens an ephemeral listener, captures its port, and
-// closes it so Friends.starting can bind the same port. Race window is
-// small enough for tests; not safe for production code. Mirrors
-// modules/world/friends_smoke_test.go's freePort helper (unexported to
-// each package, so duplicated rather than shared across a module
-// boundary).
-func freeFriendsPort(t *testing.T) int {
-	t.Helper()
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("freeFriendsPort listen: %v", err)
-	}
-	port := lis.Addr().(*net.TCPAddr).Port
-	if err := lis.Close(); err != nil {
-		t.Fatalf("freeFriendsPort close: %v", err)
-	}
-	return port
-}
 
 // TestFriends_Running_StopsWithOpenSubscriberStream reproduces the
 // arch-29.4 bug end to end: a standalone `--target friends` node with a
@@ -57,7 +38,7 @@ func freeFriendsPort(t *testing.T) int {
 // ~20ms). The backstop itself is pinned separately by
 // TestGRPCServer_Shutdown_ForcesStopAfterGrace in server_test.go.
 func TestFriends_Running_StopsWithOpenSubscriberStream(t *testing.T) {
-	port := freeFriendsPort(t)
+	port := testport.Free(t)
 	cfg := Config{
 		Profile:           "main",
 		GRPCListenAddress: "127.0.0.1",

@@ -18,6 +18,7 @@ import (
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/grpcauth"
 	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/zsrv/goscape/pkg/util/testport"
 )
 
 // TestE2E_InternalTokenLoginToAccount runs an account module that asks for
@@ -46,7 +47,7 @@ func TestE2E_InternalTokenLoginToAccount(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	acctHTTP, acctGRPC := freePort(t), freePort(t)
+	acctHTTP, acctGRPC := testport.Free(t), testport.Free(t)
 	acctCfg := account.NewTestConfig()
 	acctCfg.Enable = true
 	acctCfg.HTTPListenPort = acctHTTP
@@ -66,7 +67,7 @@ func TestE2E_InternalTokenLoginToAccount(t *testing.T) {
 	// is loginToken, and returns a client that presents that same secret.
 	startLogin := func(t *testing.T, loginToken string) loginpb.LoginServiceClient {
 		t.Helper()
-		port := freePort(t)
+		port := testport.Free(t)
 		cfg := login.NewTestConfig()
 		cfg.Enable = true
 		cfg.GRPCListenPort = port
