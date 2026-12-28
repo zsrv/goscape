@@ -45,9 +45,9 @@
 {{define "teamof"}}{{if .Personal}}{{with .CreatedBy}}Personal team of {{.}}{{else}}A personal team{{end}}{{else}}{{.Team}}{{end}}{{end}}
 
 {{define "usage"}}{{if .Days}}<div class="scroll"><table class="usage">
-  <tr><th rowspan="2">Day (UTC)</th><th colspan="2" class="num">Production</th><th colspan="2" class="num">Test</th></tr>
+  <tr><th rowspan="2">Day (UTC)</th><th rowspan="2">API</th><th colspan="2" class="num">Production</th><th colspan="2" class="num">Test</th></tr>
   <tr><th class="num">Requests</th><th class="num">Over the limit</th><th class="num">Requests</th><th class="num">Over the limit</th></tr>
-  {{range .Days}}<tr><td>{{.Day}}</td>
+  {{range .Days}}<tr><td>{{.Day}}</td><td>{{.API}}</td>
     <td class="num">{{num .Production.Requests}}</td><td class="num">{{num .Production.Refused}}</td>
     <td class="num">{{num .Test.Requests}}</td><td class="num">{{num .Test.Refused}}</td></tr>{{end}}
 </table></div>
