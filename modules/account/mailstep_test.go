@@ -245,6 +245,8 @@ func TestMailStep_ApprovesPlacesForTheGame(t *testing.T) {
 	if got := tryGameLogin(t, game, "zezima", "hunter22!", sameAsWeb); got != gameRefused {
 		t.Fatalf("from the browser's place, not logged in there yet: %v", got)
 	}
+	// The mail about it is out before the one with the code is asked for.
+	p.mailWG.Wait()
 	passwordStep(t, c, srv.URL, "a@example.com")
 	if n := trustedNetworks(t, s, id); n[browserNet] != "" {
 		t.Fatal("the password alone approved the place")
