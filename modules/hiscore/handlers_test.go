@@ -1,6 +1,7 @@
 package hiscore
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/problem"
 )
 
 // newTestAPI builds an api over a fresh DB with a frozen clock.
@@ -103,12 +105,12 @@ func TestUnknownRoute_404JSON(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
-	var body errorEnvelope
+	var body problem.Details
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v; body %s", err, rec.Body.String())
 	}
-	if body.Error.Code != codeNotFound {
-		t.Errorf("code = %q, want %q", body.Error.Code, codeNotFound)
+	if body.Code != codeEndpointNotFound {
+		t.Errorf("code = %q, want %q", body.Code, codeEndpointNotFound)
 	}
 }
 
@@ -152,8 +154,8 @@ func TestPlayerEndpoint(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	if body.Name != "Zezima" {
-		t.Errorf("name = %q, want display form Zezima", body.Name)
+	if body.Player.Name != "Zezima" {
+		t.Errorf("name = %q, want display form Zezima", body.Player.Name)
 	}
 	if body.Profile != "main" {
 		t.Errorf("profile = %q, want main", body.Profile)
@@ -223,7 +225,7 @@ func TestPlayerEndpoint_NotFound(t *testing.T) {
 	modash := insertAccount(t, db, "modash", 2, nil)
 
 	// Both fixtures carry real hiscore rows: without the visibility
-	// filter in LookupAccountByName, either would return a populated
+	// filter in lookupAccount, either would return a populated
 	// card (200), not a 404. Giving them rows is what makes this test
 	// actually exercise the ban/staff predicate rather than the
 	// unrelated never-exported branch that TestPlayerEndpoint_NeverExportedIs404
@@ -238,6 +240,93 @@ func TestPlayerEndpoint_NotFound(t *testing.T) {
 		rec := doGET(t, a, "/v1/players/"+name)
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("GET /v1/players/%s: status %d, want 404", name, rec.Code)
+		}
+	}
+}
+
+// publicID reads the id the database gave an account.
+func publicID(t *testing.T, db *gamedb.DB, id int64) string {
+	t.Helper()
+	var out string
+	if err := db.QueryRowContext(t.Context(), db.Rebind(`SELECT public_id FROM account WHERE id = ?`), id).Scan(&out); err != nil {
+		t.Fatalf("public id of %d: %v", id, err)
+	}
+	return out
+}
+
+// The id finds the player it was given for, whatever they are called now, and
+// follows the same rules on who is shown as the name does.
+func TestPlayerEndpoint_ByID(t *testing.T) {
+	a, db := newTestAPI(t)
+	future := testClock.Add(24 * time.Hour)
+	shown := insertAccount(t, db, "zezima", 0, nil)
+	cheater := insertAccount(t, db, "cheater", 0, &future)
+	modash := insertAccount(t, db, "modash", 2, nil)
+	for _, id := range []int64{shown, cheater, modash} {
+		insertHiscore(t, db, "hiscore_large", id, "main", 0, 100, 1_000_000, testClock)
+	}
+	id := publicID(t, db, shown)
+
+	get := func(who string) (int, playerResponse) {
+		t.Helper()
+		rec := doGET(t, a, "/v1/players/"+who)
+		var body playerResponse
+		if rec.Code == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+		}
+		return rec.Code, body
+	}
+	for _, who := range []string{"zezima", id, strings.ToUpper(id)} {
+		if status, body := get(who); status != http.StatusOK || body.Player != (player{ID: id, Name: "Zezima"}) {
+			t.Errorf("%s: %d %+v, want %s and Zezima", who, status, body.Player, id)
+		}
+	}
+	for _, who := range []string{publicID(t, db, cheater), publicID(t, db, modash), testPlayerID, id[:35]} {
+		if status, _ := get(who); status != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", who, status)
+		}
+	}
+
+	// A new name, the same id.
+	if _, err := db.ExecContext(t.Context(), db.Rebind(`UPDATE account SET username = 'somebody' WHERE id = ?`), shown); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(id); status != http.StatusOK || body.Player != (player{ID: id, Name: "Somebody"}) {
+		t.Errorf("after the rename: %d %+v", status, body.Player)
+	}
+	if status, _ := get("zezima"); status != http.StatusNotFound {
+		t.Errorf("the old name: %d, want 404", status)
+	}
+}
+
+// goscape's own number for an account is nobody's business: it is not in a
+// reply, and not in a cursor, which can be decoded.
+func TestAccountIDIsNotGivenAway(t *testing.T) {
+	a, db := newTestAPI(t)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO account (id, username, password) VALUES (987654, 'zezima', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	insertHiscore(t, db, "hiscore", 987654, "main", 1, 99, 130_344_310, testClock)
+
+	board := doGET(t, a, "/v1/leaderboards/attack?limit=1").Body.String()
+	var page leaderboardResponse
+	if err := json.Unmarshal([]byte(board), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Entries[0].Player.ID != publicID(t, db, 987654) {
+		t.Errorf("entry: %+v", page.Entries[0])
+	}
+	cursor, err := base64.RawURLEncoding.DecodeString(page.NextCursor)
+	if err != nil || len(cursor) == 0 {
+		t.Fatalf("cursor %q: %v", page.NextCursor, err)
+	}
+	for what, text := range map[string]string{
+		"board": board, "cursor": string(cursor), "card": doGET(t, a, "/v1/players/zezima").Body.String(),
+	} {
+		if strings.Contains(text, "987654") {
+			t.Errorf("the %s has the account id in it: %s", what, text)
 		}
 	}
 }
@@ -281,16 +370,16 @@ func TestPlayerEndpoint_DatabaseFailure(t *testing.T) {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 
-	var body errorEnvelope
+	var body problem.Details
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v; body %s", err, rec.Body.String())
 	}
-	if body.Error.Code != codeInternal {
-		t.Errorf("code = %q, want %q", body.Error.Code, codeInternal)
+	if body.Code != codeInternalError {
+		t.Errorf("code = %q, want %q", body.Code, codeInternalError)
 	}
 	for _, leak := range []string{"SELECT", "hiscore", "account_id", "sql"} {
-		if strings.Contains(body.Error.Message, leak) {
-			t.Errorf("error message %q leaks internals (%q)", body.Error.Message, leak)
+		if strings.Contains(body.Detail, leak) {
+			t.Errorf("error message %q leaks internals (%q)", body.Detail, leak)
 		}
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
@@ -321,7 +410,7 @@ func TestLeaderboardEndpoint(t *testing.T) {
 		t.Errorf("first rank = %d, want 3 (offset 2)", body.Entries[0].Rank)
 	}
 	if body.NextCursor == "" {
-		t.Error("next_cursor empty, want a token — more rows remain")
+		t.Error("nextCursor empty, want a token — more rows remain")
 	}
 }
 
@@ -367,7 +456,7 @@ func TestLeaderboardEndpoint_NextCursorEmptyAtEnd(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if body.NextCursor != "" {
-		t.Errorf("next_cursor = %q, want empty at end of board", body.NextCursor)
+		t.Errorf("nextCursor = %q, want empty at end of board", body.NextCursor)
 	}
 }
 
@@ -390,6 +479,9 @@ func TestLeaderboardEndpoint_CursorWalkReachesAllRanks(t *testing.T) {
 		if body.NextCursor == "" {
 			break
 		}
+		if len(viaCursor) > 12 {
+			t.Fatalf("the cursor does not get on: %d entries of 12", len(viaCursor))
+		}
 		target = "/v1/leaderboards/attack?limit=5&cursor=" + url.QueryEscape(body.NextCursor)
 	}
 
@@ -405,7 +497,7 @@ func TestLeaderboardEndpoint_CursorWalkReachesAllRanks(t *testing.T) {
 
 // The interesting boundary is a board that is an exact multiple of the
 // page size: the final page comes back full, so it still emits a
-// next_cursor, and the follow-up request (page 4, past the end) must
+// nextCursor, and the follow-up request (page 4, past the end) must
 // come back empty with no cursor rather than looping forever.
 func TestLeaderboardEndpoint_CursorWalkExactMultiple(t *testing.T) {
 	a, db := newTestAPI(t)
@@ -444,6 +536,22 @@ func TestLeaderboardEndpoint_CursorWalkExactMultiple(t *testing.T) {
 	}
 }
 
+// A board that is not there is a 404 with a code of its own, whether the name
+// was never one or is that of a stat the game has turned off.
+func TestLeaderboardEndpoint_UnknownSkill(t *testing.T) {
+	a, _ := newTestAPI(t)
+	for _, skill := range []string{"nonsense", "stat18", "Attack"} {
+		rec := doGET(t, a, "/v1/leaderboards/"+skill)
+		var body problem.Details
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if rec.Code != http.StatusNotFound || body.Code != codeSkillNotFound {
+			t.Errorf("%s: %d %q, want 404 %s", skill, rec.Code, body.Code, codeSkillNotFound)
+		}
+	}
+}
+
 func TestLeaderboardEndpoint_BadRequests(t *testing.T) {
 	a, _ := newTestAPI(t)
 
@@ -451,8 +559,6 @@ func TestLeaderboardEndpoint_BadRequests(t *testing.T) {
 		name   string
 		target string
 	}{
-		{"unknown skill", "/v1/leaderboards/nonsense"},
-		{"disabled stat", "/v1/leaderboards/stat18"},
 		{"limit above max", "/v1/leaderboards/attack?limit=101"},
 		{"zero limit", "/v1/leaderboards/attack?limit=0"},
 		{"negative limit", "/v1/leaderboards/attack?limit=-1"},
@@ -485,12 +591,12 @@ func TestLeaderboardEndpoint_BadRequests(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body %s", rec.Code, rec.Body.String())
 			}
-			var body errorEnvelope
+			var body problem.Details
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode: %v", err)
 			}
-			if body.Error.Code != codeInvalidRequest {
-				t.Errorf("code = %q, want %q", body.Error.Code, codeInvalidRequest)
+			if body.Code != codeInvalidParameter {
+				t.Errorf("code = %q, want %q", body.Code, codeInvalidParameter)
 			}
 		})
 	}

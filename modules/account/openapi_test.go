@@ -12,15 +12,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	yaml "go.yaml.in/yaml/v2"
+
+	"github.com/zsrv/goscape/pkg/problem"
 )
 
 // These tests hold openapi.yaml to the code, as modules/hiscore's do for
 // that API: every /api/ route the portal registers is in the document and
 // the reverse, and what the session call really answers validates against
-// the schema, with every object closed and every property required, so a
-// field added to or dropped from a reply fails here.
+// the schema, with every property required and none allowed that the document
+// lacks, so a field added to or dropped from a reply fails here. The document
+// itself leaves objects open, because to whoever uses the API a new field is
+// not a change to break on.
 
 type apiSpec map[string]any
 
@@ -129,9 +134,6 @@ func (s apiSpec) validate(t apiTB, where string, schema map[string]any, v any) {
 			return
 		}
 		props, _ := schema["properties"].(map[string]any)
-		if schema["additionalProperties"] != false {
-			t.Errorf("%s: the schema leaves the object open; a new reply field would go unnoticed", where)
-		}
 		var required []string
 		for _, r := range schema["required"].([]any) {
 			required = append(required, r.(string))
@@ -168,6 +170,11 @@ func (s apiSpec) validate(t apiTB, where string, schema map[string]any, v any) {
 		if !ok {
 			t.Errorf("%s: %T, want a string", where, v)
 			return
+		}
+		if schema["format"] == "uuid" {
+			if id, err := uuid.Parse(str); err != nil || id.String() != str {
+				t.Errorf("%s: %q is not a UUID as it is written", where, str)
+			}
 		}
 		if schema["format"] == "date-time" {
 			if _, err := time.Parse(time.RFC3339, str); err != nil || !strings.HasSuffix(str, "Z") {
@@ -275,22 +282,48 @@ func TestAccountOpenAPI_SessionMatchesTheSchema(t *testing.T) {
 	check("disabled account", false)
 }
 
+// A portal that cannot read the session says so in the shape the document
+// gives an error, with a code from its list.
+func TestAccountOpenAPI_ErrorMatchesTheSchema(t *testing.T) {
+	doc := loadAPISpec(t)
+	p, s, srv, c := sitePortal(t, nil)
+	_, cookie := loginTestAccount(t, p, s, "a@example.com")
+	u, _ := url.Parse(srv.URL)
+	c.Jar.SetCookies(u, []*http.Cookie{cookie})
+	// The session can still be read, the characters cannot.
+	if _, err := s.db.ExecContext(t.Context(), `ALTER TABLE portal_character RENAME TO gone`); err != nil {
+		t.Fatal(err)
+	}
+	resp, _, body := getSession(t, c, srv.URL, nil)
+	if resp.StatusCode != http.StatusInternalServerError || resp.Header.Get("Content-Type") != problem.ContentType || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d, %v", resp.StatusCode, resp.Header)
+	}
+	schema := doc.at(t, "paths", "/api/v1/session", "get", "responses", "500", "content", problem.ContentType, "schema")
+	v := decodeAPIJSON(t, body)
+	doc.validate(t, "error", schema, v)
+	codes := doc.at(t, "components", "schemas", "Problem", "properties", "code")["x-extensible-enum"].([]any)
+	if got := v.(map[string]any)["code"]; len(codes) != 1 || got != codes[0] || got != codeInternalError {
+		t.Errorf("code = %v, the document has %v", got, codes)
+	}
+}
+
 // The validator itself notices what it is there to notice.
 func TestAccountOpenAPI_ValidatorCatchesDrift(t *testing.T) {
 	doc := loadAPISpec(t)
 	schema := doc.at(t, "components", "schemas", "Session")
-	good := `{"authenticated":true,"account":{"id":1,"email":"a@example.com","email_verified":true,"display_name":"Zezima","two_factor":false,"admin":false,"created_at":"2026-12-23T00:00:00Z"},
-	          "characters":[{"name":"zezima","created_at":"2026-12-23T00:00:00Z"}],"csrf_token":"x",
+	good := `{"authenticated":true,"account":{"id":1,"email":"a@example.com","emailVerified":true,"displayName":"Zezima","twoFactor":false,"admin":false,"createdAt":"2026-12-23T00:00:00Z"},
+	          "characters":[{"id":"6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41","name":"zezima","createdAt":"2026-12-23T00:00:00Z"}],"csrfToken":"x",
 	          "urls":{"login":"l","logout":"o","register":"r","dashboard":"d","settings":"s"}}`
 	for name, edit := range map[string]func(string) string{
 		"":                       func(s string) string { return s },
-		"a field the doc lacks":  func(s string) string { return strings.Replace(s, `"csrf_token":"x"`, `"csrf_token":"x","extra":1`, 1) },
-		"a dropped field":        func(s string) string { return strings.Replace(s, `"csrf_token":"x",`, ``, 1) },
+		"a field the doc lacks":  func(s string) string { return strings.Replace(s, `"csrfToken":"x"`, `"csrfToken":"x","extra":1`, 1) },
+		"a dropped field":        func(s string) string { return strings.Replace(s, `"csrfToken":"x",`, ``, 1) },
 		"a nested dropped field": func(s string) string { return strings.Replace(s, `"admin":false,`, ``, 1) },
 		"a wrong type":           func(s string) string { return strings.Replace(s, `"id":1`, `"id":"1"`, 1) },
+		"an id that is no UUID":  func(s string) string { return strings.Replace(s, `"id":"6f1c0f7e-`, `"id":"6f1c0f7e`, 1) },
 		"a time not in UTC":      func(s string) string { return strings.Replace(s, `00:00:00Z"}]`, `00:00:00+01:00"}]`, 1) },
 		"null where none allowed": func(s string) string {
-			return strings.Replace(s, `"characters":[{"name":"zezima"`, `"characters":[{"name":null`, 1)
+			return strings.Replace(s, `"name":"zezima"`, `"name":null`, 1)
 		},
 	} {
 		rec := &driftRecorder{T: t}
@@ -318,7 +351,7 @@ func TestAccountOpenAPI_IsServed(t *testing.T) {
 		t.Errorf("openapi = %v, want 3.0.3", doc["openapi"])
 	}
 	// The document names the cookie and the settings by their real names.
-	for _, want := range []string{sessionCookieName, "account.website.origins", "account.session.cookie_domain", "return_to"} {
+	for _, want := range []string{sessionCookieName, "account.website.origins", "account.session.cookie_domain", "returnTo"} {
 		if !strings.Contains(string(openAPISpec), want) {
 			t.Errorf("the document does not mention %s", want)
 		}

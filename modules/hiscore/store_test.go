@@ -520,11 +520,14 @@ func TestLeaderboard_OffsetCursorEquivalence(t *testing.T) {
 			break
 		}
 		viaCursor = append(viaCursor, rows...)
+		if len(viaCursor) > len(viaOffset) {
+			t.Fatalf("the cursor does not get on: %d rows of %d", len(viaCursor), len(viaOffset))
+		}
 		last := rows[len(rows)-1]
 		cur = Cursor{
 			ValueX10:  last.ValueX10,
 			UpdatedAt: last.UpdatedAt,
-			AccountID: last.AccountID,
+			PlayerID:  last.PublicID,
 			Rank:      last.Rank + 1,
 		}
 	}
@@ -567,7 +570,7 @@ func TestLeaderboardByCursor_TieBoundary(t *testing.T) {
 	next, err := store.LeaderboardByCursor(t.Context(), "main", 1, Cursor{
 		ValueX10:  first[0].ValueX10,
 		UpdatedAt: first[0].UpdatedAt,
-		AccountID: first[0].AccountID,
+		PlayerID:  first[0].PublicID,
 		Rank:      2,
 	}, 10, testClock)
 	if err != nil {
@@ -626,7 +629,7 @@ func TestLeaderboardByCursor_DateOrderWithinTieGroup(t *testing.T) {
 	next, err := store.LeaderboardByCursor(t.Context(), "main", 1, Cursor{
 		ValueX10:  first[0].ValueX10,
 		UpdatedAt: first[0].UpdatedAt,
-		AccountID: first[0].AccountID,
+		PlayerID:  first[0].PublicID,
 		Rank:      2,
 	}, 10, testClock)
 	if err != nil {

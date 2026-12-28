@@ -64,6 +64,10 @@ func postgresTestDB(t *testing.T) *gamedb.DB {
 	return gamedbtest.OpenTestSchema(t, dsn, t.Name(), noopLogger())
 }
 
+func TestPostgres_PublicCharacterID(t *testing.T) {
+	publicCharacterID(t, postgresTestDB(t), "postgres")
+}
+
 func TestPostgres_MigrateAndCascade(t *testing.T) {
 	db := postgresTestDB(t)
 	ctx := t.Context()

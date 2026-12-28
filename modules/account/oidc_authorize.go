@@ -23,7 +23,7 @@ import (
 
 const (
 	oidcAuthorizePath = "/oidc/authorize"
-	// maxOIDCQuery bounds a request, which has to fit into a return_to.
+	// maxOIDCQuery bounds a request, which has to fit into a returnTo.
 	maxOIDCQuery = 3000
 	// loginAfterMax is how long ago a person can have been sent to log in
 	// for the login to be the answer to that.
@@ -224,7 +224,7 @@ func (p *portal) goOn(w http.ResponseWriter, r *http.Request, to string) {
 // oidcLogin sends the person to the login page and back here.
 func (p *portal) oidcLogin(w http.ResponseWriter, r *http.Request, q *oidcRequest) {
 	q.query.Set(loginAfterParam, strconv.FormatInt(time.Now().UnixMilli(), 10))
-	to := url.Values{"return_to": {oidcAuthorizePath + "?" + q.query.Encode()}, "msg": {"Log in to go on to " + q.client.Name + "."}}
+	to := url.Values{"returnTo": {oidcAuthorizePath + "?" + q.query.Encode()}, "msg": {"Log in to go on to " + q.client.Name + "."}}
 	if ctxAccount(r) != nil {
 		to.Set("again", "1")
 	}

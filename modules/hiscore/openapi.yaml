@@ -1,43 +1,86 @@
 openapi: 3.0.3
 info:
   title: goscape hiscores API
-  version: "1"
+  version: 1.0.0
   description: |
     A public, read-only JSON API over player hiscore data: the list of boards,
     one player's card, and paged leaderboards.
 
-    The data is written by the game's login service when a player logs out;
-    this API only reads it. Staff accounts and currently banned accounts are
-    never shown, and such an account answers exactly like a name that does
-    not exist.
+    ## When to use it
 
-    Things that hold for every operation:
+    For anything that shows how players rank: a fan site, a chat bot that
+    answers "what level is Zezima?", a clan's progress tracker, or a one-off
+    study of a whole board. No registration and no credentials are needed.
+
+    It is not a live feed. The data is written by the game's login service
+    when a player logs out, so a player who is online shows the standing of
+    their last logout.
+
+    ## How to use it
+
+    1. `GET /v1/players/Zezima` finds a player by name. The reply has their
+       `id`.
+    2. Keep the `id`, and ask for `GET /v1/players/{id}` from then on. The id
+       is the player's for good; the name may change.
+    3. `GET /v1/skills` lists the boards, and `GET /v1/leaderboards/{skill}`
+       reads one. To read a whole board, follow `nextCursor`.
+
+    ## What holds for every operation
 
     - Only `GET` is served.
+    - A response may be given new fields at any time; ignore those you do not
+      know. What is described here stays as it is: a change that would break
+      your software comes as a new version beside this one.
+    - A player is named by an object with `id` and `name`, everywhere.
+    - Staff accounts and currently banned accounts are never shown. Such an
+      account answers exactly like a player who does not exist.
     - A successful response carries an `ETag` and `Cache-Control: public,
       max-age=N`. Send the `ETag` back in `If-None-Match` to get `304 Not
       Modified` with no body when nothing changed.
-    - An error is always a JSON object of the shape described by `Error`,
-      with `Cache-Control: no-store`. That includes a path this API does not
-      serve, which answers `404` with code `not_found`.
     - `xp` is whole experience points.
     - Timestamps are RFC 3339, in UTC.
     - The page size limits and the cache lifetime given here are the
       defaults; the operator of a deployment can change them.
 
+    ## Errors
+
+    An error is `application/problem+json` (RFC 9457), of the shape described
+    by `Problem`, with `Cache-Control: no-store`. Decide on `code`, which does
+    not change; `detail` is for a person and may be reworded. When `retryable`
+    is true the same request may succeed later, after as many seconds as
+    `Retry-After` says if it is there; when it is false, change the request
+    first.
+
+    A path this API does not serve answers `404` with the code
+    `EndpointNotFound`. A gateway in front of the API can answer by itself,
+    and need not use this shape.
+
+    ## Related
+
+    The account portal has an API of its own, `/api/v1/openapi.yaml` on its
+    address. Its session call gives a logged-in person's characters with the
+    same `id` as here.
+
     This document is served by the API itself at `/v1/openapi.yaml`.
+  contact:
+    name: goscape
+    url: https://github.com/zsrv/goscape/issues
+  license:
+    name: MIT
+    url: https://github.com/zsrv/goscape/blob/main/LICENSE
 servers:
   - url: http://localhost:8082
     description: The module's default listener. Replace it with the address the deployment is published at.
+security: []
 tags:
   - name: boards
     description: Which boards exist.
-  - name: players
-    description: One player's standing.
   - name: leaderboards
     description: The ranking on one board.
   - name: meta
     description: The API's own description.
+  - name: players
+    description: One player's standing.
 paths:
   /v1/skills:
     get:
@@ -62,31 +105,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SkillList"
+              example:
+                skills:
+                  - type: 1
+                    name: attack
+                  - type: 2
+                    name: defence
         "304":
           $ref: "#/components/responses/NotModified"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
-          $ref: "#/components/responses/Internal"
-  /v1/players/{name}:
+          $ref: "#/components/responses/InternalError"
+  /v1/players/{player}:
     get:
       tags: [players]
       operationId: getPlayer
-      summary: A player's card
+      summary: Get a player's card
       description: |
         The player's overall standing and one entry for every skill that has a
         board, in skill order. A skill the player has no standing in is still
         listed, with `ranked: false` and `null` values, so the card always has
         the same rows.
       parameters:
-        - name: name
+        - name: player
           in: path
           required: true
           description: |
-            The player's name. Case, spaces and underscores do not matter:
-            `Zezima`, `zezima` and `ZEZIMA` are the same player.
+            The player's `id` or their name. An id finds the same player for
+            good, so use it for a player you have seen before; a name finds
+            whoever has it now. In a name, case, spaces and underscores do not
+            matter: `Zezima`, `zezima` and `ZEZIMA` are the same player.
           schema:
             type: string
+            minLength: 1
+            maxLength: 36
+          examples:
+            byId:
+              summary: By id
+              value: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+            byName:
+              summary: By name
+              value: Zezima
         - $ref: "#/components/parameters/Profile"
         - $ref: "#/components/parameters/IfNoneMatch"
       responses:
@@ -103,38 +163,72 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PlayerCard"
+              example:
+                player:
+                  id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                  name: Zezima
+                profile: main
+                overall:
+                  type: 0
+                  name: overall
+                  ranked: true
+                  rank: 1
+                  level: 1893
+                  xp: 13034431
+                  updatedAt: "2026-12-28T12:00:00Z"
+                skills:
+                  - type: 1
+                    name: attack
+                    ranked: true
+                    rank: 1
+                    level: 99
+                    xp: 13034431
+                    updatedAt: "2026-12-28T12:00:00Z"
+                  - type: 2
+                    name: defence
+                    ranked: false
+                    rank: null
+                    level: null
+                    xp: null
+                    updatedAt: null
         "304":
           $ref: "#/components/responses/NotModified"
-        "400":
-          $ref: "#/components/responses/BadRequest"
         "404":
           description: |
-            No player of that name has a standing to show. A player who does
-            not exist, one who has never been ranked, a staff account and a
-            banned account all answer the same way.
+            No player of that id or name has a standing to show. A player who
+            does not exist, one who has never been ranked, a staff account and
+            a banned account all answer the same way. If you have an id, the
+            player may be back later; if you have a name, check its spelling.
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStore"
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: No player of that id or name has a standing to show.
+                code: PlayerNotFound
+                retryable: false
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
-          $ref: "#/components/responses/Internal"
+          $ref: "#/components/responses/InternalError"
   /v1/leaderboards/{skill}:
     get:
       tags: [leaderboards]
       operationId: getLeaderboard
-      summary: One page of a board
+      summary: Get one page of a board
       description: |
         Entries in rank order, best first. There are two ways to page, and a
         request may use only one of them:
 
         - `offset`, for jumping to a rank. It reaches a limited depth.
         - `cursor`, for reading a board from the top to the end: pass the
-          `next_cursor` of one page to get the next. Use this for bulk reads;
+          `nextCursor` of one page to get the next. Use this for bulk reads;
           it stays fast at any depth.
       parameters:
         - name: skill
@@ -143,6 +237,7 @@ paths:
           description: A `name` from `/v1/skills`, or `overall`. Lowercase.
           schema:
             type: string
+            pattern: ^[a-z]+$
           example: attack
         - $ref: "#/components/parameters/Profile"
         - name: limit
@@ -153,6 +248,7 @@ paths:
             minimum: 1
             maximum: 100
             default: 25
+          example: 50
         - name: offset
           in: query
           description: |
@@ -162,13 +258,16 @@ paths:
             type: integer
             minimum: 0
             default: 0
+          example: 100
         - name: cursor
           in: query
           description: |
-            The `next_cursor` of the previous page. Treat it as opaque. Not
+            The `nextCursor` of the previous page. Treat it as opaque. Not
             together with `offset`.
           schema:
             type: string
+            pattern: ^[A-Za-z0-9_-]*$
+          example: eyJ2IjoxMzAzNDQzMTAsImQiOiIyMDI2LTEyLTI4VDEyOjAwOjAwWiIsInAiOiI2ZjFjMGY3ZS0zYTUyLTRkNWItOWEzNS0xYjBkNWMyZjhlNDEiLCJyIjoyfQ
         - $ref: "#/components/parameters/IfNoneMatch"
       responses:
         "200":
@@ -184,22 +283,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Leaderboard"
+              example:
+                skill: attack
+                profile: main
+                entries:
+                  - rank: 1
+                    player:
+                      id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                      name: Zezima
+                    level: 99
+                    xp: 13034431
+                    updatedAt: "2026-12-28T12:00:00Z"
+                nextCursor: eyJ2IjoxMzAzNDQzMTAsImQiOiIyMDI2LTEyLTI4VDEyOjAwOjAwWiIsInAiOiI2ZjFjMGY3ZS0zYTUyLTRkNWItOWEzNS0xYjBkNWMyZjhlNDEiLCJyIjoyfQ
         "304":
           $ref: "#/components/responses/NotModified"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: |
+            A query parameter is not valid; `detail` says which and what it may
+            be. Correct it before asking again.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: limit must be a whole number from 1 to 100.
+                code: InvalidParameter
+                retryable: false
+        "404":
+          description: There is no board of that name. `/v1/skills` lists the names.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: There is no board of that name. /v1/skills lists the names; overall is one too.
+                code: SkillNotFound
+                retryable: false
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
-          $ref: "#/components/responses/Internal"
+          $ref: "#/components/responses/InternalError"
   /v1/openapi.yaml:
     get:
       tags: [meta]
       operationId: getOpenAPI
-      summary: This document
+      summary: Get this document
+      description: The OpenAPI description of this API, as you are reading it.
       responses:
         "200":
-          description: The OpenAPI description of this API.
+          description: The document.
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
@@ -207,6 +351,7 @@ paths:
             application/yaml:
               schema:
                 type: string
+              example: "openapi: 3.0.3"
         "429":
           $ref: "#/components/responses/RateLimited"
 components:
@@ -226,6 +371,7 @@ components:
       description: The `ETag` of a response you already hold.
       schema:
         type: string
+      example: '"q0Jb1J0o3J1wXH3m8kq2Aw"'
   headers:
     ETag:
       description: Identifies this exact response body. Quoted.
@@ -247,6 +393,7 @@ components:
       description: Seconds to wait before the next request.
       schema:
         type: integer
+        minimum: 1
   responses:
     NotModified:
       description: The response you hold (named by `If-None-Match`) is still current. No body.
@@ -255,67 +402,93 @@ components:
           $ref: "#/components/headers/ETag"
         Cache-Control:
           $ref: "#/components/headers/CacheControl"
-    BadRequest:
-      description: The request is not valid; `error.message` says what is wrong with it.
-      headers:
-        Cache-Control:
-          $ref: "#/components/headers/NoStore"
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
     RateLimited:
-      description: Too many requests from this caller. Wait as long as `Retry-After` says.
+      description: |
+        Too many requests from this caller. Wait as long as `Retry-After`
+        says, then send the same request again.
       headers:
         Retry-After:
           $ref: "#/components/headers/RetryAfter"
         Cache-Control:
           $ref: "#/components/headers/NoStore"
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/Error"
-    Internal:
-      description: The server failed. The message never says more than that.
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many requests. Wait as many seconds as the Retry-After header says.
+            code: RateLimited
+            retryable: true
+    InternalError:
+      description: |
+        The server failed. The same request may succeed later; wait longer
+        between one attempt and the next.
       headers:
         Cache-Control:
           $ref: "#/components/headers/NoStore"
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: The server failed to answer. Try again later.
+            code: InternalError
+            retryable: true
   schemas:
+    Player:
+      type: object
+      description: How a response names a player.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: |
+            The player's id, by which to remember them. It says nothing about
+            the player, never changes and is never given to anybody else.
+        name:
+          type: string
+          description: The player's name now, in display form. It may change.
     Skill:
       type: object
-      additionalProperties: false
+      description: One board.
       required: [type, name]
       properties:
         type:
           type: integer
+          minimum: 1
           description: The board's number. Not contiguous; select a board by `name`.
         name:
           type: string
           description: The board's name, as used in `/v1/leaderboards/{skill}`.
     SkillList:
       type: object
-      additionalProperties: false
+      description: The per-skill boards.
       required: [skills]
       properties:
         skills:
           type: array
+          description: Every skill that has a board, in skill order.
           items:
             $ref: "#/components/schemas/Skill"
     SkillEntry:
       type: object
       description: A player's standing on one board.
-      additionalProperties: false
-      required: [type, name, ranked, rank, level, xp, updated_at]
+      required: [type, name, ranked, rank, level, xp, updatedAt]
       properties:
         type:
           type: integer
+          minimum: 0
           description: The board's number; 0 is `overall`.
         name:
           type: string
+          description: The name of the board this standing is on.
         ranked:
           type: boolean
           description: Whether the player has a standing on this board. When false, the four fields below are null.
@@ -324,27 +497,33 @@ components:
           format: int64
           nullable: true
           minimum: 1
+          description: The player's place on the board; 1 is the best.
         level:
           type: integer
           nullable: true
+          minimum: 1
+          description: The player's level in the skill; on `overall`, the sum of their levels.
         xp:
           type: integer
           format: int64
           nullable: true
-        updated_at:
+          minimum: 0
+          description: The player's experience in the skill, in whole points; on `overall`, in all skills together.
+        updatedAt:
           type: string
           format: date-time
           nullable: true
+          description: When this standing was written, which is when the player last logged out with a change to it.
     PlayerCard:
       type: object
-      additionalProperties: false
-      required: [name, profile, overall, skills]
+      description: One player's standing on every board.
+      required: [player, profile, overall, skills]
       properties:
-        name:
-          type: string
-          description: The player's name in display form.
+        player:
+          $ref: "#/components/schemas/Player"
         profile:
           type: string
+          description: The game profile the card was read from.
         overall:
           allOf:
             - $ref: "#/components/schemas/SkillEntry"
@@ -357,54 +536,72 @@ components:
             $ref: "#/components/schemas/SkillEntry"
     BoardEntry:
       type: object
-      additionalProperties: false
-      required: [rank, name, level, xp, updated_at]
+      description: One place on a board.
+      required: [rank, player, level, xp, updatedAt]
       properties:
         rank:
           type: integer
           format: int64
           minimum: 1
-        name:
-          type: string
-          description: The player's name in display form.
+          description: The place on the board; 1 is the best. No two entries share one.
+        player:
+          $ref: "#/components/schemas/Player"
         level:
           type: integer
+          minimum: 1
+          description: Their level in the skill; on `overall`, the sum of their levels.
         xp:
           type: integer
           format: int64
-        updated_at:
+          minimum: 0
+          description: Their experience in the skill, in whole points; on `overall`, in all skills together.
+        updatedAt:
           type: string
           format: date-time
+          description: When this place was earned. Of two players with the same experience, the earlier one ranks higher.
     Leaderboard:
       type: object
-      additionalProperties: false
-      required: [skill, profile, entries, next_cursor]
+      description: One page of a board.
+      required: [skill, profile, entries, nextCursor]
       properties:
         skill:
           type: string
+          description: The name of the board.
         profile:
           type: string
+          description: The game profile the board was read from.
         entries:
           type: array
+          description: The entries of this page, in rank order. Empty past the end of the board.
           items:
             $ref: "#/components/schemas/BoardEntry"
-        next_cursor:
+        nextCursor:
           type: string
           description: Pass it as `cursor` to read the next page. Empty when this page reached the end of the board.
-    Error:
+    Problem:
       type: object
-      additionalProperties: false
-      required: [error]
+      description: An error, as RFC 9457 describes one, with a stable `code` and whether to try again.
+      required: [type, title, status, detail, code, retryable]
       properties:
-        error:
-          type: object
-          additionalProperties: false
-          required: [code, message]
-          properties:
-            code:
-              type: string
-              description: Stable; decide on this, not on the message.
-              enum: [not_found, invalid_request, rate_limited, internal]
-            message:
-              type: string
-              description: For a person to read. May change.
+        type:
+          type: string
+          format: uri-reference
+          description: "Always `about:blank`: `code` tells the kind of problem."
+        title:
+          type: string
+          description: The HTTP status in words.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: The HTTP status.
+        detail:
+          type: string
+          description: What is wrong and what to do about it, for a person to read. May be reworded.
+        code:
+          type: string
+          description: The stable name of the problem. Decide on this. New ones can be added.
+          x-extensible-enum: [EndpointNotFound, InternalError, InvalidParameter, PlayerNotFound, RateLimited, SkillNotFound]
+        retryable:
+          type: boolean
+          description: Whether the same request may succeed later. When false, change the request first.
