@@ -187,8 +187,10 @@ type apiAccount struct {
 	EmailVerified bool   `json:"emailVerified"`
 	DisplayName   string `json:"displayName"`
 	TwoFactor     bool   `json:"twoFactor"`
-	Admin         bool   `json:"admin"`
-	CreatedAt     string `json:"createdAt"`
+	// TwoFactorMethod says which kind it is, for whoever asks for the app's.
+	TwoFactorMethod string `json:"twoFactorMethod"`
+	Admin           bool   `json:"admin"`
+	CreatedAt       string `json:"createdAt"`
 }
 
 type apiCharacter struct {
@@ -203,6 +205,18 @@ type apiURLs struct {
 	Register  string `json:"register"`
 	Dashboard string `json:"dashboard"`
 	Settings  string `json:"settings"`
+}
+
+// twoFactorMethod is the API's word for what an account's logins ask for
+// after the password.
+func twoFactorMethod(step secondStep) string {
+	switch step {
+	case stepApp:
+		return "App"
+	case stepMail:
+		return "Mail"
+	}
+	return "None"
 }
 
 func apiTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -252,7 +266,7 @@ func (p *portal) handleAPISession(w http.ResponseWriter, r *http.Request) {
 		out.Authenticated = true
 		out.Account = &apiAccount{
 			ID: acct.ID, Email: acct.Email, EmailVerified: acct.EmailVerified, DisplayName: name,
-			TwoFactor: step != stepNone, Admin: admin, CreatedAt: apiTime(acct.CreatedAt),
+			TwoFactor: step != stepNone, TwoFactorMethod: twoFactorMethod(step), Admin: admin, CreatedAt: apiTime(acct.CreatedAt),
 		}
 		for _, c := range chars {
 			out.Characters = append(out.Characters, apiCharacter{ID: c.PublicID, Name: c.Username, CreatedAt: apiTime(c.CreatedAt)})
