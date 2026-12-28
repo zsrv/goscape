@@ -17,6 +17,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v2"
 
+	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/problem"
 )
 
@@ -243,7 +244,7 @@ func TestOpenAPI_DescribesEveryRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	var registered []string
-	for _, m := range regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) (/[^"]*)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) "\+prefix\+"(/[^"]*)"`).FindAllStringSubmatch(string(src), -1) {
 		if m[1] != http.MethodGet {
 			t.Errorf("route %s %s: the document describes GET operations only", m[1], m[2])
 		}
@@ -416,7 +417,8 @@ func TestOpenAPI_ErrorCodes(t *testing.T) {
 		got = append(got, c.(string))
 	}
 	slices.Sort(got)
-	want := []string{codeEndpointNotFound, codeInternalError, codeInvalidParameter, codePlayerNotFound, codeRateLimited, codeSkillNotFound}
+	want := []string{codeEndpointNotFound, codeInternalError, codeInvalidParameter, codePlayerNotFound, codeRateLimited, codeSkillNotFound,
+		apiaccess.CodeInvalidToken, apiaccess.CodeAppPaused, apiaccess.CodeWrongEnvironment, apiaccess.CodePermissionMissing}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("error codes in openapi.yaml = %v, in the code = %v", got, want)
@@ -448,6 +450,18 @@ func TestOpenAPI_QuotesTheDefaults(t *testing.T) {
 	server := doc["servers"].([]any)[0].(map[string]any)["url"].(string)
 	if want := ":" + strconv.Itoa(cfg.Server.HTTPListenPort); !strings.HasSuffix(server, want) {
 		t.Errorf("the server URL %q does not use the default port %s", server, want)
+	}
+	if test := doc["servers"].([]any)[1].(map[string]any)["url"].(string); test != server+testPrefix {
+		t.Errorf("the test environment is said to be at %q", test)
+	}
+	about := doc.at(t, "info")["description"].(string)
+	for _, want := range []string{
+		fmt.Sprintf("%d a minute", cfg.BackstopRate), fmt.Sprintf("%d requests a minute", apiaccess.TestPerMinute),
+		fmt.Sprintf("%d players", madeUpPlayers), fmt.Sprintf("`Tester %03d` and `Tester %03d`", tieAhead, tieBehind),
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(about), " "), want) {
+			t.Errorf("the introduction does not say %q", want)
+		}
 	}
 }
 

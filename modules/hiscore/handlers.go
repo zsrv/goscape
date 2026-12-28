@@ -1,6 +1,7 @@
 package hiscore
 
 import (
+	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
@@ -11,10 +12,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 	"uuid"
 
+	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/dskit/middleware"
 	"github.com/zsrv/goscape/pkg/problem"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
@@ -27,13 +30,17 @@ import (
 //go:embed openapi.yaml
 var openAPISpec []byte
 
-// Error codes (problem.Details.Code). These are part of the public contract.
+// OpenAPI is that description, for the developer portal to show.
+func OpenAPI() []byte { return slices.Clone(openAPISpec) }
+
+// Error codes (problem.Details.Code). These are part of the public contract,
+// and so are the ones about a token, which are pkg/apiaccess's.
 const (
 	codeEndpointNotFound = "EndpointNotFound"
 	codePlayerNotFound   = "PlayerNotFound"
 	codeSkillNotFound    = "SkillNotFound"
 	codeInvalidParameter = "InvalidParameter"
-	codeRateLimited      = "RateLimited"
+	codeRateLimited      = apiaccess.CodeRateLimited
 	codeInternalError    = "InternalError"
 )
 
@@ -50,9 +57,12 @@ const (
 // every comparison against stored (UTC) timestamps.
 type api struct {
 	cfg       Config
+	env       apiaccess.Environment
 	store     *Store
 	sourceIPs *middleware.SourceIPExtractor
-	limiter   *backstop
+	limiter   *backstop       // for callers without a token
+	gate      *apiaccess.Gate // for registered software
+	metrics   *metrics        // nil when nothing is measured
 	now       func() time.Time
 	log       *slog.Logger
 }
@@ -67,26 +77,49 @@ func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hiscore: source IP extractor: %w", err)
 	}
+	m, err := newMetrics(cfg.Meter)
+	if err != nil {
+		return nil, fmt.Errorf("hiscore: metrics: %w", err)
+	}
 	return &api{
 		cfg:       cfg,
+		env:       apiaccess.Production,
 		store:     store,
 		sourceIPs: sourceIPs,
 		limiter:   newBackstop(cfg.BackstopRate),
+		gate:      apiaccess.NewGate(store.db, apiaccess.HiscoresRead, cfg.SharedAppRate, log),
+		metrics:   m,
 		now:       func() time.Time { return time.Now().UTC() },
 		log:       log,
 	}, nil
 }
 
-// register wires the routes. Every route goes through guard, which
-// applies the backstop limiter.
+// testEnvironment is the same API over store, which has made-up players in
+// it (madeup.go). It has an address of its own, testPrefix: were it told
+// apart by the token alone, a cache in front of the API could answer one
+// environment with what it kept from the other.
+func (a *api) testEnvironment(store *Store) *api {
+	t := *a
+	t.env, t.store = apiaccess.Test, store
+	return &t
+}
+
+const testPrefix = "/test"
+
+// register wires the routes. Every route goes through guard, which decides
+// whether the caller may ask.
 func (a *api) register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/skills", a.guard(a.handleSkills))
-	mux.HandleFunc("GET /v1/players/{player}", a.guard(a.handlePlayer))
-	mux.HandleFunc("GET /v1/leaderboards/{skill}", a.guard(a.handleLeaderboard))
-	mux.HandleFunc("GET /v1/openapi.yaml", a.guard(a.handleOpenAPI))
+	prefix := ""
+	if a.env == apiaccess.Test {
+		prefix = testPrefix
+	}
+	mux.HandleFunc("GET "+prefix+"/v1/skills", a.guard(a.handleSkills))
+	mux.HandleFunc("GET "+prefix+"/v1/players/{player}", a.guard(a.handlePlayer))
+	mux.HandleFunc("GET "+prefix+"/v1/leaderboards/{skill}", a.guard(a.handleLeaderboard))
+	mux.HandleFunc("GET "+prefix+"/v1/openapi.yaml", a.guard(a.handleOpenAPI))
 	// A catch-all so unmatched paths get the JSON error shape rather
 	// than net/http's text 404.
-	mux.HandleFunc("/", a.guard(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(prefix+"/", a.guard(func(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, http.StatusNotFound, codeEndpointNotFound,
 			"There is nothing to GET at this address. /v1/openapi.yaml describes what there is.")
 	}))
@@ -96,8 +129,14 @@ func (a *api) register(mux *http.ServeMux) {
 func (a *api) identify(r *http.Request) caller {
 	c := consumerFromHeaders(r, a.cfg.TrustGatewayHeaders)
 	c.IP = a.clientIP(r)
+	if app, ok := r.Context().Value(appKey{}).(*apiaccess.App); ok {
+		c.App = app.ID
+	}
 	return c
 }
+
+// appKey is the context key of the app a request comes from.
+type appKey struct{}
 
 // clientIP prefers the configured proxy header (dskit's extractor,
 // which is how the real client IP is recovered from behind a gateway)
@@ -115,18 +154,44 @@ func (a *api) clientIP(r *http.Request) string {
 	return host
 }
 
-// guard applies the backstop limiter to a handler.
+// guard lets a request through to h, or answers it. Software that shows a
+// token has a limit of its own. The API is public, so it can also be used
+// without one, by addresses that keep to a lower limit. A token that is no
+// good is refused, and not taken for none: whoever sends it wants to know.
 func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := a.identify(r)
-		if !a.limiter.allow(c.limiterKey(), a.now()) {
-			a.log.Warn("hiscore: rate limited", callerAttrs(c)...)
-			w.Header().Set("Retry-After", "60")
-			a.writeError(w, http.StatusTooManyRequests, codeRateLimited,
-				"Too many requests. Wait as many seconds as the Retry-After header says.")
+		token, registered := apiaccess.Bearer(r)
+		if !registered {
+			ok := a.limiter.allow(c.limiterKey(), a.now())
+			a.metrics.request(r.Context(), a.env, false, ok)
+			if !ok {
+				a.log.Warn("hiscore: rate limited", callerAttrs(c)...)
+				w.Header().Set("Retry-After", "60")
+				a.writeError(w, http.StatusTooManyRequests, codeRateLimited,
+					"Too many requests. Wait as many seconds as the Retry-After header says.")
+				return
+			}
+			h(w, r)
 			return
 		}
-		h(w, r)
+		app, err := a.gate.Admit(r.Context(), token, a.env, func() bool {
+			return a.limiter.allow(c.addressKey(), a.now())
+		})
+		if refusal, ok := errors.AsType[*apiaccess.Refusal](err); ok {
+			a.metrics.request(r.Context(), a.env, true, false)
+			a.log.Debug("hiscore: app refused", append(callerAttrs(c), slog.String("code", refusal.Code))...)
+			if err := refusal.Write(w); err != nil {
+				a.log.Debug("hiscore: writing error response", slog.Any("err", err))
+			}
+			return
+		}
+		if err != nil {
+			a.internal(w, r, "admit app", err)
+			return
+		}
+		a.metrics.request(r.Context(), a.env, true, true)
+		h(w, r.WithContext(context.WithValue(r.Context(), appKey{}, app)))
 	}
 }
 
