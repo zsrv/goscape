@@ -32,9 +32,10 @@
 # NOTE: every value below is the built-in DEFAULT, with one exception — the
 # `enable:` keys of ondemand, world, login and friends are set to `true` so this
 # file is a coherent "run the game server" config (the code default for each is
-# `false`). The extension modules, `account`, `hiscore`, `website` and
-# `developer`, are left at their code default of `false`: none is needed to run
-# the game, and all but `hiscore` need a `public_url` before they will validate.
+# `false`). The extension modules, `account`, `hiscore`, `feed`, `website`
+# and `developer`, are left at their code default of `false`: none is needed to
+# run the game, and all but `hiscore` and `feed` need a `public_url` before they
+# will validate.
 # The two event-export modules, `telemetry` and `packetcapture`, spell their switch
 # `enabled:` rather than `enable:` and are likewise left off. A module runs only
 # when BOTH its switch is true AND it is included by the active `target`.
@@ -54,6 +55,7 @@
 #   friends   friends server
 #   account   player portal + AccountService gRPC
 #   hiscore   read-only hiscores JSON API
+#   feed      the public event feed: level-ups as they happen, for other software
 #   website   the game's website: news, hiscores, players online
 #   developer the developer portal: people register their software
 #   all       run everything (default)
@@ -878,6 +880,76 @@ hiscore:
 
 
 # ----------------------------------------------------------------------------
+# feed — the public event feed: which player has reached a new level, and
+#        which was deleted, for other people's software. It is a list
+#        (/v1/events) and a live stream (/v1/events/stream, Server-Sent
+#        Events). Every request needs a token of software that was given access
+#        in the developer portal (developer.apis.feed). Players can keep a
+#        character out of it in the account portal's settings; staff and banned
+#        characters are never in it. Under /test it serves made-up events.
+#
+#        The worlds send what happens to the login service, which keeps it for
+#        7 days and only while a feed is served from the same database: what
+#        happened before this module first ran is not in it. Nothing else has
+#        to be switched on, and it has nothing to do with telemetry or Kafka.
+# ----------------------------------------------------------------------------
+feed:
+  # CLI: --feed.enable (default: false)
+  enable: false
+  # Streams an app may have open at once, in each environment. One is enough
+  # for everything there is; more are for changing over without a gap. 0 is no
+  # limit. CLI: --feed.streams-per-app (default: 3)
+  streams_per_app: 3
+  # Streams this process serves in all. 0 is no limit.
+  # CLI: --feed.max-streams (default: 1000)
+  max_streams: 1000
+  # Requests/minute from one address with tokens that are not known, which
+  # each cost a look at the database. 0 disables.
+  # CLI: --feed.backstop-rate (default: 120)
+  backstop_rate: 120
+  # Requests/minute of all registered apps together, on top of the limit each
+  # has. Apps whose access or limit an administrator has decided on do not
+  # count, so it matters with developer.apis.feed.approval: automatic only.
+  # 0 disables. CLI: --feed.shared-app-rate (default: 600)
+  shared_app_rate: 600
+
+  # --- HTTP listener (inlined dskit server.Config) ---
+  # CLI: --feed.http-listen-network (default: tcp)
+  http_listen_network: tcp
+  # CLI: --feed.http-listen-address (default: 127.0.0.1)
+  http_listen_address: 127.0.0.1
+  # CLI: --feed.http-listen-port (default: 8086)
+  http_listen_port: 8086
+
+  # --- HTTP server timeouts (inlined dskit server.Config) ---
+  # These are for ordinary requests; a stream has its own.
+  # CLI: --feed.graceful-shutdown-timeout (default: 30s)
+  graceful_shutdown_timeout: 30s
+  # CLI: --feed.http-read-timeout (default: 30s)
+  http_server_read_timeout: 30s
+  # CLI: --feed.http-write-timeout (default: 30s)
+  http_server_write_timeout: 30s
+  # CLI: --feed.http-idle-timeout (default: 120s)
+  http_server_idle_timeout: 120s
+
+  # --- Source-IP logging (inlined dskit server.Config) ---
+  # backstop_rate goes by the address found this way, too.
+  # CLI: --feed.log-source-ips-enabled (default: true)
+  log_source_ips_enabled: true
+  # Both header and regex blank selects dskit's built-in Forwarded /
+  # X-Real-IP / X-Forwarded-For chain.
+  # CLI: --feed.log-source-ips-header (default: "")
+  log_source_ips_header: ""
+  # CLI: --feed.log-source-ips-regex (default: "")
+  log_source_ips_regex: ""
+  # CLI: --feed.log-source-ips-full (default: false)
+  log_source_ips_full: false
+  # Per-module log level override (yaml-only; no CLI flag); falls back to the
+  # top-level log_level. Valid levels: trace, debug, info, warn, error.
+  #log_level: info
+
+
+# ----------------------------------------------------------------------------
 # website — the game's website: news, hiscores, how many players are online.
 #           It has no accounts and writes nothing. People log in at the account
 #           portal, and the website asks the portal who is looking at it. Give
@@ -1025,6 +1097,15 @@ developer:
       # limit for it. Changing this does not change the apps that have access.
       # CLI: --developer.hiscores-per-minute (default: 600)
       per_minute: 600
+    feed:
+      # The same for the event feed, such as https://feed.example.com.
+      # CLI: --developer.feed-url (default: "")
+      url: ""
+      # CLI: --developer.feed-approval (default: review)
+      approval: review
+      # Opening a stream is one request, however long it lasts.
+      # CLI: --developer.feed-per-minute (default: 60)
+      per_minute: 60
   # Reverse proxies in front of the site, as CIDRs; see website.trusted_proxies.
   # (No CLI flag.)
   trusted_proxies: []

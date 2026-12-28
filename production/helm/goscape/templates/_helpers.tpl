@@ -82,6 +82,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and $dev.enabled (not $acct.enabled) -}}
 {{- fail "goscape.developer.enabled requires goscape.account.enabled: the account portal is where people log in to the developer portal" -}}
 {{- end -}}
+{{- if and $g.feed.enabled (not $dev.enabled) -}}
+{{- fail "goscape.feed.enabled requires goscape.developer.enabled: every request to the event feed needs a token, and software gets access there" -}}
+{{- end -}}
 {{- $sharesLogin := or $web.enabled $dev.enabled -}}
 {{- if and $acct.gameLogin (not $acct.enabled) -}}
 {{- fail "goscape.account.gameLogin requires goscape.account.enabled: login would be pointed at an AccountService that this release does not run" -}}
@@ -161,6 +164,13 @@ hiscore:
   http_listen_port: {{ $g.ports.hiscoreHTTP }}
   profile: {{ $g.node.profile | quote }}
   trust_gateway_headers: {{ .Values.hiscoreGateway.createGatewayConfig }}
+{{- if $g.feed.enabled }}
+feed:
+  enable: true
+  http_listen_network: tcp
+  http_listen_address: 0.0.0.0
+  http_listen_port: {{ $g.ports.feedHTTP }}
+{{- end }}
 {{- if and $acct.enabled $stateful }}
 account:
   enable: true
@@ -284,14 +294,18 @@ developer:
   portal:
     url: {{ $acct.publicUrl | quote }}
     internal_url: {{ printf "http://127.0.0.1:%d" (int $g.ports.accountHTTP) | quote }}
-  {{- with $dev.apis.hiscores }}
-  {{- if .url }}
+  {{- if or $dev.apis.hiscores.url $dev.apis.feed.url }}
   apis:
-    hiscores:
+    {{- range $name := list "hiscores" "feed" }}
+    {{- with index $dev.apis $name }}
+    {{- if .url }}
+    {{ $name }}:
       url: {{ .url | quote }}
       approval: {{ .approval | quote }}
       per_minute: {{ int .perMinute }}
-  {{- end }}
+    {{- end }}
+    {{- end }}
+    {{- end }}
   {{- end }}
   {{- with $dev.trustedProxies }}
   trusted_proxies:
@@ -483,6 +497,10 @@ spec:
         {{- if $g.developer.enabled }}
         - name: developer-http
           containerPort: {{ $ctx.Values.goscape.ports.developerHTTP }}
+        {{- end }}
+        {{- if $g.feed.enabled }}
+        - name: feed-http
+          containerPort: {{ $ctx.Values.goscape.ports.feedHTTP }}
         {{- end }}
         {{- if $ctx.Values.admin.enabled }}
         {{- /* Every mode gets this one: the admin listener is owned by the
