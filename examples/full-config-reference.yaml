@@ -796,9 +796,11 @@ account:
 # ----------------------------------------------------------------------------
 # hiscore — hiscores read API. Serves public JSON leaderboards over the
 #           hiscore tables that the login module populates on logout.
-#           Designed to sit behind an API gateway (Kong) which owns
-#           authentication and per-consumer rate limiting; this module is
-#           anonymous-safe on its own.
+#           Anybody can ask it, up to backstop_rate. Software that people
+#           have registered in the developer portal sends a token of the
+#           account portal's and has a limit of its own. Under /test it serves
+#           the same API with made-up players, for trying software out. An API
+#           gateway (Kong) can stand in front of it and needs not.
 # ----------------------------------------------------------------------------
 hiscore:
   # CLI: --hiscore.enable (default: false)
@@ -826,9 +828,14 @@ hiscore:
   # limiting, with no signal that it happened).
   # CLI: --hiscore.trust-gateway-headers (default: false)
   trust_gateway_headers: false
-  # Coarse in-process requests/minute per caller, for when no gateway
-  # limits apply. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
+  # Requests/minute from one address (or one gateway consumer) without a
+  # token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
   backstop_rate: 120
+  # Requests/minute of all registered apps together, on top of the limit each
+  # has: what developer.apis.hiscores.approval: automatic can add up to. Apps
+  # whose limit an administrator has set do not count. 0 disables.
+  # CLI: --hiscore.shared-app-rate (default: 6000)
+  shared_app_rate: 6000
 
   # --- HTTP listener (inlined dskit server.Config) ---
   # CLI: --hiscore.http-listen-network (default: tcp)
@@ -958,8 +965,10 @@ website:
 #             software they write for the APIs. They log in with their account
 #             (at the account portal, which this needs), work alone or in teams,
 #             and get an id and secrets for each app, for testing and for
-#             production. The APIs do not ask for these yet. Give it a host name
-#             of its own beside the portal's (developers.example.com and
+#             production. They ask for access to an API here, see how much
+#             their apps ask for, and the account portal's administrators
+#             decide and set limits, under /admin. Give it a host name of its
+#             own beside the portal's (developers.example.com and
 #             account.example.com).
 # ----------------------------------------------------------------------------
 developer:
@@ -996,6 +1005,23 @@ developer:
     # People one team can have, open invitations included.
     # CLI: --developer.members-per-team (default: 25)
     members_per_team: 25
+  # The APIs that are offered.
+  apis:
+    hiscores:
+      # Address software reaches the hiscores API under, without the version:
+      # what comes before /v1, such as https://api.example.com. Empty means it
+      # is not offered: it is not listed, and no app can get access to it.
+      # CLI: --developer.hiscores-url (default: "")
+      url: ""
+      # How an app gets access to it in production: "automatic", at once, or
+      # "review", once an administrator has said yes. The test environment is
+      # open to every app either way.
+      # CLI: --developer.hiscores-approval (default: automatic)
+      approval: automatic
+      # Requests a minute an app may make, unless an administrator sets another
+      # limit for it. Changing this does not change the apps that have access.
+      # CLI: --developer.hiscores-per-minute (default: 600)
+      per_minute: 600
   # Reverse proxies in front of the site, as CIDRs; see website.trusted_proxies.
   # (No CLI flag.)
   trusted_proxies: []

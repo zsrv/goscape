@@ -50,7 +50,9 @@ All ship disabled (`enable: false`) and are inert until switched on:
 - **`hiscore`** (`modules/hiscore/`) serves the `hiscore`/`hiscore_large` tables that
   `modules/login` writes on logout — it never writes. Responses are ETag'd and
   `Cache-Control`'d, offset and cursor paged, and filter staff and banned accounts at
-  read time as well as write time. Default listener `127.0.0.1:8082`. Endpoints,
+  read time as well as write time. It can be used without credentials; software
+  registered in the developer portal sends a token and has a limit of its own, and
+  `/test/v1` serves the same API with made-up players. Default listener `127.0.0.1:8082`. Endpoints,
   parameters and rate-limit knobs are documented in the Administrator's Guide's
   Hiscores API page on the docs site (source: `main:docs/admin/hiscores-api.md`).
 - **`website`** (`modules/website/`) is the game's website: news from a directory of
@@ -61,7 +63,9 @@ All ship disabled (`enable: false`) and are inert until switched on:
 - **`developer`** (`modules/developer/`) is the developer portal: people log in with
   their portal account (two-factor login with an authenticator app is required), work
   alone or in teams, and register apps, each with credentials for testing and for
-  production. The APIs do not ask for these credentials yet. Default listener
+  production. An app exchanges them for a token at the account portal
+  (`/oidc/token`). The site documents the APIs, gives out access (at once, or after an
+  administrator's review: `developer.apis`), and shows each app's usage. Default listener
   `127.0.0.1:8085`; `developer.public_url` and `developer.portal.url` are required.
 
 ## Quick start
