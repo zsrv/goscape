@@ -1,0 +1,115 @@
+# What every API document of goscape is held to (make api-lint; CI: api.yml).
+#
+# Written for vacuum (https://quobix.com/vacuum) in the format that Spectral
+# has made common, so an editor that reads such rules can use the ones that
+# need no function of ours. The rules under "ours" are in
+# functions/apiStandard.js; testdata/broken.yaml breaks each of them, and
+# make api-lint fails when one of them lets it pass.
+#
+# Any finding of warning or above fails.
+extends: [[vacuum:oas, recommended]]
+rules:
+  # Asks for an example on every single property as well as on the body that
+  # holds them; api-examples asks for the body's.
+  oas3-missing-example: off
+  # The same sentence is often right in two places.
+  description-duplication: off
+  # Asks for a 4xx of every operation, those that take no input included;
+  # api-client-errors asks where one can happen.
+  operation-4xx-response: off
+  # Asks for an email address besides; the address of the issue list will do.
+  contact-properties: off
+
+  # Off or lenient in the recommended set.
+  camel-case-properties: error
+  info-license: error
+  info-contact: error
+  openapi-tags: error
+  openapi-tags-alphabetical: error
+  operation-singular-tag: error
+
+  # Ours.
+  api-document-version:
+    description: The document has a version of three numbers.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: documentVersion}}
+  api-unfinished-text:
+    description: No text is left to be written.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: unfinishedText}}
+  api-status-codes:
+    description: The status codes are common ones, and the success fits the method.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: statusCodes}}
+  api-client-errors:
+    description: An operation that can be called wrongly says what it answers then.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: clientErrors}}
+  api-error-format:
+    description: Every error is RFC 9457 problem details with a stable code and whether to retry (pkg/problem).
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: errorFormat}}
+  api-examples:
+    description: Every body and every query and path parameter has an example.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: examples}}
+  api-described:
+    description: Every property is described.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: described}}
+  api-shapes:
+    description: An object says its properties and is open to new ones; an array says what is in it.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: shapes}}
+  api-dates:
+    description: A time is a string with a format.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: dates}}
+  api-enum-values:
+    description: Enum values are written one way.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: enumValues}}
+  api-parameter-names:
+    description: Parameters are in camelCase, headers Like-This, ranges from and to.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: parameterNames}}
+  api-paging:
+    description: Paging has a limit with a default and a maximum; sorting comes before it.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: paging}}
+  api-path-shape:
+    description: A path parameter follows the plural name of what it is one of.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: pathShape}}
+  api-operation-names:
+    description: An operationId speaks of what is in its path.
+    severity: error
+    given: $
+    resolved: false
+    then: {function: apiStandard, functionOptions: {check: operationNames}}
