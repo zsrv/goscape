@@ -14,6 +14,11 @@ service LoginService {
   rpc PlayerForceLogout(PlayerForceLogoutRequest) returns (google.protobuf.Empty);
   rpc PlayerBan(PlayerBanRequest) returns (PlayerBanResponse);
   rpc PlayerMute(PlayerMuteRequest) returns (PlayerMuteResponse);
+  // goscape extension: what happened to the world's players that other
+  // software may be told (the public event feed, pkg/feed). The login service
+  // decides what gets into it. A login service that is older than the world
+  // does not know the call, and the world goes on without it.
+  rpc ReportFeedEvents(ReportFeedEventsRequest) returns (google.protobuf.Empty);
 }
 
 enum LoginResult {
@@ -123,3 +128,29 @@ message PlayerMuteRequest {
 }
 
 message PlayerMuteResponse {}
+
+message ReportFeedEventsRequest {
+  int32 node_id = 1;
+  string profile = 2;
+  repeated FeedEvent events = 3;
+}
+
+message FeedEvent {
+  // Of the world's own making. An event that is sent again, because the
+  // answer to the first time was lost, has the same one.
+  string event_id = 1;
+  int64 account_id = 2;
+  google.protobuf.Timestamp at = 3;
+  oneof kind {
+    FeedLevelUp level_up = 4;
+  }
+}
+
+message FeedLevelUp {
+  // The skill's name in lower case, as in the hiscores.
+  string skill = 1;
+  int32 from_level = 2;
+  int32 to_level = 3;
+  // The sum of the player's levels in all skills, after it.
+  int32 total_level = 4;
+}
