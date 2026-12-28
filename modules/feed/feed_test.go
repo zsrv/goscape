@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
@@ -90,6 +91,27 @@ func TestFeedService(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), `SELECT requests FROM developer_usage WHERE client_id = 'production' AND permission = 'feed:read'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("%d requests noted (%v)", n, err)
 	}
+}
+
+// The login services stop writing events for a feed that has not been heard of
+// for a while, so a module that runs for months has to go on saying that it is
+// there.
+func TestFeed_GoesOnSayingThatItServes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db, _ := memoryDB(t)
+		f := &Feed{log: noopLogger(), db: db, gate: apiaccess.NewGate(db, apiaccess.FeedRead, 0, noopLogger())}
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan error)
+		go func() { done <- f.running(ctx) }()
+		time.Sleep(60 * 24 * time.Hour)
+		if on, err := events.Served(t.Context(), db, time.Now()); err != nil || !on {
+			t.Errorf("after two months the feed is not known to be served (%v)", err)
+		}
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func TestNew_RejectsInvalidConfig(t *testing.T) {

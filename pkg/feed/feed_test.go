@@ -195,6 +195,20 @@ func TestPublishAgain(t *testing.T) {
 	w.publish(r)
 	w.publish(r, w.report("zezima", 51))
 	w.want(w.read(0, feed.Filter{}, 10), "Zezima 50, Zezima 51")
+	// Whoever has read it does not get it once more under another number.
+	w.want(w.read(1, feed.Filter{}, 10), "Zezima 51")
+}
+
+// Events are in the order in which they were written down, which is not
+// always that in which they happened: a world may be late with its reports.
+func TestReportedLate(t *testing.T) {
+	w := newWorld(t, "zezima", "other")
+	late := w.report("other", 60)
+	late.At = w.now.Add(-time.Minute)
+	w.publish(w.report("zezima", 50), late)
+	p := w.read(0, feed.Filter{}, 1)
+	w.want(p, "Zezima 50")
+	w.want(w.read(p.Next, feed.Filter{}, 1), "Other 60")
 }
 
 // Nothing is written down unless a feed is served, and none is missed while
@@ -328,6 +342,12 @@ func TestDeleted(t *testing.T) {
 		}
 		return nil
 	})
+	// It is not only that they are no longer shown.
+	var kept int
+	w.ok(w.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM feed_event`).Scan(&kept))
+	if kept != 1 {
+		t.Errorf("%d events are kept, want the other player's alone", kept)
+	}
 	w.exec(`UPDATE account SET deleted_at = ? WHERE username <> 'other'`, clock)
 	w.want(w.read(0, feed.Filter{}, 10), "Other 50")
 

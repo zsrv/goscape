@@ -245,6 +245,49 @@ func TestStream_GoesOn(t *testing.T) {
 	})
 }
 
+// A stream that asked for some events gets those, and its place moves on with
+// the others: it has not to look through them again when it comes back.
+func TestStream_SomeOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLive(t, nil)
+		s := l.listen("/v1/events/stream?type=LevelUp&player="+durial, l.tokens[apiaccess.Production], "")
+		s.want("")
+		l.up(1, 20)
+		l.up(2, 21)
+		time.Sleep(pollEvery)
+		s.want("Durial321=21 ")
+		for i := range 5 {
+			l.up(1, 22+i)
+		}
+		time.Sleep(pollEvery)
+		s.want("")
+		if at := s.place().id; at != "2" {
+			t.Errorf("at %s before the next sign of life", at)
+		}
+		time.Sleep(beatEvery)
+		s.want("")
+		if at := s.place().id; at != "7" {
+			t.Errorf("at %s after it, want 7", at)
+		}
+	})
+}
+
+// However much comes at once, it does not wait for the next look.
+func TestStream_MuchAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLive(t, nil)
+		s := l.listen("/v1/events/stream", l.tokens[apiaccess.Production], "")
+		s.want("")
+		for range hubPage + 10 {
+			l.up(1, 20)
+		}
+		time.Sleep(pollEvery)
+		if n := len(strings.Fields(s.told())); n != hubPage+10 {
+			t.Errorf("%d events, want %d", n, hubPage+10)
+		}
+	})
+}
+
 // What is written while a stream catches up is told once, and in order.
 func TestStream_NothingIsMissedOrTwice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
