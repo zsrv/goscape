@@ -42,6 +42,7 @@ type settingsPage struct {
 	DeletionDue  string          // when the account is deleted, "" when nobody asked
 	Names        []nameChoice    // the characters to pick a display name from
 	DisplayName  string          // the one picked, "" when there is none
+	Feed         []feedCharacter // the characters, and whether each is kept out of the event feed; none where there is no feed
 }
 
 // renderSettings renders the settings page with the account's current
@@ -65,6 +66,7 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 	if data.Names, data.DisplayName, err = p.nameChoices(r.Context(), acct.ID); err != nil {
 		p.log.Warn("display name not read", slog.Any("err", err))
 	}
+	data.Feed = p.feedCharacters(r.Context(), acct.ID, p.now())
 	p.render(w, r, "settings.html", data)
 }
 
