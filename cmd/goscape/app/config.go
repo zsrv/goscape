@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/modules/account"
+	"github.com/zsrv/goscape/modules/developer"
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/modules/login"
@@ -46,13 +47,14 @@ type Config struct {
 	// one. The init functions hand it to the modules that listen or dial.
 	InternalGRPC grpcauth.Config `yaml:"internal_grpc,omitempty"`
 
-	OnDemand ondemand.Config `yaml:"ondemand,omitempty"`
-	Friends  friends.Config  `yaml:"friends,omitempty"`
-	Login    login.Config    `yaml:"login,omitempty"`
-	World    world.Config    `yaml:"world,omitempty"`
-	Account  account.Config  `yaml:"account,omitempty"`
-	Hiscore  hiscore.Config  `yaml:"hiscore,omitempty"`
-	Website  website.Config  `yaml:"website,omitempty"`
+	OnDemand  ondemand.Config  `yaml:"ondemand,omitempty"`
+	Friends   friends.Config   `yaml:"friends,omitempty"`
+	Login     login.Config     `yaml:"login,omitempty"`
+	World     world.Config     `yaml:"world,omitempty"`
+	Account   account.Config   `yaml:"account,omitempty"`
+	Hiscore   hiscore.Config   `yaml:"hiscore,omitempty"`
+	Website   website.Config   `yaml:"website,omitempty"`
+	Developer developer.Config `yaml:"developer,omitempty"`
 
 	// Telemetry and PacketCapture are user-invisible modules: they are never
 	// a --target, they run whenever their own `enabled:` is true, and both
@@ -73,7 +75,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 
 	// Global settings
 
-	f.StringVar(&c.Target, "target", SingleBinary, "Target module: ondemand, world, login, friends, account, hiscore, website, or all. Dependencies are pulled in (world pulls in login and friends; ondemand pulls in world), and each module still runs only if its <module>.enable is true.")
+	f.StringVar(&c.Target, "target", SingleBinary, "Target module: ondemand, world, login, friends, account, hiscore, website, developer, or all. Dependencies are pulled in (world pulls in login and friends; ondemand pulls in world), and each module still runs only if its <module>.enable is true.")
 	f.TextVar(&c.LogLevel, "log.level", log.Level(slog.LevelInfo), "Only log messages with the given severity or above. Valid levels: [trace, debug, info, warn, error]")
 	f.StringVar(&c.LogFormat, "log.format", "text", "Output log messages in the given format. Valid formats: [text, json]")
 	f.TextVar(&c.LogSource, "log.source", log.SourceRelative, "Render the source attribute as a path. relative (default): module-root-relative, e.g. modules/world/file.go:42 (clickable from the repo root). short: filename only. full: the compiler's path.")
@@ -90,6 +92,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	c.Account.RegisterFlagsAndApplyDefaults(f)
 	c.Hiscore.RegisterFlagsAndApplyDefaults(f)
 	c.Website.RegisterFlagsAndApplyDefaults(f)
+	c.Developer.RegisterFlagsAndApplyDefaults(f)
 	c.Telemetry.RegisterFlagsAndApplyDefaults(f)
 	packetcapturemodule.RegisterFlagsAndApplyDefaults(&c.PacketCapture, f)
 }
@@ -149,6 +152,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Website.Validate(); err != nil {
+		return err
+	}
+	if err := c.Developer.Validate(); err != nil {
 		return err
 	}
 	if err := telemetrymodule.Validate(&c.Telemetry); err != nil {

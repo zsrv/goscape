@@ -30,6 +30,7 @@ left implied.
 | `hiscore` HTTP | 8082 | Public — read-only JSON, coarse rate limit |
 | `account` portal HTTP | 8081 | Public when enabled — the player portal |
 | `website` HTTP | 8084 | Public when enabled — the game's website, read-only |
+| `developer` HTTP | 8085 | Public when enabled — the developer portal |
 | `login` gRPC | 2004 | **Internal only** |
 | `friends` gRPC | 2005 | **Internal only** |
 | `account` gRPC | 2006 | **Internal only** |
@@ -98,7 +99,7 @@ in `Management` mode; see the chart README for what each does and does not cover
   under Settings, from an authenticator app (TOTP) or by mail. A mailed code
   stops somebody who has the password alone, not somebody who reads the mailbox,
   so it does not count where two-factor login is required (staff characters, the
-  admin pages). The game client can send a name and a password and nothing else,
+  admin pages, the developer portal). The game client can send a name and a password and nothing else,
   so for such an account a game login is let through only from a network its
   owner has approved (`account.game_login.confirm_new_address`, default
   `two_factor`; `all` extends it to every account, by mailed link; `off` is the
@@ -122,7 +123,7 @@ in `Management` mode; see the chart README for what each does and does not cover
   refused; one set before that rule existed keeps working, and nothing is
   checked against lists of leaked passwords.
 - **`account.session.cookie_domain`** hands the portal's session cookie to every
-  site under that domain. That is how the website sees who is logged in; it also
+  site under that domain. That is how the website and the developer portal see who is logged in; it also
   means that whoever runs any site there can act as the people who visit it. Set
   it only on a domain whose sites are all yours.
 - **`account.oidc` lets other software log people in**, and is off without
@@ -130,8 +131,13 @@ in `Management` mode; see the chart README for what each does and does not cover
   one of those sites as anybody, so keep the file readable by the server alone.
   A site keeps its own login after the portal's has ended: disabling an account
   or changing its password does not log it out there.
-- **`website.trusted_proxies` is empty by default**, with the same consequence for
-  the website's limit on requests as `account.trusted_proxies` above.
+- **`website.trusted_proxies` and `developer.trusted_proxies` are empty by
+  default**, with the same consequence for those sites' limits on requests as
+  `account.trusted_proxies` above.
+- **An app's secret is shown once**, on the developer portal's answer to creating
+  it, and stored as a hash. Whoever leaves a team may still know the secrets of
+  its apps: the team has to replace those. The APIs do not ask for these
+  credentials yet.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`

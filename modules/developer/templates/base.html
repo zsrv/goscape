@@ -1,0 +1,42 @@
+{{define "base"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{template "title" .}} — {{.Site}}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site">
+  <div class="bar">
+    <a class="brand" href="/">{{.Site}}</a>
+    <nav class="account" aria-label="Account">
+      {{if .Who}}
+      <a href="{{.Portal.Dashboard}}">{{with .Who.DisplayName}}{{.}}{{else}}Your account{{end}}</a>
+      <form method="post" action="{{.Portal.Logout}}">
+        <input type="hidden" name="csrf" value="{{.Who.CSRF}}">
+        <input type="hidden" name="returnTo" value="{{.Home}}">
+        <button type="submit">Log out</button>
+      </form>
+      {{else}}
+      <a href="{{.Portal.Login}}">Log in</a>
+      <a href="{{.Portal.Register}}">Create an account</a>
+      {{end}}
+    </nav>
+  </div>
+</header>
+<main>
+{{with .Notice}}<p class="note" role="status">{{.}}</p>{{end}}
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.Who.CSRF}}">{{end}}
+
+{{define "teamname"}}{{if .Personal}}Personal team{{else}}{{.Name}}{{end}}{{end}}
+
+{{define "count"}}{{if eq . 0}}No secrets{{else if eq . 1}}1 secret{{else}}{{.}} secrets{{end}}{{end}}
+
+{{define "unused"}}<p class="muted">The APIs do not ask for credentials yet. You can register your app and set up its secrets now, and use them once the APIs do.</p>{{end}}

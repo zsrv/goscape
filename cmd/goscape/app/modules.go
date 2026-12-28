@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/zsrv/goscape/modules/account"
+	"github.com/zsrv/goscape/modules/developer"
 	"github.com/zsrv/goscape/modules/friends"
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/modules/login"
@@ -32,14 +33,15 @@ import (
 const (
 	// Individual targets
 
-	OnDemand string = "ondemand"
-	Friends  string = "friends"
-	Login    string = "login"
-	World    string = "world"
-	Database string = "database"
-	Account  string = "account"
-	Hiscore  string = "hiscore"
-	Website  string = "website"
+	OnDemand  string = "ondemand"
+	Friends   string = "friends"
+	Login     string = "login"
+	World     string = "world"
+	Database  string = "database"
+	Account   string = "account"
+	Hiscore   string = "hiscore"
+	Website   string = "website"
+	Developer string = "developer"
 
 	Telemetry     string = "telemetry"
 	PacketCapture string = "packetcapture"
@@ -323,13 +325,55 @@ func (g *App) initWebsite() (services.Service, error) {
 	return website.NewWebsiteService(w, serv), nil
 }
 
+func (g *App) initDeveloper() (services.Service, error) {
+	if !g.cfg.Developer.Enable {
+		// arch-29.8: see initOnDemand's disabled branch for rationale.
+		g.logger.Info("module disabled", "module", "developer")
+		return nil, nil
+	}
+
+	logLevel := slog.Level(g.cfg.LogLevel)
+	if g.cfg.Developer.Server.LogLevel != nil {
+		logLevel = *g.cfg.Developer.Server.LogLevel
+	}
+	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create developer logger: %w", err)
+	}
+	logger = logger.With("component", "developer")
+
+	// As for the website above; here nothing works without it.
+	if g.cfg.Account.Enable && g.cfg.Account.PublicURL == g.cfg.Developer.Portal.URL {
+		for _, hint := range g.cfg.Developer.PortalHints(g.cfg.Account.Website.Origins, g.cfg.Account.Session.CookieDomain) {
+			logger.Warn("nobody can use the developer portal until it shares the account portal's login: " + hint)
+		}
+	}
+
+	g.cfg.Developer.Server.Log = logger
+	server.DisableSignalHandling(&g.cfg.Developer.Server)
+	serv, err := server.New(g.cfg.Developer.Server)
+	if err != nil {
+		return nil, err
+	}
+
+	d, err := developer.New(g.cfg.Developer, g.cfg.Database, logger, serv)
+	if err != nil {
+		// server.New already bound the listener; see initHiscore.
+		_ = serv.Close()
+		return nil, fmt.Errorf("failed to create developer portal: %w", err)
+	}
+	g.developer = d
+
+	return developer.NewDeveloperService(d, serv), nil
+}
+
 // initDatabase is the migration anchor: it brings the central-database
 // schema up to date before any DB-using module starts (login, friends,
-// account, hiscore, and website all depend on it in the graph). It holds no
-// runtime connection — each of them opens its own
-// pool (independent-clients model, pkg/gamedb doc).
+// account, hiscore, website, and developer all depend on it in the graph).
+// It holds no runtime connection — each of them opens its own pool
+// (independent-clients model, pkg/gamedb doc).
 func (g *App) initDatabase() (services.Service, error) {
-	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Website.Enable {
+	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Website.Enable && !g.cfg.Developer.Enable {
 		// No DB consumer in this target — contribute no service
 		// (arch-29.8 posture: a disabled module must not masquerade
 		// as Running).
@@ -458,6 +502,7 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 	mm.RegisterModule(Account, g.initAccount)
 	mm.RegisterModule(Hiscore, g.initHiscore)
 	mm.RegisterModule(Website, g.initWebsite)
+	mm.RegisterModule(Developer, g.initDeveloper)
 	mm.RegisterModule(Telemetry, g.initTelemetry, modules.UserInvisibleModule)
 	mm.RegisterModule(PacketCapture, g.initPacketCapture, modules.UserInvisibleModule)
 
@@ -474,12 +519,13 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 		Account:       {Common, Database},
 		Hiscore:       {Common, Database},
 		Website:       {Common, Database},
+		Developer:     {Common, Database},
 		Telemetry:     {Common},
 		PacketCapture: {Common, Telemetry},
 
 		// Telemetry and PacketCapture are not listed here: both are
 		// user-invisible and arrive as dependencies of login and world.
-		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Website},
+		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Website, Developer},
 	}
 
 	for mod, targets := range deps {
