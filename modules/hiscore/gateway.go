@@ -10,8 +10,10 @@ import (
 // caller is who we believe sent a request. It is used for log lines and
 // for keying the backstop limiter — never for authorization. Nothing in
 // this module grants anything on the strength of these fields, which is
-// what makes trusting the gateway optional.
+// what makes trusting the gateway optional. (What a token grants is decided
+// by apiaccess.Gate; App is written here afterwards, for the log.)
 type caller struct {
+	App       string // the registered app, "" without a token
 	Consumer  string // gateway consumer name; "" when unknown
 	Anonymous bool
 	IP        string
@@ -48,6 +50,7 @@ func consumerFromHeaders(r *http.Request, trust bool) caller {
 // authorization.
 func callerAttrs(c caller) []any {
 	return []any{
+		slog.String("app", c.App),
 		slog.String("consumer", c.Consumer),
 		slog.Bool("anonymous", c.Anonymous),
 		slog.String("ip", c.IP),
@@ -61,12 +64,13 @@ func (c caller) limiterKey() string {
 	if c.Consumer != "" {
 		return "consumer:" + c.Consumer
 	}
-	return "ip:" + c.IP
+	return c.addressKey()
 }
 
-// backstop is a coarse fixed-window limiter for the case where the
-// module is reached without a gateway in front of it. It is not the
-// quota system — Kong's per-consumer rate-limiting is — so a fixed
+func (c caller) addressKey() string { return "ip:" + c.IP }
+
+// backstop is a coarse fixed-window limiter for callers without a token.
+// Registered software has limits of its own (apiaccess.Gate). A fixed
 // window (rather than a token bucket) is deliberate: it is cheap,
 // allocation-free per request, and precise enough for a safety net.
 type backstop struct {
