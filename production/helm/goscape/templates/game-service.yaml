@@ -1,0 +1,27 @@
+{{- with .Values.gameService }}
+{{- if .enabled }}
+{{- if eq $.Values.deploymentMode "Management" }}
+{{- fail "gameService.enabled needs deploymentMode SingleBinary or World: a Management release has no world" }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "goscape.fullname" $ }}-game
+  labels:
+    {{- include "goscape.labels" $ | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .type }}
+  externalTrafficPolicy: {{ .externalTrafficPolicy }}
+  selector:
+    {{- include "goscape.selectorLabels" $ | nindent 4 }}
+  ports:
+    - name: world-tcp
+      port: {{ .port | default $.Values.goscape.ports.worldTCP }}
+      targetPort: world-tcp
+      protocol: TCP
+{{- end }}
+{{- end }}

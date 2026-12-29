@@ -93,7 +93,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-hiscore helm-test-feed helm-test-playerdata
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-routes helm-test-feed helm-test-playerdata
 
 #############
 # Variables #
@@ -203,7 +203,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-production
 	$(MAKE) helm-test-website
 	$(MAKE) helm-test-developer
-	$(MAKE) helm-test-hiscore
+	$(MAKE) helm-test-routes
 	$(MAKE) helm-test-feed
 	$(MAKE) helm-test-playerdata
 
@@ -331,12 +331,6 @@ helm-test-account: ## render the account-enabled chart variants, including the g
 	echo "  portal on Management, with portal-password game login"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
 		$(ACCOUNT_ON) --set goscape.account.gameLogin=true | grep -q 'auth_mode: account'; \
-	echo "  portal Ingress"; \
-	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml \
-		$(ACCOUNT_ON) --set accountIngress.enabled=true \
-		--set accountIngress.hosts[0].host=portal.example.test \
-		--set accountIngress.hosts[0].paths[0].path=/ \
-		--set accountIngress.hosts[0].paths[0].pathType=Prefix | grep -q 'kind: Ingress'; \
 	echo "  OpenID Connect clients, their secrets by reference and the signing key as a file"; \
 	OIDC="--set goscape.account.oidc.clients[0].id=forum --set goscape.account.oidc.clients[0].name=Forum \
 		--set goscape.account.oidc.clients[0].redirectUris[0]=https://forum.example.test/cb"; \
@@ -395,12 +389,10 @@ helm-test-website: ## render the website variants, including the guard rails
 	$$T $(WEBSITE_ON) $(PORTAL_ON) | grep -A1 'origins:' | grep -q 'https://www.example.test'; \
 	$$T $(WEBSITE_ON) $(PORTAL_ON) | grep -q 'cookie_domain: example.test'; \
 	$$T $(WEBSITE_ON) $(PORTAL_ON) | grep -q 'internal_url: http://127.0.0.1:8081'; \
-	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	echo "  on Management, with a route and a NetworkPolicy rule"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
-		$(WEBSITE_ON) --set networkPolicy.enabled=true --set websiteIngress.enabled=true \
-		--set websiteIngress.hosts[0].host=www.example.test \
-		--set websiteIngress.hosts[0].paths[0].path=/ \
-		--set websiteIngress.hosts[0].paths[0].pathType=Prefix \
+		$(WEBSITE_ON) --set networkPolicy.enabled=true \
+		--set gateway.parentRefs[0].name=public --set gateway.routes.website.enabled=true \
 		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8084$$' | grep -qx 4; \
 	echo "  news are mounted, and a new item does not restart the pod"; \
 	one="$$($$T $(WEBSITE_ON) -s templates/statefulset.yaml)"; \
@@ -410,10 +402,9 @@ helm-test-website: ## render the website variants, including the guard rails
 	$$T $(WEBSITE_ON) --set 'goscape.website.news.2026-12-27-a\.md=# A' -s templates/configmap.yaml | grep -q '2026-12-27-a.md: .# A'; \
 	echo "  default render has no website"; \
 	if $$T | grep -q 'website'; then echo "    FAIL: the default render mentions the website"; exit 1; fi; \
-	echo "  guards: public URL, cookie domain, World mode, Ingress"; \
+	echo "  guards: public URL, cookie domain, World mode"; \
 	if $$T --set goscape.website.enabled=true >/dev/null 2>&1; then echo "    FAIL: no publicUrl"; exit 1; fi; \
 	if $$T $(WEBSITE_ON) $(PORTAL_ON) --set goscape.account.cookieDomain= >/dev/null 2>&1; then echo "    FAIL: no cookieDomain"; exit 1; fi; \
-	if $$T --set websiteIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the website"; exit 1; fi; \
 	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
 		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
 		$(WEBSITE_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
@@ -438,63 +429,78 @@ helm-test-developer: ## render the developer portal variants, including the guar
 	$$T $(DEVELOPER_ON) $(PORTAL_ON) --set goscape.developer.apis.hiscores.url=https://api.example.test \
 		| grep -A4 ' apis:' | grep -c 'url: https://api.example.test\|approval: automatic\|per_minute: 600' | grep -qx 3; \
 	if $$T $(DEVELOPER_ON) $(PORTAL_ON) | grep -q ' apis:'; then echo "    FAIL: an API without an address"; exit 1; fi; \
-	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	echo "  on Management, with a route and a NetworkPolicy rule"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
-		$(DEVELOPER_ON) $(PORTAL_ON) --set networkPolicy.enabled=true --set developerIngress.enabled=true \
-		--set developerIngress.hosts[0].host=developers.example.test \
-		--set developerIngress.hosts[0].paths[0].path=/ \
-		--set developerIngress.hosts[0].paths[0].pathType=Prefix \
+		$(DEVELOPER_ON) $(PORTAL_ON) --set networkPolicy.enabled=true \
+		--set gateway.parentRefs[0].name=public --set gateway.routes.developer.enabled=true \
 		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8085$$' | grep -qx 4; \
 	echo "  default render has no developer portal"; \
 	if $$T | grep -q 'developer'; then echo "    FAIL: the default render mentions the developer portal"; exit 1; fi; \
-	echo "  guards: public URL, account portal, cookie domain, World mode, Ingress"; \
+	echo "  guards: public URL, account portal, cookie domain, World mode"; \
 	if $$T $(PORTAL_ON) --set goscape.developer.enabled=true >/dev/null 2>&1; then echo "    FAIL: no publicUrl"; exit 1; fi; \
 	if $$T $(DEVELOPER_ON) >/dev/null 2>&1; then echo "    FAIL: no account portal"; exit 1; fi; \
 	if $$T $(DEVELOPER_ON) $(PORTAL_ON) --set goscape.account.cookieDomain= >/dev/null 2>&1; then echo "    FAIL: no cookieDomain"; exit 1; fi; \
-	if $$T $(PORTAL_ON) --set developerIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the developer portal"; exit 1; fi; \
 	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
 		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
 		$(DEVELOPER_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
 
-# The hiscores API runs in every release that has the login service. It can be
-# put behind any ingress controller, or behind Kong, which has an Ingress of its
-# own in hiscore-kong.yaml: never both.
-helm-test-hiscore: INGRESS_ON := --set hiscoreIngress.enabled=true \
-		--set hiscoreIngress.className=traefik \
-		--set hiscoreIngress.hosts[0].host=api.example.test \
-		--set hiscoreIngress.hosts[0].paths[0].path=/ \
-		--set hiscoreIngress.hosts[0].paths[0].pathType=Prefix
-helm-test-hiscore: FEED_AND_PLAYERDATA_ON := --set goscape.feed.enabled=true --set goscape.playerdata.enabled=true \
-		--set goscape.developer.enabled=true \
-		--set goscape.developer.publicUrl=https://developers.example.test \
-		--set goscape.account.enabled=true \
-		--set goscape.account.publicUrl=https://account.example.test \
-		--set goscape.account.cookieDomain=example.test
-helm-test-hiscore: KONG_ON := --api-versions configuration.konghq.com/v1 \
-		--set hiscoreGateway.createGatewayConfig=true --set hiscoreGateway.host=api.example.test
-helm-test-hiscore: ## render the ways to put the hiscores API behind something, including the guard rails
+# What reaches the cluster's gateway: one route for each site and API that runs,
+# on the host name it goes by. A route that is refused, or that points at nothing,
+# shows only once it is in a cluster, so each way to get one wrong is tried here.
+helm-test-routes: EVERYTHING_ON := --set goscape.account.enabled=true \
+		--set goscape.account.publicUrl=https://account.example.test --set goscape.account.cookieDomain=example.test \
+		--set goscape.website.enabled=true --set goscape.website.publicUrl=https://www.example.test:8443 \
+		--set goscape.developer.enabled=true --set goscape.developer.publicUrl=https://developers.example.test/ \
+		--set goscape.feed.enabled=true --set goscape.developer.apis.feed.url=https://feed.example.test \
+		--set goscape.playerdata.enabled=true --set goscape.developer.apis.playerdata.url=https://players.example.test \
+		--set goscape.developer.apis.hiscores.url=https://hiscores.example.test
+helm-test-routes: PARENT := --set gateway.parentRefs[0].name=public --set gateway.parentRefs[0].namespace=gateways
+helm-test-routes: ## render the Gateway API routes and the game's own Service, including the guard rails
 	@set -e; \
 	T="helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)"; \
-	for mode in single-binary management; do \
-		echo "  $$mode: an Ingress for any controller"; \
-		$$T/$$mode-values.yaml $(INGRESS_ON) -s templates/hiscore-ingress.yaml \
-			| grep -c 'ingressClassName: traefik\|host: "api.example.test"\|number: 8082$$' | grep -qx 3; \
+	WORLD="$$T/world-values.yaml --set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005"; \
+	ALL="--set gateway.routes.ondemand.hostnames[0]=play.example.test"; \
+	for m in ondemand account website developer hiscore feed playerdata; do ALL="$$ALL --set gateway.routes.$$m.enabled=true"; done; \
+	echo "  a route for each, on the host name of its address"; \
+	routes="$$($$T/single-binary-values.yaml $(EVERYTHING_ON) $(PARENT) $$ALL -s templates/httproutes.yaml)"; \
+	echo "$$routes" | grep -c '^kind: HTTPRoute$$' | grep -qx 7; \
+	for want in play:8080 account:8081 hiscores:8082 www:8084 developers:8085 feed:8086 players:8087; do \
+		echo "$$routes" | grep -A6 "^    - $${want%:*}.example.test$$" | grep -q "port: $${want#*:}$$" || { echo "    FAIL: no route for $$want"; exit 1; }; \
 	done; \
-	echo "  proxies and origins reach the config, of each API its own"; \
-	$$T/single-binary-values.yaml --set 'goscape.hiscore.trustedProxies={10.1.0.0/16}' --set 'goscape.hiscore.corsOrigins={*}' \
-		| grep -A11 '^    hiscore:' | grep -A1 'trusted_proxies:\|cors_origins:' | grep -c "10.1.0.0/16\|'\*'" | grep -qx 2; \
-	$$T/single-binary-values.yaml $(FEED_AND_PLAYERDATA_ON) --set 'goscape.feed.trustedProxies={10.2.0.0/16}' \
-		| grep -A7 '^    feed:' | grep -A1 'trusted_proxies:' | grep -q '10.2.0.0/16'; \
-	$$T/single-binary-values.yaml $(FEED_AND_PLAYERDATA_ON) --set 'goscape.playerdata.trustedProxies={10.3.0.0/16}' \
-		| grep -A8 '^    playerdata:' | grep -A1 'trusted_proxies:' | grep -q '10.3.0.0/16'; \
-	echo "  Kong instead, with one Ingress"; \
-	$$T/single-binary-values.yaml $(KONG_ON) | grep -c '^kind: Ingress$$' | grep -qx 1; \
-	echo "  default render has neither"; \
-	if $$T/single-binary-values.yaml | grep -q 'kind: Ingress\|trusted_proxies\|cors_origins'; then echo "    FAIL: the default render has one"; exit 1; fi; \
-	echo "  guards: both at once, a World release"; \
-	if $$T/single-binary-values.yaml $(INGRESS_ON) $(KONG_ON) >/dev/null 2>&1; then echo "    FAIL: two Ingresses for one API"; exit 1; fi; \
-	if $$T/world-values.yaml --set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
-		$(INGRESS_ON) >/dev/null 2>&1; then echo "    FAIL: an Ingress without the hiscores"; exit 1; fi
+	echo "  no limit on how long an answer takes, for the two that need it"; \
+	echo "$$routes" | grep -c 'request: 0s' | grep -qx 2; \
+	echo "$$routes" | grep -A25 'name: goscape-test-feed$$' | grep -q 'request: 0s'; \
+	echo "  a route's own Gateway, host names and filters come before the shared ones"; \
+	own="$$($$T/single-binary-values.yaml $(PARENT) --set gateway.routes.hiscore.enabled=true \
+		--set 'gateway.routes.hiscore.hostnames={a.example.test,b.example.test}' --set gateway.routes.hiscore.parentRefs[0].name=inside \
+		--set gateway.routes.hiscore.filters[0].type=ExtensionRef -s templates/httproutes.yaml)"; \
+	echo "$$own" | grep -c 'name: inside\|[ab].example.test\|type: ExtensionRef' | grep -qx 4; \
+	if echo "$$own" | grep -q 'name: public'; then echo "    FAIL: the shared Gateway as well"; exit 1; fi; \
+	echo "  the gateway's network reaches every module that goes by addresses"; \
+	$$T/single-binary-values.yaml $(EVERYTHING_ON) --set 'gateway.trustedProxies={10.42.0.0/16}' -s templates/configmap.yaml \
+		| grep -A1 'trusted_proxies:' | grep -c '10.42.0.0/16' | grep -qx 7; \
+	echo "  on World, the client alone, with the game's own Service"; \
+	$$WORLD $(PARENT) --set gateway.routes.ondemand.enabled=true --set gateway.routes.ondemand.hostnames[0]=w1.example.test \
+		--set gameService.enabled=true --set gameService.port=443 \
+		| grep -c '^kind: HTTPRoute$$\|type: LoadBalancer\|externalTrafficPolicy: Local\|^      port: 443$$' | grep -qx 4; \
+	echo "  default render has none of it"; \
+	if $$T/single-binary-values.yaml | grep -q 'HTTPRoute\|trusted_proxies\|LoadBalancer'; then echo "    FAIL: the default render has a route"; exit 1; fi; \
+	refused() { why="$$1"; want="$$2"; shift 2; \
+		if out="$$("$$@" 2>&1)"; then echo "    FAIL: rendered with $$why"; exit 1; fi; \
+		echo "$$out" | grep -q -- "$$want" || { echo "    FAIL: $$why is refused with: $$out"; exit 1; }; }; \
+	echo "  guards: no Gateway, no host name, an address with a path, a module that does not run, an unknown one"; \
+	refused "no Gateway" "gateway.parentRefs is required" $$T/single-binary-values.yaml --set gateway.routes.hiscore.enabled=true --set gateway.routes.hiscore.hostnames[0]=a.example.test; \
+	refused "no host name" "ondemand.hostnames is required" $$T/single-binary-values.yaml $(PARENT) --set gateway.routes.ondemand.enabled=true; \
+	refused "a path" "has a path" $$T/single-binary-values.yaml $(PARENT) --set gateway.routes.hiscore.enabled=true --set goscape.developer.apis.hiscores.url=https://example.test/api; \
+	for m in account website developer feed playerdata; do \
+		refused "a route to $$m, which is off" "does not run $$m" $$T/single-binary-values.yaml $(PARENT) --set gateway.routes.$$m.enabled=true; \
+	done; \
+	refused "a route to the hiscores of a world" "does not run hiscore" $$WORLD $(PARENT) --set gateway.routes.hiscore.enabled=true; \
+	refused "a route to the client on Management" "does not run ondemand" $$T/management-values.yaml $(PARENT) --set gateway.routes.ondemand.enabled=true; \
+	refused "the game's Service on Management" "has no world" $$T/management-values.yaml --set gameService.enabled=true; \
+	refused "a route to nobody knows what" "hiscores" $$T/single-binary-values.yaml $(PARENT) --set gateway.routes.hiscores.enabled=true; \
+	echo "  the origins of web pages reach the hiscores"; \
+	$$T/single-binary-values.yaml --set 'goscape.hiscore.corsOrigins={*}' | grep -A8 '^    hiscore:' | grep -A1 'cors_origins:' | grep -q "'\*'"
 
 # The event feed is no use without the developer portal, where software gets the
 # right to read it.
@@ -513,21 +519,18 @@ helm-test-feed: ## render the event feed variants, including the guard rails
 		| grep -A4 ' apis:' | grep -c 'url: https://feed.example.test\|approval: review\|per_minute: 60$$' | grep -qx 3; \
 	$$T $(FEED_ON) --set goscape.developer.apis.feed.url=https://feed.example.test --set goscape.developer.apis.hiscores.url=https://api.example.test \
 		| grep -A9 ' apis:' | grep -c 'url: https://\(feed\|api\).example.test' | grep -qx 2; \
-	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	echo "  on Management, with a route and a NetworkPolicy rule"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
-		$(FEED_ON) --set networkPolicy.enabled=true --set feedIngress.enabled=true \
-		--set feedIngress.hosts[0].host=feed.example.test \
-		--set feedIngress.hosts[0].paths[0].path=/ \
-		--set feedIngress.hosts[0].paths[0].pathType=Prefix \
+		$(FEED_ON) --set networkPolicy.enabled=true \
+		--set gateway.parentRefs[0].name=public --set gateway.routes.feed.enabled=true --set gateway.routes.feed.hostnames[0]=feed.example.test \
 		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8086$$' | grep -qx 4; \
 	echo "  webhooks only when asked for"; \
 	$$T $(FEED_ON) --set goscape.feed.webhooks=true | grep -A7 '^    feed:' | grep -A1 '^      webhooks:' | grep -q '^        enable: true$$'; \
 	if $$T $(FEED_ON) | grep -q 'webhooks:'; then echo "    FAIL: webhooks without being asked for"; exit 1; fi; \
 	echo "  default render has no feed"; \
 	if $$T | grep -q 'feed'; then echo "    FAIL: the default render mentions the event feed"; exit 1; fi; \
-	echo "  guards: developer portal, Ingress"; \
-	if $$T --set goscape.feed.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi; \
-	if $$T --set feedIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the feed"; exit 1; fi
+	echo "  guard: developer portal"; \
+	if $$T --set goscape.feed.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi
 
 # The player data API takes the developer portal too, and the account portal is
 # where players say yes.
@@ -547,18 +550,15 @@ helm-test-playerdata: ## render the player data API variants, including the guar
 		| grep -A3 ' apis:' | grep -c 'playerdata:\|url: https://players.example.test\|per_minute: 120$$' | grep -qx 3; \
 	$$T $(PLAYERDATA_ON) --set goscape.developer.apis.playerdata.url=https://players.example.test --set goscape.developer.apis.hiscores.url=https://api.example.test \
 		| grep -A9 ' apis:' | grep -c 'url: https://\(players\|api\).example.test' | grep -qx 2; \
-	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	echo "  on Management, with a route and a NetworkPolicy rule"; \
 	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
-		$(PLAYERDATA_ON) --set networkPolicy.enabled=true --set playerdataIngress.enabled=true \
-		--set playerdataIngress.hosts[0].host=players.example.test \
-		--set playerdataIngress.hosts[0].paths[0].path=/ \
-		--set playerdataIngress.hosts[0].paths[0].pathType=Prefix \
+		$(PLAYERDATA_ON) --set networkPolicy.enabled=true \
+		--set gateway.parentRefs[0].name=public --set gateway.routes.playerdata.enabled=true --set gateway.routes.playerdata.hostnames[0]=players.example.test \
 		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8087$$' | grep -qx 4; \
 	echo "  default render has no player data API"; \
 	if $$T | grep -q 'playerdata'; then echo "    FAIL: the default render mentions the player data API"; exit 1; fi; \
-	echo "  guards: developer portal, Ingress"; \
-	if $$T --set goscape.playerdata.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi; \
-	if $$T --set playerdataIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the player data API"; exit 1; fi
+	echo "  guard: developer portal"; \
+	if $$T --set goscape.playerdata.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi
 
 #############
 # Releasing #

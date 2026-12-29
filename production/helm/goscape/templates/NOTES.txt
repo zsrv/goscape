@@ -22,4 +22,19 @@ Client-facing Services:
   world TCP     : {{ include "goscape.fullname" . }}:{{ .Values.goscape.ports.worldTCP }}
 {{- end }}
 
+{{- $routes := list }}
+{{- range $name, $route := .Values.gateway.routes }}{{- if $route.enabled }}{{- $routes = append $routes $name }}{{- end }}{{- end }}
+{{- if $routes }}
+
+Published by Gateway API routes: {{ join ", " $routes }}
+  See whether the gateway has accepted them:
+  kubectl get httproutes -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }} -o yaml
+{{- if not .Values.gateway.trustedProxies }}
+
+WARNING: gateway.trustedProxies is empty, so every visitor has the gateway's
+address: they all share the limits that are meant for one, and an address ban is
+for everybody who plays in a browser. Set it to the network of the gateway's pods.
+{{- end }}
+{{- end }}
+
 Run "helm test {{ .Release.Name }}" to smoke-test connectivity.

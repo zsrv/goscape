@@ -90,7 +90,94 @@ Roll it out in one step. A release that has the token refuses callers that do no
 
 The token is sent in clear text inside the cluster. It stops a pod that can merely reach the ports; use `networkPolicy.enabled` (or a mesh) as well.
 
-> **NetworkPolicy is same-namespace.** When `networkPolicy.enabled=true` in Management mode, only goscape pods carrying `app.kubernetes.io/name: goscape` in the **same namespace** may reach the login/friends gRPC ports. Install World releases in the same namespace as the Management release (or adjust the policy). The hiscore HTTP port has its own rule — see `hiscoreGateway` below.
+> **NetworkPolicy is same-namespace.** When `networkPolicy.enabled=true` in Management mode, only goscape pods carrying `app.kubernetes.io/name: goscape` in the **same namespace** may reach the login/friends gRPC ports. Install World releases in the same namespace as the Management release (or adjust the policy). The ports of the sites and APIs are open to the whole cluster, for the gateway.
+
+### Publishing it
+
+The sites and APIs of a release are published by [Gateway API](https://gateway-api.sigs.k8s.io/)
+routes. **The chart brings the routes, and the cluster the Gateway**: it is where
+TLS ends, and is shared by everything in the cluster. You need the Gateway API's
+own objects installed (v1.2 or newer, standard channel), software that serves them,
+such as Traefik (switch its `kubernetesGateway` provider on), Envoy Gateway,
+Istio or Cilium, and a Gateway that takes routes from this namespace:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: gateways
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      tls:
+        certificateRefs:
+          - name: example-com-tls     # a certificate for *.example.com
+      allowedRoutes:
+        namespaces:
+          from: All                   # or a Selector
+```
+
+With Traefik a listener's port has to be the port of one of its entrypoints. To
+send people on from `http://`, give the Gateway a listener for it, and that listener
+one route of its own with a `RequestRedirect` filter: it does for every site.
+
+Then switch on the routes you want:
+
+```yaml
+gateway:
+  parentRefs:
+    - name: public
+      namespace: gateways
+      sectionName: https
+  trustedProxies: ["10.42.0.0/16"]    # the network of the gateway's pods
+  routes:
+    ondemand:
+      enabled: true
+      hostnames: [play.example.com]
+    account:
+      enabled: true                   # on the host name of goscape.account.publicUrl
+    website:
+      enabled: true
+    hiscore:
+      enabled: true                   # goscape.developer.apis.hiscores.url
+```
+
+| Route | What it publishes | Its host name, unless `hostnames` says otherwise |
+|---|---|---|
+| `ondemand` | The client's page and files, and playing in a browser | none: `hostnames` is required |
+| `account`, `website`, `developer` | The account portal, the game's website, the developer portal | that of `goscape.<name>.publicUrl` |
+| `hiscore`, `feed`, `playerdata` | The APIs | that of `goscape.developer.apis.<name>.url` (`hiscores` for `hiscore`) |
+
+**Set `gateway.trustedProxies`.** Every request reaches goscape from the gateway,
+so all limits that go by address (registrations, logins, mail, requests) would be
+one for everybody, and one address ban would be for all who play in a browser. With
+it the visitor's address is read from `X-Forwarded-For`, on connections from these
+addresses alone. The gateway has to see that address itself: its own Service needs
+`externalTrafficPolicy: Local`, or whatever your load balancer has for it.
+
+A route can have an HTTPRoute's `filters`, for example a middleware of the
+gateway's, `annotations`, and `parentRefs` of its own, when it is for another
+Gateway or listener than the rest. For anything else, and in a cluster that has an
+ingress controller and no gateway, write an object of your own in
+`extraManifests`: the ports of the release's Service are all it needs.
+
+**The game's port does not go through the gateway.** It is not HTTP, and goscape
+has to see each player's own address: for address bans, login limits and the places
+people log in from. A gateway would put its own in the place of all of them.
+`gameService.enabled=true` adds a LoadBalancer Service for that port alone:
+
+```yaml
+gameService:
+  enabled: true
+  externalTrafficPolicy: Local   # keeps the players' addresses
+```
+
+The release's other Service has all its ports, without TLS. Leave its
+`service.type` at `ClusterIP`.
 
 ### Account portal
 
@@ -109,10 +196,9 @@ helm upgrade --install <release> ./goscape \
 
 That renders the `account:` config block, adds the portal (8081) and
 AccountService (2006) container ports, and publishes the portal on the release's
-Service. `accountIngress` is a separate Ingress from the ondemand one, since the
-portal is browser-facing on its own hostname — which must match `publicUrl`,
-because that value is the base of every emailed verification/reset link and the
-OAuth redirect URI.
+Service. `gateway.routes.account.enabled=true` [publishes it](#publishing-it) on
+the host name of `publicUrl`, which is the base of every emailed
+verification/reset link and the OAuth redirect URI.
 
 `existingSecret` names one Secret read for four optional keys: `admin-token`
 (guards the admin gRPC surface), `smtp-password`, `discord-client-secret`, and
@@ -149,18 +235,6 @@ goscape:
           email: true
 ```
 
-**Set `goscape.account.trustedProxies` when the portal is behind an Ingress.**
-Every connection then reaches the portal from the ingress controller, and the
-portal's per-address limits (registrations, logins, mail) would be one bucket
-for the whole site. List the controller's pods as CIDRs:
-
-```bash
-  --set 'goscape.account.trustedProxies={10.42.0.0/16}'
-```
-
-The portal then reads the client address from `X-Forwarded-For`, and only on
-connections from those addresses.
-
 `goscape.account.twoFactor.adminRequired=true` closes the portal's admin pages
 to an admin account that has not turned two-factor login on. Players can turn it
 on for themselves either way.
@@ -186,7 +260,7 @@ consumer. Use `kubectl port-forward` when running `goscape-cli account`.
 
 `goscape.website.enabled=true` adds the game's website to a `SingleBinary` or
 `Management` release: news, hiscores and how many players are online. It has a
-host name of its own (`websiteIngress`), beside the portal's:
+host name of its own (`gateway.routes.website`), beside the portal's:
 
 ```yaml
 goscape:
@@ -217,9 +291,6 @@ new item is on the site about a minute after `helm upgrade`, and the pod, with
 the players on it, is not restarted. To keep the news out of your values, name
 your own ConfigMap in `goscape.website.existingNewsConfigMap`.
 
-Behind an Ingress set `goscape.website.trustedProxies` as well, for the reason
-given above for the portal: otherwise all visitors share one limit on requests.
-
 ### Developer portal
 
 `goscape.developer.enabled=true` adds the site on which people register the
@@ -236,9 +307,9 @@ goscape:
     publicUrl: https://developers.example.com
 ```
 
-It has a host name of its own (`developerIngress`) and shares the portal's login
-the way the website does, so `goscape.account.cookieDomain` is needed here too.
-Behind an Ingress set `goscape.developer.trustedProxies`.
+It has a host name of its own (`gateway.routes.developer`) and shares the
+portal's login the way the website does, so `goscape.account.cookieDomain` is
+needed here too.
 
 To let people get access to the hiscores API there, say where software reaches
 it:
@@ -253,21 +324,9 @@ goscape:
         perMinute: 600
 ```
 
-The hiscores API runs in every `SingleBinary` and `Management` release.
-`hiscoreIngress` puts it on a host name of its own, with any ingress controller.
-Set `goscape.hiscore.trustedProxies` with it: otherwise all callers together
-have the 120 requests a minute that are meant for one address.
-`goscape.hiscore.corsOrigins` names the sites whose scripts may use the API from
-a browser, or `*` for all.
-
-`hiscoreGateway` is for those who run Kong and want its keys, limits and cache in
-front of this API. It has an Ingress of its own, so it is one or the other.
-Behind it an app counts as an anonymous caller, since
-it shows its token to goscape and not to Kong. Raise
-`hiscoreGateway.rateLimit.anonymousPerMinute` above `perMinute` there, or Kong
-stops an app before its own limit does. An address without a token is still held
-to `hiscore.backstop_rate` by goscape. A reply from Kong's cache is not counted
-in an app's usage.
+The hiscores API runs in every `SingleBinary` and `Management` release, and
+`gateway.routes.hiscore` publishes it. `goscape.hiscore.corsOrigins` names the
+sites whose scripts may use it from a browser, or `*` for all.
 
 ### Event feed
 
@@ -288,14 +347,12 @@ goscape:
         perMinute: 60
 ```
 
-It has a host name of its own (`feedIngress`): its paths begin with `/v1` as
-those of the hiscores API do. A stream is an answer that does not end, with
-something in it every 15 seconds. That suits a controller that closes silent
-connections after a minute, as nginx does; it asks nginx not to hold the answer
-back (`X-Accel-Buffering`). A controller with a limit on how long an answer may
-take, such as Envoy's `timeout`, needs it switched off for this host. Set
-`goscape.feed.trustedProxies`, for the reason given above for the portal: the
-limit on unknown tokens is one for each address.
+It has a host name of its own (`gateway.routes.feed`): its paths begin with `/v1`
+as those of the hiscores API do. A stream is an answer that does not end, with
+something in it every 15 seconds. That suits a gateway that closes silent
+connections after a minute; it asks nginx not to hold the answer back
+(`X-Accel-Buffering`). The chart's route takes away the limit on how long an
+answer may take, which would cut a stream off after 15 seconds in Envoy.
 
 Worlds send what goes into the feed to the login service, which keeps it only
 while there is a feed: nothing from before it was switched on is in it.
@@ -327,8 +384,7 @@ goscape:
 ```
 
 An administrator looks at every app that asks for it: that cannot be switched
-off. It has a host name of its own (`playerdataIngress`); set
-`goscape.playerdata.trustedProxies` with it.
+off. It has a host name of its own (`gateway.routes.playerdata`).
 
 While it is on, the login service keeps what every player gains in each skill,
 hour by hour, for 365 days, whether or not they use such software. That is one
@@ -355,13 +411,11 @@ process fills to its GC ceiling at ~1.1–1.3Gi under load).
 
 That split is load-bearing: a stalled tick loop or a slow cold-cache boot must
 take the pod out of Service endpoints (readiness) and must **not** restart-loop
-it (liveness). The timing knobs (`<mode>.livenessProbe.initialDelaySeconds` /
-`periodSeconds` / `failureThreshold`) are unchanged.
+it (liveness). The timing is `<mode>.livenessProbe.initialDelaySeconds`,
+`periodSeconds` and `failureThreshold`.
 
-`/readyz` subsumes the older ondemand-port `httpGet /healthz` readiness probe
-and extends the same tick check to **Management**, which previously had nothing
-finer than a `tcpSocket` connect. The ondemand `/healthz` route itself is
-unchanged and still available.
+The ondemand port has a `/healthz` route of its own, which the chart does not use
+while the admin listener is on.
 
 `admin.pprof` (default `false`) also serves the Go runtime profiler under
 `/debug/pprof/` on that port, for finding out where a slow tick or a growing
@@ -377,7 +431,7 @@ Leave it off when you are not using it: a heap profile shows what the process
 holds in memory. The command line is never served.
 
 The admin port is a named `containerPort` only. It is deliberately absent from
-every Service, Ingress and Kong route, because `/readyz` reports the module
+every Service and route, because `/readyz` reports the module
 names this pod runs and the state of each. It is likewise absent from the
 NetworkPolicy, and that is correct rather than an omission: kubelet probes
 originate on the node the pod runs on, and Kubernetes documents that ingress
@@ -408,7 +462,7 @@ comfortably below the pod's `terminationGracePeriodSeconds`; this chart does not
 set that field, so the Kubernetes default of 30s applies unless you add one via
 `extraManifests` or a patch.
 
-`--config.expand-env=true` is now always on, so `${VAR}` references inside
+`--config.expand-env=true` is always on, so `${VAR}` references inside
 `goscape.extraConfig` resolve from the container's environment — set the var
 via `<mode>.extraEnv`, using `secretKeyRef` for secrets rather than a literal
 value. (The portal's own secrets need none of that; see
@@ -430,46 +484,23 @@ rate limits and `::reboot`, and a player whose script fails is logged out.
 
 `image.digest` pins the image by digest (`repo@sha256:...`); when set, `image.tag` is ignored.
 
-`hiscoreGateway.proxyNamespace` / `hiscoreGateway.proxyPodSelector` scope the
-NetworkPolicy's hiscore rule to the Kong proxy pods when
-`hiscoreGateway.createGatewayConfig` and `networkPolicy.enabled` are both true,
-so in-cluster callers cannot bypass Kong's key-auth and rate limiting.
+#### Before you go live
 
-#### Upgrading from a release before these defaults
-
-- **Volume ownership.** Pods previously ran as root, so everything already on an
-  existing PVC — the sqlite database, `players/*.sav` — is owned by uid 0. The
-  chart now runs as uid `65532` and relies on `fsGroup: 65532` (with
-  `fsGroupChangePolicy: OnRootMismatch`, so the relabel happens once rather than
-  on every start) to make that data writable again. This works on CSI drivers
-  that honour fsGroup. On NFS, or on any driver whose CSIDriver object sets
-  `fsGroupPolicy: None`, the kubelet does **not** apply fsGroup: `chown -R
-  65532:65532` the volume contents before upgrading, or the world process will
-  fail to write saves.
-- **`$` in `extraConfig`.** `--config.expand-env=true` is now always on, so a
-  literal `$` in `goscape.extraConfig` — most often inside a password or an
-  argon2 PHC string — is consumed by the expansion and the value silently
-  changes. Escape every literal `$` as `$$` before upgrading.
-- **`goscape.node.debug` now defaults to `false`.** Earlier releases inherited
-  the engine's `true`, so players received debug information such as
-  missing-trigger messages. Two consequences on upgrade: those messages stop
-  (the reason for the change), and `/rs2.cgi` stops serving the **Java applet**
-  bootstrap for `plugin=1`, since the engine gates the applet template on the
-  same flag. If your players use the applet rather than the JS/WebSocket client,
-  set `goscape.node.debug=true` before upgrading.
-- **`goscape.node.production` now defaults to `true`.** Earlier releases left
-  `world.node_production` at the engine's `false`, which gave every player staff
-  level 4. After the upgrade a character has the staff level stored for it, so
-  give your staff theirs first (`account.staff_mod_level` in the central
-  database). The login rate limits come on with it: 30 logins a minute from one
-  address, 5 in 15 seconds from one device. If your load balancer hides the
-  players' addresses (`externalTrafficPolicy: Cluster`), all players share one:
-  keep the addresses (`externalTrafficPolicy: Local`), or set
-  `world.node_ratelimit_address_login: 0` in `goscape.extraConfig`.
-- **`world.content_watch`.** It writes a stamp file into `cache_path`, which is
-  incompatible with the `readOnlyRootFilesystem: true` container default (and
-  with a read-only cache mount). Leave it off in Kubernetes, or mount the cache
-  path writable.
+- **Give your staff their levels.** With `goscape.node.production` on, a character
+  has the staff level stored for it (`account.staff_mod_level` in the central
+  database), and that is none until you set it.
+- **Let the players' own addresses through.** One address can log in 30 times a
+  minute and one device 5 times in 15 seconds. Behind a load balancer that hides
+  the addresses (`externalTrafficPolicy: Cluster`) all players share one:
+  `gameService` keeps them, and `world.node_ratelimit_address_login: 0` in
+  `goscape.extraConfig` switches that limit off.
+- **Some volumes need their owner set by hand.** The pods run as uid `65532` and
+  rely on `fsGroup` to be able to write to the volume. On NFS, and on any driver
+  whose CSIDriver object sets `fsGroupPolicy: None`, the kubelet does not apply it:
+  `chown -R 65532:65532` the volume first, or the world cannot write its saves.
+- **Leave `world.content_watch` off.** It writes a stamp file into `cache_path`,
+  which the container's read-only root filesystem does not allow, unless you mount
+  that path writable.
 
 ## Testing
 
@@ -479,4 +510,4 @@ Run the in-cluster connectivity test against a deployed release (requires a live
 helm test <release>
 ```
 
-For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account`, `helm-test-website`, `helm-test-developer` and one target for each API, which render the variants with them and assert that each of their guard rails fires.
+For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account`, `helm-test-website`, `helm-test-developer`, `helm-test-routes` and one target for each API, which render the variants with them and assert that each of their guard rails fires.
