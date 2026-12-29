@@ -167,12 +167,20 @@ hiscore:
   http_listen_port: {{ $g.ports.hiscoreHTTP }}
   profile: {{ $g.node.profile | quote }}
   trust_gateway_headers: {{ .Values.hiscoreGateway.createGatewayConfig }}
+  {{- with $g.hiscore.trustedProxies }}
+  trusted_proxies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- if $g.feed.enabled }}
 feed:
   enable: true
   http_listen_network: tcp
   http_listen_address: 0.0.0.0
   http_listen_port: {{ $g.ports.feedHTTP }}
+  {{- with $g.feed.trustedProxies }}
+  trusted_proxies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- if $g.feed.webhooks }}
   webhooks:
     enable: true
@@ -185,6 +193,10 @@ playerdata:
   http_listen_address: 0.0.0.0
   http_listen_port: {{ $g.ports.playerdataHTTP }}
   profile: {{ $g.node.profile | quote }}
+  {{- with $g.playerdata.trustedProxies }}
+  trusted_proxies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end }}
 {{- if and $acct.enabled $stateful }}
 account:

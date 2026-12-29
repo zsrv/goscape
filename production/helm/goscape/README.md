@@ -253,6 +253,9 @@ goscape:
         perMinute: 600
 ```
 
+Behind an Ingress set `goscape.hiscore.trustedProxies`: otherwise all callers
+together have the 120 requests a minute that are meant for one address.
+
 Behind the Kong of `hiscoreGateway` an app counts as an anonymous caller, since
 it shows its token to goscape and not to Kong. Raise
 `hiscoreGateway.rateLimit.anonymousPerMinute` above `perMinute` there, or Kong
@@ -284,7 +287,9 @@ those of the hiscores API do. A stream is an answer that does not end, with
 something in it every 15 seconds. That suits a controller that closes silent
 connections after a minute, as nginx does; it asks nginx not to hold the answer
 back (`X-Accel-Buffering`). A controller with a limit on how long an answer may
-take, such as Envoy's `timeout`, needs it switched off for this host.
+take, such as Envoy's `timeout`, needs it switched off for this host. Set
+`goscape.feed.trustedProxies`, for the reason given above for the portal: the
+limit on unknown tokens is one for each address.
 
 Worlds send what goes into the feed to the login service, which keeps it only
 while there is a feed: nothing from before it was switched on is in it.
@@ -316,7 +321,8 @@ goscape:
 ```
 
 An administrator looks at every app that asks for it: that cannot be switched
-off. It has a host name of its own (`playerdataIngress`).
+off. It has a host name of its own (`playerdataIngress`); set
+`goscape.playerdata.trustedProxies` with it.
 
 While it is on, the login service keeps what every player gains in each skill,
 hour by hour, for 365 days, whether or not they use such software. That is one

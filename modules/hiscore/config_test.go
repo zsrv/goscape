@@ -45,8 +45,8 @@ func TestConfig_Defaults(t *testing.T) {
 	if cfg.Server.HTTPListenPort != 8082 {
 		t.Errorf("Server.HTTPListenPort: got %d, want 8082 (must not collide with portal 8081 or ondemand 8080)", cfg.Server.HTTPListenPort)
 	}
-	// Both blank selects dskit's built-in proxy-header chain, which is
-	// what Kong populates.
+	// Both blank selects dskit's built-in proxy-header chain, for the
+	// request log.
 	if cfg.Server.LogSourceIPsHeader != "" || cfg.Server.LogSourceIPsRegex != "" {
 		t.Errorf("source IP header/regex = %q/%q, want both empty",
 			cfg.Server.LogSourceIPsHeader, cfg.Server.LogSourceIPsRegex)
@@ -69,6 +69,8 @@ func TestConfig_Validate(t *testing.T) {
 		{"max limit equal to max rank is valid", func(c *Config) { c.LeaderboardMaxRank = 100; c.MaxLimit = 100 }, ""},
 		{"negative cache age", func(c *Config) { c.CacheMaxAge = -time.Second }, "cache_max_age"},
 		{"negative backstop", func(c *Config) { c.BackstopRate = -1 }, "backstop_rate"},
+		{"a proxy", func(c *Config) { c.TrustedProxies = []string{"10.42.0.0/16"} }, ""},
+		{"a proxy that is no CIDR", func(c *Config) { c.TrustedProxies = []string{"10.0.0.1"} }, "trusted_proxies"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
