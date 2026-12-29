@@ -82,7 +82,7 @@ func newWorld(t *testing.T, db *gamedb.DB, edit func(*Config)) *world {
 	if edit != nil {
 		edit(&cfg)
 	}
-	apis, err := newAPIs(cfg, db, apiaccess.NewGate(db, apiaccess.ExperienceRead, 0, noopLogger()), func() time.Time { return clock }, noopLogger())
+	apis, err := newAPIs(cfg, db, apiaccess.NewGate(db, apiaccess.PlayerDataV1, 0, noopLogger()), func() time.Time { return clock }, noopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func (w *world) connect(env apiaccess.Environment, p apiaccess.Player) {
 	w.t.Helper()
 	const verifier = "x"
 	ctx, now := w.t.Context(), time.Now()
-	a, err := apiaccess.Apply(ctx, w.db, string(env), callback)
+	a, err := apiaccess.Apply(ctx, w.db, time.Now(), string(env), callback)
 	if err != nil {
 		w.t.Fatal(err)
 	}
