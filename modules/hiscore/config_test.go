@@ -71,6 +71,14 @@ func TestConfig_Validate(t *testing.T) {
 		{"negative backstop", func(c *Config) { c.BackstopRate = -1 }, "backstop_rate"},
 		{"a proxy", func(c *Config) { c.TrustedProxies = []string{"10.42.0.0/16"} }, ""},
 		{"a proxy that is no CIDR", func(c *Config) { c.TrustedProxies = []string{"10.0.0.1"} }, "trusted_proxies"},
+		{"origins", func(c *Config) { c.CORSOrigins = []string{"https://a.example", "http://localhost:3000"} }, ""},
+		{"every origin", func(c *Config) { c.CORSOrigins = []string{"*"} }, ""},
+		{"an origin without a scheme", func(c *Config) { c.CORSOrigins = []string{"a.example"} }, "cors_origins"},
+		{"an origin with a slash", func(c *Config) { c.CORSOrigins = []string{"https://a.example/"} }, "cors_origins"},
+		{"an origin in capitals", func(c *Config) { c.CORSOrigins = []string{"https://A.example"} }, "cors_origins"},
+		{"an origin with a port browsers leave out", func(c *Config) { c.CORSOrigins = []string{"https://a.example:443"} }, "cors_origins"},
+		{"an origin with letters browsers rewrite", func(c *Config) { c.CORSOrigins = []string{"https://\u00e4.example"} }, "cors_origins"},
+		{"some of a domain", func(c *Config) { c.CORSOrigins = []string{"https://*.example/x"} }, "cors_origins"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
