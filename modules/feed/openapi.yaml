@@ -18,7 +18,7 @@ info:
 
     ## How to use it
 
-    There are two ways to read the same events. Start with the first one if
+    There are three ways to get the same events. Start with the first one if
     you are not sure: it is simpler, and being a minute late rarely matters.
 
     - **Ask now and then.** `GET /v1/events` answers with a page of events and
@@ -30,6 +30,11 @@ info:
       breaks, which it will now and then, connect again and send the last `id`
       you got as the header `Last-Event-ID`: you get everything since, and
       nothing twice.
+    - **Be told.** Set up a webhook in the developer portal, and the events
+      are posted to an address of yours within a few seconds. This is for
+      software that is a web server already, and runs where it can be reached
+      from the internet over HTTPS. `Webhooks` below has the rules. A
+      deployment can be without them; the portal shows whether yours has them.
 
     Whichever way you use:
 
@@ -62,6 +67,10 @@ info:
     everything there is. A request over a limit is answered with `429` and
     `Retry-After`.
 
+    A webhook needs no token. It is sent to while your software has access to
+    `feed:read`, at most once a second and no more often than your software
+    may make requests, with up to 100 events at a time.
+
     Do not put a secret or a token into software that other people run, such
     as a web page or an app on their phone. Let your own server read the feed
     and pass on what they need.
@@ -81,6 +90,64 @@ info:
       then, as in production.
     - The events of the last 7 days can be read, as in production, so `cursor=1`
       shows you what `CursorExpired` looks like.
+    - A webhook of the test environment is turned off a day after you turned
+      it on. Turn it on again when you need it.
+
+    ## Webhooks
+
+    A webhook is an address of your software that events are posted to. You set
+    it up on your software's page in the developer portal, for each
+    environment on its own, and get a secret for it. It works as Standard
+    Webhooks (standardwebhooks.com) describes, which has libraries for most
+    languages. Give the library the secret as it is, with its `whsec_`.
+
+    Each delivery is a `POST` whose body is JSON: in `events` there are up to
+    100 of them, in their order, just as `/v1/events` has them. Your software
+    does this with it:
+
+    1. **Check the signature** before anything else, or somebody else can tell
+       you what they like. The header `webhook-signature` has one or more
+       signatures, separated by spaces. One of them has to be `v1,` followed
+       by the Base64 of the HMAC-SHA256 of the `webhook-id`, a full stop, the
+       `webhook-timestamp`, a full stop and the body exactly as it came. The
+       key is what the secret has after `whsec_`, decoded from Base64. Refuse
+       a request whose `webhook-timestamp` (seconds since 1970) is more than 5
+       minutes away from now.
+    2. **Skip what you have had.** A delivery can come twice. Remember the
+       highest event `id` you have dealt with, as a number, and leave out the
+       events up to it.
+    3. **Answer with a status from 200 to 299 within 15 seconds**, once the
+       events are safe with you. If dealing with them takes longer, write them
+       down and answer first. What the answer says is not looked at.
+
+    Any other answer, or none, means that the delivery failed. The same one is
+    then sent again: after 5 seconds, 30 seconds, 2, 10 and 30 minutes, and
+    from then on every hour, or later if your `Retry-After` asks for it, up to
+    an hour. Nothing new is sent before it has arrived, so you never get
+    events out of their order. After 3 days without success the webhook is
+    turned off, and at once if you answer with `410`. The portal shows what
+    went wrong last. Once it is turned on again it goes on where it was;
+    events older than 7 days are lost.
+
+    **Turning it on.** Before anything is delivered, goscape makes sure that
+    the address is yours and that it has the secret. It posts a request there
+    with a header `webhook-challenge` and no `events`. Answer with a
+    status from 200 to 299 and the header `webhook-challenge-response`: `v1,`
+    followed by the Base64 of the HMAC-SHA256 of the challenge, as it came.
+    The key for it is itself the HMAC-SHA256 of the text `wev-v1`, with the
+    key from above. Some libraries do this for you; it is called endpoint
+    verification. Keep it in your software: every time the webhook is turned
+    on it is asked again.
+
+    **The address** begins with `https://`, has a name and a certificate that
+    is good for it, and leads to the public internet. Redirects are not
+    followed.
+
+    **Changing the secret.** Have the portal make a new one. For 24 hours each
+    delivery is signed with both, so your software can switch over in between.
+
+    **Changing the address.** Set up a second webhook, turn it on, then delete
+    the first. While there are two, everything comes twice.
 
     ## What holds for every operation
 
@@ -330,6 +397,87 @@ paths:
               schema:
                 type: string
               example: "openapi: 3.0.3"
+x-webhooks:
+  events:
+    post:
+      tags: [events]
+      operationId: deliverEvents
+      summary: Events are posted to your software
+      description: |
+        This is a request that goscape makes and your software answers, at the
+        address that you set up in the developer portal. `Webhooks` above
+        tells what to do with it.
+      parameters:
+        - name: webhook-id
+          in: header
+          required: true
+          description: Names the delivery. When it is sent again it has the same one.
+          schema:
+            type: string
+          example: 2f0c4a1e-7a55-4b0e-9d0b-0b1f5c7f9e11-48213-48215
+        - name: webhook-timestamp
+          in: header
+          required: true
+          description: When this attempt was made, in seconds since 1970.
+          schema:
+            type: string
+            pattern: ^[0-9]+$
+          example: "1798545603"
+        - name: webhook-signature
+          in: header
+          required: true
+          description: One or more signatures, separated by spaces. One that fits is enough.
+          schema:
+            type: string
+          example: v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=
+        - name: webhook-challenge
+          in: header
+          description: Only when the webhook is being turned on. Answer it with the header `webhook-challenge-response`.
+          schema:
+            type: string
+          example: 0njH7N3kV5eXPB+/eh+eoA2Ahvz2JgNp0iC/BLOl6yM=
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Some of the feed.
+              required: [events, nextCursor]
+              properties:
+                events:
+                  type: array
+                  maxItems: 100
+                  description: The events, the oldest first. Empty only when the webhook is being turned on.
+                  items:
+                    $ref: "#/components/schemas/Event"
+                nextCursor:
+                  type: string
+                  description: |
+                    How far this goes in the feed. Send it as `cursor` to
+                    `/v1/events` to go on from here by asking.
+            example:
+              events:
+                - id: "48214"
+                  type: LevelUp
+                  time: "2026-12-28T12:00:00.25Z"
+                  player:
+                    id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                    name: Zezima
+                  levelUp:
+                    profile: main
+                    skill: woodcutting
+                    level: 75
+                    previousLevel: 74
+                    totalLevel: 1204
+              nextCursor: "48215"
+      responses:
+        "200":
+          description: Any status from 200 to 299 says that the events have arrived and need not be sent again.
+        "410":
+          description: Turns the webhook off.
+        default:
+          description: The delivery is sent again later.
 components:
   securitySchemes:
     app:

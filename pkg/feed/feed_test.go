@@ -428,3 +428,46 @@ func TestNumbersComeInOrder(t *testing.T) {
 		t.Errorf("saw %d events of %d: %v", len(seen), writers*each, seen)
 	}
 }
+
+// One process at a time sends to webhooks.
+func TestTake(t *testing.T) {
+	w := newWorld(t)
+	take := func(me string, want bool) {
+		t.Helper()
+		got, err := feed.Take(t.Context(), w.db, me, w.now, w.now.Add(30*time.Second))
+		if w.ok(err); got != want {
+			t.Errorf("%s: %t", me, got)
+		}
+	}
+	sends := func(want bool) {
+		t.Helper()
+		got, err := feed.Sends(t.Context(), w.db, w.now)
+		if w.ok(err); got != want {
+			t.Errorf("somebody sends: %t", got)
+		}
+	}
+	sends(false)
+	take("a", true)
+	sends(true)
+	take("b", false)
+	w.now = w.now.Add(20 * time.Second)
+	take("a", true)
+	w.now = w.now.Add(20 * time.Second)
+	take("b", false)
+	w.now = w.now.Add(10 * time.Second)
+	take("b", true)
+	take("a", false)
+
+	// Whoever is not it any more has nothing to leave.
+	w.ok(feed.Leave(t.Context(), w.db, "a", w.now))
+	take("a", false)
+	w.ok(feed.Leave(t.Context(), w.db, "b", w.now))
+	take("a", true)
+
+	// A restart is no reason to take it for gone, and an hour is.
+	w.ok(feed.Leave(t.Context(), w.db, "a", w.now))
+	w.now = w.now.Add(59 * time.Minute)
+	sends(true)
+	w.now = w.now.Add(time.Minute)
+	sends(false)
+}
