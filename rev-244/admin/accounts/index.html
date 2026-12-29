@@ -217,6 +217,8 @@
       
         
       
+        
+      
     
     
     
@@ -463,6 +465,8 @@
       
         
           
+        
+      
         
       
         
@@ -1129,6 +1133,33 @@
     
   
   The event feed
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../player-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Player data
 
     
   </span>
@@ -3329,7 +3360,8 @@ portal.</p>
 <p>The portal deletes what has run out when it starts and once an hour: website
 logins past <code>account.session.idle_ttl</code> or <code>absolute_ttl</code>, mailed links (used or
 not) past their time, address changes nobody confirmed, game logins nobody
-approved, approved places past <code>trust_ttl</code>, and finished runs of wrong
+approved, approved places past <code>trust_ttl</code>, apps that made no use of a
+<a href="../player-data/">player's yes</a> for 90 days, and finished runs of wrong
 passwords. All of these had stopped counting already; deleting them only keeps
 addresses and names from piling up in the database. There is nothing to
 configure, and several account services on one database may all do it.</p>
@@ -3398,6 +3430,10 @@ in.</p>
 <td>Apps of teams that have others in them, without the owner's name</td>
 </tr>
 <tr>
+<td>The <a href="../player-data/">history of their experience</a>, and every yes they gave to an app</td>
+<td></td>
+</tr>
+<tr>
 <td>What the <a href="../event-feed/">event feed</a> said about their characters. In the days after, it tells the software that reads it, for each character by itself, that the player with this id is gone</td>
 <td>Each character's public id, the one the APIs named it by. It says nothing about the owner, and nobody else is given it.</td>
 </tr>
@@ -3423,7 +3459,7 @@ service announces every deleted character as an event of its own
 records can erase what it has about the character; the events themselves go
 when the topic's retention ends. If you promise people a deletion, see to it
 that both happen. <strong>Other software</strong> the account was used on keeps what it
-has.</p>
+has, and so do apps that the player let see a character.</p>
 </div>
 <h2 id="behind-a-reverse-proxy">Behind a reverse proxy<a class="headerlink" href="#behind-a-reverse-proxy" title="Permanent link">&para;</a></h2>
 <p>Every limit on this page that speaks of an address or a network needs the real
@@ -3440,7 +3476,7 @@ looks like one network to the guessing limit.</p>
   <code>account.game_logout</code>, <code>account.session_end</code> / <code>session_end_others</code> /
   <code>session_end_all</code>, <code>account.display_name</code>, <code>account.mail_step_enable</code>,
   <code>account.delete_request</code> / <code>delete_cancel</code> / <code>delete</code>, <code>oidc.connect</code> /
-  <code>disconnect</code>.</li>
+  <code>disconnect</code>, <code>app.connect</code> / <code>disconnect</code>.</li>
 <li><strong>Events.</strong> With event export on, every auth event (login, refused login,
   ban or mute) carries <code>portal_account_id</code> beside the character's
   <code>account_id</code> — the person, where the character is one of theirs — so a

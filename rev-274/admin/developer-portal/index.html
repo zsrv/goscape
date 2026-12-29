@@ -217,6 +217,8 @@
       
         
       
+        
+      
     
     
     
@@ -463,6 +465,8 @@
       
         
           
+        
+      
         
       
         
@@ -1024,6 +1028,33 @@
     
   
   The event feed
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../player-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Player data
 
     
   </span>
@@ -2928,10 +2959,14 @@ Engine-TS. People log in with the account they play with, at the
 <a href="../accounts/">account portal</a>; there is no separate developer account.</p>
 <p>What they get out of it: a description of each API with commands to try, access
 to it for their software with a limit of its own, a test environment with made-up
-players, and a page that shows how much their software asks for. There are two
-APIs: the <a href="../hiscores-api/">Hiscores API</a>, which can also be used without any of
-this, up to a lower limit for each address, and <a href="../event-feed/">the event feed</a>,
-which cannot.</p>
+players, and a page that shows how much their software asks for. There are three
+APIs:</p>
+<ul>
+<li>the <a href="../hiscores-api/">Hiscores API</a>, which can also be used without any of this,
+  up to a lower limit for each address,</li>
+<li><a href="../event-feed/">the event feed</a>, and</li>
+<li><a href="../player-data/">Player data</a>, which takes the player's consent as well.</li>
+</ul>
 <h2 id="enabling-it">Enabling it<a class="headerlink" href="#enabling-it" title="Permanent link">&para;</a></h2>
 <p>It needs the account portal, and a host name of its own under the same domain:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">account</span><span class="p">:</span>
@@ -2955,6 +2990,8 @@ which cannot.</p>
 </span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://api.example.com</span><span class="w">                </span><span class="c1"># where software reaches the hiscores API</span>
 </span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">    </span><span class="nt">feed</span><span class="p">:</span>
 </span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://feed.example.com</span><span class="w">               </span><span class="c1"># and the event feed, if you run one</span>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">    </span><span class="nt">playerdata</span><span class="p">:</span>
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://players.example.com</span><span class="w">            </span><span class="c1"># and the player data API</span>
 </span></code></pre></div>
 <p>If you also run <a href="../website/">the game's website</a>, name both in <code>origins</code>. A
 process that runs the account portal and the developer portal says in the log at
@@ -3029,6 +3066,10 @@ portal, and sends the token to the API:</p>
 <p>This is OAuth 2.0's client credentials grant, which most HTTP libraries know. A
 token is good for an hour. <code>/oidc/token</code> is there whether or not you have set up
 <a href="../single-sign-on/">single sign-on</a>; there is nothing to switch on.</p>
+<p>That token is the app's own. For what is a player's, the app gets a token for each
+player who agrees, by OAuth 2.0's authorization code grant. The app's page then
+also has the <strong>addresses that players come back to</strong>: the software can send people
+nowhere else afterwards. See <a href="../player-data/#using-it">Player data</a>.</p>
 <h2 id="access-to-an-api">Access to an API<a class="headerlink" href="#access-to-an-api" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3086,6 +3127,16 @@ token is good for an hour. <code>/oidc/token</code> is there whether or not you 
 <td><code>60</code></td>
 <td>The same. A stream is one request, however long it lasts.</td>
 </tr>
+<tr>
+<td><code>developer.apis.playerdata.approval</code></td>
+<td><code>review</code></td>
+<td>Cannot be changed: the server does not start with <code>automatic</code>.</td>
+</tr>
+<tr>
+<td><code>developer.apis.playerdata.per_minute</code></td>
+<td><code>120</code></td>
+<td>The same, for all players of an app together.</td>
+</tr>
 </tbody>
 </table>
 <p>The hiscores are public, so <code>automatic</code> gives nothing away; it only decides who
@@ -3093,7 +3144,8 @@ can ask quickly. What bounds it is
 <a href="../hiscores-api/#limits"><code>hiscore.shared_app_rate</code></a>, a limit for all apps together
 that nobody has reviewed, because anybody can register several.</p>
 <p>The feed shows when somebody is playing, so there an administrator looks at each
-app first unless you say otherwise.</p>
+app first unless you say otherwise. Player data is private, and there is no saying
+otherwise; <a href="../player-data/#deciding-about-an-app">what to look at</a> is on its page.</p>
 <p>A <strong>higher limit</strong> is always for an administrator to decide. The team asks for it
 on the app's page and says what for; the answer appears there. The portal mails
 nobody, so look at the administration page now and then.</p>
@@ -3163,8 +3215,9 @@ within an hour. A team with nobody left is deleted.</p>
 <h2 id="on-kubernetes">On Kubernetes<a class="headerlink" href="#on-kubernetes" title="Permanent link">&para;</a></h2>
 <p><code>goscape.developer.enabled=true</code> and <code>goscape.developer.publicUrl</code>, on a release
 that runs the account portal, and <code>goscape.developer.apis.hiscores.url</code> to offer
-the hiscores API; <code>goscape.developer.apis.feed.url</code> offers the event feed. See the
-bullet in <a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
+the hiscores API; <code>goscape.developer.apis.feed.url</code> offers the event feed and
+<code>goscape.developer.apis.playerdata.url</code> the player data API. See the bullet in
+<a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
 
 
 
