@@ -27,6 +27,7 @@ import (
 type api struct {
 	ID         string // in addresses
 	Name       string
+	Version    apiaccess.Version // ID, Name and Permission are its
 	Summary    string
 	Permission string
 	Personal   bool   // it has what is a player's own, and takes their consent
@@ -54,17 +55,17 @@ func catalogue(cfg APIsConfig, portal portallogin.Links) ([]api, error) {
 		writtenAs string // the address its document is written with
 	}{
 		{api{
-			ID: "hiscores", Name: "Hiscores", Permission: apiaccess.HiscoresRead,
+			Version: apiaccess.HiscoresV1,
 			Summary: "How players rank: one player's standing on every board, and the boards themselves.",
 			Try:     "/v1/players/Tester%20001",
 		}, cfg.Hiscores, hiscore.OpenAPI(), "http://localhost:8082"},
 		{api{
-			ID: "feed", Name: "Event feed", Permission: apiaccess.FeedRead,
+			Version: apiaccess.FeedV1,
 			Summary: "What happens in the game, as it happens: who has reached a new level. Ask for it now and then, or listen.",
 			Try:     "/v1/events?limit=5", Listen: "/v1/events/stream",
 		}, cfg.Feed, feed.OpenAPI(), "http://localhost:8086"},
 		{api{
-			ID: "playerdata", Name: "Player data", Permission: apiaccess.ExperienceRead,
+			Version: apiaccess.PlayerDataV1,
 			Summary: "What a player lets your app see of one of their characters: how much experience it gained, hour by hour.",
 			Try:     "/v1/player/experience?interval=Day&limit=5",
 		}, cfg.PlayerData, playerdata.OpenAPI(), "http://localhost:8087"},
@@ -73,6 +74,7 @@ func catalogue(cfg APIsConfig, portal portallogin.Links) ([]api, error) {
 		if c.URL == "" {
 			continue
 		}
+		a.ID, a.Name, a.Permission = a.Version.API, a.Version.Name, a.Version.Permission
 		a.URL, a.TestURL, a.Automatic, a.PerMinute, a.Personal = c.URL, c.URL+"/test", c.Approval == approvalAutomatic, c.PerMinute, apiaccess.Personal(a.Permission)
 		var err error
 		if a.Raw, err = withAddresses(e.doc, e.writtenAs, a, portal); err != nil {

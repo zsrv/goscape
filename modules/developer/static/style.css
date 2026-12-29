@@ -41,6 +41,7 @@ main { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 main > section { margin: 0 0 2rem; }
 .text { max-width: 42rem; }
 .muted { color: var(--soft); }
+.standing { color: var(--bad); font: 600 0.9rem system-ui, sans-serif; }
 .lines { white-space: pre-line; overflow-wrap: anywhere; }
 .crumbs { font-size: 0.9rem; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
 .steps li, .text > ul li { margin-bottom: 0.5rem; }

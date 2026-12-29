@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -104,6 +105,9 @@ func (s *store) ask(ctx context.Context, actor int64, appID string, to api, wish
 		}
 		now := s.now().UTC()
 		has, already := grants[to.Permission]
+		if err := s.newOnes(ctx, tx, to.Version, already); err != nil {
+			return err
+		}
 		if !already && to.Automatic {
 			given = true
 			if err := s.give(ctx, tx, a, to.Permission, grant{PerMinute: to.PerMinute, Since: now}); err != nil {
@@ -310,6 +314,16 @@ func (s *store) decide(ctx context.Context, actor int64, id string, what decisio
 		}
 		details := fmt.Sprintf("request=%s permission=%s", id, permission)
 		if what == approved {
+			// It may have been asked for before the API was deprecated.
+			if i := slices.IndexFunc(apiaccess.Versions(), func(v apiaccess.Version) bool { return v.Permission == permission }); i >= 0 {
+				has, err := s.count(ctx, tx, "access", `SELECT COUNT(*) FROM developer_grant WHERE app_id = ? AND permission = ?`, a.row, permission)
+				if err != nil {
+					return err
+				}
+				if err := s.newOnes(ctx, tx, apiaccess.Versions()[i], has > 0); err != nil {
+					return err
+				}
+			}
 			details += fmt.Sprintf(" per_minute=%d", perMinute)
 			if err := s.give(ctx, tx, a, permission, grant{PerMinute: perMinute, Reviewed: true, Since: s.now()}); err != nil {
 				return err

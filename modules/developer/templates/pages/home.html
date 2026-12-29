@@ -1,6 +1,9 @@
 {{define "title"}}Your teams{{end}}
 {{define "content"}}
 <div class="head"><h1>Your teams and apps</h1>{{if .Data.Admin}}<a href="/admin">Administration{{if .Data.Waiting}} ({{.Data.Waiting}} waiting){{end}}</a>{{end}}</div>
+{{range .Data.Endings}}
+<div class="note bad"><p><strong>Version {{.Version.Major}} of the {{.Name}} API {{if .Over}}ended{{else}}ends{{end}} on {{template "date" .Ending.Ends}}.</strong> It is used by {{range $i, $a := .Apps}}{{if $i}}, {{end}}<a href="/apps/{{$a.ID}}">{{$a.Name}}</a>{{end}}. <a href="/apis/{{.ID}}">What to do</a></p></div>
+{{end}}
 {{range .Data.Teams}}
 <section class="sheet">
   <div class="head">
