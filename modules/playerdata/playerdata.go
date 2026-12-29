@@ -67,12 +67,12 @@ func (p *PlayerData) starting(ctx context.Context) error {
 }
 
 func (p *PlayerData) prepare(ctx context.Context, db *gamedb.DB) error {
-	if err := experience.Serving(ctx, db, time.Now()); err != nil {
-		return err
-	}
 	// An administrator has looked at every app that gets this far, and set its
 	// limit: there is none that they share.
-	p.gate = apiaccess.NewGate(db, apiaccess.ExperienceRead, 0, p.log)
+	p.gate = apiaccess.NewGate(db, apiaccess.PlayerDataV1, 0, p.log)
+	if err := p.sayServing(ctx, db); err != nil {
+		return err
+	}
 	apis, err := newAPIs(p.cfg, db, p.gate, time.Now, p.log)
 	if err != nil {
 		return err
@@ -91,6 +91,16 @@ func (p *PlayerData) running(ctx context.Context) error {
 	return nil
 }
 
+// sayServing notes that the history is served. Once this version of the API is
+// retired nobody can be shown it again, so nothing more is to be kept of when
+// people play.
+func (p *PlayerData) sayServing(ctx context.Context, db *gamedb.DB) error {
+	if p.gate.Ending(ctx).IsRetired() {
+		return nil
+	}
+	return experience.Serving(ctx, db, time.Now())
+}
+
 func (p *PlayerData) saysServing(ctx context.Context) {
 	tick := time.Tick(saysServingEvery)
 	for {
@@ -98,7 +108,7 @@ func (p *PlayerData) saysServing(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick:
-			if err := experience.Serving(ctx, p.db, time.Now()); err != nil && ctx.Err() == nil {
+			if err := p.sayServing(ctx, p.db); err != nil && ctx.Err() == nil {
 				p.log.Warn("not noted that the experience history is served; trying again in an hour", slog.Any("err", err))
 			}
 		}

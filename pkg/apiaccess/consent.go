@@ -135,7 +135,7 @@ type Applicant struct {
 // Apply finds the app that a player was sent by. ErrClient and ErrRedirect are
 // not to be answered by sending the player on: whoever made the request up
 // would be choosing where to.
-func Apply(ctx context.Context, db *gamedb.DB, clientID, redirectURI string) (*Applicant, error) {
+func Apply(ctx context.Context, db *gamedb.DB, now time.Time, clientID, redirectURI string) (*Applicant, error) {
 	a := &Applicant{ClientID: clientID, RedirectURI: redirectURI}
 	var app int64
 	err := db.QueryRowContext(ctx, db.Rebind(`SELECT a.id, c.environment, a.name, a.homepage, `+off+`
@@ -154,7 +154,14 @@ func Apply(ctx context.Context, db *gamedb.DB, clientID, redirectURI string) (*A
 	if n == 0 {
 		return a, ErrRedirect
 	}
-	_, a.may, err = allowed(ctx, db, app, a.Environment)
+	if _, a.may, err = allowed(ctx, db, app, a.Environment); err != nil {
+		return a, err
+	}
+	// Nobody is asked for what no app can get any more.
+	endings, err := Endings(ctx, db)
+	a.may = slices.DeleteFunc(a.may, func(p string) bool {
+		return !slices.ContainsFunc(versions, func(v Version) bool { return v.Permission == p && !endings[v].IsOver(now) })
+	})
 	return a, err
 }
 

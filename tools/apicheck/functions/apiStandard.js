@@ -117,7 +117,7 @@ const hasExample = x => x.example !== undefined || (x.examples && Object.keys(x.
 const segments = path => path.split("/").filter(s => s !== "");
 const isParam = segment => segment.startsWith("{");
 
-const STATUSES = [200, 201, 202, 203, 204, 301, 302, 304, 400, 401, 403, 404, 405, 406, 409, 415, 429, 500, 502, 503, 504];
+const STATUSES = [200, 201, 202, 203, 204, 301, 302, 304, 400, 401, 403, 404, 405, 406, 409, 410, 415, 429, 500, 502, 503, 504];
 const SUCCESSES = {
     get: [200, 203], post: [200, 201, 202], put: [200, 201, 202], patch: [200, 202, 204], delete: [200, 204],
     options: [200, 204], head: [200], trace: [200]

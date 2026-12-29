@@ -13,7 +13,8 @@ import (
 // Webhooks: the event feed sent to an app rather than asked for. The team sets
 // one up in the developer portal, modules/feed sends, and what goes to whom is
 // decided here, by the same rules as for an app that asks: nothing is sent for
-// an app that is stopped, and in production nothing without FeedRead.
+// an app that is stopped, in production nothing without FeedRead, and nothing
+// once the version of the feed that webhooks are of is over.
 
 // WebhookState is what is done with a webhook.
 type WebhookState string
@@ -84,7 +85,8 @@ func Webhooks(ctx context.Context, db *gamedb.DB, now time.Time) ([]Webhook, err
 		FROM developer_webhook w JOIN developer_client c ON c.client_id = w.client_id JOIN developer_app a ON a.id = c.app_id
 		JOIN developer_team t ON t.id = a.team_id LEFT JOIN developer_grant g ON g.app_id = a.id AND g.permission = ?
 		WHERE w.state <> 'off' AND w.due_at <= ? AND NOT `+off+` AND (c.environment = 'test' OR g.per_minute IS NOT NULL)
-		ORDER BY w.due_at, w.id`), FeedRead, now)
+			AND NOT EXISTS (SELECT 1 FROM api_ending e WHERE e.api = ? AND e.version = ? AND e.ends_at <= ?)
+		ORDER BY w.due_at, w.id`), FeedRead, now, FeedV1.API, FeedV1.Major, now)
 	if err != nil {
 		return nil, fmt.Errorf("apiaccess: webhooks: %w", err)
 	}
