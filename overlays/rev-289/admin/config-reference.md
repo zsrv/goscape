@@ -921,6 +921,22 @@ feed:
   # 0 disables. CLI: --feed.shared-app-rate (default: 600)
   shared_app_rate: 600
 
+  # Webhooks: the feed sent to software, instead of asked for. Teams set them
+  # up in the developer portal, each with an address of their choosing.
+  webhooks:
+    # Whether to send. It is off by default because it has this process make
+    # requests to other people's servers: over HTTPS only, to port 443 or one
+    # from 1024 on, to addresses on the public internet that are not this
+    # machine's, and never through a proxy. If several processes have it on,
+    # one of them sends, and another takes over when that one ends.
+    # CLI: --feed.webhooks-enable (default: false)
+    enable: false
+    # Addresses, as CIDRs, that may be sent to although they are not on the
+    # public internet, or are this machine's own. Anybody who can log in to the
+    # developer portal can then have requests made to them, and to every port
+    # there that is allowed. YAML only. (default: none)
+    allow_networks: []
+
   # --- HTTP listener (inlined dskit server.Config) ---
   # CLI: --feed.http-listen-network (default: tcp)
   http_listen_network: tcp

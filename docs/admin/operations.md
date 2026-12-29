@@ -236,6 +236,7 @@ they are asked for:
 |--------|-------------------|
 | `goscape.api.requests` | Requests, by `goscape.api.name`, `goscape.api.environment` (`production`, `test`), `goscape.api.caller` (`app` with a token, `anonymous` without) and `goscape.api.result` (`admitted`, `refused`). What a single app asks for is in the [developer portal](developer-portal.md#administration). |
 | `goscape.api.streams` | Live streams of the [event feed](event-feed.md) that are open, by `goscape.api.name` and `goscape.api.environment`. |
+| `goscape.api.deliveries` | Requests to [webhooks](event-feed.md#webhooks), by `goscape.api.name`, `goscape.api.environment` and `goscape.api.result` (`delivered`, `failed`). A delivery that is tried again counts each time. |
 
 With telemetry off, the default, nothing is measured.
 

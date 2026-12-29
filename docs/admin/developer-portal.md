@@ -124,6 +124,10 @@ player who agrees, by OAuth 2.0's authorization code grant. The app's page then
 also has the **addresses that players come back to**: the software can send people
 nowhere else afterwards. See [Player data](player-data.md#using-it).
 
+An app can also have **webhooks**, with which the event feed is sent to it. They
+have a secret of their own, which is shown once too. They are there when you have
+[switched them on](event-feed.md#webhooks).
+
 ## Access to an API
 
 | | Test | Production |
@@ -174,7 +178,8 @@ an answer. For everybody else it does not exist. They can
   for the most in the last seven days.
 - **set an app's limit.** It then no longer counts towards the limit all apps share.
 - **pause an app**, with a reason its team is shown. Its requests are refused, in
-  test and production, until the pause is ended. Nothing is deleted.
+  test and production, and its webhooks get nothing, until the pause is ended.
+  Nothing is deleted.
 
 All of these work within about ten seconds, for tokens that are already given out
 too, and so does deleting a secret.
@@ -197,7 +202,8 @@ Lowering one takes nothing away from a team that has more already.
 
 Everything done here is in the account portal's audit log, with who did it:
 actions that begin with `developer.`, about `developer_team:<id>` or
-`developer_app:<id>`. A secret is named by its id there, never by itself.
+`developer_app:<id>`. A secret is named by its id there, never by itself, and so
+is a webhook, whose address is noted once, when it is set up.
 
 ## When an account is deleted
 

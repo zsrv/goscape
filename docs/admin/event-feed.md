@@ -119,7 +119,7 @@ streams together, and none of them holds a database connection.
 ## Using it
 
 The developer portal has the reference, with commands to try. In short, there are
-two ways to read the same events:
+two ways to read the same events, and [webhooks](#webhooks) to have them sent:
 
 ```bash
 # A page at a time. Ask again with nextCursor for what is new since.
@@ -154,15 +154,108 @@ out: one every five seconds, about the
 [made-up players of the hiscores](hiscores-api.md#the-test-environment). Every app
 may use it, without asking, with the credentials it has for testing.
 
+## Webhooks
+
+A webhook turns it around: software does not ask for the events, they are sent to
+it. Its team sets one up on the app's page in the developer portal, with the
+address of their software and the events they want. That suits software that runs
+only when something happens, and whoever does not want to keep a connection open.
+
+```yaml
+feed:
+  enable: true
+  webhooks:
+    enable: true
+```
+
+It is off by default, because **your server then makes requests to addresses that
+other people chose**. Once the feed runs with it, the developer portal
+offers webhooks by itself. A team can have three for each app and environment, and
+each is sent what a request of the app's would get: nothing in production without
+access to the feed, nothing while the app is paused, and made-up events in the test
+environment, where a webhook turns itself off after a day.
+
+### Where requests go
+
+The feed connects over HTTPS only, to port 443 or one from 1024 on, and only to
+addresses **on the public internet that are not this machine's own**. It looks at
+the address each time it connects, so a name that leads into your network is
+refused, also if it did not when the webhook was set up. It follows no redirects,
+and shows nobody what the other side answered beyond the status.
+
+- **Let it out.** The process needs a direct way to the internet. It never uses a
+  proxy, not even one named in `HTTPS_PROXY`: a proxy would connect to addresses
+  that the feed cannot see.
+- **Neighbours with public addresses** look like the rest of the internet to it. If
+  your other machines have such addresses and trust this one, keep it from them
+  with a firewall.
+- `feed.webhooks.allow_networks` lists networks (CIDRs) that may be sent to
+  although they are not public, for software of your own. Everybody who can use the
+  developer portal can then have requests sent there.
+
+Nothing is delivered before the address has **passed a check**: it has to answer a
+challenge, which takes the webhook's secret. So nobody can have events sent to
+somebody who has not asked for them.
+
+### What a team has to do
+
+Webhooks follow the [Standard Webhooks](https://www.standardwebhooks.com)
+specification, for which there are libraries in most languages. Every delivery is
+signed with a secret that the team is shown once, and is JSON with up to 100
+events, as the list has them:
+
+```text
+POST /goscape HTTP/1.1
+Host: app.example.com
+Content-Type: application/json
+webhook-id: 0f6c1a52-7d0e-4c1b-8a52-9b8f8a2f4c11-48213-48215
+webhook-timestamp: 1798545600
+webhook-signature: v1,1WwvVpZr4Ddg8k1xZl2lJkbd8mPzq5g0r7w3Q2x9y0E=
+
+{"events":[…],"nextCursor":"48215"}
+```
+
+The software checks the signature, leaves out what it has had before, and answers
+with a status from 200 to 299 within 15 seconds. The API's page in the developer
+portal has all of it, the answer to the check included.
+
+### When a delivery fails
+
+The same one is sent again after 5 seconds, 30 seconds, 2, 10 and 30 minutes, and
+from then on every hour. Nothing new is sent before it has arrived, so events come
+in their order and none is left out; one can come twice. After **three days**
+without success the webhook is turned off, and at once if the software answers with
+`410`. Turned on again it goes on where it was, as long as that is not more than
+the feed's seven days ago.
+
+The webhook's page shows what went wrong last and when the next attempt is due.
+The portal mails nobody, so teams have to look. Administrators see an app's
+webhooks on its page under `/admin`.
+
+### Good to know
+
+- **The secrets are in the database as they are**, not as hashes: signing takes the
+  secret itself. Whoever gets hold of the database or a backup could pass for your
+  server to the teams' software. They could do nothing on your server with them. A
+  team can replace a secret at any time; the one before signs as well for 24 hours.
+- **Several processes** can run the feed on one database. One of them sends, and
+  another takes over some ten seconds after it stops, or half a minute after it is
+  suddenly gone.
+- **A player's choice** and a ban hold for webhooks too, from the next delivery on.
+  Software keeps what it has been sent.
+- After you switch it off, webhooks keep their place. The portal stops offering
+  them an hour later.
+
 ## Metrics
 
 With telemetry on, `goscape.api.requests` counts the feed's requests, and
-`goscape.api.streams` says how many streams are open: see
+`goscape.api.streams` says how many streams are open and `goscape.api.deliveries`
+how many deliveries to webhooks arrived or failed: see
 [Operations](operations.md#metrics).
 
 ## On Kubernetes
 
 `goscape.feed.enabled=true` and `goscape.developer.apis.feed.url`, on a release
 that runs the developer portal. `feedIngress` publishes it on a host name of its
-own. See the bullet in
+own, and `goscape.feed.webhooks=true` sends to webhooks. See the bullet in
 [Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

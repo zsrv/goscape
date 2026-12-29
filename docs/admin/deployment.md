@@ -335,7 +335,10 @@ operators:
   [The developer portal](developer-portal.md).
 - **So is the event feed.** Set `goscape.feed.enabled=true` on a release that runs
   the developer portal, and `goscape.developer.apis.feed.url` to offer it there;
-  `feedIngress` publishes it on its own host name. A controller with a limit on
+  `feedIngress` publishes it on its own host name.
+  `goscape.feed.webhooks=true` sends it to other people's servers, too, for which
+  the pod needs [a way to the internet](event-feed.md#where-requests-go). The
+  chart's NetworkPolicy does not restrict that. A controller with a limit on
   how long an answer may take needs it off for that host. See
   [The event feed](event-feed.md#behind-a-reverse-proxy).
 - **So is the player data API.** Set `goscape.playerdata.enabled=true` on a release
