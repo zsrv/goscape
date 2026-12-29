@@ -61,22 +61,28 @@ func (p *portal) oidcClientOf(r *http.Request) (*OIDCClient, *oidcError) {
 	return nil, &oidcError{"invalid_client", "the client's secret is not right"}
 }
 
+// tokenError answers software that asked for a token, or to be rid of one.
+func (p *portal) tokenError(w http.ResponseWriter, e oidcError) {
+	status := http.StatusBadRequest
+	if e.code == "invalid_client" {
+		status = http.StatusUnauthorized
+		w.Header().Set("WWW-Authenticate", `Basic realm="goscape"`)
+	}
+	p.writeJSON(w, status, map[string]string{"error": e.code, "error_description": e.description})
+}
+
 // handleToken is the token endpoint: one address for software that logs people
-// in and for software that speaks for itself (apptoken.go), as the libraries
-// both use expect.
+// in, for software that speaks for itself (apptoken.go) and for software that
+// players let see something (appconsent.go), as the libraries they all use
+// expect.
 func (p *portal) handleToken(w http.ResponseWriter, r *http.Request) {
 	anyOrigin(w)
 	w.Header().Set("Cache-Control", "no-store")
 	fail := func(e oidcError) {
-		status := http.StatusBadRequest
-		if e.code == "invalid_client" {
-			status = http.StatusUnauthorized
-			w.Header().Set("WWW-Authenticate", `Basic realm="goscape"`)
-		}
 		id, _, _ := r.BasicAuth()
 		p.log.Info("oidc: no token given out", slog.String("client_id", cmp.Or(id, r.PostForm.Get("client_id"))),
 			slog.String("error", e.code), slog.String("description", e.description))
-		p.writeJSON(w, status, map[string]string{"error": e.code, "error_description": e.description})
+		p.tokenError(w, e)
 	}
 	internal := func(what string, err error) {
 		p.log.Error("oidc token: "+what, slog.Any("err", err))
@@ -88,12 +94,22 @@ func (p *portal) handleToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	switch {
-	case r.PostForm.Get("grant_type") == "client_credentials":
+	id, _, _, e := clientCredentials(r)
+	if e != nil {
+		fail(*e)
+		return
+	}
+	switch grant := r.PostForm.Get("grant_type"); {
+	case grant == "client_credentials":
 		p.handleAppToken(w, r, fail, internal)
 		return
-	case p.oidc == nil:
-		fail(oidcError{"unsupported_grant_type", "only client_credentials is supported (the request must be a form)"})
+	case p.loginClient(id) != nil:
+		// Somebody who logs people in; the rest of this is theirs.
+	case grant == "authorization_code" || grant == "refresh_token":
+		p.handlePlayerToken(w, r, fail, internal)
+		return
+	default:
+		fail(oidcError{"unsupported_grant_type", "only authorization_code, refresh_token and client_credentials are supported (the request must be a form)"})
 		return
 	}
 	client, e := p.oidcClientOf(r)

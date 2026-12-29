@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/util/testport"
@@ -92,8 +93,17 @@ func seedLiveAndExpired(t *testing.T, db *gamedb.DB, cfg Config, now time.Time) 
 	appToken := `INSERT INTO developer_token (token_hash, secret_id, scope, expires_at) VALUES (?, 1, 's', ?)`
 	exec(appToken, "live", now.Add(after))
 	exec(appToken, "over", now.Add(before))
+	consent := `INSERT INTO player_consent (client_id, account_id, player_id, scope, granted_at, last_used_at) VALUES ('c', 1, ?, 's', ?, ?)`
+	unusedFor := now.Add(-apiaccess.ConsentLapses)
+	exec(consent, "in use", unusedFor.Add(before), unusedFor.Add(after))
+	exec(consent, "unused", unusedFor.Add(before), unusedFor.Add(before))
+	consentCode := `INSERT INTO player_consent_code (code_hash, consent_id, redirect_uri, scope, code_challenge, expires_at) VALUES (?, 1, 'r', 's', '', ?)`
+	exec(consentCode, "still known", now.Add(-24*time.Hour+after))
+	exec(consentCode, "over", now.Add(-24*time.Hour+before))
 	return map[string]string{
 		"developer_token":        "live",
+		"player_consent":         "in use",
+		"player_consent_code":    "still known",
 		"portal_mail_code":       "live",
 		"portal_oidc_code":       "over, token not",
 		"portal_oidc_token":      "live",
@@ -120,6 +130,7 @@ func rowsLeft(t *testing.T, db *gamedb.DB) map[string]string {
 		"portal_login_approval": "network", "portal_login_throttle": "scope", "portal_trusted_network": "network",
 		"portal_audit_log": "action", "portal_known_network": "network",
 		"portal_account": "email", "developer_token": "token_hash",
+		"player_consent": "player_id", "player_consent_code": "code_hash",
 	} {
 		rows, err := db.QueryContext(t.Context(), `SELECT `+column+` FROM `+table+` ORDER BY `+column)
 		if err != nil {
@@ -165,7 +176,7 @@ func TestDeleteExpired(t *testing.T) {
 		}
 	}
 	if want := map[string]int64{"portal_session": 2, "portal_token": 2, "portal_email_change": 1, "portal_login_approval": 1, "portal_login_throttle": 2,
-		"portal_mail_code": 1, "portal_oidc_code": 1, "portal_oidc_token": 1, "developer_token": 1}; !maps.Equal(gone, want) {
+		"portal_mail_code": 1, "portal_oidc_code": 1, "portal_oidc_token": 1, "developer_token": 1, "player_consent": 1, "player_consent_code": 1}; !maps.Equal(gone, want) {
 		t.Errorf("reported %v, want %v", gone, want)
 	}
 
