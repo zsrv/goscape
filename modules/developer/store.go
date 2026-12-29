@@ -43,6 +43,8 @@ var (
 	errSecrets  = &refusal{http.StatusConflict, "There are two secrets already. Delete the one that is not in use to create another."}
 )
 
+var errAddresses = &refusal{http.StatusConflict, fmt.Sprintf("There are %d addresses already, which is as many as there can be. Delete one that is not in use to add another.", addressesPerClient)}
+
 func errFull(n int) error {
 	return &refusal{http.StatusConflict, fmt.Sprintf("A team can have %d people, open invitations included.", n)}
 }

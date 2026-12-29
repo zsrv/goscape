@@ -51,6 +51,12 @@ func TestAPIs_Pages(t *testing.T) {
 		r.send("GET", p, "", nil).has(t, 404, "There is no page")
 	}
 
+	r.send("GET", "/apis", "", nil).has(t, 200, `<a href="/apis/playerdata">Player data</a>`, "decides whether your app gets access, and each player whether it sees theirs.")
+	r.send("GET", "/apis/playerdata", "", nil).has(t, 200, "http://account.example.test/.well-known/oauth-authorization-server", `"http://account.example.test/oidc/authorize?response_type=code&amp;client_id=$CLIENT_ID\
+&amp;redirect_uri=`, "scope=experience:read&amp;state", "http://account.example.test/oidc/token</code>", `"http://players.example.test/test/v1/player/experience?interval=Day&amp;limit=5"`, "<code>ConsentMissing</code>", "<code>GET /v1/player</code>",
+		`<td class="num">120</td>`, "!grant_type=client_credentials", "!localhost:80", "!&lt;p&gt;")
+	r.send("GET", "/apis/hiscores", "", nil).has(t, 200, "grant_type=client_credentials", "!/oidc/authorize")
+
 	t.Run("after a review", func(t *testing.T) {
 		r := newRealm(t, func(c *Config) { c.APIs.Hiscores.Approval = approvalReview })
 		r.send("GET", "/apis", "", nil).has(t, 200, "An administrator decides")
@@ -68,7 +74,7 @@ func TestAPIs_Pages(t *testing.T) {
 
 // Access that is given at once is there at once, for tokens too.
 func TestAPIs_Automatic(t *testing.T) {
-	r := newRealm(t, func(c *Config) { c.APIs.Feed = APIConfig{} })
+	r := newRealm(t, func(c *Config) { c.APIs.Feed, c.APIs.PlayerData = APIConfig{}, APIConfig{} })
 	alice := r.enter("alice")
 	app := alice.app(alice.team("Team"), "App")
 	live := alice.secret(app, "production")
@@ -205,6 +211,124 @@ func TestAPIs_Review(t *testing.T) {
 	if n := r.number(`SELECT COUNT(*) FROM developer_grant`); n != yes || r.number(`SELECT COUNT(*) FROM portal_audit_log WHERE action IN ('developer.access_approved', 'developer.access_declined')`) != 1 {
 		t.Errorf("approved %d times, %d grants", yes, n)
 	}
+}
+
+func (r *realm) addressOf(app string) (id string) {
+	r.t.Helper()
+	if err := r.db.QueryRowContext(r.t.Context(), r.db.Rebind(`SELECT d.public_id FROM developer_redirect d JOIN developer_client c ON c.client_id = d.client_id
+		JOIN developer_app a ON a.id = c.app_id WHERE a.public_id = ? ORDER BY d.id`), path.Base(app)).Scan(&id); err != nil {
+		r.t.Fatal(err)
+	}
+	return id
+}
+
+// An app names the addresses that players come back to, for each environment.
+func TestAddresses(t *testing.T) {
+	r := newRealm(t, nil)
+	alice, eve := r.enter("alice"), r.enter("eve")
+	app, theirs := alice.app(alice.team("Team"), "App"), eve.app(eve.team("Other"), "Theirs")
+	add := func(env, uri string) answer {
+		return alice.post(app+"/addresses", "environment", env, "address", uri)
+	}
+	alice.get(app).has(t, 200, "Where players come back to", "<code>http://localhost:3000/callback</code> will do here", "!http://localhost:3000/callback</code>\n      <form")
+	const local, live = "http://localhost:3000/callback", "https://app.example.com/back?a=1&b=2"
+	for range 2 { // twice is once
+		if a := add("test", local); a.to != app+"?done=address-added" {
+			t.Errorf("%d to %s: %s", a.status, a.to, a.body)
+		}
+	}
+	add("production", " "+live+" ")
+	add("production", local).has(t, 422, "must begin with https://", `value="`+local+`"`, `id="address-production-problem"`, "!address-test-problem")
+	add("test", "https://a.example/<b>").has(t, 422, "do not belong in an address", `value="https://a.example/&lt;b&gt;"`, `id="address-test-problem"`)
+	add("staging", live).has(t, 404)
+	alice.get(app).has(t, 200, "<code>"+local+"</code>\n      <form", "<code>https://app.example.com/back?a=1&amp;b=2</code>")
+
+	// The account portal goes by what is there, and by nothing else.
+	apply := func(env, uri string) error {
+		_, err := apiaccess.Apply(t.Context(), r.db, r.clientOf(app, env), uri)
+		return err
+	}
+	for _, c := range []struct {
+		env, uri string
+		want     error
+	}{{"test", local, nil}, {"production", live, nil}, {"production", local, apiaccess.ErrRedirect}, {"test", live, apiaccess.ErrRedirect}} {
+		if err := apply(c.env, c.uri); !errors.Is(err, c.want) {
+			t.Errorf("%s, %s: %v, want %v", c.env, c.uri, err, c.want)
+		}
+	}
+	first := r.addressOf(app)
+	eve.did(theirs + "/addresses/" + first + "/delete") // of their own app, where it is not
+	if err := apply("test", local); err != nil {
+		t.Errorf("somebody deleted the address of another team's app: %v", err)
+	}
+	alice.did(app + "/addresses/" + first + "/delete")
+	alice.did(app + "/addresses/" + first + "/delete")
+	if err := apply("test", local); !errors.Is(err, apiaccess.ErrRedirect) {
+		t.Errorf("a deleted address: %v", err)
+	}
+
+	together(14, func(i int) {
+		if a := add("test", "https://app.example.com/"+strings.Repeat("x", i+1)); a.status != 303 && a.status != 409 {
+			t.Errorf("%d: %s", a.status, a.body)
+		}
+	})
+	if n := r.number(`SELECT COUNT(*) FROM developer_redirect`); n != addressesPerClient+1 {
+		t.Errorf("%d addresses", n)
+	}
+	add("test", "https://app.example.com/more").has(t, 409, "There are 10 addresses already")
+	add("production", "https://app.example.com/more")
+	if n := r.number(`SELECT COUNT(*) FROM portal_audit_log WHERE action = 'developer.address_add'`); n != addressesPerClient+3 {
+		t.Errorf("%d additions on record", n)
+	}
+	if n := r.number(`SELECT COUNT(*) FROM portal_audit_log WHERE action = 'developer.address_delete'`); n != 1 {
+		t.Errorf("%d deletions on record", n)
+	}
+
+	t.Run("where nothing asks a player", func(t *testing.T) {
+		r := newRealm(t, func(c *Config) { c.APIs.PlayerData = APIConfig{} })
+		alice := r.enter("alice")
+		alice.get(alice.app(alice.team("Team"), "App")).has(t, 200, "!come back to")
+	})
+}
+
+// What is a player's own takes an administrator's yes, whatever is asked, and
+// then the player's.
+func TestAPIs_PlayerData(t *testing.T) {
+	r := newRealm(t, nil)
+	alice, root := r.enter("alice"), r.enter("root")
+	r.makeAdmin(root)
+	app := alice.app(alice.team("Team"), "App")
+	alice.did(app+"/addresses", "environment", "production", "address", "https://app.example.com/back")
+	_, card, _ := strings.Cut(alice.get(app).body, ">Player data</a>")
+	card, _, _ = strings.Cut(card, "</section>")
+	for _, want := range []string{"No access", "Ask for access", "what you keep of a player", "each player is asked as well"} {
+		if !strings.Contains(card, want) {
+			t.Errorf("no %q in %s", want, card)
+		}
+	}
+	alice.did(app+"/access", "api", "playerdata", "purpose", "Charts")
+	root.get("/admin").has(t, 200, "Player data, 120 requests a minute", "This is a player's own data", "what the app says of itself")
+	root.get("/admin"+app).has(t, 200, "Player data: no access", "Players come back to</dt><dd>https://app.example.com/back</dd>")
+	root.did("/admin/requests/"+r.requestOf(app), "decision", "approved", "per_minute", "120")
+	alice.get(app).has(t, 200, "None has agreed yet")
+
+	// The access alone opens nothing.
+	secret := alice.secret(app, "production")
+	if _, err := apiaccess.Issue(t.Context(), r.db, r.store.now(), r.clientOf(app, "production"), secret, ""); err == nil {
+		t.Error("a token of the app's own, when all it may see is what players let it")
+	}
+	// Two characters, one of them somebody's who has stopped using it.
+	agree := func(p *person, name, player string, last time.Time) {
+		r.exec(`INSERT INTO account (username, password, public_id) VALUES (?, 'x', ?)`, name, player)
+		r.exec(`INSERT INTO portal_character (account_id, username, game_account_id, created_at) VALUES (?, ?, (SELECT id FROM account WHERE username = ?), ?)`, p.id, name, name, last)
+		r.exec(`INSERT INTO player_consent (client_id, account_id, player_id, scope, granted_at, last_used_at) VALUES (?, ?, ?, 'experience:read', ?, ?)`, r.clientOf(app, "production"), p.id, player, last, last)
+	}
+	agree(alice, "zezima", "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", r.store.now())
+	alice.get(app).has(t, 200, "1 character, whose players agreed")
+	agree(root, "durial321", "0b9e6d1a-52c7-4f0e-8a44-93f3c6b1d2e7", r.store.now())
+	agree(root, "bluerose13x", "7c0e4b52-0d1c-4f7e-9b0a-5d2f1c3e4a68", r.store.now().Add(-apiaccess.ConsentLapses))
+	alice.get(app).has(t, 200, "2 characters, whose players agreed", "!Zezima", "!Durial")
+	root.get("/admin"+app).has(t, 200, "sees 2 characters, whose players agreed", "!Zezima", "!Durial")
 }
 
 func TestAdmin_Apps(t *testing.T) {

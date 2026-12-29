@@ -152,7 +152,7 @@ func ContentSecurityPolicy(portal string) string {
 // were followed from. Token is for software and not for people: where an app
 // exchanges its secret for a token.
 type Links struct {
-	Login, Register, Logout, Dashboard, Settings, TwoFactor, Token string
+	Login, Register, Logout, Dashboard, Settings, TwoFactor, Authorize, Token, Metadata string
 }
 
 // Session is somebody who is logged in.
@@ -202,7 +202,9 @@ func (c *Client) Links(here string) Links {
 		Dashboard: c.public + "/dashboard",
 		Settings:  c.public + "/settings/password",
 		TwoFactor: c.public + "/settings/2fa",
+		Authorize: c.public + "/oidc/authorize",
 		Token:     c.public + "/oidc/token",
+		Metadata:  c.public + "/.well-known/oauth-authorization-server",
 	}
 }
 

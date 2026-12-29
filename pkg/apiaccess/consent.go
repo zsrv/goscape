@@ -531,6 +531,31 @@ func Consents(ctx context.Context, db *gamedb.DB, now time.Time, accountID int64
 	return out, nil
 }
 
+// Agreed is how many characters a client sees something of, by permission.
+func Agreed(ctx context.Context, db *gamedb.DB, now time.Time, clientID string) (map[string]int, error) {
+	rows, err := db.QueryContext(ctx, db.Rebind(`SELECT k.scope, COUNT(*) FROM player_consent k JOIN developer_client c ON c.client_id = k.client_id
+		WHERE k.client_id = ? AND k.last_used_at > ? AND `+inForce+` GROUP BY k.scope`), clientID, now.UTC().Add(-ConsentLapses))
+	if err != nil {
+		return nil, fmt.Errorf("apiaccess: count consents: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var scope string
+		var n int
+		if err := rows.Scan(&scope, &n); err != nil {
+			return nil, fmt.Errorf("apiaccess: count consents: %w", err)
+		}
+		for permission := range strings.FieldsSeq(scope) {
+			out[permission] += n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("apiaccess: count consents: %w", err)
+	}
+	return out, nil
+}
+
 // EndConsent takes back what whoever has the account agreed to, and every
 // token that came of it. It reports whether there was such a consent.
 func EndConsent(ctx context.Context, db *gamedb.DB, accountID, id int64) (bool, error) {
