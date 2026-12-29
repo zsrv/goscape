@@ -21,7 +21,11 @@ type usage struct{ requests, refused int64 }
 // is left when ctx ends. Stop letting requests in before that.
 func (g *Gate) Run(ctx context.Context) {
 	if g.Ending(ctx).IsRetired() {
-		g.log.Info("this version of the API is retired and answers nothing; its module can be switched off", slog.String("version", g.version.String()))
+		says := "this version of the API is retired and answers nothing"
+		if len(g.version.Beside()) == 0 {
+			says += "; its module can be switched off"
+		}
+		g.log.Info(says, slog.String("version", g.version.String()))
 	}
 	tick := time.Tick(writeEvery)
 	for {
@@ -66,11 +70,11 @@ func (g *Gate) write(ctx context.Context) {
 func (g *Gate) writeOne(ctx context.Context, key usageKey, u usage) error {
 	// Nothing is written for an app that was deleted meanwhile. Several
 	// processes may add to one row.
-	_, err := g.db.ExecContext(ctx, g.db.Rebind(`INSERT INTO developer_usage (client_id, permission, day, requests, refused)
-		SELECT client_id, CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS BIGINT), CAST(? AS BIGINT) FROM developer_client WHERE client_id = ?
-		ON CONFLICT (client_id, permission, day) DO UPDATE SET
+	_, err := g.db.ExecContext(ctx, g.db.Rebind(`INSERT INTO developer_usage (client_id, permission, version, day, requests, refused)
+		SELECT client_id, CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS TEXT), CAST(? AS BIGINT), CAST(? AS BIGINT) FROM developer_client WHERE client_id = ?
+		ON CONFLICT (client_id, permission, version, day) DO UPDATE SET
 			requests = developer_usage.requests + excluded.requests, refused = developer_usage.refused + excluded.refused`),
-		g.permission, key.day, u.requests, u.refused, key.clientID)
+		g.permission, g.version.Major, key.day, u.requests, u.refused, key.clientID)
 	if err != nil {
 		return fmt.Errorf("apiaccess: write usage: %w", err)
 	}

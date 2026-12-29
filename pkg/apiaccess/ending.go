@@ -22,7 +22,8 @@ import (
 //
 //  1. It is deprecated, with the day it ends on. Whoever uses it goes on as
 //     before, and is told: with every reply (Announce), in the portal, and by
-//     mail (Warnings, sent by modules/account). Nobody new gets access.
+//     mail (Warnings, sent by modules/account). Nobody new gets access: who
+//     is given it from then on has it to the other versions only.
 //  2. From that day on it answers nothing. For at least QuietFor it can still
 //     be let go on, by moving the day: that is when somebody shows up who
 //     has read none of it. Then it can be retired, which is for good.
@@ -35,10 +36,12 @@ type Version struct {
 	API   string // as the developer portal has it in addresses
 	Name  string // of the API, for people
 	Major int
-	// Permission is what opens it, and today nothing else. When another
-	// version comes that the same one opens, a grant from after this one's
-	// deprecation must not open this one, because nobody new gets access to
-	// what is ending, and retiring this one must not delete the grants.
+	// Permission is what opens it. The versions of an API share one, so an
+	// app that has access to one has it to the next as well, unasked; only
+	// one that is deprecated already is not opened by access that is given
+	// from then on (late). Of what is a player's own (Personal) it is also
+	// what the player has said yes to: a version that shows more of them than
+	// the one before needs a permission of its own, for which they are asked.
 	Permission string
 }
 
@@ -52,6 +55,29 @@ var (
 
 // Versions lists them all.
 func Versions() []Version { return slices.Clone(versions) }
+
+// Pretend has the list include one more version until undo is called. It is
+// for tests of what holds once an API has two. Call it before anything runs
+// that reads the list.
+func Pretend(v Version) (undo func()) {
+	was := versions
+	versions = append(slices.Clone(was), v)
+	return func() { versions = was }
+}
+
+// Beside are the other versions that v's permission opens.
+func (v Version) Beside() []Version {
+	return slices.DeleteFunc(Versions(), func(o Version) bool { return o == v || o.Permission != v.Permission })
+}
+
+// Slug is the version in addresses of the developer portal: that of the first
+// is the API's name alone.
+func (v Version) Slug() string {
+	if v.Major == 1 {
+		return v.API
+	}
+	return v.API + "-v" + strconv.Itoa(v.Major)
+}
 
 // String is the version as people type it to confirm: "hiscores v1".
 func (v Version) String() string { return v.API + " v" + strconv.Itoa(v.Major) }
@@ -136,6 +162,84 @@ func Endings(ctx context.Context, db *gamedb.DB) (map[Version]Ending, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("apiaccess: endings: %w", err)
+	}
+	return out, nil
+}
+
+// Lasting is, of the versions that a permission opens, the one that is there
+// the longest, and how it ends: the zero value while there is one that nobody
+// is ending. It is what access that is given now is good for.
+func Lasting(ctx context.Context, db *gamedb.DB, q Querier, permission string) (last Version, ending Ending, err error) {
+	for _, v := range versions {
+		if v.Permission != permission {
+			continue
+		}
+		e, err := EndingOf(ctx, db, q, v)
+		if err != nil {
+			return Version{}, Ending{}, err
+		}
+		if last.Major == 0 || !e.IsDeprecated() || ending.IsDeprecated() && e.Ends.After(ending.Ends) {
+			last, ending = v, e
+		}
+	}
+	return last, ending, nil
+}
+
+// Opens is whether access that an app was given at that time opens the
+// version, the end of which it is: nobody new gets to use what is ending.
+func (e Ending) Opens(given time.Time) bool { return !e.IsDeprecated() || !given.After(e.Deprecated) }
+
+// late is that Opens is false, of the grant g and the version's row e in
+// api_ending. It is NULL when there is no such row.
+const late = `e.deprecated_at < g.granted_at`
+
+// MovedAfter is after how many days without a request to a version an app
+// that uses another one has moved on.
+const MovedAfter = 7
+
+// movedOn is that the app a has moved on from v, with its parameters: in
+// production another version has answered it lately, and of v it wants
+// nothing, in neither environment. An app that asks for nothing at all has
+// not moved on: it may be one that seldom does.
+func movedOn(v Version, now time.Time) (condition string, args []any) {
+	const asked = `EXISTS (SELECT 1 FROM developer_usage u JOIN developer_client c ON c.client_id = u.client_id
+		WHERE c.app_id = a.id AND u.permission = ? AND u.day > ? AND `
+	since := now.UTC().AddDate(0, 0, -MovedAfter).Format(time.DateOnly)
+	condition = asked + `u.version <> ? AND u.requests > 0 AND c.environment = 'production') AND NOT ` + asked + `u.version = ?)`
+	args = []any{v.Permission, since, v.Major, v.Permission, since, v.Major}
+	if v.API == FeedV1.API {
+		condition += ` AND NOT EXISTS (SELECT 1 FROM developer_webhook h JOIN developer_client c ON c.client_id = h.client_id
+			WHERE c.app_id = a.id AND h.version = ? AND h.state <> 'off')`
+		args = append(args, v.Major)
+	}
+	return "(" + condition + ")", args
+}
+
+// Using lists the apps whose access opens a version, by their public ids, and
+// says of each whether it has moved on to another. account is whose teams'
+// apps are meant, 0 for everybody's.
+func Using(ctx context.Context, db *gamedb.DB, now time.Time, v Version, account int64) (map[string]bool, error) {
+	moved, args := movedOn(v, now)
+	rows, err := db.QueryContext(ctx, db.Rebind(`SELECT a.public_id, `+moved+` FROM developer_grant g JOIN developer_app a ON a.id = g.app_id
+		LEFT JOIN api_ending e ON e.api = ? AND e.version = ?
+		WHERE g.permission = ? AND NOT COALESCE(`+late+`, FALSE)
+			AND (CAST(? AS BIGINT) = 0 OR EXISTS (SELECT 1 FROM developer_member m WHERE m.team_id = a.team_id AND m.account_id = ?))`),
+		append(args, v.API, v.Major, v.Permission, account, account)...)
+	if err != nil {
+		return nil, fmt.Errorf("apiaccess: apps that use %s: %w", v, err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var app string
+		var moved bool
+		if err := rows.Scan(&app, &moved); err != nil {
+			return nil, fmt.Errorf("apiaccess: apps that use %s: %w", v, err)
+		}
+		out[app] = moved
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("apiaccess: apps that use %s: %w", v, err)
 	}
 	return out, nil
 }
@@ -237,7 +341,7 @@ func (e Ending) notice(now time.Time) Notice {
 }
 
 // Warning is what one person is to be told about one version: they lead a
-// team whose apps have access to it.
+// team whose apps have access to it and have not moved on to another.
 type Warning struct {
 	Version   Version
 	Ending    Ending
@@ -273,11 +377,14 @@ func Warnings(ctx context.Context, db *gamedb.DB, now time.Time) ([]Warning, err
 }
 
 func warningsOf(ctx context.Context, db *gamedb.DB, now time.Time, v Version, e Ending) (out []Warning, err error) {
+	moved, args := movedOn(v, now)
 	rows, err := db.QueryContext(ctx, db.Rebind(`SELECT p.id, p.email, a.name, w.notice, w.ends_at
 		FROM developer_grant g JOIN developer_app a ON a.id = g.app_id JOIN developer_member m ON m.team_id = a.team_id AND m.role = 'lead'
 		JOIN portal_account p ON p.id = m.account_id AND p.status = 'active' AND p.email_verified = 1
-		LEFT JOIN api_ending_told w ON w.api = ? AND w.version = ? AND w.account_id = p.id
-		WHERE g.permission = ? ORDER BY p.id, LOWER(a.name), a.id`), v.API, v.Major, v.Permission)
+		JOIN api_ending e ON e.api = ? AND e.version = ?
+		LEFT JOIN api_ending_told w ON w.api = e.api AND w.version = e.version AND w.account_id = p.id
+		WHERE g.permission = ? AND NOT `+late+` AND NOT `+moved+` ORDER BY p.id, LOWER(a.name), a.id`),
+		append([]any{v.API, v.Major, v.Permission}, args...)...)
 	if err != nil {
 		return nil, err
 	}

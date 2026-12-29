@@ -90,10 +90,14 @@ info:
       says what to use instead.
 
     Nothing else changes until that day, except that no more software gets
-    access. From then on every request is answered with `410` and the code
-    `VersionRetired`; asking again does not help. The leads of your team in
-    the portal get a mail about it. All the same, have your software tell you
-    when it sees a `Sunset` header.
+    access to this version. From then on every request is answered with `410`
+    and the code `VersionRetired`; asking again does not help. The leads of
+    your team in the portal get a mail about it, unless your software has
+    moved on already. All the same, have your software tell you when it sees a
+    `Sunset` header.
+
+    Another version beside this one opens with the same access: software that
+    has it here has it there, and need not ask again.
 
     ## Errors
 
@@ -560,8 +564,9 @@ components:
       description: |
         The token is good, and does not open this. `code` says why:
 
-        - `PermissionMissing`: the software was not given `hiscores:read`, or
-          the token was asked for without it.
+        - `PermissionMissing`: the software was not given `hiscores:read`,
+          the token was asked for without it, or the access is from after
+          the end of this version was announced.
         - `WrongEnvironment`: the token is for the test environment and this
           is production, or the reverse.
         - `AppPaused`: an administrator has stopped the software. Its page in
