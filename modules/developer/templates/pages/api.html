@@ -1,10 +1,10 @@
-{{define "title"}}{{.Data.Name}} API{{end}}
+{{define "title"}}{{.Data.Label}} API{{end}}
 {{define "content"}}{{$a := .Data}}
 <p class="crumbs"><a href="/apis">APIs</a></p>
-<div class="head"><h1>{{$a.Name}} API{{if $a.Over}} (Ended){{else if $a.Deprecated}} (Deprecated){{end}}</h1><span class="links"><span class="muted">Version {{$a.Doc.Version}}</span> <a href="#requests">Requests</a> <a href="/apis/{{$a.ID}}/openapi.yaml">OpenAPI document</a></span></div>
+<div class="head"><h1>{{$a.Label}} API{{if $a.Over}} (Ended){{else if $a.Deprecated}} (Deprecated){{end}}</h1><span class="links"><span class="muted">Version {{$a.Doc.Version}}</span> <a href="#requests">Requests</a> <a href="/apis/{{$a.ID}}/openapi.yaml">OpenAPI document</a></span></div>
 <p class="text">{{$a.Summary}}</p>
 {{if $a.Over}}<div class="note bad"><p><strong>Version {{$a.Version.Major}} ended on {{template "date" $a.Ending.Ends}}.</strong> Every request to it is answered with <code>410</code> and the code <code>VersionRetired</code>.</p><p>{{$a.Ending.Instead}}</p></div>
-{{else if $a.Deprecated}}<div class="note bad"><p><strong>Version {{$a.Version.Major}} is deprecated and ends on {{template "date" $a.Ending.Ends}}.</strong> Until then it stays as it is for the apps that have access; no more get it. From 00:00 UTC on that day every request is answered with <code>410</code>.</p><p>{{$a.Ending.Instead}}</p></div>{{end}}
+{{else if $a.Deprecated}}<div class="note bad"><p><strong>Version {{$a.Version.Major}} is deprecated and ends on {{template "date" $a.Ending.Ends}}.</strong> Until then it stays as it is for the apps that have access; {{with $a.Open}}new ones get it to {{.}} only{{else}}no more get it{{end}}. From 00:00 UTC on that day every request is answered with <code>410</code>.</p><p>{{$a.Ending.Instead}}</p></div>{{end}}
 
 {{if not $a.Over}}<h2>Start here</h2>
 <div class="text">
@@ -27,7 +27,7 @@ CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary \
   <li>Send the <code>access_token</code> with your requests. It is good for an hour; the <code>refresh_token</code> gets you the next one.
 <pre><code>curl -H "Authorization: Bearer $TOKEN" \
   "{{$a.TestURL}}{{$a.Try}}"</code></pre></li>
-  <li>For real players, {{if $a.Deprecated}}your app needs access, which no more apps get. If yours has it, add{{else}}ask for access on your app's page. An administrator looks at every request. Then add{{end}} your software's own address there, and use its production credentials with <code>{{$a.URL}}</code>.</li>
+  <li>For real players, {{if $a.Deprecated}}your app needs access{{with $a.Open}} from before this version was deprecated; new apps get it to {{.}} only{{else}}, which no more apps get{{end}}. If yours has it, add{{else}}ask for access on your app's page. An administrator looks at every request. Then add{{end}} your software's own address there, and use its production credentials with <code>{{$a.URL}}</code>.</li>
 </ol>
 {{else}}<ol class="steps">
   <li><a href="/">Register your app</a> and create a secret for its test environment.</li>
@@ -41,7 +41,7 @@ CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary \
   {{with $a.Listen}}Or listen, until you press Ctrl and C:
 <pre><code>curl -N -H "Authorization: Bearer $TOKEN" \
   "{{$a.TestURL}}{{.}}"</code></pre>{{end}}{{if $a.Sends}}Or have it sent to your software: set up a <a href="#webhooks">webhook</a> on your app's page.{{end}}</li>
-  <li>For the game's own data, {{if $a.Deprecated}}your app needs access, which no more apps get. If yours has it, use{{else}}{{if $a.Automatic}}press <em>Get access</em>{{else}}ask for access{{end}} on your app's page, and use{{end}} its production credentials with <code>{{$a.URL}}</code>.</li>
+  <li>For the game's own data, {{if $a.Deprecated}}your app needs access{{with $a.Open}} from before this version was deprecated; new apps get it to {{.}} only{{else}}, which no more apps get{{end}}. If yours has it, use{{else}}{{if $a.Automatic}}press <em>Get access</em>{{else}}ask for access{{end}} on your app's page, and use{{end}} its production credentials with <code>{{$a.URL}}</code>.</li>
 </ol>
 {{end}}
 </div>

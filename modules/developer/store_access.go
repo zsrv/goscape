@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -105,7 +104,7 @@ func (s *store) ask(ctx context.Context, actor int64, appID string, to api, wish
 		}
 		now := s.now().UTC()
 		has, already := grants[to.Permission]
-		if err := s.newOnes(ctx, tx, to.Version, already); err != nil {
+		if err := s.newOnes(ctx, tx, to.Permission, already); err != nil {
 			return err
 		}
 		if !already && to.Automatic {
@@ -195,7 +194,9 @@ func (s *store) withdraw(ctx context.Context, actor int64, appID, id string) err
 // environments.
 type dayUsage struct {
 	Day              string // 2026-12-28
-	API              string // its permission in the store, its name on a page
+	Permission       string
+	Major            int    // the version of the API
+	API              string // its name, on a page
 	Production, Test count
 }
 
@@ -210,19 +211,20 @@ const (
 	keepUsage = 90 * 24 * time.Hour
 )
 
-// usage lists the days, the latest first, on which an app asked an API for
-// anything.
+// usage lists the days, the latest first, on which an app asked a version of
+// an API for anything.
 func (s *store) usage(ctx context.Context, a app) ([]dayUsage, error) {
 	type row struct {
 		day, permission string
+		major           int
 		env             apiaccess.Environment
 		count
 	}
-	rows, err := s.db.QueryContext(ctx, s.db.Rebind(`SELECT u.day, u.permission, c.environment, CAST(SUM(u.requests) AS BIGINT), CAST(SUM(u.refused) AS BIGINT)
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(`SELECT u.day, u.permission, u.version, c.environment, CAST(SUM(u.requests) AS BIGINT), CAST(SUM(u.refused) AS BIGINT)
 		FROM developer_usage u JOIN developer_client c ON c.client_id = u.client_id
-		WHERE c.app_id = ? AND u.day > ? GROUP BY u.day, u.permission, c.environment ORDER BY u.day DESC, u.permission`), a.row, s.daysAgo(usageDays))
+		WHERE c.app_id = ? AND u.day > ? GROUP BY u.day, u.permission, u.version, c.environment ORDER BY u.day DESC, u.permission, u.version`), a.row, s.daysAgo(usageDays))
 	list, err := collect(rows, err, func(r *sql.Rows) (u row, err error) {
-		err = r.Scan(&u.day, &u.permission, &u.env, &u.Requests, &u.Refused)
+		err = r.Scan(&u.day, &u.permission, &u.major, &u.env, &u.Requests, &u.Refused)
 		return u, err
 	})
 	if err != nil {
@@ -230,8 +232,8 @@ func (s *store) usage(ctx context.Context, a app) ([]dayUsage, error) {
 	}
 	var out []dayUsage
 	for _, u := range list {
-		if len(out) == 0 || out[len(out)-1].Day != u.day || out[len(out)-1].API != u.permission {
-			out = append(out, dayUsage{Day: u.day, API: u.permission})
+		if n := len(out); n == 0 || out[n-1].Day != u.day || out[n-1].Permission != u.permission || out[n-1].Major != u.major {
+			out = append(out, dayUsage{Day: u.day, Permission: u.permission, Major: u.major})
 		}
 		if d := &out[len(out)-1]; u.env == apiaccess.Test {
 			d.Test = u.count
@@ -315,14 +317,12 @@ func (s *store) decide(ctx context.Context, actor int64, id string, what decisio
 		details := fmt.Sprintf("request=%s permission=%s", id, permission)
 		if what == approved {
 			// It may have been asked for before the API was deprecated.
-			if i := slices.IndexFunc(apiaccess.Versions(), func(v apiaccess.Version) bool { return v.Permission == permission }); i >= 0 {
-				has, err := s.count(ctx, tx, "access", `SELECT COUNT(*) FROM developer_grant WHERE app_id = ? AND permission = ?`, a.row, permission)
-				if err != nil {
-					return err
-				}
-				if err := s.newOnes(ctx, tx, apiaccess.Versions()[i], has > 0); err != nil {
-					return err
-				}
+			has, err := s.count(ctx, tx, "access", `SELECT COUNT(*) FROM developer_grant WHERE app_id = ? AND permission = ?`, a.row, permission)
+			if err != nil {
+				return err
+			}
+			if err := s.newOnes(ctx, tx, permission, has > 0); err != nil {
+				return err
 			}
 			details += fmt.Sprintf(" per_minute=%d", perMinute)
 			if err := s.give(ctx, tx, a, permission, grant{PerMinute: perMinute, Reviewed: true, Since: s.now()}); err != nil {
