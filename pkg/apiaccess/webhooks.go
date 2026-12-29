@@ -44,6 +44,10 @@ const (
 	// TestWebhookFor is how long a webhook of the test environment stays on.
 	// There is an event every few seconds there, for ever.
 	TestWebhookFor = 24 * time.Hour
+	// WebhookGivesUp is how long deliveries may fail before the webhook is
+	// turned off. The feed keeps events for longer, so there is time to turn
+	// it on again without missing any.
+	WebhookGivesUp = 72 * time.Hour
 	// CheckAgainAfter is the time between two checks of an address, which may
 	// be somebody's who has not asked for them.
 	CheckAgainAfter = 10 * time.Second

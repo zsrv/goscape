@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/parser"
 	yaml "go.yaml.in/yaml/v2"
 
 	"github.com/zsrv/goscape/modules/feed"
@@ -114,7 +115,8 @@ type document struct {
 	Version    string
 	About      template.HTML
 	Operations []operation
-	Codes      []string // of the errors
+	Webhooks   []operation // requests that we make; they have no path
+	Codes      []string    // of the errors
 }
 
 type operation struct {
@@ -125,7 +127,7 @@ type operation struct {
 	Description template.HTML
 	Parameters  []parameter
 	Responses   []response
-	Example     string // the body of a good reply
+	Example     string // the body of a good reply, or of what a webhook gets
 }
 
 type parameter struct {
@@ -153,6 +155,9 @@ func (e *example) UnmarshalYAML(unmarshal func(any) error) error {
 	return unmarshal(&e.json)
 }
 
+// markdown gives headings an id, so that a page can lead to one of them.
+var markdown = goldmark.New(goldmark.WithParserOptions(parser.WithAutoHeadingID()))
+
 // readDocument reads the part of an OpenAPI document that people are shown.
 // The descriptions in it are Markdown.
 func readDocument(raw []byte) (d document, err error) {
@@ -166,19 +171,23 @@ func readDocument(raw []byte) (d document, err error) {
 			Example example `yaml:"example"`
 		} `yaml:"content"`
 	}
+	type operationDoc struct {
+		OperationID string               `yaml:"operationId"`
+		Tags        []string             `yaml:"tags"`
+		Summary     string               `yaml:"summary"`
+		Description string               `yaml:"description"`
+		Parameters  []described          `yaml:"parameters"`
+		RequestBody described            `yaml:"requestBody"`
+		Responses   map[string]described `yaml:"responses"`
+	}
 	var doc struct {
 		Info struct {
 			Version     string `yaml:"version"`
 			Description string `yaml:"description"`
 		} `yaml:"info"`
-		Paths map[string]map[string]struct {
-			OperationID string               `yaml:"operationId"`
-			Tags        []string             `yaml:"tags"`
-			Summary     string               `yaml:"summary"`
-			Description string               `yaml:"description"`
-			Parameters  []described          `yaml:"parameters"`
-			Responses   map[string]described `yaml:"responses"`
-		} `yaml:"paths"`
+		Paths map[string]map[string]operationDoc `yaml:"paths"`
+		// What OpenAPI 3.1 has as webhooks, in a document of 3.0.
+		Webhooks   map[string]map[string]operationDoc `yaml:"x-webhooks"`
 		Components struct {
 			Parameters map[string]described `yaml:"parameters"`
 			Responses  map[string]described `yaml:"responses"`
@@ -198,7 +207,7 @@ func readDocument(raw []byte) (d document, err error) {
 	}
 	md := func(s string) template.HTML {
 		var buf bytes.Buffer
-		if e := goldmark.Convert([]byte(s), &buf); e != nil {
+		if e := markdown.Convert([]byte(s), &buf); e != nil {
 			err = cmp.Or(err, e)
 		}
 		return template.HTML(buf.String())
@@ -206,37 +215,46 @@ func readDocument(raw []byte) (d document, err error) {
 	named := func(ref string) string { return ref[strings.LastIndex(ref, "/")+1:] }
 	d.Version, d.About = doc.Info.Version, md(doc.Info.Description)
 	d.Codes = doc.Components.Schemas.Problem.Properties.Code.Values
+	inJSON := func(of described) string {
+		ex := of.Content["application/json"].Example.json
+		if ex == nil {
+			return ""
+		}
+		var buf bytes.Buffer
+		err = cmp.Or(err, writeJSON(&buf, ex, "\n"))
+		return buf.String()
+	}
+	read := func(path, method string, op operationDoc) operation {
+		o := operation{ID: op.OperationID, Method: strings.ToUpper(method), Path: path, Summary: op.Summary, Description: md(op.Description)}
+		o.Example = inJSON(op.RequestBody)
+		for _, p := range op.Parameters {
+			if p.Ref != "" {
+				p = doc.Components.Parameters[named(p.Ref)]
+			}
+			o.Parameters = append(o.Parameters, parameter{p.Name, p.In, p.Required, md(p.Description)})
+		}
+		for status, r := range op.Responses {
+			if r.Ref != "" {
+				r = doc.Components.Responses[named(r.Ref)]
+			}
+			o.Responses = append(o.Responses, response{status, md(r.Description)})
+			if status == "200" && o.Example == "" {
+				o.Example = cmp.Or(inJSON(r), r.Content["text/event-stream"].Example.text)
+			}
+		}
+		slices.SortFunc(o.Responses, func(a, b response) int { return cmp.Compare(a.Status, b.Status) })
+		return o
+	}
 	for path, methods := range doc.Paths {
 		for method, op := range methods {
-			if slices.Contains(op.Tags, "meta") { // the document itself, which the page links to
-				continue
+			if !slices.Contains(op.Tags, "meta") { // the document itself, which the page links to
+				d.Operations = append(d.Operations, read(path, method, op))
 			}
-			o := operation{ID: op.OperationID, Method: strings.ToUpper(method), Path: path, Summary: op.Summary, Description: md(op.Description)}
-			for _, p := range op.Parameters {
-				if p.Ref != "" {
-					p = doc.Components.Parameters[named(p.Ref)]
-				}
-				o.Parameters = append(o.Parameters, parameter{p.Name, p.In, p.Required, md(p.Description)})
-			}
-			for status, r := range op.Responses {
-				if r.Ref != "" {
-					r = doc.Components.Responses[named(r.Ref)]
-				}
-				o.Responses = append(o.Responses, response{status, md(r.Description)})
-				if status != "200" {
-					continue
-				}
-				o.Example = r.Content["text/event-stream"].Example.text
-				if ex := r.Content["application/json"].Example.json; ex != nil {
-					var buf bytes.Buffer
-					if e := writeJSON(&buf, ex, "\n"); e != nil {
-						return d, e
-					}
-					o.Example = buf.String()
-				}
-			}
-			slices.SortFunc(o.Responses, func(a, b response) int { return cmp.Compare(a.Status, b.Status) })
-			d.Operations = append(d.Operations, o)
+		}
+	}
+	for _, methods := range doc.Webhooks {
+		for method, op := range methods {
+			d.Webhooks = append(d.Webhooks, read("", method, op))
 		}
 	}
 	slices.SortFunc(d.Operations, func(a, b operation) int { return cmp.Compare(a.Path, b.Path) })
