@@ -246,6 +246,8 @@ func TestGainsAreReported(t *testing.T) {
 	}
 	s.runScript(awardScript("[debugproc,maxme]", attack, 5000), p, nil, script.TriggerDebugProc, false, nil, nil)
 	dispatchTeleCheat(t, p, "setstat attack 60")
+	// What is taken away is no gain, and the login service would refuse it.
+	p.recordXP(objtype.PlayerStatWoodcutting, xpCause{script: "x", rate: 1}, func() { p.stats[objtype.PlayerStatWoodcutting] -= 100 })
 	p.accountID = 0
 	s.runScript(awardScript("[oploc1,_rock]", objtype.PlayerStatMining, 5000), p, nil, script.TriggerOpLoc1, true, nil, nil)
 
@@ -263,8 +265,8 @@ func TestGainsAreReported(t *testing.T) {
 		}
 	}
 	// Twice 200 points at the world's rate of 3.
-	if gained != 12000 || total != int64(p.stats[objtype.PlayerStatWoodcutting]) {
-		t.Errorf("gained %d of %d, the player has %d", gained, total, p.stats[objtype.PlayerStatWoodcutting])
+	if gained != 12000 || total != 12000 {
+		t.Errorf("gained %d of %d", gained, total)
 	}
 
 	// Without a login service there is nobody to tell.

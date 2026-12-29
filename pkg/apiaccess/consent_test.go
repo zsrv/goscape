@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -361,6 +363,34 @@ func TestRedeem_Once(t *testing.T) {
 	}
 }
 
+// Of several who come with the same code at the same moment one is first, and
+// as with a code that comes back later, it is left with nothing.
+func TestRedeem_AtOnce(t *testing.T) {
+	w := newPlayers(t)
+	for range 5 {
+		c := w.agree("app-production", 1, playerID(1))
+		var given atomic.Int32
+		var wg sync.WaitGroup
+		for range 6 {
+			wg.Go(func() {
+				switch _, err := w.redeem("app-production", c); {
+				case err == nil:
+					given.Add(1)
+				case !isGrant(err):
+					t.Errorf("neither a token nor a refusal: %v", err)
+				}
+			})
+		}
+		wg.Wait()
+		if given.Load() != 1 {
+			t.Errorf("%d tokens for one code", given.Load())
+		}
+		if n := w.count(`SELECT COUNT(*) FROM player_consent_token`); n != 0 {
+			t.Errorf("%d refresh tokens are still good", n)
+		}
+	}
+}
+
 func TestRefresh_Refuses(t *testing.T) {
 	w := newPlayers(t)
 	w.addApp("second")
@@ -627,5 +657,38 @@ func TestGate_PlayersWords(t *testing.T) {
 	}
 	if _, err := w.gate(0).Admit(t.Context(), "x", Production, welcome); err == nil || strings.Contains(err.Error(), "refresh token") {
 		t.Errorf("unknown at the hiscores: %v", err)
+	}
+	tok := w.connect("app-production", 1, playerID(1))
+	if _, err := w.gate(0).Admit(t.Context(), tok.Raw, Production, welcome); err == nil || !strings.Contains(err.Error(), "The token is a player's") {
+		t.Errorf("a player's at the hiscores: %v", err)
+	}
+}
+
+// An app is told how many characters it sees, and that is those it sees.
+func TestAgreed(t *testing.T) {
+	w := newPlayers(t)
+	agreed := func(client string) int {
+		t.Helper()
+		n, err := Agreed(t.Context(), w.db, w.now, client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n[ExperienceRead]
+	}
+	w.connect("app-production", 2, playerID(4))
+	w.now = w.now.Add(time.Hour)
+	w.connect("app-production", 1, playerID(1))
+	w.connect("app-production", 1, playerID(2))
+	w.connect("app-test", 1, MadeUpPlayers[0].ID)
+	if p, test := agreed("app-production"), agreed("app-test"); p != 3 || test != 1 {
+		t.Errorf("%d and %d in test", p, test)
+	}
+	w.exec(`UPDATE account SET staff_mod_level = 2 WHERE public_id = ?`, playerID(2))
+	if n := agreed("app-production"); n != 2 {
+		t.Errorf("one is staff now: %d", n)
+	}
+	w.now = w.now.Add(ConsentLapses - time.Minute)
+	if n := agreed("app-production"); n != 1 {
+		t.Errorf("one has lapsed: %d", n)
 	}
 }
