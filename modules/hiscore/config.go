@@ -55,6 +55,11 @@ type Config struct {
 	// goes by the address found this way.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 
+	// CORSOrigins are the sites whose scripts may read the replies in a
+	// browser, such as https://example.com; "*" is all of them. Without any,
+	// browsers keep the replies from every other site's scripts.
+	CORSOrigins []string `yaml:"cors_origins"`
+
 	// SharedAppRate is how many requests a minute all registered software
 	// may make together, apart from the apps an administrator has set a
 	// limit for. It bounds what automatic approval can add up to. 0
@@ -128,6 +133,11 @@ func (c *Config) Validate() error {
 	}
 	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return fmt.Errorf("hiscore: %w", err)
+	}
+	for _, o := range c.CORSOrigins {
+		if o != anyOrigin && !isOrigin(o) {
+			return fmt.Errorf(`hiscore: cors_origins entry %q is neither "*" nor an origin as browsers send it, such as https://example.com`, o)
+		}
 	}
 	return nil
 }
