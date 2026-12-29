@@ -354,6 +354,11 @@ func TestGate_Strangers(t *testing.T) {
 	if err := admit(tok, false); err != nil || asked != 5 {
 		t.Errorf("seen before: asked %d times, %v", asked, err)
 	}
+	w.now = w.now.Add(lookAgain)
+	g.write(t.Context())
+	if err := admit(tok, false); err != nil || asked != 5 {
+		t.Errorf("seen before the last tidying up: asked %d times, %v", asked, err)
+	}
 	w.now = w.now.Add(TokenTTL)
 	g.write(t.Context())
 	if len(g.seen) != 0 {
