@@ -370,14 +370,6 @@ same config and cache. Watch for these couplings:
 
 These things behave differently from the version before it, on every revision:
 
-- **The Helm chart turns production mode on** (`goscape.node.production: true`).
-  Until now a chart-installed world gave every player staff level 4. After the
-  upgrade a character has the staff level stored for it, so set your staff's
-  first (`account.staff_mod_level` in the central database). The login rate
-  limits come on with it; if your load balancer hides the players' addresses,
-  read the chart README's upgrade note. Outside the chart nothing changes:
-  `world.node_production` still defaults to `false`, and the server now
-  [warns about it](deployment.md#before-you-let-other-people-in).
 - **Staff characters need two-factor login** on their portal account
   (`account.two_factor.staff_required`). Only with `login.auth_mode: account`;
   see [Staff characters need two-factor login](accounts.md#staff-characters-need-two-factor-login).

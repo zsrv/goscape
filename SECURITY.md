@@ -170,9 +170,6 @@ and see the chart README for what the policy does and does not cover.
   at any time.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
-- **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`
-  request headers. Enable it only behind a gateway that sets them, or callers can
-  mint a fresh rate-limit bucket per request.
 
 ## Scope
 

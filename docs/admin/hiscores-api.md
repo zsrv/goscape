@@ -463,8 +463,8 @@ Every error has the same shape, the "problem details" of
 | 429 | `RateLimited` | Too many requests. Wait as many seconds as `Retry-After` says. |
 | 500 | `InternalError` | The server failed; the log says why. |
 
-An error that a gateway answers with by itself, such as Kong's own rate limit,
-has the shape that gateway gives it.
+An error that a gateway in front answers with by itself has the shape that gateway
+gives it.
 
 ## Caching
 
@@ -549,8 +549,8 @@ keeps the token to itself.
 
 ## Behind a reverse proxy
 
-The API needs nothing special in front of it: any reverse proxy, ingress
-controller or load balancer that speaks HTTP will do, for TLS and the host name.
+The API needs nothing special in front of it: any reverse proxy, gateway
+or load balancer that speaks HTTP will do, for TLS and the host name.
 There is one thing to set. Every request then comes from the proxy, so tell
 goscape which connections are the proxy's, as CIDRs:
 
@@ -572,168 +572,41 @@ the 120 requests a minute that one address has are shared by everybody.
     upgrade. The settings `log_source_ips_header` and `log_source_ips_regex` are
     for the request log alone now.
 
-With the Helm chart, `hiscoreIngress` publishes the API on a host name of its own,
-with whatever ingress controller you have:
+With the Helm chart, a route publishes the API on a host name of its own, and
+`gateway.trustedProxies` tells every module at once where the gateway is:
 
 ```yaml
-hiscoreIngress:
-  enabled: true
-  className: traefik          # your controller's
-  hosts:
-    - host: hiscores.example.com
-      paths:
-        - path: /
-          pathType: Prefix
+gateway:
+  parentRefs: [{name: public, namespace: gateways}]
+  trustedProxies: ["10.42.0.0/16"]     # the network of the gateway's pods
+  routes:
+    hiscore:
+      enabled: true
+      hostnames: [hiscores.example.com]
 
 goscape:
   hiscore:
-    trustedProxies: ["10.42.0.0/16"]   # the controller's pods
     corsOrigins: ["*"]
 ```
 
-## Deploying behind Kong
+See [Publishing the sites and APIs](deployment.md#publishing-the-sites-and-apis).
 
-You need Kong for none of the above. This is for you if you run it already, or
-want its cache or its other plugins in front of the API. `hiscoreGateway` has an
-Ingress of its own, so the chart refuses it together with `hiscoreIngress`.
-
-The Helm chart renders Kong **configuration only** — it deliberately does
-**not** install Kong itself: Kong is a prerequisite, not a dependency of
-the chart. Install the Kong Ingress Controller from its own chart first
-(consult Kong's own documentation for the exact values for your
-cluster/version; a typical install looks like):
-
-```bash
-helm repo add kong https://charts.konghq.com
-helm repo update
-helm install kong kong/ingress -n kong --create-namespace
-```
-
-Once Kong's CRDs (`configuration.konghq.com/v1`) are present in the
-cluster, enable goscape's rendered configuration in `values.yaml`:
-
-```yaml
-hiscoreGateway:
-  createGatewayConfig: true
-  host: hiscores.example.com
-  rateLimit:
-    anonymousPerMinute: 60   # unauthenticated / anonymousConsumer callers
-    consumerPerMinute: 600   # any registered consumer (partners), key-authed
-```
-
-`createGatewayConfig: true` without the CRDs installed, or without
-`hiscoreGateway.host` set, fails the Helm render with an explicit `fail`,
-rather than deploying half-wired routing. See
-[Kubernetes with the Helm chart](deployment.md#4-kubernetes-with-the-helm-chart)
-for the rest of the chart's deployment modes.
-
-The routes cover `/v1` and `/test/v1`.
-
-Set `goscape.hiscore.trustedProxies` to the network of Kong's pods with it, as for
-[any proxy](#behind-a-reverse-proxy). Leave `goscape.hiscore.corsOrigins` empty:
-Kong's own `cors` plugin answers browsers here
-(`hiscoreGateway.corsOrigins`).
-
-### Together with the developer portal
-
-Kong's consumers and the developer portal are two ways to do the same thing. With
-the portal, people get their credentials themselves, and you need no consumers in
-Kong. Three things to know when both are in place:
-
-- **An app is an anonymous caller to Kong**, since it shows its token to goscape.
-  Raise `hiscoreGateway.rateLimit.anonymousPerMinute` above the limit your apps
-  have, or Kong stops them first. Callers without a token are still held to
-  `hiscore.backstop_rate` by goscape.
-- **A reply from Kong's cache never reaches goscape.** It is not counted in the
-  app's usage or towards its limit, and it is given out whatever the token. The
-  data is public, so nothing is lost but the count.
-- Kong's `key-auth` uses the header `apikey` and leaves `Authorization` alone.
-  Another plugin for logging callers in may not: see the warning under
-  [Tokens](#tokens).
-
-### Worked example: onboarding a third-party consumer
-
-1. Create the credential as a Secret — key material never lives in
-   `values.yaml`:
-
-   ```bash
-   kubectl create secret generic hiscore-partner-a-key \
-     --from-literal=kongCredType=key-auth \
-     --from-literal=key="$(openssl rand -hex 32)"
-   ```
-
-2. Register the consumer in `values.yaml`:
-
-   ```yaml
-   hiscoreGateway:
-     consumers:
-       - username: partner-a
-         credentialSecret: hiscore-partner-a-key
-   ```
-
-3. `helm upgrade` to apply, then call the API with the issued key. The
-   request is now keyed by Kong consumer (`consumerPerMinute`, 600/min
-   above) instead of the anonymous per-IP tier (`anonymousPerMinute`,
-   60/min):
-
-   ```bash
-   curl -H 'apikey: <the key generated in step 1>' \
-     https://hiscores.example.com/v1/players/Zezima
-   ```
-
-### DB-less Kong
-
-A Kong instance running in **DB-less mode** is not configured by these
-Kubernetes CRDs at all — DB-less Kong reads its entire configuration from
-a declarative file, typically managed with
-[decK](https://docs.konghq.com/deck/). The chart's rendered objects
-translate directly: each plugin resource becomes a `plugins:` entry, each
-consumer resource (plus its credential Secret) becomes a `consumers:`
-entry with a `keyauth_credentials:` block, and the ingress resource
-becomes a `services:`/`routes:` pair. `helm template` the chart to get the
-rendered YAML, then hand-translate it into your decK config — the CRDs
-themselves are inert against a DB-less Kong.
+You need no API gateway, meaning one that knows the callers and counts their
+requests: goscape does that itself, with the [tokens](#tokens) of the
+[developer portal](developer-portal.md) and a limit for each app. A gateway that has
+limits, a cache or a login of its own can stand in front all the same. Set its
+limits above those your apps have, or it stops them first; what it answers from its
+cache is not in an app's usage; and see that it leaves the `Authorization` header
+alone.
 
 ## Security posture
 
 The module is **anonymous-safe**: every one of the three endpoints serves
 data that is, by design, public (or nothing, once the visibility filter
 hides an account). A token opens nothing that is closed without one; it
-selects the limit a request counts towards. Nothing in this module is ever authorized by
-gateway-supplied headers. `X-Consumer-Username` / `X-Anonymous-Consumer`
-(read only when `hiscore.trust_gateway_headers: true`) select **a log line
-and a rate-limit bucket** — never a permission, never a data scope. The
-consumer name, whether the caller was anonymous, and its resolved client
-IP are attached to the two diagnostically useful log lines: the
-rate-limit rejection and the internal-error path. There is deliberately
-no per-request access log at `info` level — the request already gets a
-line from the shared HTTP server layer, and this endpoint is meant to be
-cacheable and high-volume.
-
-Two caveats surfaced during review, both about the rate limiter rather
-than data exposure:
-
-!!! warning "`trust_gateway_headers` without a real gateway in front"
-    If this is enabled but the module is directly reachable (no Kong, or a
-    misconfigured one, actually setting these headers), any caller can set
-    its own `X-Consumer-Username` on each request and mint a fresh
-    rate-limit bucket every time — silently defeating the in-process
-    backstop limiter. No data or access is put at risk (nothing is
-    authorized by the header), but the limiter simply stops limiting, with
-    no error or signal that it happened. **Leave `trust_gateway_headers`
-    false unless a gateway genuinely fronts this module** and strips/sets
-    those headers itself.
-
-!!! warning "`limit_by: ip` depends on Kong's own client-IP resolution"
-    The anonymous per-IP rate tier (`hiscoreGateway.rateLimit.anonymousPerMinute`,
-    wired to Kong's `rate-limiting` plugin with `limit_by: ip`) only gives
-    each real caller its own bucket if Kong itself is configured to trust
-    the correct upstream hop for the client IP — Kong's own
-    `real_ip_header` / `trusted_ips` settings, which are nginx-level Kong
-    configuration the chart does not and cannot set, since it only renders
-    Kong CRDs, not Kong's proxy configuration. Deployed behind another
-    load balancer or CDN without that configured correctly, Kong may see
-    every anonymous caller as the same upstream address, collapsing them
-    onto one shared bucket. **This is a different setting from goscape's
-    own `trust_gateway_headers` above — fixing one does not fix the
-    other.**
+selects the limit a request counts towards, and nothing else in a request does. The
+app's id, or the caller's address, is in the two log lines that are of use when
+something is wrong: a request over the limit, and an internal error. There is
+deliberately no access log of its own at `info` level: the shared HTTP server layer
+has a line for each request already, and this API is meant to be cached and read a
+lot.

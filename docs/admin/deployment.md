@@ -312,16 +312,16 @@ operators:
   portal's secrets come from one Secret named by `goscape.account.existingSecret`,
   read for the optional keys `admin-token`, `smtp-password` and
   `discord-client-secret`; a key you do not create simply leaves that feature off.
-  `accountIngress` publishes the portal on its own hostname, which must match
-  `publicUrl`, since that URL is the base of every emailed link and the OAuth
-  redirect. Switching game login over to portal passwords is a separate flag,
+  Its [route](#publishing-the-sites-and-apis) is on the host name of `publicUrl`,
+  since that URL is the base of every emailed link and the OAuth redirect. Switching
+  game login over to portal passwords is a separate flag,
   `goscape.account.gameLogin` — a change to how every player authenticates, so the
   chart never implies it from the portal being on. Letting a forum or a wiki log
   people in with the same account is `goscape.account.oidc`, with a Secret of its
   own; see [Logging in to other software](single-sign-on.md).
 - **The game's website is opt-in too.** Set `goscape.website.enabled=true` with
   `goscape.website.publicUrl` on a `SingleBinary` or `Management` release;
-  `websiteIngress` publishes it on its own host name. With the portal in the same
+  it has a host name of its own. With the portal in the same
   release the two share the login, and the chart then asks for
   `goscape.account.cookieDomain`, the domain both host names are under. News
   items go in `goscape.website.news` (file name to Markdown) or in a ConfigMap of
@@ -329,31 +329,22 @@ operators:
   not restart the pod. See [The game's website](website.md).
 - **So is the developer portal.** Set `goscape.developer.enabled=true` with
   `goscape.developer.publicUrl` on a release that runs the account portal, which
-  it needs, and `goscape.account.cookieDomain` as for the website;
-  `developerIngress` publishes it on its own host name.
+  it needs, and `goscape.account.cookieDomain` as for the website.
   `goscape.developer.apis.hiscores.url` offers the hiscores API there. See
   [The developer portal](developer-portal.md).
 - **So is the event feed.** Set `goscape.feed.enabled=true` on a release that runs
-  the developer portal, and `goscape.developer.apis.feed.url` to offer it there;
-  `feedIngress` publishes it on its own host name.
+  the developer portal, and `goscape.developer.apis.feed.url` to offer it there.
   `goscape.feed.webhooks=true` sends it to other people's servers, too, for which
   the pod needs [a way to the internet](event-feed.md#where-requests-go). The
-  chart's NetworkPolicy does not restrict that. A controller with a limit on
-  how long an answer may take needs it off for that host. See
-  [The event feed](event-feed.md#behind-a-reverse-proxy).
+  chart's NetworkPolicy does not restrict that. See [The event feed](event-feed.md).
 - **So is the player data API.** Set `goscape.playerdata.enabled=true` on a release
   that runs the developer portal, and `goscape.developer.apis.playerdata.url` to
-  offer it there; `playerdataIngress` publishes it on its own host name. From then
+  offer it there. From then
   on every player's history is kept: see
   [Player data](player-data.md#what-is-kept-and-about-whom).
-- **The hiscores API runs in every `SingleBinary` and `Management` release**, and
-  `hiscoreIngress` publishes it on its own host name. See
-  [Behind a reverse proxy](hiscores-api.md#behind-a-reverse-proxy).
-- **Tell each module which proxy is in front of it.** Behind an Ingress every
-  request comes from the ingress controller, and the limits for each address would
-  be one for everybody. Give the network of the controller's pods to
-  `goscape.<module>.trustedProxies` of each that you publish: `account`,
-  `website`, `developer`, `hiscore`, `feed`, `playerdata`.
+- **The hiscores API runs in every `SingleBinary` and `Management` release**.
+  Its route takes the host name of `goscape.developer.apis.hiscores.url`, or the one
+  you give it. See [Hiscores API](hiscores-api.md).
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with
@@ -397,6 +388,63 @@ graph LR
 *Figure 4: the Helm chart's Management-plus-World topology in one namespace; the
 stateful Management release is dialed by scalable, stateless World replicas.*
 
+### Publishing the sites and APIs
+
+What browsers and other people's software reach goes through a **Gateway**, an object
+of the [Kubernetes Gateway API](https://gateway-api.sigs.k8s.io/). The cluster brings
+it: it is where TLS ends, and all of the cluster shares it. The chart brings a route
+to it for each site and API that you switch on.
+
+You need three things in the cluster: the Gateway API's own objects (version 1.2 or
+newer, the standard channel), software that serves them, and a Gateway that takes
+routes from goscape's namespace. The routes are plain ones that any such software
+has; we have tried them with Traefik, whose `kubernetesGateway` provider you have to
+switch on, and with Envoy Gateway. The chart's README has a Gateway to start from.
+
+```yaml
+gateway:
+  parentRefs:
+    - name: public
+      namespace: gateways
+      sectionName: https
+  trustedProxies: ["10.42.0.0/16"]    # the network of the gateway's pods
+  routes:
+    ondemand:                         # the client's page, and playing in a browser
+      enabled: true
+      hostnames: [play.example.com]
+    account:
+      enabled: true                   # on the host name of goscape.account.publicUrl
+    website:
+      enabled: true
+    hiscore:
+      enabled: true                   # goscape.developer.apis.hiscores.url
+```
+
+`developer`, `feed` and `playerdata` are the others. A route is on the host name of
+the address that the module has already; `hostnames` is for another one, and for
+those that have none.
+
+!!! warning "Set `gateway.trustedProxies`"
+    Every request comes from the gateway, so without this all visitors have one
+    address: they share the limits meant for one, and an address ban is for
+    everybody who plays in a browser. The gateway has to see the visitors' addresses
+    itself for it to work: give its own Service `externalTrafficPolicy: Local`, or
+    whatever your load balancer has for that. The Settings page of the account
+    portal lists your logins with their addresses: look there whether yours is
+    right.
+
+**The game's own port has to stay off the gateway.** It is not HTTP, and the server
+goes by each player's address, for address bans, login limits and the places people
+log in from. `gameService.enabled=true` adds a LoadBalancer Service for that port
+alone, which keeps the addresses. Do not make the release's other Service a
+LoadBalancer: it has all the ports, without TLS.
+
+In a cluster with an ingress controller and no Gateway, write an Ingress of your own
+to the release's Service, for example in `extraManifests`, and set
+`gateway.trustedProxies` to the network of the controller's pods. If the controller
+limits how long an answer may take, switch that off for the
+[event feed](event-feed.md#behind-a-reverse-proxy).
+
 ## 5. Container images
 
 The Makefile's `images` target builds two images with `make images`:
@@ -406,8 +454,9 @@ The Makefile's `images` target builds two images with `make images`:
   distroless final image containing the `goscape` server at `/usr/bin/goscape`
   (the entrypoint), the `goscape-cli` tool at `/usr/bin/goscape-cli`, and the
   **packed cache baked in at `/usr/share/goscape/pack`** — the path the Helm chart
-  expects. The pack step reads source content from `data/src` in the build context,
-  so that content must be present when you build.
+  expects — with the chat filter's word lists beside it. The pack step reads source
+  content from `data/src` in the build context, so that content must be present when
+  you build.
 - **`goscape-cli`** (from `cmd/goscape-cli/Dockerfile`) — a slim, tooling-only image
   whose entrypoint is the `goscape-cli` offline tool (cache pack/unpack, RuneScript
   compile, RSA key generation, and the other subcommands). Use it when you want the

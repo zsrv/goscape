@@ -450,7 +450,7 @@ within an hour, on the disk it keeps them on.
 ## Behind a reverse proxy
 
 Every limit on this page that speaks of an address or a network needs the real
-one. Behind a reverse proxy or an Ingress, list the proxy in
+one. Behind a reverse proxy or a gateway, list the proxy in
 `account.trusted_proxies`; otherwise every visitor shares the proxy's address,
 the per-address limits become one bucket for the whole site, and every visitor
 looks like one network to the guessing limit.

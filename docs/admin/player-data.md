@@ -169,6 +169,6 @@ With telemetry on, `goscape.api.requests` counts the requests under the name
 ## On Kubernetes
 
 `goscape.playerdata.enabled=true` and `goscape.developer.apis.playerdata.url`, on a
-release that runs the developer portal. `playerdataIngress` publishes it on a host
-name of its own. See the bullet in
+release that runs the developer portal. `gateway.routes.playerdata` publishes
+it on the host name of that address. See the bullet in
 [Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

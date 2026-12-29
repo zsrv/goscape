@@ -255,9 +255,7 @@ needs [`account.smtp`](accounts.md), without which they are only written to its
 log. Members who are not leads see it on the portal's front page.
 
 **Whoever uses the hiscores without a token is not known**, and gets no mail. They
-have the headers and, in the end, the `410`. The same goes for software that comes
-through [Kong's own consumers](hiscores-api.md#deploying-behind-kong): tell those
-people yourself.
+have the headers and, in the end, the `410`.
 
 ## Limits
 

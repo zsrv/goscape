@@ -85,7 +85,7 @@ nginx does by default. Two things to look at:
   (`X-Accel-Buffering: no`). Switch buffering and compression off for this host in
   other proxies.
 - **Do not limit how long an answer may take.** Envoy's route `timeout`, for
-  example, has to be `0s` here.
+  example, has to be `0s` here. The Helm chart's route says so.
 
 Name the proxy in `feed.trusted_proxies`, as for
 [the hiscores API](hiscores-api.md#behind-a-reverse-proxy): `feed.backstop_rate`
@@ -258,6 +258,6 @@ how many deliveries to webhooks arrived or failed: see
 ## On Kubernetes
 
 `goscape.feed.enabled=true` and `goscape.developer.apis.feed.url`, on a release
-that runs the developer portal. `feedIngress` publishes it on a host name of its
-own, and `goscape.feed.webhooks=true` sends to webhooks. See the bullet in
+that runs the developer portal. `gateway.routes.feed` publishes it on the host name
+of that address, and `goscape.feed.webhooks=true` sends to webhooks. See the bullet in
 [Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

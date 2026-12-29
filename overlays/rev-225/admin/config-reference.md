@@ -810,8 +810,7 @@ account:
 #           Anybody can ask it, up to backstop_rate. Software that people
 #           have registered in the developer portal sends a token of the
 #           account portal's and has a limit of its own. Under /test it serves
-#           the same API with made-up players, for trying software out. An API
-#           gateway (Kong) can stand in front of it and needs not.
+#           the same API with made-up players, for trying software out.
 # ----------------------------------------------------------------------------
 hiscore:
   # CLI: --hiscore.enable (default: false)
@@ -830,17 +829,7 @@ hiscore:
   # and is the intended mechanism for bulk reads.
   # CLI: --hiscore.leaderboard-max-rank (default: 500000)
   leaderboard_max_rank: 500000
-  # Read gateway-supplied X-Consumer-* headers for logging. Nothing is
-  # ever authorized by them; leave false unless a gateway fronts this.
-  # Enabling this WITHOUT a real gateway in front lets any caller set its
-  # own X-Consumer-Username to mint a fresh rate-limit bucket per request,
-  # silently defeating the backstop_rate below (no data/access is at risk
-  # since nothing is authorized by the header — the limiter just stops
-  # limiting, with no signal that it happened).
-  # CLI: --hiscore.trust-gateway-headers (default: false)
-  trust_gateway_headers: false
-  # Requests/minute from one address (or one gateway consumer) without a
-  # token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
+  # Requests/minute from one address without a token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
   # the caller's address taken from X-Forwarded-For. Empty means the
