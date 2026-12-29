@@ -217,6 +217,23 @@ func (s Doc) Validate(t TB, where string, schema map[string]any, v any) {
 		if hi, ok := schema["maximum"].(int); ok && n > int64(hi) {
 			t.Errorf("%s: %d is above the schema's maximum %d", where, n, hi)
 		}
+	case "number":
+		num, ok := v.(json.Number)
+		if !ok {
+			t.Errorf("%s: %T, want a number", where, v)
+			return
+		}
+		n, err := num.Float64()
+		if err != nil {
+			t.Errorf("%s: %s is not a number", where, num)
+			return
+		}
+		if lo, ok := schema["minimum"].(int); ok && n < float64(lo) {
+			t.Errorf("%s: %v is below the schema's minimum %d", where, n, lo)
+		}
+		if hi, ok := schema["maximum"].(int); ok && n > float64(hi) {
+			t.Errorf("%s: %v is above the schema's maximum %d", where, n, hi)
+		}
 	case "boolean":
 		if _, ok := v.(bool); !ok {
 			t.Errorf("%s: %T, want a boolean", where, v)
