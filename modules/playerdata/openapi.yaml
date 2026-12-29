@@ -114,10 +114,16 @@ info:
       says what to use instead.
 
     Nothing else changes until that day, except that no more software gets
-    access. From then on every request is answered with `410` and the code
-    `VersionRetired`; asking again does not help. The leads of your team in
-    the portal get a mail about it. All the same, have your software tell you
-    when it sees a `Sunset` header.
+    access to this version. From then on every request is answered with `410`
+    and the code `VersionRetired`; asking again does not help. The leads of
+    your team in the portal get a mail about it, unless your software has
+    moved on already. All the same, have your software tell you when it sees a
+    `Sunset` header.
+
+    Another version beside this one opens with the same access: software that
+    has it here has it there, and need not ask again. What players agreed to
+    is good there as well. A version that shows more of a player takes a
+    permission of its own, and their consent to it.
 
     ## Errors
 
@@ -443,7 +449,8 @@ components:
         - `ConsentMissing`: the token is your software's own, got with
           `client_credentials`. This needs one that a player agreed to.
         - `PermissionMissing`: an administrator has taken `experience:read`
-          back.
+          back, or the access is from after the end of this version was
+          announced.
         - `WrongEnvironment`: the token is for the test environment and this
           is production, or the reverse.
         - `AppPaused`: an administrator has stopped the software. Its page in
