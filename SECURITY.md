@@ -162,6 +162,21 @@ in `Management` mode; see the chart README for what each does and does not cover
   character out of it (Settings in the account portal). Staff and banned
   characters are left out always. It never says that a character is left out,
   nor which characters belong to one person.
+- **`feed.webhooks.enable` lets other people choose where this server sends
+  requests.** That is why it is off by default. It connects over HTTPS only, to
+  port 443 or one from 1024 on, and looks at the address right before it
+  connects: it has to be on the public internet and not this machine's own, so a
+  name that leads into your network is refused, also if it did not when it was
+  set up. Redirects are not followed, no proxy is used, and what the other side
+  answers is not shown to anybody. Nothing is sent to an address before it has
+  answered a challenge with the webhook's secret. `feed.webhooks.allow_networks`
+  takes networks out of this check; whoever can log in to the developer portal
+  can then have requests made to them. If the machine is in a network whose
+  other hosts have public addresses, keep it from them with a firewall.
+- **The secrets of webhooks are in the database as they are**, not as hashes:
+  signing takes the secret itself. Whoever reads them can pass for this server
+  to the software of the teams, and can do nothing here. Teams can replace theirs
+  at any time.
 - **`ondemand.debug_status_enabled`** exposes tick and player-count information
   when enabled. It defaults to off; leave it off on a public server.
 - **`hiscore.trust_gateway_headers`** makes the module believe `X-Consumer-*`
