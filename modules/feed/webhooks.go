@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"net/netip"
 	"strconv"
@@ -87,6 +88,7 @@ type sender struct {
 	log    *slog.Logger
 	me     string
 	count  metric.Int64Counter // nil when nothing is measured
+	due    func(ctx context.Context, db *gamedb.DB, now time.Time) ([]apiaccess.Webhook, error)
 
 	// Of run alone.
 	sends time.Time // until when nobody else does
@@ -109,7 +111,7 @@ type passed struct {
 
 func newSender(cfg Config, db *gamedb.DB, apis []*api, to client, log *slog.Logger) (*sender, error) {
 	s := &sender{
-		db: db, hubs: map[apiaccess.Environment]*hub{}, client: to, log: log, me: uuid.New().String(),
+		db: db, hubs: map[apiaccess.Environment]*hub{}, client: to, log: log, me: uuid.New().String(), due: apiaccess.Webhooks,
 		busy: map[string]bool{}, teams: map[string]int{}, passed: map[string]passed{},
 	}
 	for _, a := range apis {
@@ -173,7 +175,11 @@ func (s *sender) leave(ctx context.Context) {
 // look begins whatever is due.
 func (s *sender) look(ctx context.Context) {
 	now := time.Now()
-	due, err := apiaccess.Webhooks(ctx, s.db, now)
+	// First what is under way: a delivery that ends while the database is
+	// being read has moved its webhook on from what was read of it, which
+	// would send the same events again.
+	busy := s.underWay()
+	due, err := s.due(ctx, s.db, now)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Error("the webhooks cannot be read; trying again in a second", slog.Any("err", err))
@@ -181,6 +187,9 @@ func (s *sender) look(ctx context.Context) {
 		return
 	}
 	for _, w := range due {
+		if busy[w.ID] {
+			continue // until the next time, in a second
+		}
 		hub := s.hubs[w.Environment]
 		if w.State == apiaccess.WebhookOn && w.Environment == apiaccess.Test && now.Sub(w.OnSince) >= apiaccess.TestWebhookFor {
 			s.off(ctx, w, apiaccess.OffDay)
@@ -201,6 +210,12 @@ func (s *sender) look(ctx context.Context) {
 			s.deliver(ctx, w, hub.src)
 		})
 	}
+}
+
+func (s *sender) underWay() map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.busy)
 }
 
 // begin is whether there is room to send to w now, and takes it.
