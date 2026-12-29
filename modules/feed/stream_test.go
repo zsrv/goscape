@@ -52,6 +52,13 @@ func newLive(t *testing.T, edit func(*Config)) *live {
 	return l
 }
 
+// look waits until the hub has looked at the feed again, and is done with it:
+// the test and the hub wake at the same moment, in no order.
+func (l *live) look() {
+	time.Sleep(pollEvery)
+	synctest.Wait()
+}
+
 // message is one of a stream, as a library reads it.
 type message struct{ id, event, data string }
 
@@ -180,7 +187,7 @@ func TestStream(t *testing.T) {
 		l := newLive(t, nil)
 		tok := l.tokens[apiaccess.Production]
 		l.up(1, 20)
-		time.Sleep(pollEvery)
+		l.look()
 		s := l.listen("/v1/events/stream", tok, "")
 		h := s.header
 		if s.status != 200 || h.Get("Content-Type") != "text/event-stream" || h.Get("Cache-Control") != "no-store" || h.Get("X-Accel-Buffering") != "no" {
@@ -192,7 +199,7 @@ func TestStream(t *testing.T) {
 		}
 		l.up(1, 21)
 		l.up(2, 22)
-		time.Sleep(pollEvery)
+		l.look()
 		s.want("Zezima=21 Durial321=22 ")
 		if s.place().id != "3" {
 			t.Errorf("id %q", s.place().id)
@@ -200,7 +207,7 @@ func TestStream(t *testing.T) {
 		// Longer than the server lets an ordinary request take.
 		time.Sleep(10 * time.Minute)
 		l.up(1, 23)
-		time.Sleep(pollEvery)
+		l.look()
 		s.want("Zezima=23 ")
 		if n := s.place().beats; n < 39 || n > 42 {
 			t.Errorf("%d signs of life in ten minutes", n)
@@ -215,7 +222,7 @@ func TestStream_GoesOn(t *testing.T) {
 		for i := range 4 {
 			l.up(int64(i%2+1), 20+i)
 		}
-		time.Sleep(pollEvery)
+		l.look()
 		for name, c := range map[string]struct{ target, id, want string }{
 			"the header":               {"", "2", "Zezima=22 Durial321=23 "},
 			"the address":              {"?cursor=1", "", "Durial321=21 Zezima=22 Durial321=23 "},
@@ -254,12 +261,12 @@ func TestStream_SomeOnly(t *testing.T) {
 		s.want("")
 		l.up(1, 20)
 		l.up(2, 21)
-		time.Sleep(pollEvery)
+		l.look()
 		s.want("Durial321=21 ")
 		for i := range 5 {
 			l.up(1, 22+i)
 		}
-		time.Sleep(pollEvery)
+		l.look()
 		s.want("")
 		if at := s.place().id; at != "2" {
 			t.Errorf("at %s before the next sign of life", at)
@@ -281,7 +288,7 @@ func TestStream_MuchAtOnce(t *testing.T) {
 		for range hubPage + 10 {
 			l.up(1, 20)
 		}
-		time.Sleep(pollEvery)
+		l.look()
 		if n := len(strings.Fields(s.told())); n != hubPage+10 {
 			t.Errorf("%d events, want %d", n, hubPage+10)
 		}
@@ -297,7 +304,7 @@ func TestStream_NothingIsMissedOrTwice(t *testing.T) {
 		for i := range 2*maxLimit + 10 {
 			l.up(1, 20+i%70)
 		}
-		time.Sleep(pollEvery)
+		l.look()
 		slow := &between{source: a.src, at: 2, do: func() {
 			for i := range 5 {
 				l.up(2, 30+i)
@@ -534,7 +541,7 @@ func TestStream_DatabaseAway(t *testing.T) {
 		l.exec(`ALTER TABLE away RENAME TO feed_state`)
 		l.exec(`ALTER TABLE away_too RENAME TO developer_token`)
 		l.up(1, 20)
-		time.Sleep(pollEvery)
+		l.look()
 		s.want("Zezima=20 ")
 		if a.hub.failed {
 			t.Error("the hub does not know that it works again")
@@ -542,7 +549,7 @@ func TestStream_DatabaseAway(t *testing.T) {
 
 		// One that comes back shorter than it was is another one.
 		l.exec(`UPDATE feed_state SET last_seq = 0`)
-		time.Sleep(pollEvery)
+		l.look()
 		s.want(".")
 		s = l.listen("/v1/events/stream", l.tokens[apiaccess.Production], "")
 		s.want("")
@@ -560,7 +567,7 @@ func TestStream_CatchingUpFails(t *testing.T) {
 		for i := range maxLimit + 10 {
 			l.up(1, 20+i%70)
 		}
-		time.Sleep(pollEvery)
+		l.look()
 		a := l.apis[apiaccess.Production]
 		a.src = &between{source: a.src, at: 2, do: func() {}, err: errors.New("away")}
 		s := l.listen("/v1/events/stream?cursor=0", l.tokens[apiaccess.Production], "")

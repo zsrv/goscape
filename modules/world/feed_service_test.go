@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	"github.com/zsrv/goscape/pkg/cache"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
@@ -29,6 +30,11 @@ func (s *feedLoginServer) ReportFeedEvents(_ context.Context, req *loginpb.Repor
 // A world that runs as the app runs it takes what is reported in it to the
 // login service, and what is left when it stops as well.
 func TestWorldService_SendsWhatIsReported(t *testing.T) {
+	// A world that starts notes what its cache is like for the whole process.
+	crcs := cache.CRC()
+	t.Cleanup(func() { cache.SetCRCForTest(crcs) })
+	t.Cleanup(cache.ResetPreloadForTest)
+
 	lis := bufconn.Listen(64 * 1024)
 	login := &feedLoginServer{got: make(chan *loginpb.ReportFeedEventsRequest, 10)}
 	srv := grpc.NewServer()
