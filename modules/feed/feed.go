@@ -5,7 +5,8 @@
 // pkg/feed's, which the login services write with, and which app may read it
 // is pkg/apiaccess's. Its contract is openapi.yaml. There is a list, for
 // software that asks now and then, and a stream (stream.go), for software
-// that wants to know at once; both say where to go on from.
+// that wants to know at once; both say where to go on from. For software that
+// would rather be told, there are webhooks (webhooks.go).
 package feed
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	events "github.com/zsrv/goscape/pkg/feed"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/webhook"
 )
 
 // saysServingEvery is how often the module notes that there is a feed. The
@@ -36,9 +38,10 @@ type Feed struct {
 	log   *slog.Logger
 	serv  *server.Server
 
-	db   *gamedb.DB
-	apis []*api
-	gate *apiaccess.Gate
+	db     *gamedb.DB
+	apis   []*api
+	gate   *apiaccess.Gate
+	sender *sender // nil without webhooks
 }
 
 // New validates the config and prepares the module. It does not open the
@@ -81,6 +84,15 @@ func (f *Feed) prepare(ctx context.Context, db *gamedb.DB) error {
 			return err
 		}
 	}
+	if f.cfg.Webhooks.Enable {
+		allow, err := f.cfg.Webhooks.allowed()
+		if err != nil {
+			return err
+		}
+		if f.sender, err = newSender(f.cfg, db, apis, webhook.NewClient(allow, nil), f.log); err != nil {
+			return fmt.Errorf("metrics: %w", err)
+		}
+	}
 	for _, a := range apis {
 		a.register(f.serv.HTTP)
 		// A stream does not end by itself, and the server waits for every
@@ -98,6 +110,9 @@ func (f *Feed) running(ctx context.Context) error {
 	}
 	wg.Go(func() { f.gate.Run(ctx) })
 	wg.Go(func() { f.saysServing(ctx) })
+	if f.sender != nil {
+		wg.Go(func() { f.sender.run(ctx) })
+	}
 	wg.Wait()
 	return nil
 }
