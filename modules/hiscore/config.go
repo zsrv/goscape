@@ -26,7 +26,7 @@ type Config struct {
 	Profile string `yaml:"profile"`
 
 	// CacheMaxAge drives Cache-Control: public, max-age=N. Responses are
-	// also ETag'd; this is what makes an edge cache (Kong proxy-cache)
+	// also ETag'd; this is what makes a cache in front of the module
 	// effective and is the largest single lever on database load.
 	CacheMaxAge time.Duration `yaml:"cache_max_age"`
 
@@ -38,12 +38,6 @@ type Config struct {
 	// hiscores display — not a safety valve; cursor paging is the
 	// mechanism for cheap deep reads.
 	LeaderboardMaxRank int `yaml:"leaderboard_max_rank"`
-
-	// TrustGatewayHeaders enables reading Kong's X-Consumer-* headers
-	// for logging. Default false: nothing is ever authorized by them, so
-	// this only controls whether an unverified header can reach a log
-	// line. Enable it where a gateway actually fronts the module.
-	TrustGatewayHeaders bool `yaml:"trust_gateway_headers"`
 
 	// BackstopRate is a coarse in-process request ceiling per minute for
 	// each caller without a token, by address. Software registered in the
@@ -99,7 +93,6 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.DefaultLimit, "hiscore.default-limit", 25, "Default leaderboard page size.")
 	f.IntVar(&c.MaxLimit, "hiscore.max-limit", 100, "Maximum leaderboard page size.")
 	f.IntVar(&c.LeaderboardMaxRank, "hiscore.leaderboard-max-rank", 500000, "Deepest rank reachable by offset paging.")
-	f.BoolVar(&c.TrustGatewayHeaders, "hiscore.trust-gateway-headers", false, "Read gateway-supplied X-Consumer-* headers for logging.")
 	f.IntVar(&c.BackstopRate, "hiscore.backstop-rate", 120, "In-process requests/minute per caller without a token. 0 disables.")
 	f.IntVar(&c.SharedAppRate, "hiscore.shared-app-rate", 6000, "In-process requests/minute of all registered apps together, apart from those an administrator has set a limit for. 0 disables.")
 }

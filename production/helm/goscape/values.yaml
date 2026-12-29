@@ -47,15 +47,15 @@ serviceAccount:
 #                 ticked recently. It subsumes the ondemand `/healthz` readiness
 #                 probe and extends the same tick check to Management.
 #
-# The port is deliberately NOT on any Service, Ingress or Kong route: /readyz
+# The port is deliberately NOT on any Service or route: /readyz
 # reports module names and states, so it stays inside the pod. It is likewise
 # absent from the NetworkPolicy, which today writes no rule for probe traffic at
 # all (the Management mode's existing tcpSocket probe port is already only
 # allowed from goscape pods) — this chart relies on the CNI treating kubelet
 # probes as node-local rather than as policy-governed ingress.
 #
-# Set enabled: false to fall back to the previous probes (tcpSocket liveness,
-# ondemand `/healthz` or tcpSocket readiness) and bind nothing.
+# Set enabled: false to bind nothing and probe the modules' own ports instead
+# (tcpSocket liveness, ondemand `/healthz` or tcpSocket readiness).
 admin:
   # -- Run the admin listener and probe every workload through it
   enabled: true
@@ -206,16 +206,6 @@ goscape:
     # (No key for account.friends_server_addresses: the chart points it at
     # the friends service of the same pod, so that disabling an account or
     # replacing its password also logs its characters out of the game.)
-    # -- Reverse proxies in front of the portal, as CIDRs (sets
-    # account.trusted_proxies). Behind an Ingress every connection reaches the
-    # portal from the ingress controller, so with this empty the portal's
-    # per-address limits (registrations, logins, mail) are one bucket for the
-    # whole site, and every visitor looks like one network to the per-account
-    # limit on password guessing (account.login_throttle). List the
-    # controller's pods here (their pod CIDR, or the cluster's): the portal
-    # then takes the client from X-Forwarded-For, and only on connections from
-    # these addresses.
-    trustedProxies: []
     twoFactor:
       # -- Close the portal's admin pages to an admin account that has not
       # turned two-factor login on (sets account.two_factor.admin_required).
@@ -290,10 +280,6 @@ goscape:
     title: goscape
     # -- Where "Play now" leads. Empty leaves the link out.
     playUrl: ""
-    # -- Reverse proxies in front of the website, as CIDRs (sets
-    # website.trusted_proxies). Behind an Ingress list the controller's pods, or
-    # all visitors share one limit on requests; see account.trustedProxies.
-    trustedProxies: []
     # -- The news, file name to Markdown text. A name is a date and an address
     # (2026-12-27-new-world.md); the text starts with the title ("# A new
     # world"). They are mounted from a ConfigMap of their own, so a change
@@ -311,9 +297,6 @@ goscape:
     publicUrl: ""
     # -- Name of the site
     title: goscape developers
-    # -- Reverse proxies in front of it, as CIDRs (sets
-    # developer.trusted_proxies); see account.trustedProxies.
-    trustedProxies: []
     # The APIs it offers.
     apis:
       hiscores:
@@ -323,8 +306,7 @@ goscape:
         # -- How an app gets access in production: automatic, or review by an
         # administrator
         approval: automatic
-        # -- Requests a minute an app may make. Behind the Kong of
-        # hiscoreGateway, see rateLimit.anonymousPerMinute there
+        # -- Requests a minute an app may make
         perMinute: 600
       feed:
         # -- Address software reaches the event feed under, without /v1, such as
@@ -341,14 +323,8 @@ goscape:
         url: ""
         # -- Requests a minute an app may make, for all its players together
         perMinute: 120
-  # The hiscores API runs wherever the login service does; these are its
-  # settings for what stands in front of it.
+  # The hiscores API runs wherever the login service does.
   hiscore:
-    # -- Reverse proxies in front of it, as CIDRs (sets hiscore.trusted_proxies):
-    # the ingress controller's pods, or Kong's. With this empty all callers
-    # behind an Ingress share the 120 requests a minute that one address has
-    # (hiscore.backstop_rate); see account.trustedProxies.
-    trustedProxies: []
     # -- Sites whose scripts may use the API from a browser, such as
     # https://example.com, or "*" for all (sets hiscore.cors_origins)
     corsOrigins: []
@@ -362,19 +338,12 @@ goscape:
     # The pod then makes requests to other people's servers: HTTPS, to port 443
     # or one from 1024 on. It needs a way to the internet, and not by a proxy.
     webhooks: false
-    # -- Reverse proxies in front of it, as CIDRs (sets feed.trusted_proxies);
-    # see account.trustedProxies. It matters for the limit on unknown tokens.
-    trustedProxies: []
   playerdata:
     # -- Run the player data API: the history of a player's experience, for
     # software that this player lets see it. While it runs, what players gain is
     # kept for a year, hour by hour. Requires goscape.developer.enabled; offer it
     # there with goscape.developer.apis.playerdata.url.
     enabled: false
-    # -- Reverse proxies in front of it, as CIDRs (sets
-    # playerdata.trusted_proxies); see account.trustedProxies. It matters for
-    # the limit on tokens that have not been seen before.
-    trustedProxies: []
 
 # Workload knobs for SingleBinary mode
 singleBinary:
@@ -514,73 +483,85 @@ service:
   # -- Annotations for the Service
   annotations: {}
 
-# Ingress for the ondemand HTTP endpoint (SingleBinary / World)
-ingress:
+# A Service of its own for the game's port, for the players' clients (SingleBinary
+# / World). The port is not HTTP and has no route: goscape has to see each
+# player's own address, for address bans, login limits and the places people log
+# in from, and behind a gateway they would all have the gateway's.
+gameService:
   enabled: false
-  className: ""
+  type: LoadBalancer
+  # -- The port players connect to. 0 is goscape.ports.worldTCP
+  port: 0
+  # -- Local keeps the players' addresses; Cluster hides them behind the node's
+  externalTrafficPolicy: Local
   annotations: {}
-  hosts: []
-  tls: []
 
-# Ingress for the account portal (Management / SingleBinary, when
-# goscape.account.enabled). Kept separate from the ondemand Ingress above:
-# the portal is a browser-facing web app on its own hostname, which must match
-# goscape.account.publicUrl.
-accountIngress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# Ingress for the game website, on its own host name (that of
-# goscape.website.publicUrl)
-websiteIngress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# Ingress for the developer portal, on its own host name (that of
-# goscape.developer.publicUrl)
-developerIngress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# Ingress for the hiscores API (Management / SingleBinary), on its own host name
-# (that of goscape.developer.apis.hiscores.url, where that is set). It works with
-# any ingress controller; set goscape.hiscore.trustedProxies with it. For Kong
-# with keys and limits of its own there is hiscoreGateway below instead.
-hiscoreIngress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# Ingress for the event feed, on its own host name (that of
-# goscape.developer.apis.feed.url). A stream has something to send every 15
-# seconds, so a controller that closes silent connections after a minute, as
-# most do, needs no change; one that limits how long an answer takes does.
-feedIngress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# Ingress for the player data API, on its own host name (that of
-# goscape.developer.apis.playerdata.url)
-playerdataIngress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
+# How browsers and other people's software reach this release: Gateway API routes
+# to a Gateway that the cluster has. The chart brings no Gateway and no gateway
+# software: see "Publishing it" in the README.
+gateway:
+  # -- The Gateways that the routes are for, as an HTTPRoute's parentRefs, such as
+  # [{name: public, namespace: gateways, sectionName: https}]. Required with a route
+  parentRefs: []
+  # -- The network of the gateway's pods, as CIDRs, such as [10.42.0.0/16] (sets
+  # trusted_proxies of every module). Every request reaches goscape from the
+  # gateway, so with this empty all visitors have one address: they share the
+  # limits meant for one (registrations, logins, mail, requests), and players in a
+  # browser share an address ban. With it their address is taken from
+  # X-Forwarded-For, on connections from these addresses alone.
+  trustedProxies: []
+  # One route for each site and API. Each has:
+  #   enabled      whether to publish it
+  #   hostnames    the host names people reach it under. Empty is the one in its
+  #                address: publicUrl of goscape.account, .website and .developer,
+  #                goscape.developer.apis.<name>.url of the APIs
+  #   parentRefs   other Gateways than the ones above
+  #   filters      an HTTPRoute's filters, such as a gateway's own middleware
+  #   annotations
+  routes:
+    # The client's page and files, and playing in a browser (SingleBinary / World)
+    ondemand:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
+    account:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
+    website:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
+    developer:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
+    hiscore:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
+    feed:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
+    playerdata:
+      enabled: false
+      hostnames: []
+      parentRefs: []
+      filters: []
+      annotations: {}
 
 podDisruptionBudget:
   enabled: false
@@ -591,42 +572,3 @@ networkPolicy:
 
 # Arbitrary extra manifests rendered verbatim (list of objects or template strings)
 extraManifests: []
-
-# Kong gateway configuration for the hiscores API, for those who run Kong. The
-# API needs no gateway: hiscoreIngress above puts it behind any ingress
-# controller, and it has limits, tokens and CORS of its own. With this, set
-# goscape.hiscore.trustedProxies to the network of Kong's pods.
-#
-# This renders Kong Ingress Controller CONFIGURATION only (Ingress,
-# KongPlugin, KongConsumer). It does NOT install Kong. Kong is a
-# prerequisite, installed separately from its own chart, because a
-# gateway is cluster-wide infrastructure shared by every service behind
-# it rather than a per-application component.
-hiscoreGateway:
-  createGatewayConfig: false
-  host: ""
-  ingressClassName: kong
-  # When createGatewayConfig is true and networkPolicy.enabled is true, the
-  # hiscore port is reachable only from the Kong proxy pods matched below, so
-  # in-cluster callers cannot bypass key-auth and rate limits.
-  proxyNamespace: kong
-  proxyPodSelector:
-    app.kubernetes.io/name: kong
-  # Consumer used for unauthenticated callers (the website, casual
-  # users). key-auth falls back to it instead of rejecting, because
-  # hiscore data is public — keys exist for quota and accountability.
-  anonymousConsumer: hiscore-anonymous
-  rateLimit:
-    # For Kong an app of the developer portal is anonymous too: it shows its
-    # token to goscape. Where goscape.developer.apis.hiscores.url is set, raise
-    # this above what one app may ask for. goscape itself holds an address
-    # without a token to hiscore.backstop_rate (120).
-    anonymousPerMinute: 60
-    consumerPerMinute: 600
-  cacheTTLSeconds: 60
-  corsOrigins: []
-  # Third-party consumers. Each entry names an EXISTING Secret holding
-  # the key-auth credential; key material never lives in values.yaml.
-  #   - username: partner-a
-  #     credentialSecret: hiscore-partner-a-key
-  consumers: []

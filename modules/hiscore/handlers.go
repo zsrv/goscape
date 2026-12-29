@@ -120,10 +120,9 @@ func (a *api) register(mux *http.ServeMux) {
 	}))
 }
 
-// identify resolves the caller for logging and limiter keying.
+// identify is who sent r.
 func (a *api) identify(r *http.Request) caller {
-	c := consumerFromHeaders(r, a.cfg.TrustGatewayHeaders)
-	c.IP = clientip.From(r, a.proxies)
+	c := caller{IP: clientip.From(r, a.proxies)}
 	if app, ok := r.Context().Value(appKey{}).(*apiaccess.App); ok {
 		c.App = app.ID
 	}
@@ -154,10 +153,10 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 				a.refuse(w, over)
 				return
 			}
-			ok := a.limiter.allow(c.limiterKey(), a.now())
+			ok := a.limiter.allow(c.IP, a.now())
 			a.metrics.Request(r.Context(), a.env, false, ok)
 			if !ok {
-				a.log.Warn("hiscore: rate limited", callerAttrs(c)...)
+				a.log.Warn("hiscore: rate limited", c.attrs()...)
 				w.Header().Set("Retry-After", "60")
 				a.writeError(w, http.StatusTooManyRequests, codeRateLimited,
 					"Too many requests. Wait as many seconds as the Retry-After header says.")
@@ -167,11 +166,11 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		app, err := a.gate.Admit(r.Context(), token, a.env, func() bool {
-			return a.limiter.allow(c.addressKey(), a.now())
+			return a.limiter.allow(c.IP, a.now())
 		})
 		if refusal, ok := errors.AsType[*apiaccess.Refusal](err); ok {
 			a.metrics.Request(r.Context(), a.env, true, false)
-			a.log.Debug("hiscore: app refused", append(callerAttrs(c), slog.String("code", refusal.Code))...)
+			a.log.Debug("hiscore: app refused", append(c.attrs(), slog.String("code", refusal.Code))...)
 			a.refuse(w, refusal)
 			return
 		}
@@ -367,10 +366,10 @@ func (a *api) profileParam(r *http.Request) string {
 
 // internal logs the real cause and returns an opaque 500. Callers never
 // see SQL, table names, or account ids. The caller's identity is logged
-// alongside the error — see callerAttrs — since an internal-error spike
-// tied to one consumer or IP is the diagnostic case this exists for.
+// alongside the error — see caller.attrs — since an internal-error spike
+// tied to one app or address is the diagnostic case this exists for.
 func (a *api) internal(w http.ResponseWriter, r *http.Request, what string, err error) {
-	attrs := append([]any{slog.Any("err", err)}, callerAttrs(a.identify(r))...)
+	attrs := append([]any{slog.Any("err", err)}, a.identify(r).attrs()...)
 	a.log.Error("hiscore: "+what, attrs...)
 	a.writeError(w, http.StatusInternalServerError, codeInternalError, detailInternalError)
 }

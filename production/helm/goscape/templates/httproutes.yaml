@@ -1,0 +1,69 @@
+{{- $g := .Values.goscape }}
+{{- $world := ne .Values.deploymentMode "Management" }}
+{{- $stateful := ne .Values.deploymentMode "World" }}
+{{- $apis := $g.developer.apis }}
+{{- /* url is the address the module goes by, which its route has to be for;
+       long is for modules with answers that take their time: a stream that
+       does not end, a large file over a slow line. */}}
+{{- $modules := dict
+  "ondemand" (dict "runs" $world "port" $g.ports.ondemandHTTP "long" true)
+  "account" (dict "runs" $g.account.enabled "port" $g.ports.accountHTTP "url" $g.account.publicUrl)
+  "website" (dict "runs" $g.website.enabled "port" $g.ports.websiteHTTP "url" $g.website.publicUrl)
+  "developer" (dict "runs" $g.developer.enabled "port" $g.ports.developerHTTP "url" $g.developer.publicUrl)
+  "hiscore" (dict "runs" $stateful "port" $g.ports.hiscoreHTTP "url" $apis.hiscores.url)
+  "feed" (dict "runs" $g.feed.enabled "port" $g.ports.feedHTTP "url" $apis.feed.url "long" true)
+  "playerdata" (dict "runs" $g.playerdata.enabled "port" $g.ports.playerdataHTTP "url" $apis.playerdata.url)
+}}
+{{- range $name, $route := .Values.gateway.routes }}
+{{- if $route.enabled }}
+{{- $m := get $modules $name }}
+{{- if not $m.runs }}
+{{- fail (printf "gateway.routes.%s.enabled: this release does not run %s, so there is nothing to route to" $name $name) }}
+{{- end }}
+{{- $hostnames := $route.hostnames }}
+{{- if and (not $hostnames) $m.url }}
+{{- $url := urlParse $m.url }}
+{{- if trimAll "/" $url.path }}
+{{- fail (printf "gateway.routes.%s: %s has a path, and a route of this chart is for a whole host name. Name it in gateway.routes.%s.hostnames and take the path off with a filter, or write a route of your own in extraManifests" $name $m.url $name) }}
+{{- end }}
+{{- $hostnames = list $url.hostname }}
+{{- end }}
+{{- if not $hostnames }}
+{{- fail (printf "gateway.routes.%s.hostnames is required: the host names people reach it under" $name) }}
+{{- end }}
+{{- $parents := $route.parentRefs | default $.Values.gateway.parentRefs }}
+{{- if not $parents }}
+{{- fail "gateway.parentRefs is required for a route: it names the Gateway of the cluster that the route is for" }}
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "goscape.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "goscape.labels" $ | nindent 4 }}
+  {{- with $route.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- toYaml $parents | nindent 4 }}
+  hostnames:
+    {{- toYaml $hostnames | nindent 4 }}
+  rules:
+    - backendRefs:
+        - name: {{ include "goscape.fullname" $ }}
+          port: {{ $m.port }}
+      {{- with $route.filters }}
+      filters:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $m.long }}
+      # An answer may take as long as it takes. Without this some gateways cut it
+      # off, Envoy after 15 seconds.
+      timeouts:
+        request: 0s
+      {{- end }}
+{{- end }}
+{{- end }}
