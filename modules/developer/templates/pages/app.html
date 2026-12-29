@@ -92,7 +92,7 @@
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <input type="hidden" name="environment" value="{{$env}}">
     <label for="address-{{$env}}">Add an address</label>
-    <input id="address-{{$env}}" name="address" type="url" value="{{.Form.Name}}" maxlength="500" required autocomplete="off"{{if .Form.Problem}} aria-invalid="true" aria-describedby="address-{{$env}}-problem" autofocus{{end}}>
+    <input id="address-{{$env}}" name="address" type="url" value="{{.Form.Name}}" maxlength="300" required autocomplete="off"{{if .Form.Problem}} aria-invalid="true" aria-describedby="address-{{$env}}-problem" autofocus{{end}}>
     {{with .Form.Problem}}<p class="problem" id="address-{{$env}}-problem">{{.}}</p>{{end}}
     <button type="submit">Add</button>
   </form>

@@ -3,6 +3,7 @@ package playerdata
 import (
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -243,6 +244,11 @@ func TestHistoryQuery_Bounds(t *testing.T) {
 	now := experience.Hour(clock)
 	if problem != "" || q.From != now-365*24+1 || q.To != now+1 || q.Limit != defaultLimit || q.Profile != "main" || q.After != nil || q.Daily {
 		t.Errorf("%+v %s", q, problem)
+	}
+	// Whatever is asked for, no more than there can be is gone through.
+	_, all, problem := a.historyQuery(url.Values{"from": {"0001-01-01T00:00:00Z"}, "to": {"9999-12-31T00:00:00Z"}})
+	if problem != "" || all.From != q.From || all.To != q.To {
+		t.Errorf("%+v %s", all, problem)
 	}
 }
 
