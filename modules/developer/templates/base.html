@@ -38,6 +38,8 @@
 
 {{define "teamname"}}{{if .Personal}}Personal team{{else}}{{.Name}}{{end}}{{end}}
 
+{{define "moment"}}<time datetime="{{isotime .}}">{{moment .}}</time>{{end}}
+
 {{define "count"}}{{if eq . 0}}No secrets{{else if eq . 1}}1 secret{{else}}{{.}} secrets{{end}}{{end}}
 
 {{define "unused"}}{{if not .APIs}}<p class="muted">No API is offered here yet. You can register your app and set up its secrets now, and use them once there is one.</p>{{end}}{{end}}

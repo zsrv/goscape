@@ -45,6 +45,14 @@ var (
 
 var errAddresses = &refusal{http.StatusConflict, fmt.Sprintf("There are %d addresses already, which is as many as there can be. Delete one that is not in use to add another.", addressesPerClient)}
 
+var (
+	errNoHooks    = &refusal{http.StatusConflict, "Nothing is sent to webhooks here at the moment, so none can be set up."}
+	errHooks      = &refusal{http.StatusConflict, fmt.Sprintf("There are %d webhooks already, which is as many as there can be. Delete one that is not in use to set up another.", webhooksPerClient)}
+	errHookThere  = &refusal{http.StatusConflict, "There is a webhook for this address already. To change its events, delete it and set it up anew."}
+	errHookAccess = &refusal{http.StatusConflict, "Your app has no access to the event feed in production. Ask for it on the app's page."}
+	errHookPaused = &refusal{http.StatusConflict, "Your app is paused, so nothing is sent to it."}
+)
+
 func errFull(n int) error {
 	return &refusal{http.StatusConflict, fmt.Sprintf("A team can have %d people, open invitations included.", n)}
 }

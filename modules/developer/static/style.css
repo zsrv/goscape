@@ -101,7 +101,10 @@ form { margin: 0; }
 .stack { display: grid; gap: 0.4rem; justify-items: start; }
 .stack label { margin-top: 0.5rem; font-weight: 600; }
 .stack label .muted { font-weight: 400; }
-.stack input, .stack textarea { width: 100%; max-width: 30rem; }
+.stack input:not([type=checkbox]), .stack textarea { width: 100%; max-width: 30rem; }
+fieldset { border: 0; margin: 0.5rem 0 0; padding: 0; min-width: 0; }
+legend { font-weight: 600; padding: 0; }
+.stack label.tick { display: block; font-weight: 400; margin-top: 0.3rem; }
 input.short { width: 8rem; }
 input, select, textarea, button, .button { font: inherit; border-radius: 4px; padding: 0.35rem 0.7rem; }
 input, select, textarea { color: inherit; background: var(--sheet); border: 1px solid var(--edge); min-width: 0; }

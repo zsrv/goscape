@@ -38,10 +38,6 @@ const (
 	// that answer slowly must not hold up everybody else's.
 	sendingMost    = 100
 	sendingPerTeam = 10
-	// giveUpAfter is how long deliveries may fail before the webhook is
-	// turned off. The feed keeps events for longer, so there is time to turn
-	// it on again without missing any.
-	giveUpAfter = 72 * time.Hour
 	// Of several processes one sends. It says so every sayEvery, and another
 	// one takes over once it has not for sendsFor.
 	sayEvery = 10 * time.Second
@@ -361,7 +357,7 @@ func (s *sender) deliver(ctx context.Context, w apiaccess.Webhook, src source) {
 	switch {
 	case f.Gone:
 		s.off(ctx, w, apiaccess.OffGone)
-	case !w.FailingSince.IsZero() && now.Sub(w.FailingSince) >= giveUpAfter:
+	case !w.FailingSince.IsZero() && now.Sub(w.FailingSince) >= apiaccess.WebhookGivesUp:
 		s.off(ctx, w, apiaccess.OffFailing)
 	}
 }
