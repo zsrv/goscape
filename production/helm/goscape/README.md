@@ -289,6 +289,13 @@ take, such as Envoy's `timeout`, needs it switched off for this host.
 Worlds send what goes into the feed to the login service, which keeps it only
 while there is a feed: nothing from before it was switched on is in it.
 
+`goscape.feed.webhooks=true` sends it to the addresses that teams set up in the
+developer portal, too. The pod then makes requests to other people's servers,
+which is why it is off by default: HTTPS, to port 443 or one from 1024 on, on
+the public internet only, and never by a proxy. A NetworkPolicy of your own that
+restricts what pods may reach has to let that through; the chart's does not
+restrict it.
+
 ### Player data API
 
 `goscape.playerdata.enabled=true` adds the API for what is a player's own: the

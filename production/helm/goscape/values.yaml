@@ -347,6 +347,10 @@ goscape:
     # portal. Requires goscape.developer.enabled, which is where that software
     # gets access. Offer it there with goscape.developer.apis.feed.url.
     enabled: false
+    # -- Send it to the addresses that teams set up in the developer portal, too.
+    # The pod then makes requests to other people's servers: HTTPS, to port 443
+    # or one from 1024 on. It needs a way to the internet, and not by a proxy.
+    webhooks: false
   playerdata:
     # -- Run the player data API: the history of a player's experience, for
     # software that this player lets see it. While it runs, what players gain is
