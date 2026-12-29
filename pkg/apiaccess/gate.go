@@ -16,6 +16,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/problem"
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 const (
@@ -37,6 +38,9 @@ const (
 	CodeWrongEnvironment  = "WrongEnvironment"
 	CodePermissionMissing = "PermissionMissing"
 	CodeRateLimited       = "RateLimited"
+	// CodeConsentMissing is a token of an app's own where a player's is
+	// needed.
+	CodeConsentMissing = "ConsentMissing"
 )
 
 // App is the software a request comes from, in one environment.
@@ -48,6 +52,9 @@ type App struct {
 	// Reviewed is whether somebody set the limit for this app. The others
 	// share one more limit between them.
 	Reviewed bool
+	// Player is whose data the request is about, where that takes their
+	// consent (Personal); the zero value everywhere else.
+	Player Player
 }
 
 // Refusal is an answer that the caller is the reason for. Every other error
@@ -102,6 +109,7 @@ type sighting struct {
 	app     App
 	refusal *Refusal // why it is not let in, nil when it is
 	until   time.Time
+	expires time.Time // of the token
 }
 
 type tally struct {
@@ -122,9 +130,11 @@ func NewGate(db *gamedb.DB, permission string, shared int, log *slog.Logger) *Ga
 // Admit decides about a request that carries a token. The error is a
 // *Refusal, or that the database did not answer.
 //
-// stranger is asked before a token that was not seen lately is looked up, and
-// says whether that may be done for whoever sent it: anybody can make tokens
-// up, and each costs a query.
+// stranger is asked before a token that has not been seen here is looked up,
+// and says whether that may be done for whoever sent it: anybody can make
+// tokens up, and each costs a query. One that is known to have been given out
+// is no stranger's when it is looked up again: an app that asks for many
+// players has as many tokens.
 func (g *Gate) Admit(ctx context.Context, token string, env Environment, stranger func() bool) (*App, error) {
 	app, err := g.know(ctx, token, env, stranger)
 	if err != nil {
@@ -147,8 +157,11 @@ func (g *Gate) Still(ctx context.Context, token string, env Environment) error {
 // Required is what to say to a request without a token, for an API that does
 // not answer those.
 func (g *Gate) Required() *Refusal {
-	return &Refusal{Status: http.StatusUnauthorized, Code: CodeTokenRequired, Challenge: fmt.Sprintf(`Bearer realm="goscape", scope=%q`, g.permission),
-		Detail: "This needs a token. Register your app in the developer portal, get access to " + g.permission + " there, and send the app's token as Authorization: Bearer."}
+	detail := "This needs a token. Register your app in the developer portal, get access to " + g.permission + " there, and send the app's token as Authorization: Bearer."
+	if Personal(g.permission) {
+		detail = "This needs a player's token. Register your app in the developer portal, get access to " + g.permission + " there, ask the player for it, and send the token you get for them as Authorization: Bearer."
+	}
+	return &Refusal{Status: http.StatusUnauthorized, Code: CodeTokenRequired, Challenge: fmt.Sprintf(`Bearer realm="goscape", scope=%q`, g.permission), Detail: detail}
 }
 
 // know finds out whose token it is, and whether it opens this in env.
@@ -158,7 +171,7 @@ func (g *Gate) know(ctx context.Context, token string, env Environment, stranger
 	s, ok := g.seen[hash]
 	g.mu.Unlock()
 	if !ok || !g.now().Before(s.until) {
-		if !stranger() {
+		if !ok && !stranger() {
 			return nil, &Refusal{Status: http.StatusTooManyRequests, Code: CodeRateLimited, RetryAfter: window,
 				Detail: "Too many requests with new or unknown tokens. Use one token until it runs out, and wait as many seconds as the Retry-After header says."}
 		}
@@ -183,7 +196,7 @@ func (g *Gate) challenge(why string) string {
 
 // look reads what there is to know about a token, and remembers it unless the
 // token is unknown: remembering what somebody makes up is what they would
-// want.
+// want. A token whose player's consent is not in force is as good as unknown.
 func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 	var (
 		now       = g.now().UTC()
@@ -192,15 +205,28 @@ func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 		stopped   bool
 		perMinute sql.NullInt64
 		reviewed  sql.NullInt64
+		player    sql.NullString // the consent's, nothing for a token of the app's own
+		character sql.NullInt64
+		name      sql.NullString
+		good      bool // the consent; any token without one
 	)
-	err = g.db.QueryRowContext(ctx, g.db.Rebind(`SELECT a.public_id, c.client_id, c.environment, t.scope, t.expires_at, `+off+`, g.per_minute, g.reviewed
+	err = g.db.QueryRowContext(ctx, g.db.Rebind(`SELECT a.public_id, c.client_id, c.environment, t.scope, t.expires_at, `+off+`, g.per_minute, g.reviewed,
+			k.player_id, ch.id, ch.username, (t.consent_token_id IS NULL OR `+inForce+`)
 		FROM developer_token t JOIN developer_secret s ON s.id = t.secret_id JOIN developer_client c ON c.client_id = s.client_id
 		JOIN developer_app a ON a.id = c.app_id LEFT JOIN developer_grant g ON g.app_id = a.id AND g.permission = ?
+		LEFT JOIN player_consent_token kt ON kt.id = t.consent_token_id LEFT JOIN player_consent k ON k.id = kt.consent_id
+		LEFT JOIN account ch ON ch.public_id = k.player_id
 		WHERE t.token_hash = ?`), g.permission, hash).
-		Scan(&s.app.ID, &s.app.ClientID, &s.app.Environment, &scope, &expires, &stopped, &perMinute, &reviewed)
+		Scan(&s.app.ID, &s.app.ClientID, &s.app.Environment, &scope, &expires, &stopped, &perMinute, &reviewed, &player, &character, &name, &good)
 	unknown := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !unknown {
 		return s, fmt.Errorf("apiaccess: look up token: %w", err)
+	}
+	if player.Valid {
+		s.app.Player = Player{ID: player.String, Name: jstring.ToDisplayName(name.String), Account: character.Int64}
+		if s.app.Environment == Test {
+			s.app.Player, _ = testPlayer(player.String)
+		}
 	}
 	if s.app.Environment == Test {
 		s.app.PerMinute, s.app.Reviewed = TestPerMinute, true
@@ -208,13 +234,25 @@ func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 		s.app.PerMinute, s.app.Reviewed = int(perMinute.Int64), reviewed.Int64 != 0
 	}
 	switch {
-	case unknown || !now.Before(expires):
-		s.refusal = &Refusal{Status: http.StatusUnauthorized, Code: CodeInvalidToken, Challenge: g.challenge("invalid_token"),
-			Detail: "The token is unknown or has run out. Get a new one with the app's client ID and secret."}
+	case unknown || !good || !now.Before(expires):
+		detail := "The token is unknown or has run out. Get a new one with the app's client ID and secret."
+		if Personal(g.permission) {
+			detail = "The token is unknown or has run out. Get a new one with the refresh token. If that is refused too, the player has ended your app's access."
+		}
+		s.refusal = &Refusal{Status: http.StatusUnauthorized, Code: CodeInvalidToken, Challenge: g.challenge("invalid_token"), Detail: detail}
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		delete(g.seen, hash)
 		return s, nil
 	case stopped:
 		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodeAppPaused,
 			Detail: "The app's access is paused. Its page in the developer portal says why."}
+	case Personal(g.permission) && !player.Valid:
+		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodeConsentMissing, Challenge: g.challenge("insufficient_scope"),
+			Detail: "This is a player's own data and the token is the app's. Ask the player for it, and use the token you get for them."}
+	case !Personal(g.permission) && player.Valid:
+		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodePermissionMissing, Challenge: g.challenge("insufficient_scope"),
+			Detail: "The token is a player's, and this takes the app's own. Get one with grant_type=client_credentials."}
 	case !slices.Contains(strings.Fields(scope), g.permission):
 		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodePermissionMissing, Challenge: g.challenge("insufficient_scope"),
 			Detail: "The token was asked for without " + g.permission + ". Get one with it."}
@@ -222,7 +260,7 @@ func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodePermissionMissing, Challenge: g.challenge("insufficient_scope"),
 			Detail: "The app has no access to " + g.permission + ". Ask for it in the developer portal."}
 	}
-	s.until = now.Add(lookAgain)
+	s.until, s.expires = now.Add(lookAgain), expires
 	if expires.Before(s.until) {
 		s.until = expires
 	}
@@ -241,7 +279,7 @@ func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 // forget drops what is over. g.mu is held.
 func (g *Gate) forget(now time.Time) {
 	for k, s := range g.seen {
-		if !now.Before(s.until) {
+		if !now.Before(s.expires) {
 			delete(g.seen, k)
 		}
 	}
