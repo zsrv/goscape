@@ -164,7 +164,7 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64, now time.Tim
 	for i, id := range ids {
 		hashes[i] = burnedIdentityHash(id.Provider, id.ProviderUserID)
 	}
-	tables := []string{"session", "account_login", "hiscore", "hiscore_large", "friendlist", "ignorelist"}
+	tables := []string{"session", "account_login", "hiscore", "hiscore_large", "experience_hour", "friendlist", "ignorelist"}
 	// The log of login attempts, with addresses. Nothing writes it any more
 	// and not every revision has had it, but an older database may hold rows.
 	if ok, err := s.db.HasTable(ctx, "login"); err != nil {

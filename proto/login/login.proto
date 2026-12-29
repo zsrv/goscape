@@ -19,6 +19,10 @@ service LoginService {
   // decides what gets into it. A login service that is older than the world
   // does not know the call, and the world goes on without it.
   rpc ReportFeedEvents(ReportFeedEventsRequest) returns (google.protobuf.Empty);
+  // goscape extension: what the world's players gained in experience since the
+  // last report, for the history that players can let other software see
+  // (pkg/experience). As above, an older login service does not know the call.
+  rpc ReportExperience(ReportExperienceRequest) returns (google.protobuf.Empty);
 }
 
 enum LoginResult {
@@ -153,4 +157,30 @@ message FeedLevelUp {
   int32 to_level = 3;
   // The sum of the player's levels in all skills, after it.
   int32 total_level = 4;
+}
+
+message ReportExperienceRequest {
+  int32 node_id = 1;
+  string profile = 2;
+  // Of this run of the world, and the number of the report in it, from 1. The
+  // next one is sent when this has arrived. One that is sent again, because the
+  // answer to the first time was lost, has the same number.
+  string source = 3;
+  int64 batch = 4;
+  repeated ExperienceGain gains = 5;
+}
+
+// What a player gained in one skill in one hour, or in a part of it. Amounts
+// are tenths of a point.
+message ExperienceGain {
+  int64 account_id = 1;
+  // The skill's name in lower case, as in the hiscores.
+  string skill = 2;
+  // Counted from the beginning of 1970, in UTC.
+  int64 hour = 3;
+  int64 gained = 4;
+  // What the player has now, and since when.
+  int64 total = 5;
+  int32 level = 6;
+  google.protobuf.Timestamp at = 7;
 }
