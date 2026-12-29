@@ -272,6 +272,7 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 			serv.friendsMutationDispatcher.run(serv.bridgesCtx)
 		})
 		serv.bridgeWg.Go(func() { serv.feedReports.run(serv.bridgesCtx) })
+		serv.bridgeWg.Go(func() { serv.experienceReports.run(serv.bridgesCtx) })
 		// Register the tick loop and the OnDemand pump here rather than in
 		// Run: Shutdown waits on tickWg/odWg, and it can be reached before
 		// the run goroutine below has executed a single statement. See

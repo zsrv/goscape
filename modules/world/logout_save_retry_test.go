@@ -49,6 +49,10 @@ func (f *flakyLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.Re
 	return nil
 }
 
+func (f *flakyLoginClient) ReportExperience(ctx context.Context, req *loginpb.ReportExperienceRequest) error {
+	return nil
+}
+
 func (f *flakyLoginClient) Close() error { return nil }
 
 // newRetryTestServer builds the minimal partial Server these tests need
@@ -127,6 +131,10 @@ func (b *blockingLoginClient) PlayerBan(ctx context.Context, req *loginpb.Player
 func (b *blockingLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) {}
 
 func (b *blockingLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error {
+	return nil
+}
+
+func (b *blockingLoginClient) ReportExperience(ctx context.Context, req *loginpb.ReportExperienceRequest) error {
 	return nil
 }
 
