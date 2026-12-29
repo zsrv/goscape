@@ -289,6 +289,34 @@ take, such as Envoy's `timeout`, needs it switched off for this host.
 Worlds send what goes into the feed to the login service, which keeps it only
 while there is a feed: nothing from before it was switched on is in it.
 
+### Player data API
+
+`goscape.playerdata.enabled=true` adds the API for what is a player's own: the
+history of their experience, for software that this player lets see it. It takes
+the developer portal in the same release, where the software gets access and
+names the addresses that players come back to, and the account portal, which asks
+the players:
+
+```yaml
+goscape:
+  playerdata:
+    enabled: true
+  developer:
+    apis:
+      playerdata:
+        url: https://players.example.com  # what comes before /v1
+        perMinute: 120                    # for all players of an app together
+```
+
+An administrator looks at every app that asks for it: that cannot be switched
+off. It has a host name of its own (`playerdataIngress`).
+
+While it is on, the login service keeps what every player gains in each skill,
+hour by hour, for 365 days, whether or not they use such software. That is one
+row in the central database for each hour and skill in which a player gained
+something: about 2,200 in a year for somebody who trains three skills for two
+hours a day.
+
 ### Security defaults
 
 Pods run as uid `65532` with a read-only root filesystem and all capabilities
