@@ -1,6 +1,7 @@
 package developer
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -25,8 +26,11 @@ func (s *site) apiName(permission string) string {
 
 func (s *site) usage(ctx context.Context, a app) ([]dayUsage, error) {
 	days, err := s.store.usage(ctx, a)
-	for i := range days {
-		days[i].API = s.apiName(days[i].API)
+	for i, d := range days {
+		days[i].API = s.apiName(d.Permission)
+		if n := slices.IndexFunc(s.apis, func(a api) bool { return a.Permission == d.Permission && a.Version.Major == d.Major }); n >= 0 {
+			days[i].API = s.apis[n].Label
+		}
 	}
 	return days, err
 }
@@ -83,7 +87,8 @@ func (s *site) handleDocument(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// accessOf says how an app stands with every API there is.
+// accessOf says how an app stands with every API there is. The versions of
+// one are one: they have the same access.
 func (s *site) accessOf(ctx context.Context, a app) ([]access, error) {
 	grants, err := s.store.grantsOf(ctx, s.store.db, a)
 	if err != nil {
@@ -106,16 +111,45 @@ func (s *site) accessOf(ctx context.Context, a app) ([]access, error) {
 		if x.Retired() {
 			continue
 		}
-		one := access{API: x, Players: agreed[x.Permission]}
-		if g, ok := grants[x.Permission]; ok {
-			one.Has = &g
+		i := slices.IndexFunc(out, func(o access) bool { return o.API.Permission == x.Permission })
+		if i < 0 {
+			i = len(out)
+			one := access{API: x, Players: agreed[x.Permission]}
+			if g, ok := grants[x.Permission]; ok {
+				one.Has = &g
+			}
+			if q, ok := requests[x.Permission]; ok {
+				one.Last = &q
+			}
+			out = append(out, one)
 		}
-		if q, ok := requests[x.Permission]; ok {
-			one.Last = &q
+		one := &out[i]
+		if one.Has == nil || x.Ending.Opens(one.Has.Since) {
+			one.Versions = append(one.Versions, x)
 		}
-		out = append(out, one)
+		if longer(x, one.API) {
+			one.API = x
+		}
+	}
+	for i, one := range out {
+		if one.Has == nil { // there is nothing to move, so one is enough
+			out[i].Versions = []offered{one.API}
+		}
+		slices.SortFunc(one.Versions, func(a, b offered) int { return cmp.Compare(b.Version.Major, a.Version.Major) })
 	}
 	return out, nil
+}
+
+// longer is whether a version is there for longer than another. Of two that
+// nobody is ending it is the newer one.
+func longer(a, b offered) bool {
+	if a.Deprecated() && b.Deprecated() {
+		return a.Ending.Ends.After(b.Ending.Ends)
+	}
+	if a.Deprecated() || b.Deprecated() {
+		return b.Deprecated()
+	}
+	return a.Version.Major > b.Version.Major
 }
 
 func (s *site) handleAsk(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +175,7 @@ func (s *site) handleAsk(w http.ResponseWriter, r *http.Request) {
 	case form.Problem != "":
 		s.appPage(w, r, http.StatusUnprocessableEntity, func(d *appData) {
 			for i := range d.Access {
-				if d.Access[i].API.ID == to.ID {
+				if d.Access[i].API.Permission == to.Permission {
 					d.Access[i].Form = form
 				}
 			}

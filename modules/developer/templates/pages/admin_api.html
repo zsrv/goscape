@@ -1,4 +1,4 @@
-{{define "title"}}{{.Data.Name}} API{{end}}
+{{define "title"}}{{.Data.Label}} API{{end}}
 {{define "content"}}{{$a := .Data}}
 <p class="crumbs"><a href="/">Your teams</a> / <a href="/admin">Administration</a></p>
 <h1>{{$a.Name}} API, version {{$a.Version.Major}}</h1>
@@ -10,18 +10,19 @@
 </dl>
 
 {{if $a.Retired}}
-<p class="text">Every request is answered with <code>410</code>. What it needed is deleted: the access of apps, what they had asked for{{if $a.Personal}}, the consent of players{{end}}{{if $a.Doc.Webhooks}}, and webhooks{{end}}. The part of the server that answers can be switched off now. Software that still asks then gets no answer at all.</p>
+{{if $a.Left}}<p class="text">Every request is answered with <code>410</code>. Apps have kept their access, which is good for {{$a.Left}}.{{if $a.Doc.Webhooks}} The webhooks of this version are deleted.{{end}}</p>
+{{else}}<p class="text">Every request is answered with <code>410</code>. What it needed is deleted: the access of apps, what they had asked for{{if $a.Personal}}, the consent of players{{end}}{{if $a.Doc.Webhooks}}, and webhooks{{end}}. The part of the server that answers can be switched off now. Software that still asks then gets no answer at all.</p>{{end}}
 {{else}}
 <section>
 <h2>Apps with access</h2>
 {{if $a.Using}}<div class="scroll"><table>
   <tr><th>App</th><th>Team</th><th class="num">Requests in 7 days</th><th class="num">Refused</th></tr>
-  {{range $a.Using}}<tr><td><a href="/admin/apps/{{.ID}}">{{.Name}}</a>{{if .Paused}} <strong>(paused)</strong>{{end}}</td><td>{{template "teamof" .}}</td>
+  {{range $a.Using}}<tr><td><a href="/admin/apps/{{.ID}}">{{.Name}}</a>{{if .Paused}} <strong>(paused)</strong>{{end}}{{if .MovedOn}} <span class="muted">(has moved on)</span>{{end}}</td><td>{{template "teamof" .}}</td>
     <td class="num">{{num .Week.Requests}}</td><td class="num">{{num .Week.Refused}}</td></tr>{{end}}
 </table></div>
-<p class="muted">In production. {{if $a.Over}}Refused are those over the limit, and all since the end: whoever still asks has not noticed.{{else}}Refused are those over the limit.{{end}}</p>
+<p class="muted">In production. {{if $a.Over}}Refused are those over the limit, and all since the end: whoever still asks has not noticed.{{else}}Refused are those over the limit.{{end}}{{if $a.Moved}} An app has moved on when it has used another version in these days and not this one. Its team gets no mail.{{end}}</p>
 {{else}}<p class="muted">No app has access.</p>{{end}}
-{{if eq $a.ID "hiscores"}}<p class="text muted">This API also answers without a token. Who asks that way is not known, so there can be software that is not in this list and that gets no mail.</p>{{end}}
+{{if eq $a.Version.API "hiscores"}}<p class="text muted">This API also answers without a token. Who asks that way is not known, so there can be software that is not in this list and that gets no mail.</p>{{end}}
 </section>
 
 {{if not $a.Deprecated}}
@@ -30,8 +31,8 @@
 <div class="text">
 <p>This announces that the version ends, and on which day. It cannot be undone, and the day can only be put off.</p>
 <ul>
-  <li>Apps that have access go on as before until that day. No more apps get access, and requests for it that are waiting are declined.</li>
-  <li>Every reply says when the end is, and the leads of the teams above get a mail now, 30 days before, 7 days before, and on the day.</li>
+  <li>Apps that have access go on as before until that day. {{if $a.Open}}Apps that get access from now on get it to {{$a.Open}} only.{{else}}No more apps get access, and requests for it that are waiting are declined.{{end}}</li>
+  <li>Every reply says when the end is, and the leads of the teams above get a mail now, 30 days before, 7 days before, and on the day{{if $a.Open}}, unless their apps have moved on{{end}}.</li>
   <li>From 00:00 UTC on that day, every request is answered with <code>410</code>. For at least 7 days you can still let it go on. Then you can retire it.</li>
 </ul>
 </div>
@@ -65,7 +66,7 @@
 <section>
 <h2>Retire</h2>
 {{if $a.CanRetire}}
-<p class="text">This makes the end final and cannot be undone. The access of apps to this API is deleted, with what they had asked for{{if $a.Personal}}, the consent of players{{end}}{{if $a.Doc.Webhooks}}, and all webhooks{{end}}. The page about the API stays and says what to use instead.</p>
+<p class="text">This makes the end final and cannot be undone. {{if $a.Left}}Apps keep their access, which is good for {{$a.Left}}.{{if $a.Doc.Webhooks}} All webhooks of this version are deleted.{{end}}{{else}}The access of apps to this API is deleted, with what they had asked for{{if $a.Personal}}, the consent of players{{end}}{{if $a.Doc.Webhooks}}, and all webhooks{{end}}.{{end}} The page about the API stays and says what to use instead.</p>
 <form class="stack" method="post" action="/admin/apis/{{$a.ID}}/retire">
   {{template "csrf" .}}
   {{with $a.Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}

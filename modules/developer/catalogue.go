@@ -27,6 +27,7 @@ import (
 type api struct {
 	ID         string // in addresses
 	Name       string
+	Label      string            // Name, with the version when there are several of it
 	Version    apiaccess.Version // ID, Name and Permission are its
 	Summary    string
 	Permission string
@@ -74,7 +75,7 @@ func catalogue(cfg APIsConfig, portal portallogin.Links) ([]api, error) {
 		if c.URL == "" {
 			continue
 		}
-		a.ID, a.Name, a.Permission = a.Version.API, a.Version.Name, a.Version.Permission
+		a.ID, a.Name, a.Permission = a.Version.Slug(), a.Version.Name, a.Version.Permission
 		a.URL, a.TestURL, a.Automatic, a.PerMinute, a.Personal = c.URL, c.URL+"/test", c.Approval == approvalAutomatic, c.PerMinute, apiaccess.Personal(a.Permission)
 		var err error
 		if a.Raw, err = withAddresses(e.doc, e.writtenAs, a, portal); err != nil {
@@ -85,7 +86,18 @@ func catalogue(cfg APIsConfig, portal portallogin.Links) ([]api, error) {
 		}
 		out = append(out, a)
 	}
+	label(out)
 	return out, nil
+}
+
+// label gives every version of the APIs a name that no other one has.
+func label(all []api) {
+	for i, a := range all {
+		all[i].Label = a.Name
+		if slices.ContainsFunc(all, func(b api) bool { return b.Version.API == a.Version.API && b.Version != a.Version }) {
+			all[i].Label += fmt.Sprintf(" v%d", a.Version.Major)
+		}
+	}
 }
 
 // withAddresses puts a deployment's addresses into an API's document in place

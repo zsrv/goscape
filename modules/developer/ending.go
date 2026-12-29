@@ -31,6 +31,9 @@ type offered struct {
 	api
 	Ending apiaccess.Ending
 	Over   bool // it answers nothing any more
+	// Open are the other versions that access is given to, and Left those that
+	// it is good for once this one is retired: "version 2".
+	Open, Left string
 }
 
 // Deprecated is whether it has an end, or had.
@@ -49,7 +52,19 @@ func (s *site) offers(ctx context.Context) ([]offered, error) {
 	var out []offered
 	for _, a := range s.apis {
 		e := endings[a.Version]
-		out = append(out, offered{a, e, e.IsOver(now)})
+		o := offered{api: a, Ending: e, Over: e.IsOver(now)}
+		var open, left []string
+		for _, other := range slices.Backward(a.Version.Beside()) {
+			e, says := endings[other], fmt.Sprintf("version %d", other.Major)
+			if !e.IsDeprecated() {
+				open = append(open, says)
+			}
+			if !e.IsRetired() {
+				left = append(left, says)
+			}
+		}
+		o.Open, o.Left = strings.Join(open, " and "), strings.Join(left, " and ")
+		out = append(out, o)
 	}
 	return out, nil
 }
@@ -83,13 +98,13 @@ func (s *site) endingsUsed(ctx context.Context, account int64, apps []app) (out 
 		if !o.Deprecated() || o.Retired() {
 			continue
 		}
-		ids, err := s.store.appsWith(ctx, account, o.Permission)
+		using, err := apiaccess.Using(ctx, s.store.db, s.store.now(), o.Version, account)
 		if err != nil {
 			return nil, err
 		}
 		used := endingUsed{offered: o}
 		for _, a := range apps {
-			if slices.Contains(ids, a.ID) {
+			if moved, ok := using[a.ID]; ok && !moved {
 				used.Apps = append(used.Apps, a)
 			}
 		}
@@ -98,17 +113,6 @@ func (s *site) endingsUsed(ctx context.Context, account int64, apps []app) (out 
 		}
 	}
 	return out, nil
-}
-
-// appsWith are the ids of the apps of account's teams that have a permission.
-func (s *store) appsWith(ctx context.Context, account int64, permission string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, s.db.Rebind(`SELECT a.public_id FROM developer_app a JOIN developer_member m ON m.team_id = a.team_id
-		JOIN developer_grant g ON g.app_id = a.id WHERE m.account_id = ? AND g.permission = ?`), account, permission)
-	ids, err := collect(rows, err, func(r *sql.Rows) (id string, err error) { return id, r.Scan(&id) })
-	if err != nil {
-		return nil, fmt.Errorf("developer: apps with access: %w", err)
-	}
-	return ids, nil
 }
 
 func versionTarget(v apiaccess.Version) string { return "developer_api:" + v.String() }
@@ -120,10 +124,11 @@ var (
 	errTooEarly   = &refusal{http.StatusConflict, "The version has to answer nothing for 7 days before it can be retired. Nothing was done."}
 )
 
-// newOnes refuses what an API that is ending does not give any more: access
-// for an app that has none, and once it is over, anything.
-func (s *store) newOnes(ctx context.Context, q querier, v apiaccess.Version, has bool) error {
-	e, err := apiaccess.EndingOf(ctx, s.db, q, v)
+// newOnes refuses what an API does not give any more once every version of it
+// that there is has an end: access for an app that has none, and when the last
+// of them is over, anything.
+func (s *store) newOnes(ctx context.Context, q querier, permission string, has bool) error {
+	_, e, err := apiaccess.Lasting(ctx, s.db, q, permission)
 	switch {
 	case err != nil:
 		return err
@@ -135,9 +140,9 @@ func (s *store) newOnes(ctx context.Context, q querier, v apiaccess.Version, has
 	return nil
 }
 
-// deprecate announces the end of a version. Apps that have asked for access
-// and not got it yet are told that there is none any more; those that have it
-// and want a higher limit go on waiting for an answer.
+// deprecate announces the end of a version. When there is no other to have
+// access to, apps that have asked for it and not got it yet are told so; those
+// that have it and want a higher limit go on waiting for an answer.
 func (s *store) deprecate(ctx context.Context, actor int64, v apiaccess.Version, ends time.Time, instead, page string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.now().UTC()
@@ -149,7 +154,14 @@ func (s *store) deprecate(ctx context.Context, actor int64, v apiaccess.Version,
 		if n == 0 {
 			return errDeprecated
 		}
-		answer := fmt.Sprintf("The API ends on %s, so no more apps get access to it. %s", day(ends), instead)
+		_, last, err := apiaccess.Lasting(ctx, s.db, tx, v.Permission)
+		if err != nil {
+			return err
+		}
+		if !last.IsDeprecated() {
+			return s.audit(ctx, tx, actor, "api_deprecate", versionTarget(v), "ends="+isoDay(ends))
+		}
+		answer := fmt.Sprintf("The API ends on %s, so no more apps get access to it. %s", day(last.Ends), last.Instead)
 		if n, err = s.exec(ctx, tx, "decline requests", `UPDATE developer_request SET decision = ?, answer = ?, decided_at = ? WHERE permission = ? AND decision = ''
 			AND NOT EXISTS (SELECT 1 FROM developer_grant g WHERE g.app_id = developer_request.app_id AND g.permission = developer_request.permission)`,
 			string(declined), answer, now, v.Permission); err != nil {
@@ -175,8 +187,8 @@ func (s *store) moveEnding(ctx context.Context, actor int64, v apiaccess.Version
 }
 
 // retire makes the end of a version final, and deletes what only it was good
-// for: the access of apps and what they asked for, the consent of players, and
-// webhooks with their secrets.
+// for: its webhooks with their secrets, and when it is the last of its API,
+// the access of apps and what they asked for, and the consent of players.
 func (s *store) retire(ctx context.Context, actor int64, v apiaccess.Version) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		now := s.now().UTC()
@@ -188,31 +200,48 @@ func (s *store) retire(ctx context.Context, actor int64, v apiaccess.Version) er
 		if n == 0 {
 			return s.whyNot(ctx, tx, v, errTooEarly)
 		}
-		type deletion struct{ what, query string }
-		gone := []deletion{
-			{"access", `DELETE FROM developer_grant WHERE permission = ?`},
-			{"requests", `DELETE FROM developer_request WHERE permission = ?`},
+		var left []apiaccess.Version
+		for _, other := range v.Beside() {
+			e, err := apiaccess.EndingOf(ctx, s.db, tx, other)
+			if err != nil {
+				return err
+			}
+			if !e.IsRetired() {
+				left = append(left, other)
+			}
 		}
-		if apiaccess.Personal(v.Permission) {
-			gone = append(gone, deletion{"consents", `DELETE FROM player_consent WHERE scope = ?`})
+		type deletion struct {
+			what, query string
+			of          any
 		}
-		var args []string
+		var gone []deletion
+		if len(left) == 0 {
+			gone = append(gone, deletion{"access", `DELETE FROM developer_grant WHERE permission = ?`, v.Permission},
+				deletion{"requests", `DELETE FROM developer_request WHERE permission = ?`, v.Permission})
+			if apiaccess.Personal(v.Permission) {
+				gone = append(gone, deletion{"consents", `DELETE FROM player_consent WHERE scope = ?`, v.Permission})
+			}
+		}
+		if v.API == apiaccess.FeedV1.API {
+			gone = append(gone, deletion{"webhooks", `DELETE FROM developer_webhook WHERE version = ?`, v.Major})
+		}
+		details := "deleted:"
 		for _, d := range gone {
-			if n, err = s.exec(ctx, tx, "retire, "+d.what, d.query, v.Permission); err != nil {
+			if n, err = s.exec(ctx, tx, "retire, "+d.what, d.query, d.of); err != nil {
 				return err
 			}
-			args = append(args, fmt.Sprintf("%s=%d", d.what, n))
+			details += fmt.Sprintf(" %s=%d", d.what, n)
 		}
-		if v == apiaccess.FeedV1 {
-			if n, err = s.exec(ctx, tx, "retire, webhooks", `DELETE FROM developer_webhook`); err != nil {
-				return err
-			}
-			args = append(args, fmt.Sprintf("webhooks=%d", n))
+		if len(gone) == 0 {
+			details += " nothing"
+		}
+		if len(left) > 0 {
+			details += fmt.Sprintf("; access stays, for %s", left[len(left)-1])
 		}
 		if _, err = s.exec(ctx, tx, "retire, warnings", `DELETE FROM api_ending_told WHERE api = ? AND version = ?`, v.API, v.Major); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, actor, "api_retire", versionTarget(v), "deleted: "+strings.Join(args, " "))
+		return s.audit(ctx, tx, actor, "api_retire", versionTarget(v), details)
 	})
 }
 
@@ -229,25 +258,30 @@ func (s *store) whyNot(ctx context.Context, tx *sql.Tx, v apiaccess.Version, lat
 	return late
 }
 
-// usingApp is an app that has access to an API, and what it asked it for in
-// production in the last seven days.
+// usingApp is an app whose access opens a version of an API, and what it
+// asked that version for in production in the last seven days.
 type usingApp struct {
 	ID, Name, Team string
 	Personal       bool
 	CreatedBy      string
 	Paused         bool
 	Week           count
+	MovedOn        bool // it uses another version now
 }
 
-// using lists the apps with access to an API, those that ask for the most
-// first.
-func (s *store) using(ctx context.Context, permission string) ([]usingApp, error) {
+// using lists the apps whose access opens a version, those that ask it for
+// the most first.
+func (s *store) using(ctx context.Context, v apiaccess.Version) ([]usingApp, error) {
+	apps, err := apiaccess.Using(ctx, s.db, s.now(), v, 0)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, s.db.Rebind(`SELECT a.public_id, a.name, t.name, t.personal_account_id IS NOT NULL, n.username, a.paused_at IS NOT NULL,
 			CAST(COALESCE(w.requests, 0) AS BIGINT), CAST(COALESCE(w.refused, 0) AS BIGINT)
 		FROM developer_grant g JOIN developer_app a ON a.id = g.app_id JOIN developer_team t ON t.id = a.team_id`+nameJoins("a.created_by")+`
 		LEFT JOIN (SELECT c.app_id, SUM(u.requests) AS requests, SUM(u.refused) AS refused FROM developer_usage u
-			JOIN developer_client c ON c.client_id = u.client_id WHERE c.environment = 'production' AND u.permission = ? AND u.day > ? GROUP BY c.app_id) w ON w.app_id = a.id
-		WHERE g.permission = ? ORDER BY COALESCE(w.requests, 0) + COALESCE(w.refused, 0) DESC, LOWER(a.name), a.id`), permission, s.daysAgo(7), permission)
+			JOIN developer_client c ON c.client_id = u.client_id WHERE c.environment = 'production' AND u.permission = ? AND u.version = ? AND u.day > ? GROUP BY c.app_id) w ON w.app_id = a.id
+		WHERE g.permission = ? ORDER BY COALESCE(w.requests, 0) + COALESCE(w.refused, 0) DESC, LOWER(a.name), a.id`), v.Permission, v.Major, s.daysAgo(apiaccess.MovedAfter), v.Permission)
 	list, err := collect(rows, err, func(r *sql.Rows) (a usingApp, err error) {
 		var name sql.NullString
 		err = r.Scan(&a.ID, &a.Name, &a.Team, &a.Personal, &name, &a.Paused, &a.Week.Requests, &a.Week.Refused)
@@ -256,6 +290,10 @@ func (s *store) using(ctx context.Context, permission string) ([]usingApp, error
 	})
 	if err != nil {
 		return nil, fmt.Errorf("developer: apps that use an API: %w", err)
+	}
+	list = slices.DeleteFunc(list, func(a usingApp) bool { _, ok := apps[a.ID]; return !ok })
+	for i, a := range list {
+		list[i].MovedOn = apps[a.ID]
 	}
 	return list, nil
 }
@@ -302,6 +340,8 @@ func (s *site) lastEnd() time.Time {
 type adminAPIData struct {
 	offered
 	Using []usingApp
+	// Moved is whether some of them have moved on.
+	Moved bool
 	Form  endingForm
 	// Problem is what was wrong with the form to retire it.
 	Problem     string
@@ -330,10 +370,11 @@ func (s *site) adminAPIPage(w http.ResponseWriter, r *http.Request, status int, 
 		d.RetireFrom = o.Ending.Ends.Add(apiaccess.QuietFor)
 		d.CanRetire = !now.Before(d.RetireFrom)
 	}
-	if d.Using, err = s.store.using(r.Context(), o.Permission); err != nil {
+	if d.Using, err = s.store.using(r.Context(), o.Version); err != nil {
 		s.problem(w, r, err)
 		return
 	}
+	d.Moved = slices.ContainsFunc(d.Using, func(a usingApp) bool { return a.MovedOn })
 	if edit != nil {
 		edit(&d)
 	}

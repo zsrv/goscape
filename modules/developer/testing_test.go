@@ -86,6 +86,12 @@ type person struct {
 
 func newRealm(t *testing.T, edit func(*Config)) *realm {
 	t.Helper()
+	return newRealmWith(t, edit, func(*site) {})
+}
+
+// newRealmWith also changes the portal itself, before anybody can use it.
+func newRealmWith(t *testing.T, edit func(*Config), change func(*site)) *realm {
+	t.Helper()
 	r := &realm{t: t, db: createTestDB(t), clock: time.Date(2026, 12, 28, 9, 30, 0, 0, time.UTC), sessions: map[string]map[string]any{}}
 	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		c, err := req.Cookie("goscape_session")
@@ -120,6 +126,7 @@ func newRealm(t *testing.T, edit func(*Config)) *realm {
 	if err != nil {
 		t.Fatal(err)
 	}
+	change(s)
 	mux := http.NewServeMux()
 	s.register(mux)
 	r.srv = httptest.NewServer(mux)
