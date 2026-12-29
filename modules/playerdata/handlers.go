@@ -1,6 +1,7 @@
 package playerdata
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -129,12 +130,14 @@ func (a *api) clientIP(r *http.Request) string {
 }
 
 // guard lets a request with a player's token through to h, or answers it.
+// Every reply says when this version of the API ends, once that is decided.
 func (a *api) guard(h func(http.ResponseWriter, *http.Request, apiaccess.Player)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		over := a.gate.Announce(r.Context(), w.Header())
 		token, registered := apiaccess.Bearer(r)
 		if !registered {
 			a.metrics.Request(r.Context(), a.env, false, false)
-			a.refuse(w, a.gate.Required())
+			a.refuse(w, cmp.Or(over, a.gate.Required()))
 			return
 		}
 		app, err := a.gate.Admit(r.Context(), token, a.env, func() bool {
@@ -155,11 +158,15 @@ func (a *api) guard(h func(http.ResponseWriter, *http.Request, apiaccess.Player)
 	}
 }
 
-func (a *api) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+func (a *api) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
+	if over := a.gate.Announce(r.Context(), w.Header()); over != nil {
+		a.refuse(w, over)
+		return
+	}
 	h := w.Header()
 	h.Set("Content-Type", "application/yaml; charset=utf-8")
 	h.Set("Cache-Control", "public, max-age=60")
-	if _, err := w.Write(openAPISpec); err != nil {
+	if _, err := w.Write(a.gate.Ending(r.Context()).Document(openAPISpec)); err != nil {
 		a.log.Debug("writing response", slog.Any("err", err))
 	}
 }

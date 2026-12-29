@@ -88,7 +88,7 @@ func TestOpenAPI_ResponsesMatchTheSchemas(t *testing.T) {
 	// reverse.
 	inDoc := doc.At(t, "components", "schemas", "Problem", "properties", "code")["x-extensible-enum"].([]any)
 	inCode := []any{apiaccess.CodeAppPaused, apiaccess.CodeConsentMissing, codeEndpointNotFound, codeInternalError, codeInvalidParameter, apiaccess.CodeInvalidToken,
-		apiaccess.CodePermissionMissing, apiaccess.CodeRateLimited, apiaccess.CodeTokenRequired, apiaccess.CodeWrongEnvironment}
+		apiaccess.CodePermissionMissing, apiaccess.CodeRateLimited, apiaccess.CodeTokenRequired, apiaccess.CodeVersionRetired, apiaccess.CodeWrongEnvironment}
 	if !slices.Equal(inDoc, inCode) {
 		t.Errorf("codes: %v\ndocumented: %v", inCode, inDoc)
 	}

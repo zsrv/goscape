@@ -208,7 +208,7 @@ func TestOpenAPI_ErrorCodes(t *testing.T) {
 	}
 	slices.Sort(got)
 	want := []string{codeEndpointNotFound, codeInternalError, codeInvalidParameter, codePlayerNotFound, codeRateLimited, codeSkillNotFound,
-		apiaccess.CodeInvalidToken, apiaccess.CodeAppPaused, apiaccess.CodeWrongEnvironment, apiaccess.CodePermissionMissing}
+		apiaccess.CodeInvalidToken, apiaccess.CodeAppPaused, apiaccess.CodeWrongEnvironment, apiaccess.CodePermissionMissing, apiaccess.CodeVersionRetired}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("error codes in openapi.yaml = %v, in the code = %v", got, want)

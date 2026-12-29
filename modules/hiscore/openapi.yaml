@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: goscape hiscores API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     A public, read-only JSON API over player hiscore data: the list of boards,
     one player's card, and paged leaderboards.
@@ -76,6 +76,25 @@ info:
     - The limits and the cache lifetime given here are the defaults; the
       operator of a deployment can change them.
 
+    ## When a version ends
+
+    Everything under `/v1` stays as it is for as long as version 1 is there.
+    When it is to end, it is announced at least 30 days ahead, and from then
+    on every reply has these headers:
+
+    - `Deprecation`: since when the end is announced, such as `@1798761600`,
+      in seconds since 1970 (RFC 9745).
+    - `Sunset`: when the end is, such as `Wed, 30 Jun 2027 00:00:00 GMT` (RFC
+      8594). It may be put off, and is never brought forward.
+    - `Link`, with `rel="deprecation"`: the page in the developer portal that
+      says what to use instead.
+
+    Nothing else changes until that day, except that no more software gets
+    access. From then on every request is answered with `410` and the code
+    `VersionRetired`; asking again does not help. The leads of your team in
+    the portal get a mail about it. All the same, have your software tell you
+    when it sees a `Sunset` header.
+
     ## Errors
 
     An error is `application/problem+json` (RFC 9457), of the shape described
@@ -139,6 +158,12 @@ paths:
               $ref: "#/components/headers/ETag"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Deprecation:
+              $ref: "#/components/headers/Deprecation"
+            Sunset:
+              $ref: "#/components/headers/Sunset"
+            Link:
+              $ref: "#/components/headers/Link"
           content:
             application/json:
               schema:
@@ -155,6 +180,8 @@ paths:
           $ref: "#/components/responses/InvalidToken"
         "403":
           $ref: "#/components/responses/NoAccess"
+        "410":
+          $ref: "#/components/responses/VersionRetired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -201,6 +228,12 @@ paths:
               $ref: "#/components/headers/CacheControl"
             Last-Modified:
               $ref: "#/components/headers/LastModified"
+            Deprecation:
+              $ref: "#/components/headers/Deprecation"
+            Sunset:
+              $ref: "#/components/headers/Sunset"
+            Link:
+              $ref: "#/components/headers/Link"
           content:
             application/json:
               schema:
@@ -259,6 +292,8 @@ paths:
           $ref: "#/components/responses/InvalidToken"
         "403":
           $ref: "#/components/responses/NoAccess"
+        "410":
+          $ref: "#/components/responses/VersionRetired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -325,6 +360,12 @@ paths:
               $ref: "#/components/headers/CacheControl"
             Last-Modified:
               $ref: "#/components/headers/LastModified"
+            Deprecation:
+              $ref: "#/components/headers/Deprecation"
+            Sunset:
+              $ref: "#/components/headers/Sunset"
+            Link:
+              $ref: "#/components/headers/Link"
           content:
             application/json:
               schema:
@@ -381,6 +422,8 @@ paths:
           $ref: "#/components/responses/InvalidToken"
         "403":
           $ref: "#/components/responses/NoAccess"
+        "410":
+          $ref: "#/components/responses/VersionRetired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -397,6 +440,12 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Deprecation:
+              $ref: "#/components/headers/Deprecation"
+            Sunset:
+              $ref: "#/components/headers/Sunset"
+            Link:
+              $ref: "#/components/headers/Link"
           content:
             application/yaml:
               schema:
@@ -406,6 +455,8 @@ paths:
           $ref: "#/components/responses/InvalidToken"
         "403":
           $ref: "#/components/responses/NoAccess"
+        "410":
+          $ref: "#/components/responses/VersionRetired"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -440,6 +491,18 @@ components:
         type: string
       example: '"q0Jb1J0o3J1wXH3m8kq2Aw"'
   headers:
+    Deprecation:
+      description: Since when this version is deprecated, as `@` and seconds since 1970 (RFC 9745). Absent while nobody is ending it.
+      schema:
+        type: string
+    Sunset:
+      description: When this version ends (RFC 8594). Absent while nobody is ending it.
+      schema:
+        type: string
+    Link:
+      description: With `rel="deprecation"`, the page that says what to use instead. Absent while nobody is ending this version.
+      schema:
+        type: string
     ETag:
       description: Identifies this exact response body. Quoted.
       schema:
@@ -518,6 +581,30 @@ components:
             status: 403
             detail: The app has no access to hiscores:read. Ask for it in the developer portal.
             code: PermissionMissing
+            retryable: false
+    VersionRetired:
+      description: |
+        This version has ended and answers nothing any more. `detail` says
+        what to use instead. The `code` is `VersionRetired`.
+      headers:
+        Deprecation:
+          $ref: "#/components/headers/Deprecation"
+        Sunset:
+          $ref: "#/components/headers/Sunset"
+        Link:
+          $ref: "#/components/headers/Link"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Gone
+            status: 410
+            detail: Version 1 of the Hiscores API ended on 30 June 2027. Use version 2, which is at /v2.
+            code: VersionRetired
             retryable: false
     RateLimited:
       description: |
@@ -718,7 +805,7 @@ components:
         code:
           type: string
           description: The stable name of the problem. Decide on this. New ones can be added.
-          x-extensible-enum: [AppPaused, EndpointNotFound, InternalError, InvalidParameter, InvalidToken, PermissionMissing, PlayerNotFound, RateLimited, SkillNotFound, WrongEnvironment]
+          x-extensible-enum: [AppPaused, EndpointNotFound, InternalError, InvalidParameter, InvalidToken, PermissionMissing, PlayerNotFound, RateLimited, SkillNotFound, VersionRetired, WrongEnvironment]
         retryable:
           type: boolean
           description: Whether the same request may succeed later. When false, change the request first.
