@@ -85,13 +85,13 @@ func TestAppToken(t *testing.T) {
 		status     int
 		code       string
 	}{
-		"wrong secret":        {"app-test", "secret-production", grant, 401, "invalid_client"},
-		"unknown client":      {"nobody", "secret-test", grant, 401, "invalid_client"},
-		"no credentials":      {"", "", grant, 401, "invalid_client"},
-		"twice":               {"app-test", "secret-test", body, 400, "invalid_request"},
-		"no access yet":       {"app-production", "secret-production", grant, 400, "invalid_scope"},
-		"unknown scope":       {"app-test", "secret-test", url.Values{"grant_type": {"client_credentials"}, "scope": {"x"}}, 400, "invalid_scope"},
-		"nobody to log in to": {"app-test", "secret-test", url.Values{"grant_type": {"authorization_code"}}, 400, "unsupported_grant_type"},
+		"wrong secret":       {"app-test", "secret-production", grant, 401, "invalid_client"},
+		"unknown client":     {"nobody", "secret-test", grant, 401, "invalid_client"},
+		"no credentials":     {"", "", grant, 401, "invalid_client"},
+		"twice":              {"app-test", "secret-test", body, 400, "invalid_request"},
+		"no access yet":      {"app-production", "secret-production", grant, 400, "invalid_scope"},
+		"unknown scope":      {"app-test", "secret-test", url.Values{"grant_type": {"client_credentials"}, "scope": {"x"}}, 400, "invalid_scope"},
+		"no such grant type": {"app-test", "secret-test", url.Values{"grant_type": {"password"}}, 400, "unsupported_grant_type"},
 	} {
 		a := askToken(t, srv.URL, c.id, c.secret, c.form)
 		if a.status != c.status || a.body["error"] != c.code || a.body["error_description"] == "" {
@@ -141,7 +141,7 @@ func TestAppToken_BesideOIDC(t *testing.T) {
 	if a := askToken(t, w.base, "forum", forumSecret, grant); a.status != 401 {
 		t.Errorf("a site that logs people in, as an app: %d %v", a.status, a.body)
 	}
-	if a := askToken(t, w.base, "app-test", "secret-test", url.Values{"grant_type": {"authorization_code"}, "code": {"x"}}); a.status != 401 {
+	if a := askToken(t, w.base, "forum", "secret-test", url.Values{"grant_type": {"authorization_code"}, "code": {"x"}}); a.status != 401 {
 		t.Errorf("an app, as a site that logs people in: %d %v", a.status, a.body)
 	}
 }

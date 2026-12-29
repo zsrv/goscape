@@ -180,6 +180,15 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	exec(`INSERT INTO developer_grant (app_id, permission, per_minute, granted_at) SELECT id, 'p', 1, created_at FROM developer_app`)
 	exec(`INSERT INTO developer_token (token_hash, secret_id, scope, expires_at) SELECT public_id, id, 'p', created_at FROM developer_secret`)
 	exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) SELECT client_id, 'p', '2026-12-28', 1, 1 FROM developer_client`)
+	// What they let an app of the shared team see, and somebody else did.
+	exec(`INSERT INTO developer_redirect (public_id, client_id, uri, created_at) SELECT client_id, client_id, 'https://a.test/', ? FROM developer_client`, now)
+	for _, who := range []int64{id, other} {
+		exec(`INSERT INTO player_consent (client_id, account_id, player_id, scope, granted_at, last_used_at) VALUES ('client-1', ?, ?, 's', ?, ?)`, who, fmt.Sprint(who), now, now)
+	}
+	exec(`INSERT INTO player_consent_code (code_hash, consent_id, redirect_uri, scope, code_challenge, expires_at) SELECT player_id, id, 'r', 's', '', granted_at FROM player_consent`)
+	exec(`INSERT INTO player_consent_token (token_hash, consent_id, code_hash, scope, created_at) SELECT player_id, id, player_id, 's', granted_at FROM player_consent`)
+	exec(`INSERT INTO developer_token (token_hash, secret_id, scope, expires_at, consent_token_id)
+		SELECT 'consent-' || t.token_hash, s.id, 's', t.created_at, t.id FROM player_consent_token t, developer_secret s WHERE s.client_id = 'client-1'`)
 	exec(`INSERT INTO developer_invitation (public_id, team_id, token_hash, role, created_by, created_at, expires_at) VALUES ('i1', 7002, 'i1', 'lead', ?, ?, ?)`, id, now, now)
 
 	// Asked for with the wrong password, nothing happens.
@@ -264,11 +273,17 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	// The team with others in it keeps its software; the one of their own
 	// is gone with everything in it.
 	for _, table := range []string{"developer_team", "developer_member", "developer_app", "developer_client", "developer_secret",
-		"developer_request", "developer_grant", "developer_token", "developer_usage"} {
+		"developer_request", "developer_grant", "developer_usage", "developer_redirect", "player_consent", "player_consent_code", "player_consent_token"} {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d rows, want the one of the team that stays (%v)", table, n, err)
 		}
+	}
+	// Of the two apps' tokens the one of the team that stays, and of the two
+	// players' the other player's.
+	var tokens int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM developer_token`).Scan(&tokens); err != nil || tokens != 2 {
+		t.Errorf("developer_token: %d rows, want 2 (%v)", tokens, err)
 	}
 	for _, table := range []string{"session", "account_login", "hiscore", "hiscore_large", "feed_event"} {
 		var n int
