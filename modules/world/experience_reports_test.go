@@ -173,9 +173,11 @@ func TestExperienceReports_OlderLoginService(t *testing.T) {
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		gained(e, 1, "mining", 200)
+		e.mu.Lock()
 		if len(e.sums) != 0 {
 			t.Error("gains are kept for nothing")
 		}
+		e.mu.Unlock()
 		time.Sleep(time.Hour)
 	})
 	if len(got) != 1 || strings.Count(log, "older than this world") != 1 {
