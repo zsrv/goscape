@@ -1,0 +1,33 @@
+{{define "title"}}{{.Data.App}} — goscape{{end}}
+{{define "content"}}
+<h1>{{.Data.App}} asks to see one of your characters</h1>
+{{if .Data.Err}}<p class="flash error">{{.Data.Err}}</p>{{end}}
+{{if .Data.Test}}<p class="flash">This is a trial run by whoever makes the app. The characters below are made up, and nothing of yours is given out.</p>{{end}}
+<p>{{.Data.App}} is not made by us. {{with .Data.Homepage}}Its website is <a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a>, and it{{else}}It{{end}} sent you here from {{.Data.Host}}.</p>
+{{if .Data.Players}}
+<p>If you allow it, it sees this of the character you pick:</p>
+<ul>
+  <li>its name</li>
+  {{range .Data.Asks}}{{if eq . "experience:read"}}<li>its experience history: how much experience it gained in each skill, hour by hour, up to a year back and from now on. <strong>This also shows when you were playing.</strong></li>{{else}}<li>{{.}}</li>{{end}}{{end}}
+</ul>
+<p class="muted">It cannot change anything. It is not told your email address or your password, and not which other characters are yours. You can disconnect it at any time under Settings.</p>
+<form class="stack" method="post" action="/oidc/authorize/character">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="request" value="{{.Data.Request}}">
+  <label>Character <select name="character">{{range .Data.Players}}<option value="{{.ID}}"{{if eq .ID $.Data.Picked}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <div>
+    <button type="submit" name="answer" value="yes">Allow</button>
+    <button type="submit" name="answer" value="no" formnovalidate>Cancel</button>
+  </div>
+</form>
+{{else}}
+<p>You have no character that it could see yet.</p>
+<p><a class="button" href="/characters/new?returnTo={{.Data.Return}}">Create a character</a></p>
+<form method="post" action="/oidc/authorize/character">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="request" value="{{.Data.Request}}">
+  <button type="submit" name="answer" value="no">Cancel</button>
+</form>
+{{end}}
+<p class="muted">You are logged in as {{.Account.Email}}.</p>
+{{end}}
