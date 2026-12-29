@@ -63,7 +63,7 @@ func newSite(cfg Config, store *store, log *slog.Logger) (*site, error) {
 	if err := s.sameOrigin.AddTrustedOrigin(cfg.PublicURL); err != nil {
 		return nil, err
 	}
-	if s.apis, err = catalogue(cfg.APIs, s.portal.Links("").Token); err != nil {
+	if s.apis, err = catalogue(cfg.APIs, s.portal.Links("")); err != nil {
 		return nil, err
 	}
 	files, err := fs.Glob(assetsFS, "templates/pages/*.html")
@@ -105,6 +105,8 @@ func (s *site) register(mux *http.ServeMux) {
 	mux.Handle("POST /apps/{app}/delete", s.member(s.handleDeleteApp))
 	mux.Handle("POST /apps/{app}/secrets", s.member(s.handleCreateSecret))
 	mux.Handle("POST /apps/{app}/secrets/{secret}/delete", s.member(s.handleDeleteSecret))
+	mux.Handle("POST /apps/{app}/addresses", s.member(s.handleAddAddress))
+	mux.Handle("POST /apps/{app}/addresses/{address}/delete", s.member(s.handleDeleteAddress))
 	mux.Handle("GET /apps/{app}/usage", s.member(s.handleUsage))
 	mux.Handle("POST /apps/{app}/access", s.member(s.handleAsk))
 	mux.Handle("POST /apps/{app}/access/{request}/delete", s.member(s.handleWithdraw))
@@ -279,6 +281,8 @@ var notices = map[string]string{
 	"app-updated":        "The changes are saved.",
 	"app-deleted":        "The app is deleted, with its secrets.",
 	"secret-deleted":     "The secret is deleted. Software that still uses it is refused within seconds.",
+	"address-added":      "Players can come back to the address now.",
+	"address-deleted":    "The address is deleted. Players who are sent here with it see an error.",
 	"access-given":       "Your app has access. Use its production credentials.",
 	"access-asked":       "An administrator will look at your request. The answer appears on this page.",
 	"access-withdrawn":   "The request is taken back.",
