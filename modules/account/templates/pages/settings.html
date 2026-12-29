@@ -119,7 +119,7 @@
 
 {{if and .Data.DeletionWait (not .Data.DeletionDue)}}
 <h2>Delete your account</h2>
-<p class="muted">Deletes your characters, their progress and hiscores, your email address and everything else this site keeps about your account. Nobody can use the names of your characters again, you included, and a linked Discord account cannot be linked to a new account here. It happens {{.Data.DeletionWait}} after you ask; until then you can take it back on this page, and nothing changes.{{if .Data.Sites}} The other sites you use this account on keep what they have of you: ask them.{{end}}{{if .Data.Apps}} So do the apps that saw your characters.{{end}}</p>
+<p class="muted">Deletes your characters, their progress and hiscores, your email address and everything else this site keeps about your account. Nobody can use the names of your characters again, you included, and a linked Discord account cannot be linked to a new account here. It happens {{.Data.DeletionWait}} after you ask; until then you can take it back on this page, and nothing changes.{{if .Data.Sites}} The other sites you use this account on keep what they have of you: ask them.{{end}}{{if .Data.Apps}} The apps that see your characters keep what they have seen: ask whoever makes them.{{end}}</p>
 <form class="stack" method="post" action="/settings/delete">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
