@@ -28,6 +28,7 @@ const (
 	LoginService_PlayerBan_FullMethodName         = "/login.v1.LoginService/PlayerBan"
 	LoginService_PlayerMute_FullMethodName        = "/login.v1.LoginService/PlayerMute"
 	LoginService_ReportFeedEvents_FullMethodName  = "/login.v1.LoginService/ReportFeedEvents"
+	LoginService_ReportExperience_FullMethodName  = "/login.v1.LoginService/ReportExperience"
 )
 
 // LoginServiceClient is the client API for LoginService service.
@@ -46,6 +47,10 @@ type LoginServiceClient interface {
 	// decides what gets into it. A login service that is older than the world
 	// does not know the call, and the world goes on without it.
 	ReportFeedEvents(ctx context.Context, in *ReportFeedEventsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// goscape extension: what the world's players gained in experience since the
+	// last report, for the history that players can let other software see
+	// (pkg/experience). As above, an older login service does not know the call.
+	ReportExperience(ctx context.Context, in *ReportExperienceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
 type loginServiceClient struct {
@@ -136,6 +141,16 @@ func (c *loginServiceClient) ReportFeedEvents(ctx context.Context, in *ReportFee
 	return out, nil
 }
 
+func (c *loginServiceClient) ReportExperience(ctx context.Context, in *ReportExperienceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, LoginService_ReportExperience_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LoginServiceServer is the server API for LoginService service.
 // All implementations must embed UnimplementedLoginServiceServer
 // for forward compatibility.
@@ -152,6 +167,10 @@ type LoginServiceServer interface {
 	// decides what gets into it. A login service that is older than the world
 	// does not know the call, and the world goes on without it.
 	ReportFeedEvents(context.Context, *ReportFeedEventsRequest) (*emptypb.Empty, error)
+	// goscape extension: what the world's players gained in experience since the
+	// last report, for the history that players can let other software see
+	// (pkg/experience). As above, an older login service does not know the call.
+	ReportExperience(context.Context, *ReportExperienceRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedLoginServiceServer()
 }
 
@@ -185,6 +204,9 @@ func (UnimplementedLoginServiceServer) PlayerMute(context.Context, *PlayerMuteRe
 }
 func (UnimplementedLoginServiceServer) ReportFeedEvents(context.Context, *ReportFeedEventsRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportFeedEvents not implemented")
+}
+func (UnimplementedLoginServiceServer) ReportExperience(context.Context, *ReportExperienceRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportExperience not implemented")
 }
 func (UnimplementedLoginServiceServer) mustEmbedUnimplementedLoginServiceServer() {}
 func (UnimplementedLoginServiceServer) testEmbeddedByValue()                      {}
@@ -351,6 +373,24 @@ func _LoginService_ReportFeedEvents_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LoginService_ReportExperience_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportExperienceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LoginServiceServer).ReportExperience(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LoginService_ReportExperience_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LoginServiceServer).ReportExperience(ctx, req.(*ReportExperienceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // LoginService_ServiceDesc is the grpc.ServiceDesc for LoginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -389,6 +429,10 @@ var LoginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportFeedEvents",
 			Handler:    _LoginService_ReportFeedEvents_Handler,
+		},
+		{
+			MethodName: "ReportExperience",
+			Handler:    _LoginService_ReportExperience_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

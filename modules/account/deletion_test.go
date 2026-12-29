@@ -149,6 +149,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 		exec(`INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, 'main', 1, 0)`, who)
 		exec(`INSERT INTO hiscore (account_id, profile, type, level, value, date) VALUES (?, 'main', 1, 50, 1013330, ?)`, who, now)
 		exec(`INSERT INTO hiscore_large (account_id, profile, type, level, value, date) VALUES (?, 'main', 0, 50, 1013330, ?)`, who, now)
+		exec(`INSERT INTO experience_hour (account_id, profile, hour, skill, gained, total, level, last_at) VALUES (?, 'main', 1, 'mining', 1, 1, 1, ?)`, who, now)
 		exec(`INSERT INTO feed_event (seq, origin_id, type, account_id, at, stored_at, data) VALUES (?, ?, 'LevelUp', ?, ?, ?, '{}')`, who, fmt.Sprint(who), who, now, now)
 	}
 	// Only some revisions have the old log of login attempts.
@@ -285,7 +286,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM developer_token`).Scan(&tokens); err != nil || tokens != 2 {
 		t.Errorf("developer_token: %d rows, want 2 (%v)", tokens, err)
 	}
-	for _, table := range []string{"session", "account_login", "hiscore", "hiscore_large", "feed_event"} {
+	for _, table := range []string{"session", "account_login", "hiscore", "hiscore_large", "experience_hour", "feed_event"} {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d rows, want the other player's one (%v)", table, n, err)
