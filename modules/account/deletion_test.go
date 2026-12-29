@@ -183,6 +183,11 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) SELECT client_id, 'p', '2026-12-28', 1, 1 FROM developer_client`)
 	exec(`INSERT INTO developer_webhook (public_id, client_id, url, types, secret, state, off_why, due_at, created_at)
 		SELECT client_id, client_id, 'https://a.test/', '', 'x', 'off', 'new', ?, ? FROM developer_client`, now, now)
+	// Both were told that an API ends.
+	exec(`INSERT INTO api_ending (api, version, deprecated_at, ends_at, instead, page) VALUES ('hiscores', 1, ?, ?, 'x', 'x')`, now, now)
+	for _, who := range []int64{id, other} {
+		exec(`INSERT INTO api_ending_told (api, version, account_id, ends_at, notice) VALUES ('hiscores', 1, ?, ?, 0)`, who, now)
+	}
 	// What they let an app of the shared team see, and somebody else did.
 	exec(`INSERT INTO developer_redirect (public_id, client_id, uri, created_at) SELECT client_id, client_id, 'https://a.test/', ? FROM developer_client`, now)
 	for _, who := range []int64{id, other} {
@@ -262,7 +267,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	for _, v := range left {
 		// Nothing but the marked game rows goes by the old ids any more. The
 		// audit log's entries about the account keep saying which one.
-		if strings.HasPrefix(v, "portal_") && strings.Contains(v, "account_id=") && strings.HasSuffix(v, fmt.Sprintf("account_id=%d", id)) {
+		if (strings.HasPrefix(v, "portal_") || strings.HasPrefix(v, "api_")) && strings.Contains(v, "account_id=") && strings.HasSuffix(v, fmt.Sprintf("account_id=%d", id)) {
 			t.Errorf("a row of the deleted account: %s", v)
 		}
 		if strings.HasPrefix(v, "developer_") {
@@ -276,7 +281,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	// The team with others in it keeps its software; the one of their own
 	// is gone with everything in it.
 	for _, table := range []string{"developer_team", "developer_member", "developer_app", "developer_client", "developer_secret",
-		"developer_request", "developer_grant", "developer_usage", "developer_redirect", "developer_webhook", "player_consent", "player_consent_code", "player_consent_token"} {
+		"developer_request", "developer_grant", "developer_usage", "developer_redirect", "developer_webhook", "player_consent", "player_consent_code", "player_consent_token", "api_ending_told"} {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d rows, want the one of the team that stays (%v)", table, n, err)
