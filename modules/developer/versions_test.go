@@ -110,7 +110,7 @@ func TestVersions(t *testing.T) {
 	}
 	root.get("/admin/apis/hiscores").has(t, 200, "Apps have kept their access, which is good for version 2.", "!switched off")
 	r.send("GET", "/apis", "", nil).has(t, 200, "(Retired)", "Hiscores v2")
-	card(alice.get(stays), "Hiscores").has(t, 200, "60 requests a minute", "!Version", "!410", "Ask for a higher limit")
+	card(alice.get(stays), "Hiscores").has(t, 200, "60 requests a minute", "!Version", "!<code>410", "Ask for a higher limit")
 	alice.did(waits+"/access", "api", "hiscores-v2", "purpose", "x")
 	alice.get("/").has(t, 200, "!Hiscores API")
 }
