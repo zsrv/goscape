@@ -8,16 +8,19 @@ import (
 
 	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/hiscore"
+	"github.com/zsrv/goscape/modules/playerdata"
+	"github.com/zsrv/goscape/pkg/portallogin"
 )
 
 func TestCatalogue(t *testing.T) {
-	if apis, err := catalogue(APIsConfig{}, "https://account.example.test/oidc/token"); err != nil || len(apis) != 0 {
+	portal := portallogin.New(portallogin.Config{URL: "https://account.example.test"}).Links("")
+	if apis, err := catalogue(APIsConfig{}, portal); err != nil || len(apis) != 0 {
 		t.Errorf("nothing offered: %v %v", apis, err)
 	}
 	cfg := testConfig(t).APIs
-	cfg.Hiscores.URL, cfg.Feed.URL = "https://api.example.test/game", "https://feed.example.test"
-	apis, err := catalogue(cfg, "https://account.example.test/oidc/token")
-	if err != nil || len(apis) != 2 {
+	cfg.Hiscores.URL, cfg.Feed.URL, cfg.PlayerData.URL = "https://api.example.test/game", "https://feed.example.test", "https://api.example.test/player"
+	apis, err := catalogue(cfg, portal)
+	if err != nil || len(apis) != 3 {
 		t.Fatalf("%v %v", apis, err)
 	}
 	for i, c := range []struct {
@@ -25,12 +28,15 @@ func TestCatalogue(t *testing.T) {
 		automatic     bool
 		perMinute     int
 		operations    []string
+		says          []string
 	}{
-		{cfg.Hiscores.URL, string(hiscore.OpenAPI()), true, 600, []string{"GET /v1/leaderboards/{skill}", "GET /v1/players/{player}", "GET /v1/skills"}},
-		{cfg.Feed.URL, string(feed.OpenAPI()), false, 60, []string{"GET /v1/events", "GET /v1/events/stream"}},
+		{cfg.Hiscores.URL, string(hiscore.OpenAPI()), true, 600, []string{"GET /v1/leaderboards/{skill}", "GET /v1/players/{player}", "GET /v1/skills"}, nil},
+		{cfg.Feed.URL, string(feed.OpenAPI()), false, 60, []string{"GET /v1/events", "GET /v1/events/stream"}, nil},
+		{cfg.PlayerData.URL, string(playerdata.OpenAPI()), false, 120, []string{"GET /v1/player", "GET /v1/player/experience"},
+			[]string{`authorizationUrl: "https://account.example.test/oidc/authorize"`, `refreshUrl: "https://account.example.test/oidc/token"`}},
 	} {
 		a := apis[i]
-		for _, want := range []string{`- url: "` + c.url + `"`, `- url: "` + c.url + `/test"`, `tokenUrl: "https://account.example.test/oidc/token"`} {
+		for _, want := range append(c.says, `- url: "`+c.url+`"`, `- url: "`+c.url+`/test"`, `tokenUrl: "https://account.example.test/oidc/token"`) {
 			if !strings.Contains(string(a.Raw), want) {
 				t.Errorf("the document of %s lacks %s", a.ID, want)
 			}
@@ -56,7 +62,7 @@ func TestCatalogue(t *testing.T) {
 	if ex := apis[1].Doc.Operations[1].Example; !strings.Contains(ex, "\nid: 48214\ndata: {") {
 		t.Errorf("example of a stream: %s", ex)
 	}
-	if _, err := withAddresses([]byte("openapi: 3.0.3\n"), "a", "b", "c", "d"); err == nil {
+	if _, err := withAddresses([]byte("openapi: 3.0.3\n"), "a", api{}, portal); err == nil {
 		t.Error("a document without the addresses to replace")
 	}
 }
@@ -68,7 +74,7 @@ func operations(t *testing.T, a api) []string {
 	var paths []string
 	for _, op := range a.Doc.Operations {
 		paths = append(paths, op.Method+" "+op.Path)
-		if op.ID == "" || op.Summary == "" || op.Description == "" || len(op.Parameters) == 0 || len(op.Responses) < 5 {
+		if op.ID == "" || op.Summary == "" || op.Description == "" || (len(op.Parameters) == 0 && op.ID != "getPlayer") || len(op.Responses) < 5 {
 			t.Errorf("%s: %+v", op.Path, op)
 		}
 		for _, p := range op.Parameters {
