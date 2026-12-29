@@ -43,7 +43,7 @@ sequenceDiagram
 
     alt accepted
         W->>C: [2, min(staffModLevel,2), 1]<br/>or [15] (reconnect to a session still in the world)
-        Note over C,W: connection enters game state;<br/>opcodes now ISAAC-enciphered
+        Note over C,W: connection enters game state,<br/>opcodes now ISAAC-enciphered
     else rejected
         W->>C: single reject byte (or [21, seconds])
         W--xC: close connection
