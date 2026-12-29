@@ -72,6 +72,12 @@ wire protocol, change between them (the [Protocol](protocol/index.md) guide
 flags where). Make sure the revision shown in the header matches the server or
 client you are working with.
 
+## Giving these pages to an AI assistant
+
+The button beside a page's title copies the page as Markdown. An assistant that
+can fetch pages by itself finds them listed, for this revision, in
+<https://zsrv.github.io/goscape/{{ revision_branch }}/llms.txt>.
+
 ## How this site is built
 
 This documentation lives in the goscape repository and is built from the same

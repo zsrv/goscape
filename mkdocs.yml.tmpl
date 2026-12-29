@@ -9,6 +9,7 @@ theme:
   name: material
   custom_dir: overrides
   features:
+    - content.action.copy
     - content.code.copy
     - navigation.footer
     - navigation.indexes
@@ -24,6 +25,42 @@ extra:
     provider: mike
     default: latest
     alias: true
+
+plugins:
+  # Every page describes itself, by its first paragraph, to search engines and
+  # wherever a link to it is shown.
+  - meta-descriptions:
+      trim: true
+      fallback_if_short: true
+  # For people who give our documentation to an AI assistant: llms.txt, a
+  # Markdown copy of every page below, and a button on the page that copies it.
+  # The generated lists of items, NPCs and locations are left out: they are
+  # thousands of lines each.
+  - llmstxt:
+      markdown_description: >-
+        Every game revision has its own documentation, and this is revision
+        $revision. Opcodes, packets, and item and NPC ids differ between
+        revisions. The lists of every item, NPC and location are not in this
+        index; they are pages of the site, under player/items/, player/npcs/
+        and player/locs/.
+      sections:
+        "Start here":
+          - index.md
+        "Administrator's Guide":
+          - admin/*.md
+        "Player's Guide":
+          # By name: a pattern would take the generated lists as well.
+          - player/index.md
+          - player/commands.md
+          - player/music.md
+          - player/places.md
+          - player/revision-comparison.md
+        RuneScript:
+          - runescript/*.md
+        "Contributor's Guide":
+          - contributor/*.md
+        Protocol:
+          - protocol/*.md
 
 markdown_extensions:
   - abbr
