@@ -100,7 +100,7 @@ func (w *world) token(client string) string {
 }
 
 func (w *world) gate(shared int) *Gate {
-	g := NewGate(w.db, HiscoresRead, shared, slog.New(slog.DiscardHandler))
+	g := NewGate(w.db, HiscoresV1, shared, slog.New(slog.DiscardHandler))
 	g.now = func() time.Time { return w.now }
 	return g
 }

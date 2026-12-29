@@ -85,7 +85,7 @@ func (p *portal) readConsentRequest(w http.ResponseWriter, r *http.Request, quer
 		p.oidcRefuse(w, r, "The request that brought you here names two clients or two addresses (client_id, redirect_uri).")
 		return nil
 	}
-	a, err := apiaccess.Apply(r.Context(), p.store.db, query.Get("client_id"), query.Get("redirect_uri"))
+	a, err := apiaccess.Apply(r.Context(), p.store.db, p.now(), query.Get("client_id"), query.Get("redirect_uri"))
 	switch {
 	case errors.Is(err, apiaccess.ErrClient):
 		p.oidcRefuse(w, r, "The site that sent you here is not registered with this server (client_id).")

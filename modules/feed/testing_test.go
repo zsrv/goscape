@@ -79,7 +79,7 @@ func newWorld(t *testing.T, db *gamedb.DB, edit func(*Config)) *world {
 	if edit != nil {
 		edit(&cfg)
 	}
-	apis, err := newAPIs(cfg, database{db, time.Now}, newMadeUp(time.Now), apiaccess.NewGate(db, apiaccess.FeedRead, cfg.SharedAppRate, noopLogger()), noopLogger())
+	apis, err := newAPIs(cfg, database{db, time.Now}, newMadeUp(time.Now), apiaccess.NewGate(db, apiaccess.FeedV1, cfg.SharedAppRate, noopLogger()), noopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
