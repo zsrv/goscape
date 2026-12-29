@@ -2,6 +2,9 @@ site_name: goscape
 site_description: A Go rewrite of the LostCityRS RuneScape server engine
 site_url: https://zsrv.github.io/goscape/
 
+# A broken link or anchor ends the build, `mike deploy` included.
+strict: true
+
 theme:
   name: material
   custom_dir: overrides
@@ -48,13 +51,9 @@ markdown_extensions:
       pygments_lang_class: true
   - pymdownx.inlinehilite
   - pymdownx.keys
-  - pymdownx.magiclink:
-      normalize_issue_symbols: true
-      repo_url_shorthand: true
-      user: zensical
-      repo: zensical
+  # Addresses only. Its shorthand for issues took "PKCS#1" for one.
+  - pymdownx.magiclink
   - pymdownx.mark
-  - pymdownx.smartsymbols
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
@@ -69,7 +68,10 @@ markdown_extensions:
   - pymdownx.tasklist:
       custom_checkbox: true
   - pymdownx.tilde
-  - zensical.extensions.macros
+  # A variable that does not exist ends the build and does not reach the page.
+  - zensical.extensions.macros:
+      on_undefined: strict
+      on_error_fail: true
 
 nav:
   - Home: index.md

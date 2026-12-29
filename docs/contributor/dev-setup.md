@@ -1,7 +1,7 @@
 # Dev environment
 
 This page covers two workflows: building and testing the **engine** (a `rev-N`
-branch), and building this **documentation site** (the `docs-site` branch on the
+branch), and building this **documentation site** (the `main` branch on the
 docs worktree). They are independent — pick whichever you are working on.
 
 ## Engine: toolchain
@@ -101,9 +101,9 @@ module serves to clients and what the world module reads maps from, so the same
 
 ## Docs site: toolchain
 
-The documentation site is a separate build that lives on the `docs-site` branch.
+The documentation site is a separate build that lives on the `main` branch.
 It assembles a per-revision docs tree, renders it with
-[zensical](https://github.com/squidfunk/zensical), and publishes each revision as
+[zensical](https://github.com/zensical/zensical), and publishes each revision as
 a versioned site with [mike](https://github.com/squidfunk/mike). Everything runs
 out of a Python virtual environment:
 
@@ -115,6 +115,10 @@ python -m venv .venv
 # put the venv on PATH for the rest of your shell session
 export PATH="$PWD/.venv/bin:$PATH"
 ```
+
+`requirements.txt` names exact versions, because a new version of any of them can
+change what the same Markdown turns into. After pulling a change to it, run the
+`pip install` line again.
 
 ### Regenerating the generated pages (when a pin changes)
 
@@ -144,11 +148,12 @@ rendering `mkdocs.yml` from the template), and then zensical renders it:
 
 ```bash
 python tools/build.py assemble --revision 289
-zensical build --strict -f .build/rev-289/mkdocs.yml
+zensical build -f .build/rev-289/mkdocs.yml
 ```
 
-`--strict` turns warnings (such as broken internal links) into errors, so a
-clean strict build is the bar a docs change has to clear.
+The build fails on a broken link or anchor (`strict` in `mkdocs.yml.tmpl`) and on a
+page that uses a variable nobody has defined, so a clean build is the bar a docs
+change has to clear. CI on `main` builds every revision.
 
 To build and publish **every** revision as a mike version — and set the newest
 one as the default `latest` alias — use the `all` subcommand, then preview the

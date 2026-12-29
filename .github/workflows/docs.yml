@@ -14,11 +14,12 @@ on:
     branches: ['main']
 
 jobs:
-  # Validates the docs tooling and that every revision's site still assembles.
+  # Validates the docs tooling and that every revision's site still builds.
   # Deliberately does NOT deploy: publishing to gh-pages runs `mike`, which
   # needs the per-revision overlays regenerated from checkouts that only exist
-  # on a maintainer's machine (see tools/docsgen/paths.py). Assembly, by
-  # contrast, reads nothing outside this repository, so it is worth gating.
+  # on a maintainer's machine (see tools/docsgen/paths.py). Building, by
+  # contrast, reads nothing outside this repository, so it is worth gating: a
+  # broken link or anchor fails it (`strict` in mkdocs.yml.tmpl).
   build:
     runs-on: ubuntu-latest
     steps:
@@ -26,15 +27,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Install test dependencies
-        run: pip install pytest
+      - name: Install the docs toolchain
+        run: pip install -r requirements.txt
       - name: Unit tests
         run: python -m pytest tools/docsgen/tests -q
-      - name: Assemble every revision's site
+      - name: Build every revision's site
         run: |
           set -e
           for rev in 225 244 245.2 254 274 289; do
-            echo "::group::assemble rev-$rev"
+            echo "::group::rev-$rev"
             python tools/build.py assemble --revision "$rev"
+            zensical build -f ".build/rev-$rev/mkdocs.yml"
             echo "::endgroup::"
           done

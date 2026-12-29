@@ -169,7 +169,7 @@ worktree root, with the venv on `PATH` — see [Dev environment](dev-setup.md)):
 
    ```bash
    python tools/build.py assemble --revision <N>          # stage just the new rev
-   zensical build --strict -f .build/rev-<N>/mkdocs.yml   # strict-build it in isolation
+   zensical build -f .build/rev-<N>/mkdocs.yml            # build it in isolation
    python tools/build.py all                              # deploy every rev as a mike version
    ```
 
@@ -181,5 +181,5 @@ worktree root, with the venv on `PATH` — see [Dev environment](dev-setup.md)):
 4. **Name it where the revisions are listed.** The tables in `README.md`,
    `CONTRIBUTING.md`, `SECURITY.md`, the [home page](../index.md), the
    [Branch model](branches.md) and the [Revision comparison](../player/revision-comparison.md),
-   and the two workflows on `main`: `docs.yml` assembles each revision's site and
+   and the two workflows on `main`: `docs.yml` builds each revision's site and
    `vulnerabilities.yml` scans each branch once a day.

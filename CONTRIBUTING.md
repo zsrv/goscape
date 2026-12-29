@@ -52,9 +52,10 @@ site. It has no Go code, so the module resolves per revision —
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest tools/docsgen/tests -q       # tooling unit tests
 .venv/bin/python tools/build.py assemble --revision 289 # stage one revision's site
+.venv/bin/zensical build -f .build/rev-289/mkdocs.yml   # build it; a broken link fails
 ```
 
-`assemble` reads nothing outside this repository. Regenerating the per-revision
+Neither reads anything outside this repository. Regenerating the per-revision
 overlays (`docsgen`) additionally needs the pinned content trees and client
 worktrees; `tools/docsgen/paths.py` explains where it looks for them and how to
 point it elsewhere with `GOSCAPE_SRC_ROOT`. Publishing to `gh-pages` with `mike`
@@ -66,13 +67,14 @@ belongs here.
 
 ## Before you open a pull request
 
-Run the tooling tests, and assemble every revision if you touched the tooling or
+Run the tooling tests, and build every revision if you touched the tooling or
 the shared pages:
 
 ```bash
 .venv/bin/python -m pytest tools/docsgen/tests -q
 for rev in 225 244 245.2 254 274 289; do
-  .venv/bin/python tools/build.py assemble --revision "$rev"
+  .venv/bin/python tools/build.py assemble --revision "$rev" &&
+    .venv/bin/zensical build -f ".build/rev-$rev/mkdocs.yml" || break
 done
 ```
 

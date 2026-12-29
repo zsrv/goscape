@@ -1,3 +1,13 @@
-zensical
-mike @ git+https://github.com/squidfunk/mike.git
-pytest
+# What builds the documentation site. The versions are exact, so that a site
+# built today is the site built next year: to update, raise them here, build
+# every revision, and look at what changed in the pages before publishing.
+zensical==0.1.8
+# Zensical's fork of mike. It is not on PyPI, only with its GitHub releases.
+mike @ https://github.com/squidfunk/mike/releases/download/2.2.0%2Bzensical-0.1.2/mike-2.2.0%2Bzensical.0.1.2-py3-none-any.whl#sha256=2a9fe25e6e496272068030d212c0a15fb2d9289d078ed613993e5f9147607c42
+# Zensical takes any recent version of these, and they decide what the Markdown
+# turns into: the text, and the anchors that links point at.
+Markdown==3.11.5
+pymdown-extensions==14.1
+Pygments==2.21.1
+
+pytest==9.2.0
