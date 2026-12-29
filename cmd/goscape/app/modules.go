@@ -17,6 +17,7 @@ import (
 	"github.com/zsrv/goscape/modules/login"
 	"github.com/zsrv/goscape/modules/ondemand"
 	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
+	"github.com/zsrv/goscape/modules/playerdata"
 	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
 	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
@@ -34,16 +35,17 @@ import (
 const (
 	// Individual targets
 
-	OnDemand  string = "ondemand"
-	Friends   string = "friends"
-	Login     string = "login"
-	World     string = "world"
-	Database  string = "database"
-	Account   string = "account"
-	Hiscore   string = "hiscore"
-	Feed      string = "feed"
-	Website   string = "website"
-	Developer string = "developer"
+	OnDemand   string = "ondemand"
+	Friends    string = "friends"
+	Login      string = "login"
+	World      string = "world"
+	Database   string = "database"
+	Account    string = "account"
+	Hiscore    string = "hiscore"
+	Feed       string = "feed"
+	PlayerData string = "playerdata"
+	Website    string = "website"
+	Developer  string = "developer"
 
 	Telemetry     string = "telemetry"
 	PacketCapture string = "packetcapture"
@@ -331,6 +333,45 @@ func (g *App) initFeed() (services.Service, error) {
 	return feed.NewFeedService(f, serv), nil
 }
 
+func (g *App) initPlayerData() (services.Service, error) {
+	if !g.cfg.PlayerData.Enable {
+		// arch-29.8: see initOnDemand's disabled branch for rationale.
+		g.logger.Info("module disabled", "module", "playerdata")
+		return nil, nil
+	}
+
+	logLevel := slog.Level(g.cfg.LogLevel)
+	if g.cfg.PlayerData.Server.LogLevel != nil {
+		logLevel = *g.cfg.PlayerData.Server.LogLevel
+	}
+	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create player data logger: %w", err)
+	}
+	logger = logger.With("component", "playerdata")
+
+	g.cfg.PlayerData.Server.Log = logger
+	server.DisableSignalHandling(&g.cfg.PlayerData.Server)
+	serv, err := server.New(g.cfg.PlayerData.Server)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := g.cfg.PlayerData
+	if g.cfg.Telemetry.Enabled { // as for the world, below
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/playerdata")
+	}
+	p, err := playerdata.New(cfg, g.cfg.Database, logger, serv)
+	if err != nil {
+		// server.New already bound the listener; see initHiscore.
+		_ = serv.Close()
+		return nil, fmt.Errorf("failed to create player data API: %w", err)
+	}
+	g.playerData = p
+
+	return playerdata.NewPlayerDataService(p, serv), nil
+}
+
 func (g *App) initWebsite() (services.Service, error) {
 	if !g.cfg.Website.Enable {
 		// arch-29.8: see initOnDemand's disabled branch for rationale.
@@ -419,12 +460,12 @@ func (g *App) initDeveloper() (services.Service, error) {
 
 // initDatabase is the migration anchor: it brings the central-database
 // schema up to date before any DB-using module starts (login, friends,
-// account, hiscore, feed, website, and developer all depend on it in the
-// graph).
+// account, hiscore, feed, playerdata, website, and developer all depend on it
+// in the graph).
 // It holds no runtime connection — each of them opens its own pool
 // (independent-clients model, pkg/gamedb doc).
 func (g *App) initDatabase() (services.Service, error) {
-	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Feed.Enable && !g.cfg.Website.Enable && !g.cfg.Developer.Enable {
+	if !g.cfg.Login.Enable && !g.cfg.Friends.Enable && !g.cfg.Account.Enable && !g.cfg.Hiscore.Enable && !g.cfg.Feed.Enable && !g.cfg.PlayerData.Enable && !g.cfg.Website.Enable && !g.cfg.Developer.Enable {
 		// No DB consumer in this target — contribute no service
 		// (arch-29.8 posture: a disabled module must not masquerade
 		// as Running).
@@ -553,6 +594,7 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 	mm.RegisterModule(Account, g.initAccount)
 	mm.RegisterModule(Hiscore, g.initHiscore)
 	mm.RegisterModule(Feed, g.initFeed)
+	mm.RegisterModule(PlayerData, g.initPlayerData)
 	mm.RegisterModule(Website, g.initWebsite)
 	mm.RegisterModule(Developer, g.initDeveloper)
 	mm.RegisterModule(Telemetry, g.initTelemetry, modules.UserInvisibleModule)
@@ -571,6 +613,7 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 		Account:       {Common, Database},
 		Hiscore:       {Common, Database, Telemetry},
 		Feed:          {Common, Database, Telemetry},
+		PlayerData:    {Common, Database, Telemetry},
 		Website:       {Common, Database},
 		Developer:     {Common, Database},
 		Telemetry:     {Common},
@@ -578,8 +621,8 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 
 		// Telemetry and PacketCapture are not listed here: both are
 		// user-invisible and arrive as dependencies of login, world,
-		// hiscore and feed.
-		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Feed, Website, Developer},
+		// hiscore, feed and playerdata.
+		SingleBinary: {OnDemand, Friends, Login, World, Account, Hiscore, Feed, PlayerData, Website, Developer},
 	}
 
 	for mod, targets := range deps {
