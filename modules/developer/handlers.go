@@ -18,6 +18,7 @@ type teamWithApps struct {
 
 type homeData struct {
 	Teams   []teamWithApps
+	Endings []endingUsed
 	Form    nameForm
 	Admin   bool
 	Waiting int // requests that administrators have to decide
@@ -63,6 +64,10 @@ func (s *site) home(w http.ResponseWriter, r *http.Request, status int, form nam
 		byTeam[a.TeamID] = append(byTeam[a.TeamID], a)
 	}
 	d := homeData{Form: form}
+	if d.Endings, err = s.endingsUsed(ctx, me, apps); err != nil {
+		s.problem(w, r, err)
+		return
+	}
 	if d.Admin, err = s.store.isAdmin(ctx, me); err == nil && d.Admin {
 		d.Waiting, err = s.store.waiting(ctx)
 	}
@@ -324,7 +329,7 @@ type appData struct {
 
 // access is how an app stands with one API.
 type access struct {
-	API  api
+	API  offered
 	Has  *grant
 	Last *request // what the team asked for last, with the answer if there is one
 	Form accessForm

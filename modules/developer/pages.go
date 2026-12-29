@@ -123,6 +123,10 @@ func (s *site) register(mux *http.ServeMux) {
 
 	mux.Handle("GET /admin", s.admin(s.handleAdmin))
 	mux.Handle("POST /admin/requests/{request}", s.admin(s.handleDecide))
+	mux.Handle("GET /admin/apis/{api}", s.admin(s.handleAdminAPI))
+	mux.Handle("POST /admin/apis/{api}/deprecate", s.admin(s.handleDeprecate))
+	mux.Handle("POST /admin/apis/{api}/end", s.admin(s.handleMoveEnding))
+	mux.Handle("POST /admin/apis/{api}/retire", s.admin(s.handleRetire))
 	mux.Handle("GET /admin/apps/{app}", s.admin(s.handleAdminApp))
 	mux.Handle("POST /admin/apps/{app}/limit", s.admin(s.handleSetLimit))
 	mux.Handle("POST /admin/apps/{app}/pause", s.admin(s.handlePause))
@@ -299,6 +303,9 @@ var notices = map[string]string{
 	"limit-set":          "The limit is changed, within seconds.",
 	"app-paused":         "The app is paused, within seconds. Its team sees the reason on its page.",
 	"app-resumed":        "The app can go on, within seconds.",
+	"api-deprecated":     "The version is deprecated. Its replies say so within seconds, and the leads of the teams that use it get a mail within the hour.",
+	"ending-changed":     "The changes are saved. If the day is another one, the leads of the teams that use the version get a mail.",
+	"api-retired":        "The version is retired. The access to it is deleted.",
 }
 
 // done leads to a page that says what was done.

@@ -44,6 +44,10 @@
 
 {{define "unused"}}{{if not .APIs}}<p class="muted">No API is offered here yet. You can register your app and set up its secrets now, and use them once there is one.</p>{{end}}{{end}}
 
+{{define "state"}}{{if .Retired}}Retired{{else if .Over}}Ended {{template "date" .Ending.Ends}}{{else if .Deprecated}}Deprecated, ends {{template "date" .Ending.Ends}}{{else}}Active{{end}}{{end}}
+
+{{define "date"}}<time datetime="{{isoday .}}">{{day .}}</time>{{end}}
+
 {{define "teamof"}}{{if .Personal}}{{with .CreatedBy}}Personal team of {{.}}{{else}}A personal team{{end}}{{else}}{{.Team}}{{end}}{{end}}
 
 {{define "usage"}}{{if .Days}}<div class="scroll"><table class="usage">
