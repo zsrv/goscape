@@ -70,7 +70,7 @@ func newSite(cfg Config, store *store, log *slog.Logger) (*site, error) {
 	if err != nil {
 		return nil, err
 	}
-	funcs := template.FuncMap{"day": day, "isoday": isoDay, "num": grouped}
+	funcs := template.FuncMap{"day": day, "isoday": isoDay, "moment": moment, "isotime": isoTime, "num": grouped}
 	for _, f := range files {
 		t, err := template.New("").Funcs(funcs).ParseFS(assetsFS, "templates/base.html", f)
 		if err != nil {
@@ -107,6 +107,12 @@ func (s *site) register(mux *http.ServeMux) {
 	mux.Handle("POST /apps/{app}/secrets/{secret}/delete", s.member(s.handleDeleteSecret))
 	mux.Handle("POST /apps/{app}/addresses", s.member(s.handleAddAddress))
 	mux.Handle("POST /apps/{app}/addresses/{address}/delete", s.member(s.handleDeleteAddress))
+	mux.Handle("POST /apps/{app}/webhooks", s.member(s.handleCreateHook))
+	mux.Handle("GET /apps/{app}/webhooks/{webhook}", s.member(s.handleHook))
+	mux.Handle("POST /apps/{app}/webhooks/{webhook}/on", s.member(s.handleTurnOnHook))
+	mux.Handle("POST /apps/{app}/webhooks/{webhook}/off", s.member(s.handleTurnOffHook))
+	mux.Handle("POST /apps/{app}/webhooks/{webhook}/secret", s.member(s.handleRenewHookSecret))
+	mux.Handle("POST /apps/{app}/webhooks/{webhook}/delete", s.member(s.handleDeleteHook))
 	mux.Handle("GET /apps/{app}/usage", s.member(s.handleUsage))
 	mux.Handle("POST /apps/{app}/access", s.member(s.handleAsk))
 	mux.Handle("POST /apps/{app}/access/{request}/delete", s.member(s.handleWithdraw))
@@ -283,6 +289,8 @@ var notices = map[string]string{
 	"secret-deleted":     "The secret is deleted. Software that still uses it is refused within seconds.",
 	"address-added":      "Players can come back to the address now.",
 	"address-deleted":    "The address is deleted. Players who are sent here with it see an error.",
+	"webhook-off":        "The webhook is off, within seconds.",
+	"webhook-deleted":    "The webhook is deleted. Nothing more is sent to its address.",
 	"access-given":       "Your app has access. Use its production credentials.",
 	"access-asked":       "An administrator will look at your request. The answer appears on this page.",
 	"access-withdrawn":   "The request is taken back.",
@@ -353,3 +361,7 @@ func grouped(n any) string {
 
 func day(t time.Time) string    { return t.UTC().Format("2 January 2006") }
 func isoDay(t time.Time) string { return t.UTC().Format(time.DateOnly) }
+
+// moment is for what is a matter of hours and not of days.
+func moment(t time.Time) string  { return t.UTC().Format("2 January 2006, 15:04 UTC") }
+func isoTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }

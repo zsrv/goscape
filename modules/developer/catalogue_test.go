@@ -44,11 +44,21 @@ func TestCatalogue(t *testing.T) {
 		if strings.Contains(string(a.Raw), "localhost") || strings.Contains(c.original, "example.test") {
 			t.Errorf("an address in the document of %s is not this deployment's, or the original was written to", a.ID)
 		}
-		if a.Automatic != c.automatic || a.PerMinute != c.perMinute || a.Doc.Version == "" || !strings.Contains(string(a.Doc.About), "<h2>When to use it</h2>") {
+		if a.Automatic != c.automatic || a.PerMinute != c.perMinute || a.Doc.Version == "" || !strings.Contains(string(a.Doc.About), `<h2 id="when-to-use-it">When to use it</h2>`) {
 			t.Errorf("%+v", a)
 		}
 		if ops := operations(t, a); !slices.Equal(ops, c.operations) {
 			t.Errorf("operations %v, want %v", ops, c.operations)
+		}
+		var hooks []string
+		for _, w := range a.Doc.Webhooks {
+			hooks = append(hooks, w.ID)
+			if w.Method != "POST" || w.Summary == "" || w.Description == "" || len(w.Parameters) != 4 || len(w.Responses) != 3 || !json.Valid([]byte(w.Example)) {
+				t.Errorf("webhook: %+v", w)
+			}
+		}
+		if a.ID == "feed" != slices.Equal(hooks, []string{"deliverEvents"}) || a.ID != "feed" && hooks != nil {
+			t.Errorf("the webhooks of %s: %q", a.ID, hooks)
 		}
 		if !slices.Contains(a.Doc.Codes, "RateLimited") {
 			t.Errorf("codes: %v", a.Doc.Codes)

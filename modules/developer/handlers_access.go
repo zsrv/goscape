@@ -43,13 +43,25 @@ func (s *site) handleAPIs(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "apis.html", nil)
 }
 
+type apiData struct {
+	api
+	Sends bool // whether its webhooks can be had here
+}
+
 func (s *site) handleAPI(w http.ResponseWriter, r *http.Request) {
 	a, err := s.apiNamed(r.PathValue("api"))
 	if err != nil {
 		s.problem(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "api.html", a)
+	d := apiData{api: a}
+	if len(a.Doc.Webhooks) > 0 {
+		if d.Sends, err = s.sends(r.Context()); err != nil {
+			s.problem(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, http.StatusOK, "api.html", d)
 }
 
 // handleDocument serves an API's own description, for programs.
@@ -247,6 +259,7 @@ type adminAppData struct {
 	People  []member
 	Access  []access
 	Back    []address // where players come back to, in production
+	Hooks   []hook
 	Days    []dayUsage
 	Span    int
 	Problem string // of the form that was sent
@@ -273,6 +286,10 @@ func (s *site) adminAppPage(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	if d.Back, err = s.store.liveAddresses(ctx, d.App); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if d.Hooks, err = s.store.hooksOf(ctx, s.store.db, d.App); err != nil {
 		s.problem(w, r, err)
 		return
 	}

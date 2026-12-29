@@ -318,6 +318,8 @@ type appData struct {
 	Players bool // whether there is an API that asks them
 	Access  []access
 	Delete  nameForm
+
+	Webhooks hooksData
 }
 
 // access is how an app stands with one API.
@@ -348,6 +350,10 @@ func (s *site) appPage(w http.ResponseWriter, r *http.Request, status int, edit 
 		return
 	}
 	if d.Access, err = s.accessOf(r.Context(), a); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if d.Webhooks, err = s.hooksData(r.Context(), a); err != nil {
 		s.problem(w, r, err)
 		return
 	}
