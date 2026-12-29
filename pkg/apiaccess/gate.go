@@ -90,7 +90,8 @@ func Bearer(r *http.Request) (token string, ok bool) {
 // Gate stands in front of what one permission opens. It knows apps by their
 // tokens, holds them to their limits and counts what they ask for. Limits are
 // each process's own: behind a load balancer an app gets as many times its
-// limit as there are processes.
+// limit as there are processes. So are they each version's: an app that is
+// moving over to the next one asks both for a while.
 type Gate struct {
 	db         *gamedb.DB
 	version    Version
@@ -225,15 +226,16 @@ func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 		character sql.NullInt64
 		name      sql.NullString
 		good      bool // the consent; any token without one
+		tooLate   bool // the access is from when the version was deprecated already
 	)
 	err = g.db.QueryRowContext(ctx, g.db.Rebind(`SELECT a.public_id, c.client_id, c.environment, t.scope, t.expires_at, `+off+`, g.per_minute, g.reviewed,
-			k.player_id, ch.id, ch.username, (t.consent_token_id IS NULL OR `+inForce+`)
+			k.player_id, ch.id, ch.username, (t.consent_token_id IS NULL OR `+inForce+`), COALESCE(`+late+`, FALSE)
 		FROM developer_token t JOIN developer_secret s ON s.id = t.secret_id JOIN developer_client c ON c.client_id = s.client_id
 		JOIN developer_app a ON a.id = c.app_id LEFT JOIN developer_grant g ON g.app_id = a.id AND g.permission = ?
 		LEFT JOIN player_consent_token kt ON kt.id = t.consent_token_id LEFT JOIN player_consent k ON k.id = kt.consent_id
-		LEFT JOIN account ch ON ch.public_id = k.player_id
-		WHERE t.token_hash = ?`), g.permission, hash).
-		Scan(&s.app.ID, &s.app.ClientID, &s.app.Environment, &scope, &expires, &stopped, &perMinute, &reviewed, &player, &character, &name, &good)
+		LEFT JOIN account ch ON ch.public_id = k.player_id LEFT JOIN api_ending e ON e.api = ? AND e.version = ?
+		WHERE t.token_hash = ?`), g.permission, g.version.API, g.version.Major, hash).
+		Scan(&s.app.ID, &s.app.ClientID, &s.app.Environment, &scope, &expires, &stopped, &perMinute, &reviewed, &player, &character, &name, &good, &tooLate)
 	unknown := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !unknown {
 		return s, fmt.Errorf("apiaccess: look up token: %w", err)
@@ -275,6 +277,9 @@ func (g *Gate) look(ctx context.Context, hash string) (s sighting, err error) {
 	case s.app.PerMinute == 0:
 		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodePermissionMissing, Challenge: g.challenge("insufficient_scope"),
 			Detail: "The app has no access to " + g.permission + ". Ask for it in the developer portal."}
+	case tooLate && s.app.Environment == Production:
+		s.refusal = &Refusal{Status: http.StatusForbidden, Code: CodePermissionMissing, Challenge: g.challenge("insufficient_scope"),
+			Detail: fmt.Sprintf("Version %d was deprecated already when the app got its access, which opens the other versions only. The page that the Link header names says what to use.", g.version.Major)}
 	}
 	s.until, s.expires = now.Add(lookAgain), expires
 	if expires.Before(s.until) {
