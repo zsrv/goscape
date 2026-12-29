@@ -1,6 +1,7 @@
 package world
 
 import (
+	"time"
 	"uuid"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -47,7 +48,9 @@ func (p *Player) AwardXP(id int, xp int, by *script.ScriptState) {
 // telemetry module has installed an emitter): an ExperienceEvent if the total
 // is not what it was, and a LevelUpEvent if the level is higher. A level that
 // was reached by playing is also reported for the public event feed
-// (feedReports), which is something else: that one is for everybody.
+// (feedReports), which is something else: that one is for everybody. What was
+// gained by playing is reported for the experience history (experienceReports),
+// which is for whom the player lets see it.
 //
 // It compares before and after instead of reporting from inside AddXP and
 // SetStat: those are the reference's, and a staff command also writes the same
@@ -93,6 +96,9 @@ func (p *Player) recordXP(stat int, cause xpCause, change func()) {
 				},
 			},
 		})
+	}
+	if xpAfter > xpBefore && !cause.byCommand {
+		s.experienceReports.add(p.accountID, objtype.PlayerStatNames[stat], int64(xpAfter)-int64(xpBefore), int64(xpAfter), int(levelAfter), time.Now())
 	}
 	if levelAfter > levelBefore {
 		telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
