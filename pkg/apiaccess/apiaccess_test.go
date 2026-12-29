@@ -348,8 +348,19 @@ func TestGate_Strangers(t *testing.T) {
 	if asked != 5 || len(g.seen) != 1 {
 		t.Errorf("made up tokens: asked %d times in all, %d tokens remembered", asked, len(g.seen))
 	}
-	// The database has to answer for anybody to be let in.
+	// One that was given out is looked up again without asking, or an app with
+	// a token for each of many players would soon be a stranger.
 	w.now = w.now.Add(lookAgain)
+	if err := admit(tok, false); err != nil || asked != 5 {
+		t.Errorf("seen before: asked %d times, %v", asked, err)
+	}
+	w.now = w.now.Add(TokenTTL)
+	g.write(t.Context())
+	if len(g.seen) != 0 {
+		t.Errorf("%d tokens remembered that have run out", len(g.seen))
+	}
+	tok = w.token("app-test")
+	// The database has to answer for anybody to be let in.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := g.Admit(ctx, tok, Test, welcome); err == nil {
