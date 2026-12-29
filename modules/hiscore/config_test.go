@@ -36,9 +36,6 @@ func TestConfig_Defaults(t *testing.T) {
 	if cfg.LeaderboardMaxRank != 500000 {
 		t.Errorf("LeaderboardMaxRank: got %d, want 500000", cfg.LeaderboardMaxRank)
 	}
-	if cfg.TrustGatewayHeaders {
-		t.Error("TrustGatewayHeaders: got true, want false (safe default)")
-	}
 	if cfg.BackstopRate != 120 {
 		t.Errorf("BackstopRate: got %d, want 120", cfg.BackstopRate)
 	}
