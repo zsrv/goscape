@@ -46,7 +46,7 @@ func TestWebhooks(t *testing.T) {
 	a.has(t, 200, "New webhook of App", "<code>https://app.example.com/hook?a=1&amp;b=2</code>", "<dd>Test</dd>", `href="/apis/feed#webhooks"`)
 	page := r.find(a, `href="(/apps/[^"]+/webhooks/[^"]+)">I have copied it`)
 	secret := r.find(a, `<code>(whsec_[^<]+)</code>`)
-	if n := r.number(`SELECT COUNT(*) FROM developer_webhook WHERE types = 'LevelUp PlayerDeleted' AND secret = ? AND url = 'https://app.example.com/hook?a=1&b=2'`, secret); n != 1 {
+	if n := r.number(`SELECT COUNT(*) FROM developer_webhook WHERE types = 'LevelUp PlayerDeleted' AND secret = ? AND url = ?`, secret, "https://app.example.com/hook?a=1&b=2"); n != 1 {
 		t.Error("it is not kept as it was asked for")
 	}
 	alice.get(page).has(t, 200, "Off.</strong> Turn it on once", "You get what happens from then on", "Turn it on</button>", "!Turn it off", "Nothing yet",
@@ -71,7 +71,12 @@ func TestWebhooks(t *testing.T) {
 	}
 	alice.get(app).has(t, 200, `<span class="problem">Off</span>`)
 
-	// The next check is not made at once.
+	// The next check is made at once if the last one is a while ago, and
+	// otherwise not.
+	r.pass(10 * time.Minute)
+	alice.did(page + "/on")
+	alice.get(page).has(t, 200, "Checking the address")
+	r.checked("It answered with status 500.")
 	alice.did(page + "/on")
 	alice.did(page + "/on")
 	if len(r.due()) != 0 {
@@ -80,7 +85,7 @@ func TestWebhooks(t *testing.T) {
 	alice.get(page).has(t, 200, "Checking the address", "!status 500")
 	r.pass(apiaccess.CheckAgainAfter)
 	r.checked("")
-	alice.get(page).has(t, 200, "<strong>On</strong> since", "28 December 2026, 09:30 UTC", "turned off by itself after a day", "!Turn it on</button>")
+	alice.get(page).has(t, 200, "<strong>On</strong> since", "28 December 2026, 09:40 UTC", "turned off by itself after a day", "!Turn it on</button>")
 	alice.get(app).has(t, 200, "<span>On</span>")
 
 	w := r.due()[0]
@@ -93,11 +98,12 @@ func TestWebhooks(t *testing.T) {
 	if err := apiaccess.WebhookFailed(t.Context(), r.db, w, r.store.now(), 8, 9, "It <b>did</b> not answer in time.", r.store.now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	alice.get(page).has(t, 200, "Deliveries have failed since", "09:31 UTC", "It &lt;b&gt;did&lt;/b&gt; not", "The next attempt is due", "10:31 UTC", "fail for 3 days")
+	alice.get(page).has(t, 200, "Deliveries have failed since", "09:41 UTC", "It &lt;b&gt;did&lt;/b&gt; not", "The next attempt is due", "10:41 UTC", "fail for 3 days")
 	alice.get(app).has(t, 200, "Failing")
 
 	alice.did(page + "/off")
 	alice.did(page + "/off")
+	alice.get(app).has(t, 200, "<span>Off</span>")
 	alice.get(page+"?done=webhook-off").has(t, 200, "Somebody in your team turned it off", "goes on where it stopped", "The webhook is off", "!It &lt;b")
 	for why, want := range map[apiaccess.WebhookOffWhy]string{
 		apiaccess.OffFailing: "because deliveries failed for 3 days", apiaccess.OffGone: "status 410", apiaccess.OffDay: "its day is over",
@@ -109,7 +115,7 @@ func TestWebhooks(t *testing.T) {
 	alice.did(page + "/delete")
 	alice.get(page).has(t, 404)
 	alice.get(app+"?done=webhook-deleted").has(t, 200, "Nothing more is sent to its address", "!app.example.com/hook")
-	for action, want := range map[string]int{"webhook_create": 1, "webhook_on": 2, "webhook_off": 1, "webhook_delete": 1} {
+	for action, want := range map[string]int{"webhook_create": 1, "webhook_on": 3, "webhook_off": 1, "webhook_delete": 1} {
 		if n := r.number(`SELECT COUNT(*) FROM portal_audit_log WHERE action = ?`, "developer."+action); n != want {
 			t.Errorf("%s is on record %d times, want %d", action, n, want)
 		}

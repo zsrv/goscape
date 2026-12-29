@@ -55,7 +55,7 @@ func TestSend(t *testing.T) {
 	}
 	h := got.Header
 	if got.Method != "POST" || got.RequestURI != "/hook?a=b" || body != `{"events":[]}` || h.Get("Content-Type") != "application/json" ||
-		h.Get("User-Agent") != "goscape-webhooks" || h.Get("webhook-id") != "the-id" || h.Get("webhook-challenge") != "" {
+		h.Get("User-Agent") != "goscape-webhooks" || h.Get("webhook-id") != "the-id" || h.Values("webhook-challenge") != nil {
 		t.Errorf("%s %s %s: %v", got.Method, got.RequestURI, body, h)
 	}
 	at, err := strconv.ParseInt(h.Get("webhook-timestamp"), 10, 64)
@@ -205,8 +205,19 @@ func TestSend_LongAnswer(t *testing.T) {
 			}
 		}
 	})
-	if err := c.Send(t.Context(), Target{s.URL, []string{standardSecret}}, "x", nil); err != nil {
-		t.Error(err)
+	c.http.Timeout = 2 * time.Second
+	began := time.Now()
+	if err := c.Send(t.Context(), Target{s.URL, []string{standardSecret}}, "x", nil); err != nil || time.Since(began) > time.Second {
+		t.Errorf("after %v: %v", time.Since(began), err)
+	}
+}
+
+// What a proxy connects to is out of sight here, and a request that takes for
+// ever takes somebody else's place.
+func TestNewClient(t *testing.T) {
+	c := NewClient(nil, nil)
+	if c.http.Timeout != Within || c.http.Transport.(*http.Transport).Proxy != nil {
+		t.Errorf("%+v", c.http)
 	}
 }
 

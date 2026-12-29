@@ -140,8 +140,8 @@ info:
     on it is asked again.
 
     **The address** begins with `https://`, has a name and a certificate that
-    is good for it, and leads to the public internet. Redirects are not
-    followed.
+    is good for it, and leads to the public internet. Its port is 443, or one
+    from 1024 on. Redirects are not followed.
 
     **Changing the secret.** Have the portal make a new one. For 24 hours each
     delivery is signed with both, so your software can switch over in between.
