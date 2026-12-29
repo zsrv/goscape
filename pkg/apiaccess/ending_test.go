@@ -30,7 +30,7 @@ func TestGate_Ending(t *testing.T) {
 	w := newWorld(t)
 	w.grant("app", 2, true)
 	g, ctx := w.gate(0), t.Context()
-	live, test := w.token("app-production"), w.token("app-test")
+	live := w.token("app-production")
 	announce := func() (http.Header, *Refusal) {
 		h := http.Header{}
 		over := g.Announce(ctx, h)
@@ -56,7 +56,7 @@ func TestGate_Ending(t *testing.T) {
 
 	// Exactly then, without looking again.
 	w.now = ends.Add(-time.Second)
-	live, test = w.token("app-production"), w.token("app-test")
+	live, test := w.token("app-production"), w.token("app-test")
 	if got := code(t, g, live, Production); got != "" {
 		t.Errorf("a second before: %q", got)
 	}
@@ -136,7 +136,7 @@ func TestEndings(t *testing.T) {
 	w := newWorld(t)
 	w.end(FeedV1, start.Add(time.Hour))
 	w.retire(FeedV1)
-	w.exec(`INSERT INTO api_ending (api, version, deprecated_at, ends_at, instead, page) VALUES ('gone', 7, ?, ?, 'x', 'x')`, start, start)
+	w.exec(`INSERT INTO api_ending (api, version, deprecated_at, ends_at, instead, page) VALUES ('gone', 7, ?, ?, 'x', 'x'), ('hiscores', 2, ?, ?, 'x', 'x')`, start, start, start, start)
 	got, err := Endings(t.Context(), w.db)
 	e := got[FeedV1]
 	if err != nil || len(got) != 1 || !e.Deprecated.Equal(start) || !e.Ends.Equal(start.Add(time.Hour)) || !e.IsRetired() || e.Instead != instead || e.Page != "https://dev.test/apis/x" {
