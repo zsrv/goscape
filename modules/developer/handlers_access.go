@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/zsrv/goscape/pkg/apiaccess"
 )
 
 // The APIs, what apps may do there and how much they do, and the
@@ -75,9 +77,13 @@ func (s *site) accessOf(ctx context.Context, a app) ([]access, error) {
 	if err != nil {
 		return nil, err
 	}
+	agreed, err := s.store.agreed(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	var out []access
 	for _, x := range s.apis {
-		one := access{API: x}
+		one := access{API: x, Players: agreed[x.Permission]}
 		if g, ok := grants[x.Permission]; ok {
 			one.Has = &g
 		}
@@ -164,8 +170,9 @@ type decideForm struct {
 
 type openRequest struct {
 	appRequest
-	API  string // its name
-	Form decideForm
+	API     string // its name
+	Private bool   // it takes a player's consent too
+	Form    decideForm
 }
 
 type adminData struct {
@@ -187,7 +194,7 @@ func (s *site) adminPage(w http.ResponseWriter, r *http.Request, status int, edi
 	}
 	d := adminData{Query: strings.TrimSpace(r.URL.Query().Get("q")), Most: listed}
 	for _, q := range open {
-		o := openRequest{appRequest: q, API: s.apiName(q.Permission), Form: decideForm{PerMinute: q.PerMinute}}
+		o := openRequest{appRequest: q, API: s.apiName(q.Permission), Private: apiaccess.Personal(q.Permission), Form: decideForm{PerMinute: q.PerMinute}}
 		if edit != nil {
 			edit(&o)
 		}
@@ -239,6 +246,7 @@ type adminAppData struct {
 	Team    team
 	People  []member
 	Access  []access
+	Back    []address // where players come back to, in production
 	Days    []dayUsage
 	Span    int
 	Problem string // of the form that was sent
@@ -261,6 +269,10 @@ func (s *site) adminAppPage(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	if d.Access, err = s.accessOf(ctx, d.App); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	if d.Back, err = s.store.liveAddresses(ctx, d.App); err != nil {
 		s.problem(w, r, err)
 		return
 	}
