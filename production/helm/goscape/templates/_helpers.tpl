@@ -141,6 +141,12 @@ ondemand:
   node_members: {{ $g.node.members }}
   node_port: {{ $g.ports.worldTCP }}
   node_debug: {{ $g.node.debug }}
+  {{- with .Values.gateway.trustedProxies }}
+  # Players in a browser come through the gateway, by WebSocket.
+  websocket:
+    trusted_proxies:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
 login:
   enable: {{ or (eq $mode "SingleBinary") (eq $mode "Management") }}
   grpc_listen_address: 0.0.0.0
@@ -166,8 +172,7 @@ hiscore:
   http_listen_address: 0.0.0.0
   http_listen_port: {{ $g.ports.hiscoreHTTP }}
   profile: {{ $g.node.profile | quote }}
-  trust_gateway_headers: {{ .Values.hiscoreGateway.createGatewayConfig }}
-  {{- with $g.hiscore.trustedProxies }}
+  {{- with $.Values.gateway.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -181,7 +186,7 @@ feed:
   http_listen_network: tcp
   http_listen_address: 0.0.0.0
   http_listen_port: {{ $g.ports.feedHTTP }}
-  {{- with $g.feed.trustedProxies }}
+  {{- with $.Values.gateway.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -197,7 +202,7 @@ playerdata:
   http_listen_address: 0.0.0.0
   http_listen_port: {{ $g.ports.playerdataHTTP }}
   profile: {{ $g.node.profile | quote }}
-  {{- with $g.playerdata.trustedProxies }}
+  {{- with $.Values.gateway.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -232,7 +237,7 @@ account:
   # character's account is disabled or its password replaced.
   friends_server_addresses:
     - {{ printf "127.0.0.1:%d" (int $g.ports.friendsGRPC) | quote }}
-  {{- with $acct.trustedProxies }}
+  {{- with $.Values.gateway.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -308,7 +313,7 @@ website:
     url: {{ $acct.publicUrl | quote }}
     internal_url: {{ printf "http://127.0.0.1:%d" (int $g.ports.accountHTTP) | quote }}
   {{- end }}
-  {{- with $web.trustedProxies }}
+  {{- with $.Values.gateway.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -340,7 +345,7 @@ developer:
     {{- end }}
     {{- end }}
   {{- end }}
-  {{- with $dev.trustedProxies }}
+  {{- with $.Values.gateway.trustedProxies }}
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -543,18 +548,15 @@ spec:
         {{- /* Every mode gets this one: the admin listener is owned by the
                process root, not by a module, so it exists even in Management
                where no module serves HTTP. Deliberately absent from the
-               Service, the Ingresses and the Kong route — /readyz names the
-               modules and their states. */}}
+               Services and the routes — /readyz names the modules and their
+               states. */}}
         - name: admin
           containerPort: {{ $ctx.Values.admin.port }}
         {{- end }}
       readinessProbe:
         {{- if $ctx.Values.admin.enabled }}
         {{- /* /readyz is the whole-process verdict: no shutdown in progress,
-               every module Running, and the world's tick loop still moving.
-               It subsumes the ondemand /healthz readiness probe below and
-               extends the same tick check to Management, which previously had
-               nothing finer than a tcpSocket connect (arch-29.6). */}}
+               every module Running, and the world's tick loop still moving. */}}
         httpGet:
           path: /readyz
           port: admin
