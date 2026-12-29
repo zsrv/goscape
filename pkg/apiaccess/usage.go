@@ -20,6 +20,9 @@ type usage struct{ requests, refused int64 }
 // Run writes what the gate counts to developer_usage every so often, and what
 // is left when ctx ends. Stop letting requests in before that.
 func (g *Gate) Run(ctx context.Context) {
+	if g.Ending(ctx).IsRetired() {
+		g.log.Info("this version of the API is retired and answers nothing; its module can be switched off", slog.String("version", g.version.String()))
+	}
 	tick := time.Tick(writeEvery)
 	for {
 		select {

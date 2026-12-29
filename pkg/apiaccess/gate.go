@@ -93,7 +93,8 @@ func Bearer(r *http.Request) (token string, ok bool) {
 // limit as there are processes.
 type Gate struct {
 	db         *gamedb.DB
-	permission string
+	version    Version
+	permission string // the version's
 	shared     int
 	log        *slog.Logger
 	now        func() time.Time
@@ -102,6 +103,9 @@ type Gate struct {
 	seen    map[string]sighting // by the token's hash
 	windows map[string]*tally   // by client ID; "" is what all share
 	usage   map[usageKey]usage
+	// ending is what was last read about it, good until endingUntil.
+	ending      Ending
+	endingUntil time.Time
 }
 
 // sighting is what was last read about a token.
@@ -117,12 +121,12 @@ type tally struct {
 	count int
 }
 
-// NewGate makes the gate for permission. shared is how many requests a minute
+// NewGate makes the gate of a version of an API. shared is how many requests a minute
 // all production apps that nobody has reviewed may make together; 0 is no
 // such limit. Run has to run for what it counts to be kept.
-func NewGate(db *gamedb.DB, permission string, shared int, log *slog.Logger) *Gate {
+func NewGate(db *gamedb.DB, v Version, shared int, log *slog.Logger) *Gate {
 	return &Gate{
-		db: db, permission: permission, shared: shared, log: log, now: time.Now,
+		db: db, version: v, permission: v.Permission, shared: shared, log: log, now: time.Now,
 		seen: map[string]sighting{}, windows: map[string]*tally{}, usage: map[usageKey]usage{},
 	}
 }
@@ -135,8 +139,17 @@ func NewGate(db *gamedb.DB, permission string, shared int, log *slog.Logger) *Ga
 // tokens up, and each costs a query. One that is known to have been given out
 // is no stranger's when it is looked up again: an app that asks for many
 // players has as many tokens.
+//
+// Once the version is over nobody is let in, and it is still counted which
+// apps ask: that is how to tell that somebody has not noticed.
 func (g *Gate) Admit(ctx context.Context, token string, env Environment, stranger func() bool) (*App, error) {
 	app, err := g.know(ctx, token, env, stranger)
+	if e := g.Ending(ctx); e.IsOver(g.now()) {
+		if err == nil {
+			g.turnAway(*app)
+		}
+		return nil, e.refusal(g.version)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -150,6 +163,9 @@ func (g *Gate) Admit(ctx context.Context, token string, env Environment, strange
 // an answer that goes on for a long time, and counts nothing. The error is as
 // Admit's.
 func (g *Gate) Still(ctx context.Context, token string, env Environment) error {
+	if e := g.Ending(ctx); e.IsOver(g.now()) {
+		return e.refusal(g.version)
+	}
 	_, err := g.know(ctx, token, env, func() bool { return true })
 	return err
 }
@@ -317,6 +333,16 @@ func (g *Gate) count(app App) error {
 	own.count++
 	used.requests++
 	return nil
+}
+
+// turnAway counts a request that is refused whatever the app's limit is.
+func (g *Gate) turnAway(app App) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	key := usageKey{app.ClientID, g.now().UTC().Format(time.DateOnly)}
+	used := g.usage[key]
+	used.refused++
+	g.usage[key] = used
 }
 
 // tally is the count of key's current minute. g.mu is held.

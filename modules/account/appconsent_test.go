@@ -120,7 +120,7 @@ func (w *consentWorld) refresh(refresh string) tokenAnswer {
 // the code of the refusal.
 func (w *consentWorld) admit(env apiaccess.Environment, token string) string {
 	w.Helper()
-	app, err := apiaccess.NewGate(w.s.db, apiaccess.ExperienceRead, 0, testLogger(w.T)).Admit(w.Context(), token, env, func() bool { return true })
+	app, err := apiaccess.NewGate(w.s.db, apiaccess.PlayerDataV1, 0, testLogger(w.T)).Admit(w.Context(), token, env, func() bool { return true })
 	if err != nil {
 		return err.(*apiaccess.Refusal).Code
 	}

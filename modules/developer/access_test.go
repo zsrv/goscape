@@ -245,7 +245,7 @@ func TestAddresses(t *testing.T) {
 
 	// The account portal goes by what is there, and by nothing else.
 	apply := func(env, uri string) error {
-		_, err := apiaccess.Apply(t.Context(), r.db, r.clientOf(app, env), uri)
+		_, err := apiaccess.Apply(t.Context(), r.db, r.store.now(), r.clientOf(app, env), uri)
 		return err
 	}
 	for _, c := range []struct {

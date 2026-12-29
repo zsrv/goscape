@@ -70,11 +70,11 @@ func (f *Feed) starting(ctx context.Context) error {
 }
 
 func (f *Feed) prepare(ctx context.Context, db *gamedb.DB) error {
-	if err := events.Serving(ctx, db, time.Now()); err != nil {
+	now := func() time.Time { return time.Now().UTC() }
+	f.gate = apiaccess.NewGate(db, apiaccess.FeedV1, f.cfg.SharedAppRate, f.log)
+	if err := f.sayServing(ctx, db); err != nil {
 		return err
 	}
-	now := func() time.Time { return time.Now().UTC() }
-	f.gate = apiaccess.NewGate(db, apiaccess.FeedRead, f.cfg.SharedAppRate, f.log)
 	apis, err := newAPIs(f.cfg, database{db, now}, newMadeUp(now), f.gate, f.log)
 	if err != nil {
 		return err
@@ -117,6 +117,15 @@ func (f *Feed) running(ctx context.Context) error {
 	return nil
 }
 
+// sayServing notes that there is a feed. Of a retired one nothing is written
+// any more: nobody can read it again.
+func (f *Feed) sayServing(ctx context.Context, db *gamedb.DB) error {
+	if f.gate.Ending(ctx).IsRetired() {
+		return nil
+	}
+	return events.Serving(ctx, db, time.Now())
+}
+
 func (f *Feed) saysServing(ctx context.Context) {
 	tick := time.Tick(saysServingEvery)
 	for {
@@ -124,7 +133,7 @@ func (f *Feed) saysServing(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick:
-			if err := events.Serving(ctx, f.db, time.Now()); err != nil && ctx.Err() == nil {
+			if err := f.sayServing(ctx, f.db); err != nil && ctx.Err() == nil {
 				f.log.Warn("not noted that the event feed is served; trying again in an hour", slog.Any("err", err))
 			}
 		}
