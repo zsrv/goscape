@@ -15,7 +15,7 @@ func TestModulesAreHandedAMeterWhenTelemetryIsOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read modules.go: %v", err)
 	}
-	for _, m := range []struct{ fn, pkg string }{{"initWorld", "world"}, {"initHiscore", "hiscore"}, {"initFeed", "feed"}} {
+	for _, m := range []struct{ fn, pkg string }{{"initWorld", "world"}, {"initHiscore", "hiscore"}, {"initFeed", "feed"}, {"initPlayerData", "playerdata"}} {
 		_, body, ok := strings.Cut(string(raw), "func (g *App) "+m.fn+"()")
 		if !ok {
 			t.Errorf("%s not found in modules.go", m.fn)

@@ -29,6 +29,7 @@ left implied.
 | `ondemand` HTTP | 8080 | Public — serves the game cache |
 | `hiscore` HTTP | 8082 | Public — read-only JSON, rate limits by address and by app |
 | `feed` HTTP | 8086 | Public when enabled — read-only, every request needs an app's token |
+| `playerdata` HTTP | 8087 | Public when enabled — read-only, every request needs a token that a player agreed to |
 | `account` portal HTTP | 8081 | Public when enabled — the player portal |
 | `website` HTTP | 8084 | Public when enabled — the game's website, read-only |
 | `developer` HTTP | 8085 | Public when enabled — the developer portal |
@@ -139,8 +140,19 @@ in `Management` mode; see the chart README for what each does and does not cover
   it, and stored as a hash. Whoever leaves a team may still know the secrets of
   its apps: the team has to replace those. A deleted secret, a paused app and a
   disabled owner take effect at the APIs within about ten seconds, tokens
-  included, and end the app's live streams within twenty. What an app is let at is the operator's data that is public anyway;
-  nothing private to a player is behind these tokens.
+  included, and end the app's live streams within twenty. What these tokens open is the operator's data that is public anyway.
+- **What is a player's own takes two yeses**: an administrator's, for the app,
+  which cannot be made automatic, and the player's, for one character at a time.
+  A player's token is good for an hour and for that character alone; the refresh
+  token that goes with it is good until the player ends it (Settings in the
+  account portal), or for 90 days without use, and takes the app's secret as
+  well. Codes and tokens are stored as hashes. An app is told only the
+  character's id and name: not the address, and not that another character is the
+  same person's.
+- **`playerdata` keeps when people played.** While it is enabled, what every
+  player gains is written down by the hour and kept for a year, whether or not
+  they use an app; nobody but the operator and the apps they agreed to can see
+  it. It is deleted with the account.
 - **Automatic access to an API is bounded by `hiscore.shared_app_rate`**, not by
   how many apps there are: anybody with an account can register several. Set
   `developer.apis.hiscores.approval: review` to look at each one first.

@@ -108,6 +108,8 @@ goscape:
     developerHTTP: 8085
     # -- event feed HTTP container port
     feedHTTP: 8086
+    # -- player data API HTTP container port
+    playerdataHTTP: 8087
   node:
     # -- World id (World / SingleBinary modes)
     id: 1
@@ -332,11 +334,24 @@ goscape:
         approval: review
         # -- Requests a minute an app may make; a stream counts as one
         perMinute: 60
+      playerdata:
+        # -- Address software reaches the player data API under, without /v1,
+        # such as https://players.example.com. Empty means it is not offered.
+        # An administrator looks at every app that asks for it
+        url: ""
+        # -- Requests a minute an app may make, for all its players together
+        perMinute: 120
   feed:
     # -- Run the public event feed: which player has reached a new level, as a
     # list and as a live stream, for software registered in the developer
     # portal. Requires goscape.developer.enabled, which is where that software
     # gets access. Offer it there with goscape.developer.apis.feed.url.
+    enabled: false
+  playerdata:
+    # -- Run the player data API: the history of a player's experience, for
+    # software that this player lets see it. While it runs, what players gain is
+    # kept for a year, hour by hour. Requires goscape.developer.enabled; offer it
+    # there with goscape.developer.apis.playerdata.url.
     enabled: false
 
 # Workload knobs for SingleBinary mode
@@ -519,6 +534,15 @@ developerIngress:
 # seconds, so a controller that closes silent connections after a minute, as
 # most do, needs no change; one that limits how long an answer takes does.
 feedIngress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+# Ingress for the player data API, on its own host name (that of
+# goscape.developer.apis.playerdata.url)
+playerdataIngress:
   enabled: false
   className: ""
   annotations: {}
