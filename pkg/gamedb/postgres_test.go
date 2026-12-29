@@ -7,13 +7,12 @@
 package gamedb_test
 
 import (
-	"crypto/sha256"
 	"database/sql"
 	"flag"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
@@ -143,21 +142,21 @@ func TestPostgres_TimestampDefaultScansAsTime(t *testing.T) {
 // cleanup really removes the throwaway schema. Regression: the cleanup
 // originally ran DROP SCHEMA with t.Context(), which Go cancels BEFORE
 // cleanup functions execute — the drop silently no-op'd (error was
-// discarded), schemas leaked across runs, and identically-named tests
-// on sibling branches collided with duplicate-key errors on seed rows.
+// discarded) and schemas leaked across runs.
 func TestPostgres_SchemaCleanupActuallyDrops(t *testing.T) {
 	dsn := os.Getenv("GOSCAPE_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("GOSCAPE_TEST_POSTGRES_DSN not set")
 	}
 
-	const inner = "TestPostgres_SchemaCleanupActuallyDrops/leaky"
-	schema := fmt.Sprintf("t_%x", sha256.Sum256([]byte(inner)))[:32]
-
+	var schema string
 	t.Run("leaky", func(t *testing.T) {
-		db := gamedbtest.OpenTestSchema(t, dsn, inner, noopLogger())
+		db := gamedbtest.OpenTestSchema(t, dsn, t.Name(), noopLogger())
 		// Any write suffices; the point is the schema exists and holds state.
 		seedAccount(t, db, "cleanup-probe")
+		if err := db.QueryRowContext(t.Context(), `SELECT current_schema()`).Scan(&schema); err != nil || !strings.HasPrefix(schema, "t_") {
+			t.Fatalf("schema %q: %v", schema, err)
+		}
 	})
 
 	// Subtest cleanups have run by now. Probe with a fresh connection:
