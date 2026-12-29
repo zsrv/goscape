@@ -329,10 +329,13 @@ type appData struct {
 
 // access is how an app stands with one API.
 type access struct {
-	API  offered
-	Has  *grant
-	Last *request // what the team asked for last, with the answer if there is one
-	Form accessForm
+	// API is the version of it that is there the longest.
+	API offered
+	// Versions are those that the app's access opens, or would.
+	Versions []offered
+	Has      *grant
+	Last     *request // what the team asked for last, with the answer if there is one
+	Form     accessForm
 	// Players is how many characters the app sees something of in
 	// production, by consent of whoever has them.
 	Players int

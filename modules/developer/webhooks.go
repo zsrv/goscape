@@ -103,8 +103,8 @@ func (s *store) createHook(ctx context.Context, actor int64, appID string, env a
 			return errHooks
 		}
 		now := s.now().UTC()
-		if _, err := s.exec(ctx, tx, "create webhook", `INSERT INTO developer_webhook (public_id, client_id, url, types, secret, state, off_why, due_at, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, clientID, address, strings.Join(types, " "), secret, string(apiaccess.WebhookOff), string(apiaccess.OffNew), now, now); err != nil {
+		if _, err := s.exec(ctx, tx, "create webhook", `INSERT INTO developer_webhook (public_id, client_id, version, url, types, secret, state, off_why, due_at, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, clientID, apiaccess.FeedV1.Major, address, strings.Join(types, " "), secret, string(apiaccess.WebhookOff), string(apiaccess.OffNew), now, now); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, actor, "webhook_create", appTarget(appID), fmt.Sprintf("environment=%s webhook=%s url=%s", env, id, address))
@@ -131,15 +131,31 @@ func (s *store) changeHook(ctx context.Context, actor int64, appID, id, action s
 	})
 }
 
+// mayHook is whether something may be sent to the app's webhooks in env: in
+// production its access has to open the version of the feed that they get.
+func (s *store) mayHook(ctx context.Context, q querier, a app, env apiaccess.Environment) (bool, error) {
+	if env == apiaccess.Test {
+		return true, nil
+	}
+	grants, err := s.grantsOf(ctx, q, a)
+	if err != nil {
+		return false, err
+	}
+	ending, err := apiaccess.EndingOf(ctx, s.db, q, apiaccess.FeedV1)
+	if err != nil {
+		return false, err
+	}
+	has, ok := grants[apiaccess.FeedRead]
+	return ok && ending.Opens(has.Since), nil
+}
+
 // turnOnHook has the address checked, after which the webhook is on. There
 // may have been a check a moment ago: then this one waits (hook.Due).
 func (s *store) turnOnHook(ctx context.Context, actor int64, appID, id string) error {
 	return s.changeHook(ctx, actor, appID, id, "webhook_on", func(tx *sql.Tx, a app, h hook) (int64, error) {
-		grants, err := s.grantsOf(ctx, tx, a)
-		if err != nil {
+		if may, err := s.mayHook(ctx, tx, a, h.Environment); err != nil {
 			return 0, err
-		}
-		if _, ok := grants[apiaccess.FeedRead]; h.Environment == apiaccess.Production && !ok {
+		} else if !may {
 			return 0, errHookAccess
 		}
 		if a.Paused() {
@@ -242,10 +258,6 @@ func (s *site) hooksData(ctx context.Context, a app) (d hooksData, err error) {
 	if d.Offered, err = s.sends(ctx); err != nil {
 		return d, err
 	}
-	grants, err := s.store.grantsOf(ctx, s.store.db, a)
-	if err != nil {
-		return d, err
-	}
 	all, err := s.store.hooksOf(ctx, s.store.db, a)
 	if err != nil {
 		return d, err
@@ -253,8 +265,9 @@ func (s *site) hooksData(ctx context.Context, a app) (d hooksData, err error) {
 	d.Types = feed.Types
 	for _, env := range apiaccess.Environments {
 		c := clientHooks{Environment: env}
-		_, granted := grants[apiaccess.FeedRead]
-		c.Access = granted || env == apiaccess.Test
+		if c.Access, err = s.store.mayHook(ctx, s.store.db, a, env); err != nil {
+			return d, err
+		}
 		for _, h := range all {
 			if h.Environment == env {
 				c.Hooks = append(c.Hooks, h)
@@ -340,13 +353,10 @@ func (s *site) handleHook(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, err)
 		return
 	}
-	grants, err := s.store.grantsOf(r.Context(), s.store.db, a)
-	if err != nil {
+	if d.Access, err = s.store.mayHook(r.Context(), s.store.db, a, d.Hook.Environment); err != nil {
 		s.problem(w, r, err)
 		return
 	}
-	_, granted := grants[apiaccess.FeedRead]
-	d.Access = granted || d.Hook.Environment == apiaccess.Test
 	now := s.store.now()
 	d.OldSecret = now.Before(d.Hook.OldUntil)
 	if d.Hook.Checking() {
