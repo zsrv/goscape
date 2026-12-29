@@ -173,6 +173,10 @@ feed:
   http_listen_network: tcp
   http_listen_address: 0.0.0.0
   http_listen_port: {{ $g.ports.feedHTTP }}
+{{- if $g.feed.webhooks }}
+  webhooks:
+    enable: true
+{{- end }}
 {{- end }}
 {{- if $g.playerdata.enabled }}
 playerdata:

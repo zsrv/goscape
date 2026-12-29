@@ -66,7 +66,9 @@ All ship disabled (`enable: false`) and are inert until switched on:
   stream (Server-Sent Events), kept for 7 days, and every request needs a token of
   software that was given access in the developer portal; `/test/v1` has made-up events.
   Players can keep a character out of it. The worlds report to the login service, which
-  writes it to the central database, so it needs neither Kafka nor `telemetry`. Default
+  writes it to the central database, so it needs neither Kafka nor `telemetry`. With
+  `feed.webhooks.enable` it is also sent to the addresses that teams set up in the
+  developer portal, signed as [Standard Webhooks](https://www.standardwebhooks.com) has it. Default
   listener `127.0.0.1:8086`. Its contract is `modules/feed/openapi.yaml`; operators read
   the Event feed page on the docs site (source: `main:docs/admin/event-feed.md`).
 - **`playerdata`** (`modules/playerdata/`) shows other people's software what is a player's
