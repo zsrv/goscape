@@ -90,7 +90,9 @@ All ship disabled (`enable: false`) and are inert until switched on:
   alone or in teams, and register apps, each with credentials for testing and for
   production. An app exchanges them for a token at the account portal
   (`/oidc/token`). The site documents the APIs, gives out access (at once, or after an
-  administrator's review: `developer.apis`), and shows each app's usage. Default listener
+  administrator's review: `developer.apis`), and shows each app's usage. Administrators
+  retire a version of an API there: it is announced with its last day, in every reply and
+  by mail to the teams that use it, and answers nothing from then on. Default listener
   `127.0.0.1:8085`; `developer.public_url` and `developer.portal.url` are required.
 
 ## Quick start

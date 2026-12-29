@@ -46,6 +46,9 @@ func TestEnding(t *testing.T) {
 	root.did("/admin/requests/"+r.requestOf(has), "decision", "approved", "per_minute", "60")
 	alice.did(has+"/access", "api", "feed", "purpose", "x", "per_minute", "100") // more than it has
 	alice.did(wants+"/access", "api", "feed", "purpose", "x")
+	before := alice.app(team, "Declined Before")
+	alice.did(before+"/access", "api", "feed", "purpose", "x")
+	root.did("/admin/requests/"+r.requestOf(before), "decision", "declined", "answer", "For another reason")
 	use := func(env, permission, day string, requests, refused int) {
 		r.exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) VALUES (?, ?, ?, ?, ?)`, r.clientOf(has, env), permission, day, requests, refused)
 	}
@@ -94,6 +97,7 @@ func TestEnding(t *testing.T) {
 	// Deprecated.
 	root.did(page+"/deprecate", "ends", "2027-01-28", "instead", "Use version 2,\r\n at /v2.", "confirm", " feed  v1 ")
 	root.post(page+"/deprecate", "ends", "2027-03-28", "instead", useV2, "confirm", "feed v1").has(t, 409, "meanwhile")
+	root.post(page+"/deprecate", "ends", "", "instead", "").has(t, 409, "meanwhile")
 	if got := r.audited("api_deprecate"); got != "developer_api:feed v1 ends=2027-01-28 declined=1" {
 		t.Error(got)
 	}
@@ -111,6 +115,7 @@ func TestEnding(t *testing.T) {
 
 	card(alice.get(has), "Event feed").has(t, 200, "(Deprecated, ends "+until, "60 requests a minute, since", "Have your software moved by then", useV2, "yet to answer")
 	card(alice.get(wants), "Event feed").has(t, 200, "No access", "was declined", "The API ends on 28 January 2027, so no more apps get access to it. "+useV2, "No more apps get access.", "!Ask for access", "!<form")
+	card(alice.get(before), "Event feed").has(t, 200, "For another reason", "!The API ends on")
 	card(alice.get(late), "Event feed").has(t, 200, "No more apps get access.", "!Ask for access", "!<form")
 	card(alice.get(late), "Hiscores").has(t, 200, "Get access", "!Deprecated")
 	for _, app := range []string{wants, late} {
@@ -137,6 +142,7 @@ func TestEnding(t *testing.T) {
 	root.did(page+"/end", "ends", "2027-02-10", "instead", useV2)
 	root.post(page+"/end", "ends", "2027-02-09", "instead", useV2).has(t, 422, "a day from 10 February 2027 to")
 	root.post(page+"/end", "ends", "2027-02-10", "instead", "").has(t, 422, "Say what to use")
+	root.get(page).has(t, 200, `min="2027-02-10"`, `value="2027-02-10"`)
 	if got := r.audited("api_ending"); got != "developer_api:feed v1 ends=2027-02-10" {
 		t.Error(got)
 	}
@@ -167,12 +173,13 @@ func TestEnding(t *testing.T) {
 	root.get(page).has(t, 200, "Type <strong>feed v1</strong>", "and all webhooks", "!the consent of players")
 	root.post(page+"/retire", "confirm", "feed").has(t, 422, "Type feed v1 to confirm. Nothing was done.")
 	root.did(page+"/retire", "confirm", "feed v1")
-	if got := r.audited("api_retire"); got != "developer_api:feed v1 deleted: access=1 requests=2 webhooks=0" {
+	if got := r.audited("api_retire"); got != "developer_api:feed v1 deleted: access=1 requests=3 webhooks=0" {
 		t.Error(got)
 	}
 	for _, step := range []string{"/end", "/retire"} {
 		root.post(page+step, "ends", "2027-06-01", "instead", useV2, "confirm", "feed v1").has(t, 409, "it is retired already")
 	}
+	root.post(page+"/end", "ends", "", "instead", "").has(t, 409, "it is retired already")
 	root.post(page+"/deprecate", "ends", "2027-06-01", "instead", useV2, "confirm", "feed v1").has(t, 409)
 	root.get("/admin").has(t, 200, "<td>Retired</td>")
 	root.get(page).has(t, 200, "<dd>Retired</dd>", "can be switched off now", "!<form class", "!Apps with access")
