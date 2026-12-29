@@ -68,6 +68,12 @@ spec:
       targetPort: feed-http
       protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.playerdata.enabled }}
+    - name: playerdata-http
+      port: {{ .Values.goscape.ports.playerdataHTTP }}
+      targetPort: playerdata-http
+      protocol: TCP
+    {{- end }}
     {{- end }}
 {{- if or (eq $mode "SingleBinary") (eq $mode "Management") }}
 ---

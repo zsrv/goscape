@@ -86,4 +86,10 @@ spec:
         - port: {{ .Values.goscape.ports.feedHTTP }}
           protocol: TCP
     {{- end }}
+    {{- if .Values.goscape.playerdata.enabled }}
+    # Player data API, for software that players let see something of theirs.
+    - ports:
+        - port: {{ .Values.goscape.ports.playerdataHTTP }}
+          protocol: TCP
+    {{- end }}
 {{- end }}

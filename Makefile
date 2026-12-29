@@ -93,7 +93,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-feed
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-feed helm-test-playerdata
 
 #############
 # Variables #
@@ -204,6 +204,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-website
 	$(MAKE) helm-test-developer
 	$(MAKE) helm-test-feed
+	$(MAKE) helm-test-playerdata
 
 # The profiler shows what the process holds in memory, so it is opt-in: a
 # default render must not turn it on, the value must reach the config when it
@@ -483,6 +484,37 @@ helm-test-feed: ## render the event feed variants, including the guard rails
 	echo "  guards: developer portal, Ingress"; \
 	if $$T --set goscape.feed.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi; \
 	if $$T --set feedIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the feed"; exit 1; fi
+
+# The player data API takes the developer portal too, and the account portal is
+# where players say yes.
+helm-test-playerdata: PLAYERDATA_ON := --set goscape.playerdata.enabled=true \
+		--set goscape.developer.enabled=true \
+		--set goscape.developer.publicUrl=https://developers.example.test \
+		--set goscape.account.enabled=true \
+		--set goscape.account.publicUrl=https://account.example.test \
+		--set goscape.account.cookieDomain=example.test
+helm-test-playerdata: ## render the player data API variants, including the guard rails
+	@set -e; \
+	T="helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/single-binary-values.yaml"; \
+	echo "  the module runs, and is offered beside the others or alone"; \
+	$$T $(PLAYERDATA_ON) --set goscape.node.profile=beta | grep -A5 '^    playerdata:' \
+		| grep -c 'enable: true\|http_listen_address: 0.0.0.0\|http_listen_port: 8087\|profile: beta' | grep -qx 4; \
+	$$T $(PLAYERDATA_ON) --set goscape.developer.apis.playerdata.url=https://players.example.test \
+		| grep -A3 ' apis:' | grep -c 'playerdata:\|url: https://players.example.test\|per_minute: 120$$' | grep -qx 3; \
+	$$T $(PLAYERDATA_ON) --set goscape.developer.apis.playerdata.url=https://players.example.test --set goscape.developer.apis.hiscores.url=https://api.example.test \
+		| grep -A9 ' apis:' | grep -c 'url: https://\(players\|api\).example.test' | grep -qx 2; \
+	echo "  on Management, with an Ingress and a NetworkPolicy rule"; \
+	helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/management-values.yaml \
+		$(PLAYERDATA_ON) --set networkPolicy.enabled=true --set playerdataIngress.enabled=true \
+		--set playerdataIngress.hosts[0].host=players.example.test \
+		--set playerdataIngress.hosts[0].paths[0].path=/ \
+		--set playerdataIngress.hosts[0].paths[0].pathType=Prefix \
+		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8087$$' | grep -qx 4; \
+	echo "  default render has no player data API"; \
+	if $$T | grep -q 'playerdata'; then echo "    FAIL: the default render mentions the player data API"; exit 1; fi; \
+	echo "  guards: developer portal, Ingress"; \
+	if $$T --set goscape.playerdata.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi; \
+	if $$T --set playerdataIngress.enabled=true >/dev/null 2>&1; then echo "    FAIL: an Ingress without the player data API"; exit 1; fi
 
 #############
 # Releasing #

@@ -20,6 +20,7 @@ import (
 	"github.com/zsrv/goscape/modules/login"
 	"github.com/zsrv/goscape/modules/ondemand"
 	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
+	"github.com/zsrv/goscape/modules/playerdata"
 	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
 	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
@@ -45,15 +46,16 @@ type App struct {
 
 	logger *slog.Logger // my addition; global logger, should only be used for app init, each module should make its own logger!
 
-	ondemand  *ondemand.OnDemand
-	friends   *friends.Friends
-	login     *login.Login
-	world     *world.World
-	account   *account.Account
-	hiscore   *hiscore.Hiscore
-	feed      *feed.Feed
-	website   *website.Website
-	developer *developer.Developer
+	ondemand   *ondemand.OnDemand
+	friends    *friends.Friends
+	login      *login.Login
+	world      *world.World
+	account    *account.Account
+	hiscore    *hiscore.Hiscore
+	feed       *feed.Feed
+	playerData *playerdata.PlayerData
+	website    *website.Website
+	developer  *developer.Developer
 
 	telemetry     *telemetrymodule.Telemetry
 	packetcapture *packetcapturemodule.Module
