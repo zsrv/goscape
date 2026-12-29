@@ -307,7 +307,7 @@ func TestAPIs_PlayerData(t *testing.T) {
 		}
 	}
 	alice.did(app+"/access", "api", "playerdata", "purpose", "Charts")
-	root.get("/admin").has(t, 200, "Player data, 120 requests a minute", "This is a player's own data", "what the app says of itself")
+	root.get("/admin").has(t, 200, "Player data, 120 requests a minute", "This is a player's own data", "sees the app's name and website")
 	root.get("/admin"+app).has(t, 200, "Player data: no access", "Players come back to</dt><dd>https://app.example.com/back</dd>")
 	root.did("/admin/requests/"+r.requestOf(app), "decision", "approved", "per_minute", "120")
 	alice.get(app).has(t, 200, "None has agreed yet")
@@ -324,7 +324,7 @@ func TestAPIs_PlayerData(t *testing.T) {
 		r.exec(`INSERT INTO player_consent (client_id, account_id, player_id, scope, granted_at, last_used_at) VALUES (?, ?, ?, 'experience:read', ?, ?)`, r.clientOf(app, "production"), p.id, player, last, last)
 	}
 	agree(alice, "zezima", "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", r.store.now())
-	alice.get(app).has(t, 200, "1 character, whose players agreed")
+	alice.get(app).has(t, 200, "1 character, whose player agreed")
 	agree(root, "durial321", "0b9e6d1a-52c7-4f0e-8a44-93f3c6b1d2e7", r.store.now())
 	agree(root, "bluerose13x", "7c0e4b52-0d1c-4f7e-9b0a-5d2f1c3e4a68", r.store.now().Add(-apiaccess.ConsentLapses))
 	alice.get(app).has(t, 200, "2 characters, whose players agreed", "!Zezima", "!Durial")

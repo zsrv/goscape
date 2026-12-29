@@ -18,7 +18,7 @@
   <dl class="facts">
     <dt>Production</dt><dd>{{with .Has}}{{num .PerMinute}} requests a minute, since <time datetime="{{isoday .Since}}">{{day .Since}}</time>{{else}}No access{{end}}</dd>
     <dt>Test</dt><dd>{{num .API.TestPerMinute}} requests a minute</dd>
-    {{if and .API.Personal .Has}}<dt>Players</dt><dd>{{if .Players}}{{num .Players}} character{{if ne .Players 1}}s{{end}}, whose players agreed{{else}}None has agreed yet{{end}}</dd>{{end}}
+    {{if and .API.Personal .Has}}<dt>Players</dt><dd>{{if .Players}}{{num .Players}} {{if eq .Players 1}}character, whose player{{else}}characters, whose players{{end}} agreed{{else}}None has agreed yet{{end}}</dd>{{end}}
   </dl>
   {{with .Last}}{{if .Open}}
   <p>{{with .CreatedBy}}{{.}} asked{{else}}Your team asked{{end}} for {{num .PerMinute}} requests a minute on <time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>. An administrator has yet to answer.</p>
