@@ -313,6 +313,7 @@ Each feature module lives under `modules/<name>/` and contains:
 - `make api-breaking` fails on a change that breaks software written for an API. Add instead of changing. One that is meant needs a commit whose message has a paragraph beginning `BREAKING CHANGE:`. An enum that can grow is `x-extensible-enum`.
 - What cannot be added is a new version beside the old one, and the old one is retired by the steps below; the formats of events and webhooks are part of their API's version.
 - Names are in camelCase, enum values and error codes in CamelCase. (OAuth and OpenID Connect names are those of their standards.)
+- A limit for each address goes by `clientip.From` with the module's `trusted_proxies`, never by a header otherwise: callers write headers too. The `log_source_ips_*` settings of the dskit server believe any, and are for the request log alone.
 - An error is written with `pkg/problem`: RFC 9457, a stable `code`, `retryable`. Name the code for what is wrong (`PlayerNotFound`), and say in `detail` what to do.
 - A character is named by its **public id and its name together** (`{id, name}`). The id is `account.public_id`: random, for good, kept when the character is deleted. The database gives it (trigger on SQLite, default on PostgreSQL), so code that creates characters leaves it alone. `account.id` never leaves goscape, and that includes what looks opaque, like a paging cursor.
 

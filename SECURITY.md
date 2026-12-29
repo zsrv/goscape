@@ -133,9 +133,13 @@ in `Management` mode; see the chart README for what each does and does not cover
   one of those sites as anybody, so keep the file readable by the server alone.
   A site keeps its own login after the portal's has ended: disabling an account
   or changing its password does not log it out there.
-- **`website.trusted_proxies` and `developer.trusted_proxies` are empty by
-  default**, with the same consequence for those sites' limits on requests as
-  `account.trusted_proxies` above.
+- **`trusted_proxies` of `website`, `developer`, `hiscore`, `feed` and
+  `playerdata` is empty by default**, with the same consequence for their limits
+  on requests as `account.trusted_proxies` above. The three APIs used to believe
+  any address that a caller put in a `Forwarded`, `X-Real-IP` or
+  `X-Forwarded-For` header, so that their `backstop_rate` stopped nobody who
+  changed it; now only a listed proxy is believed, and only its
+  `X-Forwarded-For`.
 - **An app's secret is shown once**, on the developer portal's answer to creating
   it, and stored as a hash. Whoever leaves a team may still know the secrets of
   its apps: the team has to replace those. A deleted secret, a paused app and a
