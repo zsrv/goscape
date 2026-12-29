@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/apiaccess"
 )
 
 // Rows that have run out: mailed links, website sessions nobody came back
@@ -40,6 +42,10 @@ func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (m
 		{"portal_oidc_code", `expires_at <= ?`, []any{now.Add(-oidcTokenTTL)}},
 		{"portal_oidc_token", `expires_at <= ?`, []any{now}},
 		{"developer_token", `expires_at <= ?`, []any{now}},
+		// What such a code gave out may live for as long as the consent does;
+		// a day is as long as one is still known when it turns up again.
+		{"player_consent_code", `expires_at <= ?`, []any{now.Add(-24 * time.Hour)}},
+		{"player_consent", `last_used_at <= ?`, []any{now.Add(-apiaccess.ConsentLapses)}},
 		{"portal_email_change", `expires_at <= ?`, []any{now}},
 		{"portal_login_approval", `expires_at <= ?`, []any{now}},
 		{"portal_login_throttle", `last_failure_at <= ? AND (locked_until IS NULL OR locked_until <= ?)`,
