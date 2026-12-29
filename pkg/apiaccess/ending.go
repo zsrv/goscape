@@ -35,9 +35,10 @@ type Version struct {
 	API   string // as the developer portal has it in addresses
 	Name  string // of the API, for people
 	Major int
-	// Permission is what opens it. When another version comes that the same
-	// one opens, a grant from after this one's deprecation must not open this
-	// one: nobody new gets access to what is ending.
+	// Permission is what opens it, and today nothing else. When another
+	// version comes that the same one opens, a grant from after this one's
+	// deprecation must not open this one, because nobody new gets access to
+	// what is ending, and retiring this one must not delete the grants.
 	Permission string
 }
 
