@@ -143,7 +143,7 @@ func TestOpenAPI_StatesTheDefaults(t *testing.T) {
 	text := strings.Join(strings.Fields(string(openAPISpec)), " ")
 	if cfg.StreamsPerApp != 3 || events.Keep != 7*24*time.Hour || events.MinLevel != 15 || beatEvery != 15*time.Second || maxPlayers != 100 ||
 		apiaccess.TestPerMinute != 60 || apiaccess.TokenTTL != time.Hour || madeUpEvery != 5*time.Second || (leaverGoes-leaverLevels)*madeUpEvery != 150*time.Second ||
-		batchMost != 100 || webhook.Within != 15*time.Second || giveUpAfter != 72*time.Hour || apiaccess.OldSecretFor != 24*time.Hour || apiaccess.TestWebhookFor != 24*time.Hour ||
+		batchMost != 100 || webhook.Within != 15*time.Second || apiaccess.WebhookGivesUp != 72*time.Hour || apiaccess.OldSecretFor != 24*time.Hour || apiaccess.TestWebhookFor != 24*time.Hour ||
 		!slices.Equal(waits, []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute, time.Hour}) {
 		t.Error("a figure has changed: change openapi.yaml, and then this test")
 	}

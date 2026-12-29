@@ -102,11 +102,46 @@
 </div>
 {{template "unused" .}}
 
+{{if .Data.Webhooks.Shown}}{{$types := .Data.Webhooks.Types}}
+<h2 id="webhooks">Webhooks</h2>
+<p class="text muted">Have the events of the feed sent to an address of your software's, instead of asking for them. <a href="/apis/feed#webhooks">How to receive events</a>{{if not .Data.Webhooks.Offered}}<br>Nothing is sent to webhooks here at the moment.{{end}}</p>
+<div class="pair">
+{{range .Data.Webhooks.Clients}}{{$env := .Environment}}{{$form := .Form}}
+<section class="sheet">
+  <h3>{{.Environment.Title}}</h3>
+  {{if .Hooks}}<ul class="rows">{{range .Hooks}}
+    <li><a href="/apps/{{$a.ID}}/webhooks/{{.ID}}">{{.URL}}</a>
+      <span{{if .Problem}} class="problem"{{end}}>{{if .Checking}}Being checked{{else if not .On}}Off{{else if .Problem}}Failing{{else}}On{{end}}</span></li>{{end}}
+  </ul>{{else}}<p class="muted">No webhooks yet.</p>{{end}}
+  {{if not $.Data.Webhooks.Offered}}
+  {{else if not .Access}}<p class="muted">Your app needs access to the event feed first.</p>
+  {{else if .Full}}<p class="muted">This is as many as there can be. Delete one that is not in use to set up another.</p>
+  {{else}}
+  <details{{if $form.Problem}} open{{end}}><summary>Set up a webhook</summary>
+  <form class="stack" method="post" action="/apps/{{$a.ID}}/webhooks">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="environment" value="{{$env}}">
+    <label for="webhook-{{$env}}">Address of your software</label>
+    <input id="webhook-{{$env}}" name="address" type="url" value="{{$form.Address}}" placeholder="https://app.example.com/goscape" maxlength="300" required autocomplete="off"{{if $form.Problem}} aria-invalid="true" aria-describedby="webhook-{{$env}}-problem" autofocus{{end}}>
+    {{with $form.Problem}}<p class="problem" id="webhook-{{$env}}-problem">{{.}}</p>{{end}}
+    <fieldset>
+      <legend>Events</legend>
+      {{range $types}}<label class="tick"><input type="checkbox" name="type" value="{{.}}"{{if $form.Wants .}} checked{{end}}> <code>{{.}}</code></label>{{end}}
+      <p class="muted">With none ticked you get all of them, also those of types that are added later. If your software keeps names, let it have <code>PlayerDeleted</code>.</p>
+    </fieldset>
+    <button type="submit">Set it up</button>
+  </form></details>
+  {{end}}
+</section>
+{{end}}
+</div>
+{{end}}
+
 {{if .Data.Team.Lead}}
 <details class="delete"{{if .Data.Delete.Problem}} open{{end}}><summary>Delete this app</summary>
   <form class="stack" method="post" action="/apps/{{$a.ID}}/delete">
     {{template "csrf" .}}
-    <p>This deletes the app and its secrets. Software that uses them is refused within seconds. It cannot be undone.</p>
+    <p>This deletes the app, its secrets and its webhooks. Software that uses the secrets is refused within seconds. It cannot be undone.</p>
     <label for="confirm">Type the app's name, <strong>{{$a.Name}}</strong>, to confirm</label>
     <input id="confirm" name="confirm" value="{{.Data.Delete.Name}}" required autocomplete="off"{{if .Data.Delete.Problem}} aria-invalid="true" aria-describedby="confirm-problem" autofocus{{end}}>
     {{with .Data.Delete.Problem}}<p class="problem" id="confirm-problem">{{.}}</p>{{end}}
