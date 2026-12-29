@@ -3594,6 +3594,10 @@ they are asked for:</p>
 <td><code>goscape.api.streams</code></td>
 <td>Live streams of the <a href="../event-feed/">event feed</a> that are open, by <code>goscape.api.name</code> and <code>goscape.api.environment</code>.</td>
 </tr>
+<tr>
+<td><code>goscape.api.deliveries</code></td>
+<td>Requests to <a href="../event-feed/#webhooks">webhooks</a>, by <code>goscape.api.name</code>, <code>goscape.api.environment</code> and <code>goscape.api.result</code> (<code>delivered</code>, <code>failed</code>). A delivery that is tried again counts each time.</td>
+</tr>
 </tbody>
 </table>
 <p>With telemetry off, the default, nothing is measured.</p>

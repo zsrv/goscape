@@ -3254,7 +3254,10 @@ behaves and how to catch a bad key before you deploy.</p>
   <a href="../developer-portal/">The developer portal</a>.</li>
 <li><strong>So is the event feed.</strong> Set <code>goscape.feed.enabled=true</code> on a release that runs
   the developer portal, and <code>goscape.developer.apis.feed.url</code> to offer it there;
-  <code>feedIngress</code> publishes it on its own host name. A controller with a limit on
+  <code>feedIngress</code> publishes it on its own host name.
+  <code>goscape.feed.webhooks=true</code> sends it to other people's servers, too, for which
+  the pod needs <a href="../event-feed/#where-requests-go">a way to the internet</a>. The
+  chart's NetworkPolicy does not restrict that. A controller with a limit on
   how long an answer may take needs it off for that host. See
   <a href="../event-feed/#behind-a-reverse-proxy">The event feed</a>.</li>
 <li><strong>So is the player data API.</strong> Set <code>goscape.playerdata.enabled=true</code> on a release

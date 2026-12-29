@@ -1017,6 +1017,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#webhooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Webhooks
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Webhooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-requests-go" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where requests go
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-a-team-has-to-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What a team has to do
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-delivery-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a delivery fails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#good-to-know" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Good to know
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#metrics" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2843,6 +2904,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#webhooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Webhooks
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Webhooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-requests-go" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where requests go
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-a-team-has-to-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What a team has to do
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-delivery-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a delivery fails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#good-to-know" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Good to know
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#metrics" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3033,7 +3155,7 @@ within about twenty seconds.</p>
 streams together, and none of them holds a database connection.</p>
 <h2 id="using-it">Using it<a class="headerlink" href="#using-it" title="Permanent link">&para;</a></h2>
 <p>The developer portal has the reference, with commands to try. In short, there are
-two ways to read the same events:</p>
+two ways to read the same events, and <a href="#webhooks">webhooks</a> to have them sent:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># A page at a time. Ask again with nextCursor for what is new since.</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>curl<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="s2">&quot;https://feed.example.com/v1/events?limit=100&quot;</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
@@ -3058,14 +3180,92 @@ change.</p>
 out: one every five seconds, about the
 <a href="../hiscores-api/#the-test-environment">made-up players of the hiscores</a>. Every app
 may use it, without asking, with the credentials it has for testing.</p>
+<h2 id="webhooks">Webhooks<a class="headerlink" href="#webhooks" title="Permanent link">&para;</a></h2>
+<p>A webhook turns it around: software does not ask for the events, they are sent to
+it. Its team sets one up on the app's page in the developer portal, with the
+address of their software and the events they want. That suits software that runs
+only when something happens, and whoever does not want to keep a connection open.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">feed</span><span class="p">:</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">enable</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">webhooks</span><span class="p">:</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">enable</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span></code></pre></div>
+<p>It is off by default, because <strong>your server then makes requests to addresses that
+other people chose</strong>. Once the feed runs with it, the developer portal
+offers webhooks by itself. A team can have three for each app and environment, and
+each is sent what a request of the app's would get: nothing in production without
+access to the feed, nothing while the app is paused, and made-up events in the test
+environment, where a webhook turns itself off after a day.</p>
+<h3 id="where-requests-go">Where requests go<a class="headerlink" href="#where-requests-go" title="Permanent link">&para;</a></h3>
+<p>The feed connects over HTTPS only, to port 443 or one from 1024 on, and only to
+addresses <strong>on the public internet that are not this machine's own</strong>. It looks at
+the address each time it connects, so a name that leads into your network is
+refused, also if it did not when the webhook was set up. It follows no redirects,
+and shows nobody what the other side answered beyond the status.</p>
+<ul>
+<li><strong>Let it out.</strong> The process needs a direct way to the internet. It never uses a
+  proxy, not even one named in <code>HTTPS_PROXY</code>: a proxy would connect to addresses
+  that the feed cannot see.</li>
+<li><strong>Neighbours with public addresses</strong> look like the rest of the internet to it. If
+  your other machines have such addresses and trust this one, keep it from them
+  with a firewall.</li>
+<li><code>feed.webhooks.allow_networks</code> lists networks (CIDRs) that may be sent to
+  although they are not public, for software of your own. Everybody who can use the
+  developer portal can then have requests sent there.</li>
+</ul>
+<p>Nothing is delivered before the address has <strong>passed a check</strong>: it has to answer a
+challenge, which takes the webhook's secret. So nobody can have events sent to
+somebody who has not asked for them.</p>
+<h3 id="what-a-team-has-to-do">What a team has to do<a class="headerlink" href="#what-a-team-has-to-do" title="Permanent link">&para;</a></h3>
+<p>Webhooks follow the <a href="https://www.standardwebhooks.com">Standard Webhooks</a>
+specification, for which there are libraries in most languages. Every delivery is
+signed with a secret that the team is shown once, and is JSON with up to 100
+events, as the list has them:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>POST /goscape HTTP/1.1
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>Host: app.example.com
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>Content-Type: application/json
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>webhook-id: 0f6c1a52-7d0e-4c1b-8a52-9b8f8a2f4c11-48213-48215
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>webhook-timestamp: 1798545600
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>webhook-signature: v1,1WwvVpZr4Ddg8k1xZl2lJkbd8mPzq5g0r7w3Q2x9y0E=
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>{&quot;events&quot;:[…],&quot;nextCursor&quot;:&quot;48215&quot;}
+</span></code></pre></div>
+<p>The software checks the signature, leaves out what it has had before, and answers
+with a status from 200 to 299 within 15 seconds. The API's page in the developer
+portal has all of it, the answer to the check included.</p>
+<h3 id="when-a-delivery-fails">When a delivery fails<a class="headerlink" href="#when-a-delivery-fails" title="Permanent link">&para;</a></h3>
+<p>The same one is sent again after 5 seconds, 30 seconds, 2, 10 and 30 minutes, and
+from then on every hour. Nothing new is sent before it has arrived, so events come
+in their order and none is left out; one can come twice. After <strong>three days</strong>
+without success the webhook is turned off, and at once if the software answers with
+<code>410</code>. Turned on again it goes on where it was, as long as that is not more than
+the feed's seven days ago.</p>
+<p>The webhook's page shows what went wrong last and when the next attempt is due.
+The portal mails nobody, so teams have to look. Administrators see an app's
+webhooks on its page under <code>/admin</code>.</p>
+<h3 id="good-to-know">Good to know<a class="headerlink" href="#good-to-know" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The secrets are in the database as they are</strong>, not as hashes: signing takes the
+  secret itself. Whoever gets hold of the database or a backup could pass for your
+  server to the teams' software. They could do nothing on your server with them. A
+  team can replace a secret at any time; the one before signs as well for 24 hours.</li>
+<li><strong>Several processes</strong> can run the feed on one database. One of them sends, and
+  another takes over some ten seconds after it stops, or half a minute after it is
+  suddenly gone.</li>
+<li><strong>A player's choice</strong> and a ban hold for webhooks too, from the next delivery on.
+  Software keeps what it has been sent.</li>
+<li>After you switch it off, webhooks keep their place. The portal stops offering
+  them an hour later.</li>
+</ul>
 <h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">&para;</a></h2>
 <p>With telemetry on, <code>goscape.api.requests</code> counts the feed's requests, and
-<code>goscape.api.streams</code> says how many streams are open: see
+<code>goscape.api.streams</code> says how many streams are open and <code>goscape.api.deliveries</code>
+how many deliveries to webhooks arrived or failed: see
 <a href="../operations/#metrics">Operations</a>.</p>
 <h2 id="on-kubernetes">On Kubernetes<a class="headerlink" href="#on-kubernetes" title="Permanent link">&para;</a></h2>
 <p><code>goscape.feed.enabled=true</code> and <code>goscape.developer.apis.feed.url</code>, on a release
 that runs the developer portal. <code>feedIngress</code> publishes it on a host name of its
-own. See the bullet in
+own, and <code>goscape.feed.webhooks=true</code> sends to webhooks. See the bullet in
 <a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
 
 

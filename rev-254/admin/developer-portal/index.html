@@ -2983,6 +2983,9 @@ token is good for an hour. <code>/oidc/token</code> is there whether or not you 
 player who agrees, by OAuth 2.0's authorization code grant. The app's page then
 also has the <strong>addresses that players come back to</strong>: the software can send people
 nowhere else afterwards. See <a href="../player-data/#using-it">Player data</a>.</p>
+<p>An app can also have <strong>webhooks</strong>, with which the event feed is sent to it. They
+have a secret of their own, which is shown once too. They are there when you have
+<a href="../event-feed/#webhooks">switched them on</a>.</p>
 <h2 id="access-to-an-api">Access to an API<a class="headerlink" href="#access-to-an-api" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3077,7 +3080,8 @@ an answer. For everybody else it does not exist. They can</p>
   for the most in the last seven days.</li>
 <li><strong>set an app's limit.</strong> It then no longer counts towards the limit all apps share.</li>
 <li><strong>pause an app</strong>, with a reason its team is shown. Its requests are refused, in
-  test and production, until the pause is ended. Nothing is deleted.</li>
+  test and production, and its webhooks get nothing, until the pause is ended.
+  Nothing is deleted.</li>
 </ul>
 <p>All of these work within about ten seconds, for tokens that are already given out
 too, and so does deleting a secret.</p>
@@ -3119,7 +3123,8 @@ portal: an app stops when nobody in its team has an account that is in use.</p>
 <h2 id="what-is-on-record">What is on record<a class="headerlink" href="#what-is-on-record" title="Permanent link">&para;</a></h2>
 <p>Everything done here is in the account portal's audit log, with who did it:
 actions that begin with <code>developer.</code>, about <code>developer_team:&lt;id&gt;</code> or
-<code>developer_app:&lt;id&gt;</code>. A secret is named by its id there, never by itself.</p>
+<code>developer_app:&lt;id&gt;</code>. A secret is named by its id there, never by itself, and so
+is a webhook, whose address is noted once, when it is set up.</p>
 <h2 id="when-an-account-is-deleted">When an account is deleted<a class="headerlink" href="#when-an-account-is-deleted" title="Permanent link">&para;</a></h2>
 <p>The personal team is deleted with its owner's account, and its apps with it. In a
 team with others the apps stay, without the name of whoever made them. If that
