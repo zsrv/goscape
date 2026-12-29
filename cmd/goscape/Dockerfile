@@ -58,6 +58,12 @@ COPY --from=build /go/src/cmd/goscape-cli/goscape-cli /usr/bin/goscape-cli
 ARG CACHE_IMAGE_DIR=/usr/share/goscape/pack
 COPY --from=build /pack ${CACHE_IMAGE_DIR}
 
+# The world reads the chat filter's words from here, relative to where it runs
+# (world.wordenc_path), and does not start without them.
+WORKDIR /home/nonroot
+ARG CACHE_RAW_DIR=data/raw
+COPY --from=build /go/src/${CACHE_RAW_DIR}/wordenc data/raw/wordenc
+
 # problem with entrypoint is we can't get a shell?
 ENTRYPOINT ["/usr/bin/goscape"]
 # Place default goscape args in CMD
