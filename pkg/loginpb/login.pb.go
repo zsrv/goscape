@@ -1060,6 +1060,182 @@ func (x *FeedLevelUp) GetTotalLevel() int32 {
 	return 0
 }
 
+type ReportExperienceRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	NodeId  int32                  `protobuf:"varint,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Profile string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Of this run of the world, and the number of the report in it, from 1. The
+	// next one is sent when this has arrived. One that is sent again, because the
+	// answer to the first time was lost, has the same number.
+	Source        string            `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Batch         int64             `protobuf:"varint,4,opt,name=batch,proto3" json:"batch,omitempty"`
+	Gains         []*ExperienceGain `protobuf:"bytes,5,rep,name=gains,proto3" json:"gains,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportExperienceRequest) Reset() {
+	*x = ReportExperienceRequest{}
+	mi := &file_login_login_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportExperienceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportExperienceRequest) ProtoMessage() {}
+
+func (x *ReportExperienceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_login_login_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportExperienceRequest.ProtoReflect.Descriptor instead.
+func (*ReportExperienceRequest) Descriptor() ([]byte, []int) {
+	return file_login_login_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ReportExperienceRequest) GetNodeId() int32 {
+	if x != nil {
+		return x.NodeId
+	}
+	return 0
+}
+
+func (x *ReportExperienceRequest) GetProfile() string {
+	if x != nil {
+		return x.Profile
+	}
+	return ""
+}
+
+func (x *ReportExperienceRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ReportExperienceRequest) GetBatch() int64 {
+	if x != nil {
+		return x.Batch
+	}
+	return 0
+}
+
+func (x *ReportExperienceRequest) GetGains() []*ExperienceGain {
+	if x != nil {
+		return x.Gains
+	}
+	return nil
+}
+
+// What a player gained in one skill in one hour, or in a part of it. Amounts
+// are tenths of a point.
+type ExperienceGain struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AccountId int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// The skill's name in lower case, as in the hiscores.
+	Skill string `protobuf:"bytes,2,opt,name=skill,proto3" json:"skill,omitempty"`
+	// Counted from the beginning of 1970, in UTC.
+	Hour   int64 `protobuf:"varint,3,opt,name=hour,proto3" json:"hour,omitempty"`
+	Gained int64 `protobuf:"varint,4,opt,name=gained,proto3" json:"gained,omitempty"`
+	// What the player has now, and since when.
+	Total         int64                  `protobuf:"varint,5,opt,name=total,proto3" json:"total,omitempty"`
+	Level         int32                  `protobuf:"varint,6,opt,name=level,proto3" json:"level,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExperienceGain) Reset() {
+	*x = ExperienceGain{}
+	mi := &file_login_login_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExperienceGain) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExperienceGain) ProtoMessage() {}
+
+func (x *ExperienceGain) ProtoReflect() protoreflect.Message {
+	mi := &file_login_login_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExperienceGain.ProtoReflect.Descriptor instead.
+func (*ExperienceGain) Descriptor() ([]byte, []int) {
+	return file_login_login_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ExperienceGain) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *ExperienceGain) GetSkill() string {
+	if x != nil {
+		return x.Skill
+	}
+	return ""
+}
+
+func (x *ExperienceGain) GetHour() int64 {
+	if x != nil {
+		return x.Hour
+	}
+	return 0
+}
+
+func (x *ExperienceGain) GetGained() int64 {
+	if x != nil {
+		return x.Gained
+	}
+	return 0
+}
+
+func (x *ExperienceGain) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ExperienceGain) GetLevel() int32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *ExperienceGain) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
 var File_login_login_proto protoreflect.FileDescriptor
 
 const file_login_login_proto_rawDesc = "" +
@@ -1138,7 +1314,22 @@ const file_login_login_proto_rawDesc = "" +
 	"from_level\x18\x02 \x01(\x05R\tfromLevel\x12\x19\n" +
 	"\bto_level\x18\x03 \x01(\x05R\atoLevel\x12\x1f\n" +
 	"\vtotal_level\x18\x04 \x01(\x05R\n" +
-	"totalLevel*\xd2\x03\n" +
+	"totalLevel\"\xaa\x01\n" +
+	"\x17ReportExperienceRequest\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12\x18\n" +
+	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x14\n" +
+	"\x05batch\x18\x04 \x01(\x03R\x05batch\x12.\n" +
+	"\x05gains\x18\x05 \x03(\v2\x18.login.v1.ExperienceGainR\x05gains\"\xc9\x01\n" +
+	"\x0eExperienceGain\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x14\n" +
+	"\x05skill\x18\x02 \x01(\tR\x05skill\x12\x12\n" +
+	"\x04hour\x18\x03 \x01(\x03R\x04hour\x12\x16\n" +
+	"\x06gained\x18\x04 \x01(\x03R\x06gained\x12\x14\n" +
+	"\x05total\x18\x05 \x01(\x03R\x05total\x12\x14\n" +
+	"\x05level\x18\x06 \x01(\x05R\x05level\x12*\n" +
+	"\x02at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02at*\xd2\x03\n" +
 	"\vLoginResult\x12\x1c\n" +
 	"\x18LOGIN_RESULT_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fLOGIN_RESULT_OK\x10\x01\x12\x1b\n" +
@@ -1154,7 +1345,7 @@ const file_login_login_proto_rawDesc = "" +
 	"\x12\x1a\n" +
 	"\x16LOGIN_RESULT_HOP_TIMER\x10\v\x12$\n" +
 	" LOGIN_RESULT_ADDRESS_UNCONFIRMED\x10\f\x12'\n" +
-	"#LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR\x10\r2\xea\x04\n" +
+	"#LOGIN_RESULT_STAFF_NEEDS_TWO_FACTOR\x10\r2\xb9\x05\n" +
 	"\fLoginService\x12E\n" +
 	"\fWorldStartup\x12\x1d.login.v1.WorldStartupRequest\x1a\x16.google.protobuf.Empty\x12J\n" +
 	"\vPlayerLogin\x12\x1c.login.v1.PlayerLoginRequest\x1a\x1d.login.v1.PlayerLoginResponse\x12M\n" +
@@ -1164,7 +1355,8 @@ const file_login_login_proto_rawDesc = "" +
 	"\tPlayerBan\x12\x1a.login.v1.PlayerBanRequest\x1a\x1b.login.v1.PlayerBanResponse\x12G\n" +
 	"\n" +
 	"PlayerMute\x12\x1b.login.v1.PlayerMuteRequest\x1a\x1c.login.v1.PlayerMuteResponse\x12M\n" +
-	"\x10ReportFeedEvents\x12!.login.v1.ReportFeedEventsRequest\x1a\x16.google.protobuf.EmptyB%Z#github.com/zsrv/goscape/pkg/loginpbb\x06proto3"
+	"\x10ReportFeedEvents\x12!.login.v1.ReportFeedEventsRequest\x1a\x16.google.protobuf.Empty\x12M\n" +
+	"\x10ReportExperience\x12!.login.v1.ReportExperienceRequest\x1a\x16.google.protobuf.EmptyB%Z#github.com/zsrv/goscape/pkg/loginpbb\x06proto3"
 
 var (
 	file_login_login_proto_rawDescOnce sync.Once
@@ -1179,7 +1371,7 @@ func file_login_login_proto_rawDescGZIP() []byte {
 }
 
 var file_login_login_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_login_login_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_login_login_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_login_login_proto_goTypes = []any{
 	(LoginResult)(0),                 // 0: login.v1.LoginResult
 	(*WorldStartupRequest)(nil),      // 1: login.v1.WorldStartupRequest
@@ -1196,38 +1388,44 @@ var file_login_login_proto_goTypes = []any{
 	(*ReportFeedEventsRequest)(nil),  // 12: login.v1.ReportFeedEventsRequest
 	(*FeedEvent)(nil),                // 13: login.v1.FeedEvent
 	(*FeedLevelUp)(nil),              // 14: login.v1.FeedLevelUp
-	(*timestamppb.Timestamp)(nil),    // 15: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),            // 16: google.protobuf.Empty
+	(*ReportExperienceRequest)(nil),  // 15: login.v1.ReportExperienceRequest
+	(*ExperienceGain)(nil),           // 16: login.v1.ExperienceGain
+	(*timestamppb.Timestamp)(nil),    // 17: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),            // 18: google.protobuf.Empty
 }
 var file_login_login_proto_depIdxs = []int32{
 	0,  // 0: login.v1.PlayerLoginResponse.result:type_name -> login.v1.LoginResult
-	15, // 1: login.v1.PlayerLoginResponse.muted_until:type_name -> google.protobuf.Timestamp
-	15, // 2: login.v1.PlayerBanRequest.until:type_name -> google.protobuf.Timestamp
-	15, // 3: login.v1.PlayerMuteRequest.until:type_name -> google.protobuf.Timestamp
+	17, // 1: login.v1.PlayerLoginResponse.muted_until:type_name -> google.protobuf.Timestamp
+	17, // 2: login.v1.PlayerBanRequest.until:type_name -> google.protobuf.Timestamp
+	17, // 3: login.v1.PlayerMuteRequest.until:type_name -> google.protobuf.Timestamp
 	13, // 4: login.v1.ReportFeedEventsRequest.events:type_name -> login.v1.FeedEvent
-	15, // 5: login.v1.FeedEvent.at:type_name -> google.protobuf.Timestamp
+	17, // 5: login.v1.FeedEvent.at:type_name -> google.protobuf.Timestamp
 	14, // 6: login.v1.FeedEvent.level_up:type_name -> login.v1.FeedLevelUp
-	1,  // 7: login.v1.LoginService.WorldStartup:input_type -> login.v1.WorldStartupRequest
-	2,  // 8: login.v1.LoginService.PlayerLogin:input_type -> login.v1.PlayerLoginRequest
-	4,  // 9: login.v1.LoginService.PlayerLogout:input_type -> login.v1.PlayerLogoutRequest
-	6,  // 10: login.v1.LoginService.PlayerAutosave:input_type -> login.v1.PlayerAutosaveRequest
-	7,  // 11: login.v1.LoginService.PlayerForceLogout:input_type -> login.v1.PlayerForceLogoutRequest
-	8,  // 12: login.v1.LoginService.PlayerBan:input_type -> login.v1.PlayerBanRequest
-	10, // 13: login.v1.LoginService.PlayerMute:input_type -> login.v1.PlayerMuteRequest
-	12, // 14: login.v1.LoginService.ReportFeedEvents:input_type -> login.v1.ReportFeedEventsRequest
-	16, // 15: login.v1.LoginService.WorldStartup:output_type -> google.protobuf.Empty
-	3,  // 16: login.v1.LoginService.PlayerLogin:output_type -> login.v1.PlayerLoginResponse
-	5,  // 17: login.v1.LoginService.PlayerLogout:output_type -> login.v1.PlayerLogoutResponse
-	16, // 18: login.v1.LoginService.PlayerAutosave:output_type -> google.protobuf.Empty
-	16, // 19: login.v1.LoginService.PlayerForceLogout:output_type -> google.protobuf.Empty
-	9,  // 20: login.v1.LoginService.PlayerBan:output_type -> login.v1.PlayerBanResponse
-	11, // 21: login.v1.LoginService.PlayerMute:output_type -> login.v1.PlayerMuteResponse
-	16, // 22: login.v1.LoginService.ReportFeedEvents:output_type -> google.protobuf.Empty
-	15, // [15:23] is the sub-list for method output_type
-	7,  // [7:15] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	16, // 7: login.v1.ReportExperienceRequest.gains:type_name -> login.v1.ExperienceGain
+	17, // 8: login.v1.ExperienceGain.at:type_name -> google.protobuf.Timestamp
+	1,  // 9: login.v1.LoginService.WorldStartup:input_type -> login.v1.WorldStartupRequest
+	2,  // 10: login.v1.LoginService.PlayerLogin:input_type -> login.v1.PlayerLoginRequest
+	4,  // 11: login.v1.LoginService.PlayerLogout:input_type -> login.v1.PlayerLogoutRequest
+	6,  // 12: login.v1.LoginService.PlayerAutosave:input_type -> login.v1.PlayerAutosaveRequest
+	7,  // 13: login.v1.LoginService.PlayerForceLogout:input_type -> login.v1.PlayerForceLogoutRequest
+	8,  // 14: login.v1.LoginService.PlayerBan:input_type -> login.v1.PlayerBanRequest
+	10, // 15: login.v1.LoginService.PlayerMute:input_type -> login.v1.PlayerMuteRequest
+	12, // 16: login.v1.LoginService.ReportFeedEvents:input_type -> login.v1.ReportFeedEventsRequest
+	15, // 17: login.v1.LoginService.ReportExperience:input_type -> login.v1.ReportExperienceRequest
+	18, // 18: login.v1.LoginService.WorldStartup:output_type -> google.protobuf.Empty
+	3,  // 19: login.v1.LoginService.PlayerLogin:output_type -> login.v1.PlayerLoginResponse
+	5,  // 20: login.v1.LoginService.PlayerLogout:output_type -> login.v1.PlayerLogoutResponse
+	18, // 21: login.v1.LoginService.PlayerAutosave:output_type -> google.protobuf.Empty
+	18, // 22: login.v1.LoginService.PlayerForceLogout:output_type -> google.protobuf.Empty
+	9,  // 23: login.v1.LoginService.PlayerBan:output_type -> login.v1.PlayerBanResponse
+	11, // 24: login.v1.LoginService.PlayerMute:output_type -> login.v1.PlayerMuteResponse
+	18, // 25: login.v1.LoginService.ReportFeedEvents:output_type -> google.protobuf.Empty
+	18, // 26: login.v1.LoginService.ReportExperience:output_type -> google.protobuf.Empty
+	18, // [18:27] is the sub-list for method output_type
+	9,  // [9:18] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_login_login_proto_init() }
@@ -1245,7 +1443,7 @@ func file_login_login_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_login_login_proto_rawDesc), len(file_login_login_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
