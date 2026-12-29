@@ -1,0 +1,81 @@
+{{define "title"}}{{.Data.Name}} API{{end}}
+{{define "content"}}{{$a := .Data}}
+<p class="crumbs"><a href="/">Your teams</a> / <a href="/admin">Administration</a></p>
+<h1>{{$a.Name}} API, version {{$a.Version.Major}}</h1>
+<dl class="facts">
+  <dt>State</dt><dd>{{template "state" $a}}</dd>
+  {{if $a.Deprecated}}<dt>Deprecated</dt><dd>{{template "date" $a.Ending.Deprecated}}</dd>
+  <dt>Use instead</dt><dd>{{$a.Ending.Instead}}</dd>{{end}}
+  {{if $a.Retired}}<dt>Retired</dt><dd>{{template "date" $a.Ending.Retired}}</dd>{{end}}
+</dl>
+
+{{if $a.Retired}}
+<p class="text">Every request is answered with <code>410</code>. What it needed is deleted: the access of apps, what they had asked for{{if $a.Personal}}, the consent of players{{end}}{{if $a.Doc.Webhooks}}, and webhooks{{end}}. The part of the server that answers can be switched off now. Software that still asks then gets no answer at all.</p>
+{{else}}
+<section>
+<h2>Apps with access</h2>
+{{if $a.Using}}<div class="scroll"><table>
+  <tr><th>App</th><th>Team</th><th class="num">Requests in 7 days</th><th class="num">Refused</th></tr>
+  {{range $a.Using}}<tr><td><a href="/admin/apps/{{.ID}}">{{.Name}}</a>{{if .Paused}} <strong>(paused)</strong>{{end}}</td><td>{{template "teamof" .}}</td>
+    <td class="num">{{num .Week.Requests}}</td><td class="num">{{num .Week.Refused}}</td></tr>{{end}}
+</table></div>
+<p class="muted">In production. {{if $a.Over}}Refused are those over the limit, and all since the end: whoever still asks has not noticed.{{else}}Refused are those over the limit.{{end}}</p>
+{{else}}<p class="muted">No app has access.</p>{{end}}
+{{if eq $a.ID "hiscores"}}<p class="text muted">This API also answers without a token. Who asks that way is not known, so there can be software that is not in this list and that gets no mail.</p>{{end}}
+</section>
+
+{{if not $a.Deprecated}}
+<section>
+<h2>Deprecate this version</h2>
+<div class="text">
+<p>This announces that the version ends, and on which day. It cannot be undone, and the day can only be put off.</p>
+<ul>
+  <li>Apps that have access go on as before until that day. No more apps get access, and requests for it that are waiting are declined.</li>
+  <li>Every reply says when the end is, and the leads of the teams above get a mail now, 30 days before, 7 days before, and on the day.</li>
+  <li>From 00:00 UTC on that day, every request is answered with <code>410</code>. For at least 7 days you can still let it go on. Then you can retire it.</li>
+</ul>
+</div>
+<form class="stack" method="post" action="/admin/apis/{{$a.ID}}/deprecate">
+  {{template "csrf" .}}
+  {{with $a.Form.Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}
+  <label for="ends">The day it ends</label>
+  <input id="ends" class="short" name="ends" type="date" min="{{isoday $a.First}}" max="{{isoday $a.Last}}" value="{{$a.Form.Ends}}" required>
+  <label for="instead">What to use instead <span class="muted">(for everybody to read)</span></label>
+  <textarea id="instead" name="instead" rows="3" maxlength="500" required placeholder="Use version 2, which is at …">{{$a.Form.Instead}}</textarea>
+  <label for="confirm">Type <strong>{{$a.Version}}</strong> to confirm</label>
+  <input id="confirm" name="confirm" value="{{$a.Form.Confirm}}" required autocomplete="off">
+  <button type="submit" class="danger">Deprecate this version</button>
+</form>
+</section>
+{{else}}
+<section>
+<h2>{{if $a.Over}}Let it go on{{else}}Put the end off{{end}}</h2>
+<p class="text">{{if $a.Over}}With a later day it answers again, within seconds and until that day. The access of apps is as it was.{{else}}The day can only be moved to a later one.{{end}} The leads of the teams that use it are told of a new day. You can also leave the day and change what to use instead.</p>
+<form class="stack" method="post" action="/admin/apis/{{$a.ID}}/end">
+  {{template "csrf" .}}
+  {{with $a.Form.Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}
+  <label for="ends">The day it ends</label>
+  <input id="ends" class="short" name="ends" type="date" min="{{isoday $a.First}}" max="{{isoday $a.Last}}" value="{{$a.Form.Ends}}" required>
+  <label for="instead">What to use instead</label>
+  <textarea id="instead" name="instead" rows="3" maxlength="500" required>{{$a.Form.Instead}}</textarea>
+  <button type="submit">Save</button>
+</form>
+</section>
+
+<section>
+<h2>Retire</h2>
+{{if $a.CanRetire}}
+<p class="text">This makes the end final and cannot be undone. The access of apps to this API is deleted, with what they had asked for{{if $a.Personal}}, the consent of players{{end}}{{if $a.Doc.Webhooks}}, and all webhooks{{end}}. The page about the API stays and says what to use instead.</p>
+<form class="stack" method="post" action="/admin/apis/{{$a.ID}}/retire">
+  {{template "csrf" .}}
+  {{with $a.Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}
+  <label for="confirm">Type <strong>{{$a.Version}}</strong> to confirm</label>
+  <input id="confirm" name="confirm" required autocomplete="off">
+  <button type="submit" class="danger">Retire this version</button>
+</form>
+{{else if $a.Over}}<p class="text">This can be done from {{template "date" $a.RetireFrom}} on, when it has answered nothing for 7 days. Until then, see above whether somebody still asks.</p>
+{{else}}<p class="text">This can be done once it has answered nothing for 7 days.</p>{{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}
