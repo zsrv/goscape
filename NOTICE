@@ -35,6 +35,16 @@ requirements.txt. mike is licensed under the BSD 3-Clause License,
 Copyright (c) 2017-2026, Jim Porter.
 
 -----------------------------------------------------------------------
+Fonts and scripts of the published site
+-----------------------------------------------------------------------
+
+The published site brings copies of the fonts Inter and JetBrains Mono (SIL Open
+Font License 1.1) and of the scripts Mermaid and GLightbox (MIT License). They
+are not part of this repository: the build fetches them. Their notices and the
+texts of both licenses are in docs/third-party-licenses.txt, which is published
+with the site.
+
+-----------------------------------------------------------------------
 Rendered game assets
 -----------------------------------------------------------------------
 

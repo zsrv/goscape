@@ -155,6 +155,10 @@ The build fails on a broken link or anchor (`strict` in `mkdocs.yml.tmpl`) and o
 page that uses a variable nobody has defined, so a clean build is the bar a docs
 change has to clear. CI on `main` builds every revision.
 
+The first build fetches the fonts and scripts that the site brings with it, from
+Google Fonts and unpkg, and keeps them in `.build/cache` for the next ones. Delete
+that directory to get their current versions.
+
 To build and publish **every** revision as a mike version — and set the newest
 one as the default `latest` alias — use the `all` subcommand, then preview the
 versioned set:

@@ -18,8 +18,9 @@ jobs:
   # Deliberately does NOT deploy: publishing to gh-pages runs `mike`, which
   # needs the per-revision overlays regenerated from checkouts that only exist
   # on a maintainer's machine (see tools/docsgen/paths.py). Building, by
-  # contrast, reads nothing outside this repository, so it is worth gating: a
-  # broken link or anchor fails it (`strict` in mkdocs.yml.tmpl).
+  # contrast, needs only this repository and the fonts and scripts it fetches,
+  # so it is worth gating: a broken link or anchor fails it (`strict` in
+  # mkdocs.yml.tmpl).
   build:
     runs-on: ubuntu-latest
     steps:

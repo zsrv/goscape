@@ -85,3 +85,6 @@ cross-revision sources as the code. If you want to build or preview it locally,
 or regenerate the per-revision reference pages, the
 [Dev environment](contributor/dev-setup.md) page in the Contributor's Guide has
 the full workflow under its "Docs site" section.
+
+The fonts and scripts these pages use come from this site itself, and
+[their licenses](third-party-licenses.txt) with them.

@@ -27,6 +27,20 @@ extra:
     alias: true
 
 plugins:
+  # The site brings its fonts and scripts itself, so that reading it tells
+  # nobody but its host. They are fetched when it is built, once for all the
+  # revisions. Without the list, scripts for things we do not use would come as
+  # well. Their licenses are in docs/third-party-licenses.txt.
+  - privacy:
+      links: false
+      cache_dir: ../cache/privacy
+      assets_include:
+        - fonts.googleapis.com/*
+        - fonts.gstatic.com/*
+        - unpkg.com/mermaid@*
+        - unpkg.com/glightbox@*
+  - minify:
+      minify_html: true
   # Every page describes itself, by its first paragraph, to search engines and
   # wherever a link to it is shown.
   - meta-descriptions:

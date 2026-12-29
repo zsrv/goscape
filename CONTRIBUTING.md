@@ -55,7 +55,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/zensical build -f .build/rev-289/mkdocs.yml   # build it; a broken link fails
 ```
 
-Neither reads anything outside this repository. Regenerating the per-revision
+All they need from outside this repository are the fonts and scripts that the
+site brings with it, which the first build fetches. Regenerating the per-revision
 overlays (`docsgen`) additionally needs the pinned content trees and client
 worktrees; `tools/docsgen/paths.py` explains where it looks for them and how to
 point it elsewhere with `GOSCAPE_SRC_ROOT`. Publishing to `gh-pages` with `mike`
