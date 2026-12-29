@@ -38,7 +38,7 @@ CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary \
   "{{$a.TestURL}}{{$a.Try}}"</code></pre>
   {{with $a.Listen}}Or listen, until you press Ctrl and C:
 <pre><code>curl -N -H "Authorization: Bearer $TOKEN" \
-  "{{$a.TestURL}}{{.}}"</code></pre>{{end}}</li>
+  "{{$a.TestURL}}{{.}}"</code></pre>{{end}}{{if $a.Sends}}Or have it sent to your software: set up a <a href="#webhooks">webhook</a> on your app's page.{{end}}</li>
   <li>For the game's own data, {{if $a.Automatic}}press <em>Get access</em>{{else}}ask for access{{end}} on your app's page, and use its production credentials with <code>{{$a.URL}}</code>.</li>
 </ol>
 {{end}}
@@ -53,6 +53,27 @@ CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary \
 <p class="text muted">These are for one app, from all of its addresses together. If production is too little for yours, ask for more on its page. The access is called <code>{{$a.Permission}}</code>.</p>
 
 <section class="text reference">{{$a.Doc.About}}</section>
+
+{{with $a.Doc.Webhooks}}
+<h2>What a webhook gets</h2>
+{{if not $a.Sends}}<p class="text">Nothing is sent to webhooks here at the moment.</p>{{end}}
+{{range .}}
+<section class="sheet operation" id="{{.ID}}">
+  <h3><code>{{.Method}}</code> to your address</h3>
+  <p><strong>{{.Summary}}</strong></p>
+  <div class="text">{{.Description}}</div>
+  <h4>Headers</h4>
+  <dl class="reference">{{range .Parameters}}
+    <dt><code>{{.Name}}</code></dt><dd>{{.Description}}</dd>{{end}}
+  </dl>
+  <h4>Example of the body</h4><pre><code>{{.Example}}</code></pre>
+  <h4>What to answer with</h4>
+  <dl class="reference">{{range .Responses}}
+    <dt>{{if eq .Status "default"}}Anything else{{else}}<code>{{.Status}}</code>{{end}}</dt><dd>{{.Description}}</dd>{{end}}
+  </dl>
+</section>
+{{end}}
+{{end}}
 
 <h2 id="requests">Requests</h2>
 {{range $a.Doc.Operations}}
