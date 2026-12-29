@@ -3,6 +3,7 @@ package playerdata
 import (
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -256,6 +257,56 @@ func TestTenths(t *testing.T) {
 	for n, want := range map[tenths]string{0: "0", 5: "0.5", 10: "1", 12345: "1234.5"} {
 		if got, err := n.MarshalJSON(); err != nil || string(got) != want {
 			t.Errorf("%d: %s %v", n, got, err)
+		}
+	}
+}
+
+// The limit on tokens that are not known holds whatever headers the requests
+// have, unless they come from a proxy that the config names: then it is each
+// caller's own.
+func TestBackstop_WhoseAddress(t *testing.T) {
+	const proxy, caller = "10.42.0.7", "198.51.100.7"
+	w := newWorld(t, testDB(t), func(c *Config) { c.BackstopRate, c.TrustedProxies = 1, []string{"10.42.0.0/16"} })
+	for _, c := range []struct {
+		name, peer, header string
+		values             []string // of the header, one for each request
+		want               []int
+	}{
+		{"Forwarded by the caller", "198.51.100.1", "Forwarded", []string{"for=192.0.2.1", "for=192.0.2.2"}, []int{401, 429}},
+		{"X-Real-IP by the caller", "198.51.100.2", "X-Real-IP", []string{"192.0.2.1", "192.0.2.2"}, []int{401, 429}},
+		{"X-Forwarded-For by the caller", "198.51.100.3", "X-Forwarded-For", []string{"192.0.2.1", "192.0.2.2"}, []int{401, 429}},
+		{"through the proxy", proxy, "X-Forwarded-For", []string{"192.0.2.1, " + caller, "192.0.2.2, " + caller, "198.51.100.8"}, []int{401, 429, 401}},
+	} {
+		var got []int
+		for _, v := range c.values {
+			r := httptest.NewRequest(http.MethodGet, "/v1/player", nil)
+			r.Header.Set("Authorization", "Bearer made up")
+			r.RemoteAddr = c.peer + ":1"
+			r.Header.Set(c.header, v)
+			rec := httptest.NewRecorder()
+			w.mux.ServeHTTP(rec, r)
+			got = append(got, rec.Code)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestConfig(t *testing.T) {
+	cfg := defaultConfig()
+	if err := cfg.Validate(); err != nil || cfg.Enable || cfg.Server.HTTPListenPort != 8087 || len(cfg.TrustedProxies) != 0 {
+		t.Errorf("the defaults: %+v (%v)", cfg, err)
+	}
+	for name, edit := range map[string]func(*Config){
+		"profile":         func(c *Config) { c.Profile = "" },
+		"backstop_rate":   func(c *Config) { c.BackstopRate = -1 },
+		"trusted_proxies": func(c *Config) { c.TrustedProxies = []string{"10.0.0.1"} },
+	} {
+		cfg := defaultConfig()
+		edit(&cfg)
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
