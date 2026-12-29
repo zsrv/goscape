@@ -4,7 +4,7 @@
 <div class="head"><h1>Webhook</h1><span class="links"><a href="/apis/feed#webhooks">How to receive events</a></span></div>
 <p class="field"><code>{{$h.URL}}</code></p>
 
-<div class="text">
+<section class="text">
 {{if $h.On}}
   {{if $h.Problem}}<div class="note bad"><p><strong>Deliveries have failed since {{template "moment" $h.FailingSince}}.</strong> {{$h.Problem}}</p>
   <p>The next attempt is due {{template "moment" $h.Due}}. If they fail for {{.Data.GiveUp}} days, the webhook is turned off. Nothing is lost until then.</p></div>
@@ -39,7 +39,7 @@
   <button type="submit">Turn it on</button>
 </form>
 {{end}}
-</div>
+</section>
 
 <h2>About it</h2>
 <dl class="facts">
