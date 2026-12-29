@@ -7,13 +7,15 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 )
 
 // Config is the event feed's configuration. The embedded server.Config
-// supplies the listener, the timeouts, request logging and how the address of
-// a caller behind a gateway is found (log_source_ips_header / _regex). Its
-// read and write timeouts are for the ordinary requests: a stream has its own.
+// supplies the listener, the timeouts and request logging; its source-IP
+// settings are for the log alone, as TrustedProxies decides whose request it
+// is. Its read and write timeouts are for the ordinary requests: a stream has
+// its own.
 type Config struct {
 	Server server.Config `yaml:",inline"`
 	Enable bool          `yaml:"enable"`
@@ -30,6 +32,11 @@ type Config struct {
 	// come from one address: each costs a look at the database, and anybody
 	// can make them up. 0 disables it.
 	BackstopRate int `yaml:"backstop_rate"`
+
+	// TrustedProxies names the reverse proxies whose X-Forwarded-For header
+	// is believed, as CIDRs, as account.trusted_proxies does. BackstopRate
+	// goes by the address found this way.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 
 	// SharedAppRate is how many requests a minute all registered software may
 	// make together, apart from the apps an administrator has set a limit for.
@@ -56,7 +63,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.Server.HTTPServerWriteTimeout, "feed.http-write-timeout", 30*time.Second, "Write timeout for the event feed's HTTP server. Streams are not held to it.")
 	f.DurationVar(&c.Server.HTTPServerIdleTimeout, "feed.http-idle-timeout", 120*time.Second, "Idle timeout for the event feed's HTTP server.")
 	f.BoolVar(&c.Server.LogSourceIPs, "feed.log-source-ips-enabled", true, "Log source IPs on event feed requests.")
-	f.StringVar(&c.Server.LogSourceIPsHeader, "feed.log-source-ips-header", "", "Header holding the source IP. Blank uses the built-in Forwarded/X-Real-IP/X-Forwarded-For chain.")
+	f.StringVar(&c.Server.LogSourceIPsHeader, "feed.log-source-ips-header", "", "Header holding the source IP for the request log. Blank uses the built-in Forwarded/X-Real-IP/X-Forwarded-For chain.")
 	f.StringVar(&c.Server.LogSourceIPsRegex, "feed.log-source-ips-regex", "", "Regex for extracting the source IP from the configured header. Must be set together with the header.")
 	f.BoolVar(&c.Server.LogSourceIPsFull, "feed.log-source-ips-full", false, "Log all source IPs instead of the first match.")
 
@@ -79,6 +86,9 @@ func (c *Config) Validate() error {
 		if v.value < 0 {
 			return fmt.Errorf("feed: %s must not be negative, got %d", v.name, v.value)
 		}
+	}
+	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
+		return fmt.Errorf("feed: %w", err)
 	}
 	_, err := c.Webhooks.allowed()
 	return err

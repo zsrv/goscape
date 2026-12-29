@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -18,7 +18,7 @@ import (
 	"uuid"
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
-	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/clientip"
 	events "github.com/zsrv/goscape/pkg/feed"
 	"github.com/zsrv/goscape/pkg/problem"
 	"github.com/zsrv/goscape/pkg/ratelimit"
@@ -60,7 +60,7 @@ type api struct {
 	src       source
 	hub       *hub
 	cfg       Config
-	sourceIPs *middleware.SourceIPExtractor
+	proxies   []netip.Prefix     // cfg.TrustedProxies
 	strangers *ratelimit.Limiter // addresses, by the unknown tokens they send
 	gate      *apiaccess.Gate
 	streams   *streams
@@ -71,9 +71,9 @@ type api struct {
 // newAPIs makes both environments. The gate, the streams and the limits are
 // the same for both; the gate tells them apart.
 func newAPIs(cfg Config, live, test source, gate *apiaccess.Gate, log *slog.Logger) ([]*api, error) {
-	sourceIPs, err := middleware.NewSourceIPs(cfg.Server.LogSourceIPsHeader, cfg.Server.LogSourceIPsRegex, cfg.Server.LogSourceIPsFull)
+	proxies, err := clientip.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
-		return nil, fmt.Errorf("source IP extractor: %w", err)
+		return nil, err
 	}
 	m, err := apiaccess.NewMetrics(cfg.Meter, "feed")
 	if err != nil {
@@ -91,7 +91,7 @@ func newAPIs(cfg Config, live, test source, gate *apiaccess.Gate, log *slog.Logg
 	}{{apiaccess.Production, live}, {apiaccess.Test, test}} {
 		out = append(out, &api{
 			env: e.env, src: e.src, hub: newHub(e.src, log.With("environment", string(e.env))),
-			cfg: cfg, sourceIPs: sourceIPs, strangers: strangers, gate: gate, streams: open, metrics: m, log: log,
+			cfg: cfg, proxies: proxies, strangers: strangers, gate: gate, streams: open, metrics: m, log: log,
 		})
 	}
 	return out, nil
@@ -113,18 +113,9 @@ func (a *api) register(mux *http.ServeMux) {
 	})
 }
 
-// clientIP prefers the header that the config names, which is how the address
-// is found behind a gateway, and falls back to the socket's peer.
-func (a *api) clientIP(r *http.Request) string {
-	if ip := a.sourceIPs.Get(r); ip != "" {
-		return ip
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+// clientIP is the address a request came from, which the limit on tokens that
+// are not known goes by.
+func (a *api) clientIP(r *http.Request) string { return clientip.From(r, a.proxies) }
 
 // caller is who a request that was let through is from.
 type caller struct {

@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -18,7 +18,7 @@ import (
 	"uuid"
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
-	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/problem"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
@@ -56,41 +56,36 @@ const (
 // t.String() with no zone conversion, so a non-UTC clock would corrupt
 // every comparison against stored (UTC) timestamps.
 type api struct {
-	cfg       Config
-	env       apiaccess.Environment
-	store     *Store
-	sourceIPs *middleware.SourceIPExtractor
-	limiter   *backstop       // for callers without a token
-	gate      *apiaccess.Gate // for registered software
-	metrics   *apiaccess.Metrics
-	now       func() time.Time
-	log       *slog.Logger
+	cfg     Config
+	env     apiaccess.Environment
+	store   *Store
+	proxies []netip.Prefix  // cfg.TrustedProxies
+	limiter *backstop       // for callers without a token
+	gate    *apiaccess.Gate // for registered software
+	metrics *apiaccess.Metrics
+	now     func() time.Time
+	log     *slog.Logger
 }
 
 func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
-	// Always construct the extractor: with header and regex both blank
-	// it uses dskit's built-in Forwarded / X-Real-IP / X-Forwarded-For
-	// chain, which is the default and is what a gateway populates.
-	// NewSourceIPs only errors when exactly one of the pair is set.
-	sourceIPs, err := middleware.NewSourceIPs(
-		cfg.Server.LogSourceIPsHeader, cfg.Server.LogSourceIPsRegex, cfg.Server.LogSourceIPsFull)
+	proxies, err := clientip.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
-		return nil, fmt.Errorf("hiscore: source IP extractor: %w", err)
+		return nil, fmt.Errorf("hiscore: %w", err)
 	}
 	m, err := apiaccess.NewMetrics(cfg.Meter, "hiscores")
 	if err != nil {
 		return nil, fmt.Errorf("hiscore: metrics: %w", err)
 	}
 	return &api{
-		cfg:       cfg,
-		env:       apiaccess.Production,
-		store:     store,
-		sourceIPs: sourceIPs,
-		limiter:   newBackstop(cfg.BackstopRate),
-		gate:      apiaccess.NewGate(store.db, apiaccess.HiscoresV1, cfg.SharedAppRate, log),
-		metrics:   m,
-		now:       func() time.Time { return time.Now().UTC() },
-		log:       log,
+		cfg:     cfg,
+		env:     apiaccess.Production,
+		store:   store,
+		proxies: proxies,
+		limiter: newBackstop(cfg.BackstopRate),
+		gate:    apiaccess.NewGate(store.db, apiaccess.HiscoresV1, cfg.SharedAppRate, log),
+		metrics: m,
+		now:     func() time.Time { return time.Now().UTC() },
+		log:     log,
 	}, nil
 }
 
@@ -128,7 +123,7 @@ func (a *api) register(mux *http.ServeMux) {
 // identify resolves the caller for logging and limiter keying.
 func (a *api) identify(r *http.Request) caller {
 	c := consumerFromHeaders(r, a.cfg.TrustGatewayHeaders)
-	c.IP = a.clientIP(r)
+	c.IP = clientip.From(r, a.proxies)
 	if app, ok := r.Context().Value(appKey{}).(*apiaccess.App); ok {
 		c.App = app.ID
 	}
@@ -137,22 +132,6 @@ func (a *api) identify(r *http.Request) caller {
 
 // appKey is the context key of the app a request comes from.
 type appKey struct{}
-
-// clientIP prefers the configured proxy header (dskit's extractor,
-// which is how the real client IP is recovered from behind a gateway)
-// and falls back to the socket peer.
-func (a *api) clientIP(r *http.Request) string {
-	if a.sourceIPs != nil {
-		if ip := a.sourceIPs.Get(r); ip != "" {
-			return ip
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
 
 // guard lets a request through to h, or answers it. Software that shows a
 // token has a limit of its own. The API is public, so it can also be used
