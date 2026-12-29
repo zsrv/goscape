@@ -280,6 +280,43 @@ func Served(ctx context.Context, db *gamedb.DB, now time.Time) (bool, error) {
 	return n > 0, nil
 }
 
+// Take makes the process that calls itself me the one that sends the feed to
+// webhooks, until then. It is false while another one is. Whoever is it says
+// so again before the time is over.
+func Take(ctx context.Context, db *gamedb.DB, me string, now, until time.Time) (bool, error) {
+	res, err := db.ExecContext(ctx, db.Rebind(`UPDATE feed_state SET sender = ?, sender_until = ?
+		WHERE id = 1 AND (sender = ? OR sender_until IS NULL OR sender_until <= ?)`), me, until.UTC(), me, now.UTC())
+	if err != nil {
+		return false, fmt.Errorf("feed: take the sending: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("feed: take the sending: %w", err)
+	}
+	return n > 0, nil
+}
+
+// Leave lets another process send from now on, if me did.
+func Leave(ctx context.Context, db *gamedb.DB, me string, now time.Time) error {
+	if _, err := db.ExecContext(ctx, db.Rebind(`UPDATE feed_state SET sender_until = ? WHERE id = 1 AND sender = ?`), now.UTC(), me); err != nil {
+		return fmt.Errorf("feed: leave the sending: %w", err)
+	}
+	return nil
+}
+
+// stillSends is for how long after somebody last sent it is taken to be
+// offered: longer than a restart takes.
+const stillSends = time.Hour
+
+// Sends is whether there is anybody who sends the feed to webhooks.
+func Sends(ctx context.Context, db *gamedb.DB, now time.Time) (bool, error) {
+	var n int
+	if err := db.QueryRowContext(ctx, db.Rebind(`SELECT COUNT(*) FROM feed_state WHERE sender_until > ?`), now.UTC().Add(-stillSends)).Scan(&n); err != nil {
+		return false, fmt.Errorf("feed: sends: %w", err)
+	}
+	return n > 0, nil
+}
+
 var (
 	// ErrGone is a place in the feed after which something has been dropped.
 	ErrGone = errors.New("feed: events after that one are no longer kept")
