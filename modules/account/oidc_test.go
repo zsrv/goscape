@@ -885,10 +885,11 @@ func TestOIDC_DiscoveryAndKeys(t *testing.T) {
 		}
 	}
 
-	// Without clients there is none of it.
+	// Without clients there is none of it. (Asking is there for apps:
+	// TestConsent_Flow.)
 	p, _ := newTestPortal(t)
 	srv, c := portalClient(t, p)
-	for _, path := range []string{"/.well-known/openid-configuration", "/oidc/authorize", "/oidc/jwks.json"} {
+	for _, path := range []string{"/.well-known/openid-configuration", "/oidc/jwks.json", "/oidc/userinfo", "/oidc/logout"} {
 		if resp, _ := c.Get(srv.URL + path); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s without clients: %d", path, resp.StatusCode)
 		}

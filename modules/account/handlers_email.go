@@ -37,6 +37,7 @@ type settingsPage struct {
 	TwoFactor    bool   // the address form asks for a code as well
 	Sessions     []sessionRow
 	Sites        []connectedSite // software the account is used to log in to
+	Apps         []connectedApp  // software that sees something of a character
 	OtherLogins  bool            // there is a session besides this one
 	DeletionWait string          // how long after asking for it the account is deleted, "" when that is not offered
 	DeletionDue  string          // when the account is deleted, "" when nobody asked
@@ -61,6 +62,7 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 	data.GameLogout = len(p.cfg.FriendsServerAddresses) > 0
 	data.Sessions, data.OtherLogins = p.sessionRows(r, acct.ID)
 	data.Sites = p.connectedSites(r.Context(), acct.ID)
+	data.Apps = p.connectedApps(r, acct.ID)
 	data.DeletionWait = p.cfg.Deletion.waitInWords()
 	data.DeletionDue = p.deletionDue(r.Context(), acct.ID)
 	if data.Names, data.DisplayName, err = p.nameChoices(r.Context(), acct.ID); err != nil {

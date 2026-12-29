@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
-// The authorization endpoint: software sends a person here, and the person is
-// sent back with a code. On the way they log in, if they are not, and are
-// asked once per software whether it may be told who they are, and by which
-// name.
+// The authorization endpoint, for the software that logs people in: it sends a
+// person here, and the person is sent back with a code. On the way they log
+// in, if they are not, and are asked once per software whether it may be told
+// who they are, and by which name. (For apps, which are told something else
+// and are asked for something else, see appconsent.go.)
 //
 // A request that does not name a known client, or an address of that client to
 // the letter, is answered with a page and never with a redirect: whoever made
@@ -55,15 +56,20 @@ type oidcError struct{ code, description string }
 
 // back is the address that takes the person back to the client with params.
 func (q *oidcRequest) back(issuer string, params url.Values) string {
+	return backTo(q.redirectURI, issuer, q.state, params)
+}
+
+// backTo is the address that takes a person back to a client, with params.
+func backTo(redirectURI, issuer, state string, params url.Values) string {
 	params.Set("iss", issuer)
-	if q.state != "" {
-		params.Set("state", q.state)
+	if state != "" {
+		params.Set("state", state)
 	}
 	sep := "?"
-	if strings.Contains(q.redirectURI, "?") {
+	if strings.Contains(redirectURI, "?") {
 		sep = "&"
 	}
-	return q.redirectURI + sep + params.Encode()
+	return redirectURI + sep + params.Encode()
 }
 
 func (q *oidcRequest) errorURL(issuer string, e oidcError) string {

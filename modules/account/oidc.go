@@ -41,7 +41,7 @@ import (
 //	GET      /oidc/jwks.json                    the signing keys
 //	GET/POST /oidc/authorize                    oidc_authorize.go
 //	POST     /oidc/authorize/answer             the owner's answer on that page
-//	POST     /oidc/token                        oidc_token.go, and apptoken.go for apps
+//	POST     /oidc/token                        oidc_token.go; for apps appconsent.go and apptoken.go
 //	GET/POST /oidc/userinfo                     oidc_token.go
 //	GET/POST /oidc/logout                       oidc_logout.go
 //
@@ -313,16 +313,22 @@ func (c *OIDCClient) secretIs(s string) bool {
 }
 
 func (p *portal) oidcRoutes(mux *http.ServeMux) {
-	// Also without clients: apps get their tokens here (apptoken.go).
+	// Also without clients: these are for apps as well (apptoken.go,
+	// appconsent.go).
+	mux.HandleFunc("GET "+oidcAuthorizePath, p.public(p.handleAuthorize))
+	mux.HandleFunc("POST "+oidcAuthorizePath, formToQuery)
+	mux.HandleFunc("POST /oidc/authorize/character", p.public(p.handleConsentAnswer))
 	mux.HandleFunc("POST /oidc/token", p.handleToken)
 	mux.HandleFunc("OPTIONS /oidc/token", preflight)
+	mux.HandleFunc("POST /oidc/revoke", p.handleRevoke)
+	mux.HandleFunc("OPTIONS /oidc/revoke", preflight)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", p.handleOAuthMetadata)
+	mux.HandleFunc("POST /settings/apps/disconnect", p.authed(p.handleAppDisconnect))
 	if p.oidc == nil {
 		return
 	}
 	mux.HandleFunc("GET /.well-known/openid-configuration", p.handleOIDCDiscovery)
 	mux.HandleFunc("GET /oidc/jwks.json", p.handleOIDCKeys)
-	mux.HandleFunc("GET /oidc/authorize", p.public(p.handleOIDCAuthorize))
-	mux.HandleFunc("POST /oidc/authorize", formToQuery)
 	mux.HandleFunc("POST /oidc/authorize/answer", p.public(p.handleOIDCAnswer))
 	mux.HandleFunc("GET /oidc/userinfo", p.handleOIDCUserinfo)
 	mux.HandleFunc("POST /oidc/userinfo", p.handleOIDCUserinfo)
