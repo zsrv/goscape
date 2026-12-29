@@ -19,11 +19,17 @@ import (
 // feedLoginServer is a login service at the other end of a real call.
 type feedLoginServer struct {
 	stubLoginServer
-	got chan *loginpb.ReportFeedEventsRequest
+	got    chan *loginpb.ReportFeedEventsRequest
+	gained chan *loginpb.ReportExperienceRequest
 }
 
 func (s *feedLoginServer) ReportFeedEvents(_ context.Context, req *loginpb.ReportFeedEventsRequest) (*emptypb.Empty, error) {
 	s.got <- req
+	return &emptypb.Empty{}, nil
+}
+
+func (s *feedLoginServer) ReportExperience(_ context.Context, req *loginpb.ReportExperienceRequest) (*emptypb.Empty, error) {
+	s.gained <- req
 	return &emptypb.Empty{}, nil
 }
 
@@ -36,7 +42,7 @@ func TestWorldService_SendsWhatIsReported(t *testing.T) {
 	t.Cleanup(cache.ResetPreloadForTest)
 
 	lis := bufconn.Listen(64 * 1024)
-	login := &feedLoginServer{got: make(chan *loginpb.ReportFeedEventsRequest, 10)}
+	login := &feedLoginServer{got: make(chan *loginpb.ReportFeedEventsRequest, 10), gained: make(chan *loginpb.ReportExperienceRequest, 10)}
 	srv := grpc.NewServer()
 	loginpb.RegisterLoginServiceServer(srv, login)
 	go func() { _ = srv.Serve(lis) }()
@@ -82,8 +88,17 @@ func TestWorldService_SendsWhatIsReported(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	w.Server.feedReports.add(&loginpb.FeedEvent{EventId: "the last"})
+	w.Server.experienceReports.add(991, "mining", 10, 100, 1, time.Now())
 	if err := services.StopAndAwaitTerminated(ctx, s); err != nil {
 		t.Fatal(err)
 	}
 	arrives("the last")
+	select {
+	case req := <-login.gained:
+		if req.NodeId != 7 || req.Profile != "beta" || len(req.Gains) != 1 || req.Gains[0].AccountId != 991 {
+			t.Errorf("reported %v", req)
+		}
+	default:
+		t.Error("what a player gained last was not reported")
+	}
 }

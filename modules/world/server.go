@@ -318,6 +318,8 @@ type Server struct {
 	// feed; nil without a login service. Its worker is started and joined
 	// like friendsMutationDispatcher's.
 	feedReports *feedReports
+	// experienceReports is the same for the experience history.
+	experienceReports *experienceReports
 
 	// bridgesCtx is the parent context for fire-and-forget gRPC calls
 	// from grpcFriendsBridge / loginGRPCBridgeMod, from the inline login-side
@@ -594,6 +596,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.loginBridgeMod = defaultLoginBridgeMod(loginClient, s.bridgesCtx, logger.With("component", compLogin))
 	s.loggerBridge = NewSlogLoggerBridge(logger, s.cfg.NodeID, s.cfg.NodeProfile)
 	s.feedReports = newFeedReports(loginClient, int32(cfg.NodeID), cfg.NodeProfile, logger.With("component", compLogin))
+	s.experienceReports = newExperienceReports(loginClient, int32(cfg.NodeID), cfg.NodeProfile, logger.With("component", compLogin))
 	s.locOps = &serverLocOps{s: s}
 	s.tcpWg.Add(1)
 
