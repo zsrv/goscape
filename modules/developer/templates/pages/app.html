@@ -2,7 +2,7 @@
 {{define "content"}}{{$a := .Data.App}}{{$csrf := .Who.CSRF}}
 <p class="crumbs"><a href="/">Your teams</a> / <a href="/teams/{{.Data.Team.ID}}">{{template "teamname" .Data.Team}}</a></p>
 <div class="head"><h1>{{$a.Name}}</h1><span class="links"><a href="/apps/{{$a.ID}}/usage">Usage</a> <a href="/apps/{{$a.ID}}/edit">Edit</a></span></div>
-{{if $a.Paused}}<div class="note bad"><p><strong>An administrator paused this app on <time datetime="{{isoday $a.PausedAt}}">{{day $a.PausedAt}}</time>.</strong> Its requests are refused until they let it go on. They wrote:</p><p class="lines">{{$a.PauseReason}}</p></div>{{end}}
+{{if $a.Paused}}<div class="note bad"><p><strong>An administrator paused this app on <time datetime="{{isoday $a.PausedAt}}">{{day $a.PausedAt}}</time>.</strong> Its requests are refused and its webhooks get nothing until they let it go on. They wrote:</p><p class="lines">{{$a.PauseReason}}</p></div>{{end}}
 <div class="text">
 {{with $a.Description}}<p class="lines">{{.}}</p>{{end}}
 {{with $a.Homepage}}<p><a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></p>{{end}}

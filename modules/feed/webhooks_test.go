@@ -292,6 +292,34 @@ func TestWebhooks_TriesAgain(t *testing.T) {
 	})
 }
 
+// aPage is a feed that answers with one page, whatever it is asked.
+type aPage struct {
+	source
+	page events.Page
+}
+
+func (a aPage) read(context.Context, int64, events.Filter, int) (events.Page, error) {
+	return a.page, nil
+}
+
+// Another attempt has what the first one had, as far as it may still be told.
+// There may be more to read by then, and also less at a time: whoever lets
+// their character into the feed again has their old events back in it.
+func TestNext_Again(t *testing.T) {
+	page := events.Page{Next: 7, Events: []events.Event{{Seq: 3}, {Seq: 5}, {Seq: 7}}}
+	for _, tt := range []struct {
+		batchTo, to int64
+		events      int
+	}{
+		{0, 7, 3}, {2, 7, 3}, {5, 5, 2}, {6, 6, 2}, {7, 7, 3}, {9, 7, 3},
+	} {
+		list, to, err := (*sender)(nil).next(t.Context(), apiaccess.Webhook{BatchTo: tt.batchTo}, aPage{page: page}, 2)
+		if err != nil || to != tt.to || len(list) != tt.events {
+			t.Errorf("up to %d the last time: %d events up to %d, %v", tt.batchTo, len(list), to, err)
+		}
+	}
+}
+
 // When nobody is left of a delivery that failed, there is nothing to repeat.
 func TestWebhooks_NobodyLeft(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -331,10 +359,26 @@ func TestWebhooks_GivesUp(t *testing.T) {
 		soon()
 		s.isTold("")
 
-		// Turned on again, it goes on where it was.
+		// Turned on again, it has as long as before.
+		on := func() {
+			s.exec(`UPDATE developer_webhook SET state = 'checking', due_at = ?`, time.Now().UTC())
+		}
+		s.out.answer(func(_ context.Context, g sent) error {
+			if g.check {
+				return nil
+			}
+			return &webhook.Failure{Text: "status 503"}
+		})
+		on()
+		soon()
+		s.isTold("a check, a 0-1: 1")
+		s.isState("a", state{state: "on", problem: "status 503", tries: 1})
+		s.exec(`UPDATE developer_webhook SET state = 'off'`)
+
+		// It goes on where it was.
 		s.up(1, 21)
 		s.out.answer(nil)
-		s.exec(`UPDATE developer_webhook SET state = 'checking', due_at = ?`, time.Now().UTC())
+		on()
 		soon()
 		s.isTold("a check, a 0-1: 1, a 1-2: 2")
 		s.isState("a", state{state: "on", sentTo: 2, delivered: 2})
@@ -399,10 +443,16 @@ func TestWait(t *testing.T) {
 		{0, 0, 5 * time.Second}, {1, 0, 30 * time.Second}, {5, 0, time.Hour}, {500, 0, time.Hour},
 		{0, time.Minute, time.Minute}, {4, time.Minute, 30 * time.Minute}, {0, 100 * time.Hour, time.Hour},
 	} {
+		different := map[time.Duration]bool{}
 		for range 100 {
-			if got := wait(tt.tries, tt.asked); got < tt.want || got >= tt.want+tt.want/10 {
+			got := wait(tt.tries, tt.asked)
+			if got < tt.want || got >= tt.want+tt.want/10 {
 				t.Errorf("%+v: %v", tt, got)
 			}
+			different[got] = true
+		}
+		if len(different) < 50 {
+			t.Errorf("%+v: those that failed together are tried again together", tt)
 		}
 	}
 }
@@ -789,10 +839,6 @@ func TestWebhooks_Stopped(t *testing.T) {
 		soon()
 		soon()
 		s.isTold("a 0-1: 1, a 1-2: 2")
-
-		// And one that was only being checked is checked again.
-		stop = s.sender()
-		stop()
 	})
 }
 
