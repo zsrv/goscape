@@ -14,7 +14,7 @@
 <p class="text muted">Your app can use the test environment of every API without asking. Production needs access.</p>
 {{range .Data.Access}}{{$id := .API.ID}}
 <section class="sheet access">
-  <h3><a href="/apis/{{$id}}">{{.API.Name}}</a></h3>
+  <h3><a href="/apis/{{$id}}">{{.API.Name}}</a>{{if .API.Deprecated}} <span class="standing">({{template "state" .API}})</span>{{end}}</h3>
   <dl class="facts">
     <dt>Production</dt><dd>{{with .Has}}{{num .PerMinute}} requests a minute, since <time datetime="{{isoday .Since}}">{{day .Since}}</time>{{else}}No access{{end}}</dd>
     <dt>Test</dt><dd>{{num .API.TestPerMinute}} requests a minute</dd>
@@ -30,7 +30,9 @@
   <p>The request for {{num .PerMinute}} requests a minute was {{if .Declined}}declined{{else}}approved{{end}} on <time datetime="{{isoday .DecidedAt}}">{{day .DecidedAt}}</time>.{{if .Answer}} The administrator wrote:{{end}}</p>
   {{with .Answer}}<p class="lines quote">{{.}}</p>{{end}}
   {{end}}{{end}}
-  {{if not (and .Last .Last.Open)}}
+  {{if .API.Over}}<p>Every request is answered with <code>410</code> now. {{.API.Ending.Instead}}</p>
+  {{else if .API.Deprecated}}<p>{{if .Has}}Have your software moved by then: from that day on every request is answered with <code>410</code>.{{else}}No more apps get access.{{end}} {{.API.Ending.Instead}}</p>{{end}}
+  {{if and (not (and .Last .Last.Open)) (not .API.Over) (or .Has (not .API.Deprecated))}}
   {{if and (not .Has) .API.Automatic}}
   <form method="post" action="/apps/{{$a.ID}}/access">
     <input type="hidden" name="csrf" value="{{$csrf}}">

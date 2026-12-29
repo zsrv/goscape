@@ -173,6 +173,7 @@ func (r *realm) everything() string {
 		`SELECT public_id || name || description || pause_reason FROM developer_app`, `SELECT permission || CAST(per_minute AS TEXT) FROM developer_grant`,
 		`SELECT public_id || decision FROM developer_request`, `SELECT public_id FROM developer_secret`, `SELECT public_id || uri FROM developer_redirect`,
 		`SELECT public_id || url || secret || state || off_why FROM developer_webhook`,
+		`SELECT api || instead || CAST(ends_at AS TEXT) || COALESCE(CAST(retired_at AS TEXT), '') FROM api_ending`,
 	} {
 		rows, err := r.db.QueryContext(r.t.Context(), q+` ORDER BY 1`)
 		if err != nil {
@@ -251,6 +252,10 @@ func TestAccess(t *testing.T) {
 		"POST /apps/{app}/access/{request}/delete":           {app + "/access/" + request + "/delete", nil, 0, false}, // works; see TestAPIs_HigherLimit
 		"GET /admin":                                         {"/admin", nil, 404, false},
 		"POST /admin/requests/{request}":                     {"/admin/requests/" + request, []string{"decision", "approved", "per_minute", "900"}, 404, false},
+		"GET /admin/apis/{api}":                              {"/admin/apis/feed", nil, 404, false},
+		"POST /admin/apis/{api}/deprecate":                   {"/admin/apis/feed/deprecate", []string{"ends", "2027-06-01", "instead", "x", "confirm", "feed v1"}, 404, false},
+		"POST /admin/apis/{api}/end":                         {"/admin/apis/hiscores/end", []string{"ends", "2027-06-01", "instead", "x"}, 404, false},
+		"POST /admin/apis/{api}/retire":                      {"/admin/apis/hiscores/retire", []string{"confirm", "hiscores v1"}, 404, false},
 		"GET /admin/apps/{app}":                              {admin, nil, 404, false},
 		"POST /admin/apps/{app}/limit":                       {admin + "/limit", []string{"permission", "hiscores:read", "per_minute", "900"}, 404, false},
 		"POST /admin/apps/{app}/pause":                       {admin + "/pause", []string{"reason", "x"}, 404, false},
@@ -267,6 +272,8 @@ func TestAccess(t *testing.T) {
 	if len(found) != len(routes) {
 		t.Errorf("%d routes in pages.go, %d here", len(found), len(routes))
 	}
+	// One that could be retired, were it for them to do.
+	r.exec(`INSERT INTO api_ending (api, version, deprecated_at, ends_at, instead, page) VALUES ('hiscores', 1, ?, ?, 'x', 'x')`, r.store.now(), r.store.now().Add(-apiaccess.QuietFor))
 	before := r.everything()
 	for _, m := range found {
 		rt, ok := routes[m[1]]
