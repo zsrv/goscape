@@ -128,11 +128,11 @@ func TestSetupModuleManager_CommonIsInvisible(t *testing.T) {
 // between Common and every DB-using module: Friends:{Common,Database},
 // Login:{Common,Database}, Account:{Common,Database},
 // Hiscore:{Common,Database,Telemetry}, Feed:{Common,Database,Telemetry},
-// Website:{Common,Database},
+// PlayerData:{Common,Database,Telemetry}, Website:{Common,Database},
 // Developer:{Common,Database}. Telemetry is the emitter anchor — every
 // module that emits events (login, world) depends on it so the Emitter is
 // registered before the first emit call, and so does every module that
-// measures something (world, hiscore, feed); PacketCapture sits between it and
+// measures something (world, hiscore, feed, playerdata); PacketCapture sits between it and
 // world, which takes its Tapper at init time.
 // Changing
 // any edge here is load-bearing and should be a deliberate decision.
@@ -152,11 +152,12 @@ func TestSetupModuleManager_DAGTopology(t *testing.T) {
 		Account:       {"common", Database},
 		Hiscore:       {"common", Database, Telemetry},
 		Feed:          {"common", Database, Telemetry},
+		PlayerData:    {"common", Database, Telemetry},
 		Website:       {"common", Database},
 		Developer:     {"common", Database},
 		Telemetry:     {"common"},
 		PacketCapture: {"common", Telemetry},
-		SingleBinary:  {OnDemand, Friends, Login, World, Account, Hiscore, Feed, Website, Developer},
+		SingleBinary:  {OnDemand, Friends, Login, World, Account, Hiscore, Feed, PlayerData, Website, Developer},
 	}
 	for mod, expected := range want {
 		got := g.deps[mod]

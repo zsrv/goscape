@@ -1,0 +1,38 @@
+{{- if .Values.playerdataIngress.enabled -}}
+{{- if not .Values.goscape.playerdata.enabled -}}
+{{- fail "playerdataIngress.enabled requires goscape.playerdata.enabled: there is nothing behind the Ingress otherwise" -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "goscape.fullname" . }}-playerdata
+  labels:
+    {{- include "goscape.labels" . | nindent 4 }}
+  {{- with .Values.playerdataIngress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.playerdataIngress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.playerdataIngress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.playerdataIngress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "goscape.fullname" $ }}
+                port:
+                  number: {{ $.Values.goscape.ports.playerdataHTTP }}
+          {{- end }}
+    {{- end }}
+{{- end }}

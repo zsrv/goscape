@@ -151,6 +151,18 @@ func TestConfig_Feed(t *testing.T) {
 	}
 }
 
+// TestConfig_PlayerData pins the same of the player data API.
+func TestConfig_PlayerData(t *testing.T) {
+	cfg := newDefaultTestConfig(t)
+	if cfg.PlayerData.Enable || cfg.PlayerData.Server.HTTPListenPort != 8087 {
+		t.Errorf("the defaults: %+v", cfg.PlayerData)
+	}
+	cfg.PlayerData.BackstopRate = -1
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "playerdata: backstop_rate") {
+		t.Errorf("Validate: %v", err)
+	}
+}
+
 // TestDefaultConfigLeavesExportDisabled pins that the two event-export
 // modules are opt-in: a stock config must neither enable them nor fail
 // validation because of them. Both open a Kafka client when enabled, so a
@@ -207,6 +219,7 @@ func TestDefaultListenPortsDoNotCollide(t *testing.T) {
 		{"account gRPC", c.Account.GRPCListenAddress, c.Account.GRPCListenPort},
 		{"hiscore HTTP", c.Hiscore.Server.HTTPListenAddress, c.Hiscore.Server.HTTPListenPort},
 		{"feed HTTP", c.Feed.Server.HTTPListenAddress, c.Feed.Server.HTTPListenPort},
+		{"player data HTTP", c.PlayerData.Server.HTTPListenAddress, c.PlayerData.Server.HTTPListenPort},
 		{"website HTTP", c.Website.Server.HTTPListenAddress, c.Website.Server.HTTPListenPort},
 		{"developer HTTP", c.Developer.Server.HTTPListenAddress, c.Developer.Server.HTTPListenPort},
 	}

@@ -23,6 +23,7 @@ The binary is module-targeted (Grafana dskit-style service lifecycle; see `pkg/d
 | `account`  | player portal (server-rendered web app) + AccountService gRPC |
 | `hiscore`  | read-only public hiscores JSON API            |
 | `feed`     | public event feed: level-ups as they happen, for other software |
+| `playerdata` | what a player lets other people's software see of them: their experience history |
 | `website`  | the game's website: news, hiscores, players online |
 | `developer` | developer portal: people register the software they write for the APIs |
 | `all`      | all of the above (default)                    |
@@ -36,7 +37,7 @@ precedence: defaults → config file → env vars → CLI flags. Verify a config
 starting: `--config.verify`. Every option is documented at its default in
 `examples/full-config-reference.yaml`.
 
-`account`, `hiscore`, `feed`, `website` and `developer` are **goscape extensions** — Engine-TS
+`account`, `hiscore`, `feed`, `playerdata`, `website` and `developer` are **goscape extensions** — Engine-TS
 has no counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
 All ship disabled (`enable: false`) and are inert until switched on:
 
@@ -64,6 +65,15 @@ All ship disabled (`enable: false`) and are inert until switched on:
   writes it to the central database, so it needs neither Kafka nor `telemetry`. Default
   listener `127.0.0.1:8086`. Its contract is `modules/feed/openapi.yaml`; operators read
   the Event feed page on the docs site (source: `main:docs/admin/event-feed.md`).
+- **`playerdata`** (`modules/playerdata/`) shows other people's software what is a player's
+  own, once that player has agreed: how much experience one of their characters gained,
+  hour by hour, up to a year back. The software sends the player to the account portal,
+  where they pick the character (OAuth 2.0 authorization code grant with PKCE), and they
+  can end it there at any time. Before that an administrator has to have looked at the
+  software. The history is written by the login service while this module runs;
+  `/test/v1` has made-up players. Default listener `127.0.0.1:8087`. Its contract is
+  `modules/playerdata/openapi.yaml`; operators read the Player data page on the docs
+  site (source: `main:docs/admin/player-data.md`).
 - **`website`** (`modules/website/`) is the game's website: news from a directory of
   Markdown files, hiscores, and how many players are online. It has no accounts and
   writes nothing; with `website.portal.url` set, people log in at the account portal and
@@ -146,8 +156,8 @@ checks to run before opening a pull request.
 ## Security
 
 `login`, `friends` and `account` speak gRPC with no authentication between them —
-they assume a trusted network — while `world`, `ondemand`, `hiscore`, `feed`, the account
-portal, the website and the developer portal are the listeners meant to face players. Every module binds
+they assume a trusted network — while `world`, `ondemand`, `hiscore`, `feed`, `playerdata`,
+the account portal, the website and the developer portal are the listeners meant to face players. Every module binds
 `127.0.0.1` by default. [`SECURITY.md`](SECURITY.md) has the full trust model,
 the known weak defaults (including the public built-in login RSA key), and how to
 report a vulnerability.
