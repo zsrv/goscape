@@ -420,5 +420,5 @@ func (p *portal) handleAppDisconnect(w http.ResponseWriter, r *http.Request) {
 	if found {
 		p.auditApp(r, acct, "app.disconnect", fmt.Sprintf("consent=%d", id))
 	}
-	p.sessionsDone(w, r, "Disconnected. The app sees nothing more of that character, within ten seconds. What it has seen already it may still have: ask whoever makes it.")
+	p.sessionsDone(w, r, "Disconnected: within ten seconds the app can see nothing more of that character. It may still have what it saw before: ask whoever makes it.")
 }
