@@ -203,7 +203,7 @@ days.
      - apps that have access go on as before, and can still ask for a higher
        limit;
      - no other app gets access, and requests for it that wait for an answer are
-       declined, with the reason;
+       declined, with the reason (but see [two versions](#two-versions-of-an-api));
      - the portal marks the API as "(Deprecated, ends …)", and every reply of the
        API says so too, in the headers `Deprecation`, `Sunset` and `Link`.
 2. **On that day it ends**, at 00:00 UTC. Every request is answered with `410` and
@@ -223,6 +223,30 @@ days.
 | The day | It can be put off, never brought forward: people have planned by it. |
 | The end | Yes, until you retire it. Give it a later day, and it answers again within seconds, with everybody's access as it was. |
 | Retiring | No. |
+
+### Two versions of an API
+
+No API has a second version yet. Once one has, the two are offered beside each
+other, until you end the first:
+
+- **Access is to both.** An app that has it to version 1 has it to version 2 as
+  well, with the same credentials and limit, and its team need not ask. The app's
+  page in the portal lists the versions its access opens. Each version counts the
+  limit by itself, so an app that is moving over can use it twice.
+- **After you deprecate version 1**, new apps still get access, but to version 2
+  only. Requests that wait for an answer are not declined.
+- **The administrators' page of a version counts what was asked of that version**,
+  so you see who still uses it. An app that has used version 2 in the last seven
+  days, and version 1 not at all, is marked "(has moved on)". Its team gets no more
+  mail about the end.
+- **Retiring version 1** leaves access, requests and what players agreed to as
+  they are. Only the webhooks of version 1 are deleted. Leave the module running:
+  it serves version 2.
+- **What players agreed to** is good for version 2 too. A version that shows more
+  of a player than the one before comes with a permission of its own: you decide
+  again which apps get it, and each player is asked again.
+
+### Who hears of it
 
 **The leads** of the teams whose apps have access get a mail when it is announced,
 30 days before the end, 7 days before, on the day, and when you put the end off.
