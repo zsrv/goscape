@@ -44,6 +44,8 @@ type fakeLoginClient struct {
 
 	// reportFeed, when non-nil, answers ReportFeedEvents.
 	reportFeed func(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error
+	// reportExperience, when non-nil, answers ReportExperience.
+	reportExperience func(ctx context.Context, req *loginpb.ReportExperienceRequest) error
 
 	closed bool
 }
@@ -136,6 +138,13 @@ func (f *fakeLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.Rep
 		return nil
 	}
 	return f.reportFeed(ctx, req)
+}
+
+func (f *fakeLoginClient) ReportExperience(ctx context.Context, req *loginpb.ReportExperienceRequest) error {
+	if f.reportExperience == nil {
+		return nil
+	}
+	return f.reportExperience(ctx, req)
 }
 
 func (f *fakeLoginClient) Close() error {
