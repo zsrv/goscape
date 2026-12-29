@@ -22,12 +22,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
-// OpenTestSchema opens the given Postgres DSN with a unique throwaway
-// schema derived from name (search_path isolation), creates the schema,
+// process sets the schemas of this test binary apart from those of the ones
+// that run beside it. go test runs packages in parallel against the one
+// database, and tests of the same name in two of them would otherwise share a
+// schema: the first to finish drops it from under the other.
+var process = uuid.New().String()
+
+// OpenTestSchema opens the given Postgres DSN with a throwaway schema
+// derived from this process and name (search_path isolation; the same name
+// gets the same schema again), creates the schema,
 // registers cleanup (DROP SCHEMA ... CASCADE, then pool Close) on t, and
 // applies the migration lineage. Test support for goscape's
 // Postgres-backed suites (pkg/gamedb, modules/login, modules/friends);
@@ -36,7 +44,7 @@ import (
 // whether a DSN is configured — this helper always dials postgres.
 func OpenTestSchema(t *testing.T, dsn, name string, logger *slog.Logger) *gamedb.DB {
 	t.Helper()
-	schema := fmt.Sprintf("t_%x", sha256.Sum256([]byte(name)))[:32]
+	schema := fmt.Sprintf("t_%x", sha256.Sum256([]byte(process+name)))[:32]
 
 	var cfg gamedb.Config
 	fs := flag.NewFlagSet("", flag.PanicOnError)
@@ -58,9 +66,7 @@ func OpenTestSchema(t *testing.T, dsn, name string, logger *slog.Logger) *gamedb
 	t.Cleanup(func() {
 		// Two traps meet here. (1) t.Context() is canceled BEFORE
 		// cleanup functions run, so the drop needs its own context or
-		// it silently no-ops and the schema leaks across runs
-		// (identically-named tests on sibling branches then collide on
-		// seed rows). (2) The drop must not ride the test's own pool:
+		// it silently no-ops and every run leaves its schemas behind. (2) The drop must not ride the test's own pool:
 		// tests that force insert errors by closing the pool would make
 		// the drop fail and leak anyway. So: close the test pool, then
 		// drop through a dedicated short-lived connection, and surface
