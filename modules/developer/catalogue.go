@@ -15,7 +15,9 @@ import (
 
 	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/hiscore"
+	"github.com/zsrv/goscape/modules/playerdata"
 	"github.com/zsrv/goscape/pkg/apiaccess"
+	"github.com/zsrv/goscape/pkg/portallogin"
 )
 
 // api is one of goscape's APIs as the portal offers it. What it can do is
@@ -26,6 +28,7 @@ type api struct {
 	Name       string
 	Summary    string
 	Permission string
+	Personal   bool   // it has what is a player's own, and takes their consent
 	URL        string // of production, without the version
 	TestURL    string
 	Try        string // a path that has something to show in the test environment
@@ -39,9 +42,9 @@ type api struct {
 // TestPerMinute is every app's limit in the test environment.
 func (api) TestPerMinute() int { return apiaccess.TestPerMinute }
 
-// catalogue lists the APIs that the config offers. tokenURL is where the
-// account portal gives out tokens.
-func catalogue(cfg APIsConfig, tokenURL string) ([]api, error) {
+// catalogue lists the APIs that the config offers. portal is where people
+// agree and tokens are given out.
+func catalogue(cfg APIsConfig, portal portallogin.Links) ([]api, error) {
 	var out []api
 	for _, e := range []struct {
 		api
@@ -59,14 +62,19 @@ func catalogue(cfg APIsConfig, tokenURL string) ([]api, error) {
 			Summary: "What happens in the game, as it happens: who has reached a new level. Ask for it now and then, or listen.",
 			Try:     "/v1/events?limit=5", Listen: "/v1/events/stream",
 		}, cfg.Feed, feed.OpenAPI(), "http://localhost:8086"},
+		{api{
+			ID: "playerdata", Name: "Player data", Permission: apiaccess.ExperienceRead,
+			Summary: "What a player lets your app see of one of their characters: how much experience it gained, hour by hour.",
+			Try:     "/v1/player/experience?interval=Day&limit=5",
+		}, cfg.PlayerData, playerdata.OpenAPI(), "http://localhost:8087"},
 	} {
 		a, c := e.api, e.config
 		if c.URL == "" {
 			continue
 		}
-		a.URL, a.TestURL, a.Automatic, a.PerMinute = c.URL, c.URL+"/test", c.Approval == approvalAutomatic, c.PerMinute
+		a.URL, a.TestURL, a.Automatic, a.PerMinute, a.Personal = c.URL, c.URL+"/test", c.Approval == approvalAutomatic, c.PerMinute, apiaccess.Personal(a.Permission)
 		var err error
-		if a.Raw, err = withAddresses(e.doc, e.writtenAs, a.URL, a.TestURL, tokenURL); err != nil {
+		if a.Raw, err = withAddresses(e.doc, e.writtenAs, a, portal); err != nil {
 			return nil, fmt.Errorf("the document of the %s API: %w", a.ID, err)
 		}
 		if a.Doc, err = readDocument(a.Raw); err != nil {
@@ -79,13 +87,20 @@ func catalogue(cfg APIsConfig, tokenURL string) ([]api, error) {
 
 // withAddresses puts a deployment's addresses into an API's document in place
 // of the ones it is written with.
-func withAddresses(doc []byte, writtenAs, production, test, token string) ([]byte, error) {
-	for _, r := range []struct{ old, new string }{
+func withAddresses(doc []byte, writtenAs string, a api, portal portallogin.Links) ([]byte, error) {
+	type replacement struct{ old, new string }
+	all := []replacement{
 		{"  - url: " + writtenAs + "\n    description: The module's default listener. Replace it with the address the deployment is published at.\n",
-			"  - url: " + strconv.Quote(production) + "\n    description: Production.\n"},
-		{"  - url: " + writtenAs + "/test\n", "  - url: " + strconv.Quote(test) + "\n"},
-		{"tokenUrl: http://localhost:8081/oidc/token\n", "tokenUrl: " + strconv.Quote(token) + "\n"},
-	} {
+			"  - url: " + strconv.Quote(a.URL) + "\n    description: Production.\n"},
+		{"  - url: " + writtenAs + "/test\n", "  - url: " + strconv.Quote(a.TestURL) + "\n"},
+		{"tokenUrl: http://localhost:8081/oidc/token\n", "tokenUrl: " + strconv.Quote(portal.Token) + "\n"},
+	}
+	if a.Personal {
+		all = append(all,
+			replacement{"authorizationUrl: http://localhost:8081/oidc/authorize\n", "authorizationUrl: " + strconv.Quote(portal.Authorize) + "\n"},
+			replacement{"refreshUrl: http://localhost:8081/oidc/token\n", "refreshUrl: " + strconv.Quote(portal.Token) + "\n"})
+	}
+	for _, r := range all {
 		if bytes.Count(doc, []byte(r.old)) != 1 {
 			return nil, fmt.Errorf("%q is not in it, or more than once", r.old)
 		}

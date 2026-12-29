@@ -141,6 +141,25 @@ func (s *store) ask(ctx context.Context, actor int64, appID string, to api, wish
 	return given, err
 }
 
+// agreed is how many characters the app sees something of in production, by
+// permission: those whose owner lets it.
+func (s *store) agreed(ctx context.Context, a app) (map[string]int, error) {
+	clientID, err := s.clientIn(ctx, s.db, a, apiaccess.Production)
+	if err != nil {
+		return nil, err
+	}
+	return apiaccess.Agreed(ctx, s.db, s.now(), clientID)
+}
+
+// liveAddresses are where the app's players come back to in production.
+func (s *store) liveAddresses(ctx context.Context, a app) ([]address, error) {
+	clientID, err := s.clientIn(ctx, s.db, a, apiaccess.Production)
+	if err != nil {
+		return nil, err
+	}
+	return s.addressesOf(ctx, s.db, clientID)
+}
+
 // give lets an app use a permission, or changes the limit it has there. Since
 // when it has had it stays.
 func (s *store) give(ctx context.Context, tx *sql.Tx, a app, permission string, g grant) error {

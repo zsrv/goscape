@@ -6,7 +6,28 @@
 
 <h2>Start here</h2>
 <div class="text">
+{{if $a.Personal}}<p>This is a player's own, so your app needs a yes from them. It sends them to the account portal, where they pick one of their characters. An OAuth library does the steps below for you: it finds the addresses at <code>{{.Portal.Metadata}}</code>. By hand they are:</p>
 <ol class="steps">
+  <li><a href="/">Register your app</a>. On its page, create a secret for its test environment, and add <code>http://localhost:3000/callback</code> as an address that players come back to. Nothing has to answer there yet.</li>
+  <li>Make up a secret for this one visit, and its fingerprint.
+<pre><code>VERIFIER=$(openssl rand -hex 32)
+CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary \
+  | openssl base64 -A | tr '+/' '-_' | tr -d '=')</code></pre></li>
+  <li>Open the address that this prints in your browser, pick one of the made-up characters and agree.
+<pre><code>echo "{{.Portal.Authorize}}?response_type=code&amp;client_id=$CLIENT_ID\
+&amp;redirect_uri=http://localhost:3000/callback&amp;scope={{$a.Permission}}&amp;state=try\
+&amp;code_challenge=$CHALLENGE&amp;code_challenge_method=S256"</code></pre></li>
+  <li>The browser goes back to your address with a <code>code</code>, which you find in its address bar. Exchange it for a token within a minute.
+<pre><code>curl -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=authorization_code -d "code=$CODE" \
+  -d redirect_uri=http://localhost:3000/callback -d "code_verifier=$VERIFIER" \
+  {{.Portal.Token}}</code></pre></li>
+  <li>Send the <code>access_token</code> with your requests. It is good for an hour; the <code>refresh_token</code> gets you the next one.
+<pre><code>curl -H "Authorization: Bearer $TOKEN" \
+  "{{$a.TestURL}}{{$a.Try}}"</code></pre></li>
+  <li>For real players, ask for access on your app's page. An administrator looks at every request. Then add your software's own address there, and use its production credentials with <code>{{$a.URL}}</code>.</li>
+</ol>
+{{else}}<ol class="steps">
   <li><a href="/">Register your app</a> and create a secret for its test environment.</li>
   <li>Exchange the client ID and the secret for a token. It is good for an hour.
 <pre><code>curl -u "$CLIENT_ID:$CLIENT_SECRET" \
@@ -20,6 +41,7 @@
   "{{$a.TestURL}}{{.}}"</code></pre>{{end}}</li>
   <li>For the game's own data, {{if $a.Automatic}}press <em>Get access</em>{{else}}ask for access{{end}} on your app's page, and use its production credentials with <code>{{$a.URL}}</code>.</li>
 </ol>
+{{end}}
 </div>
 
 <h2>Limits</h2>

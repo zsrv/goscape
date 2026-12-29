@@ -18,6 +18,7 @@
   <dl class="facts">
     <dt>Production</dt><dd>{{with .Has}}{{num .PerMinute}} requests a minute, since <time datetime="{{isoday .Since}}">{{day .Since}}</time>{{else}}No access{{end}}</dd>
     <dt>Test</dt><dd>{{num .API.TestPerMinute}} requests a minute</dd>
+    {{if and .API.Personal .Has}}<dt>Players</dt><dd>{{if .Players}}{{num .Players}} character{{if ne .Players 1}}s{{end}}, whose players agreed{{else}}None has agreed yet{{end}}</dd>{{end}}
   </dl>
   {{with .Last}}{{if .Open}}
   <p>{{with .CreatedBy}}{{.}} asked{{else}}Your team asked{{end}} for {{num .PerMinute}} requests a minute on <time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>. An administrator has yet to answer.</p>
@@ -46,7 +47,7 @@
     <input id="limit-{{$id}}" class="short" name="per_minute" inputmode="numeric" value="{{with .Form.PerMinute}}{{.}}{{end}}" required>{{end}}
     <label for="purpose-{{$id}}">What your app does with it</label>
     <textarea id="purpose-{{$id}}" name="purpose" rows="4" maxlength="1000" required>{{.Form.Purpose}}</textarea>
-    <p class="muted">An administrator reads this and decides.</p>
+    <p class="muted">{{if and .API.Personal (not .Has)}}Say too what you keep of a player and for how long. An administrator reads this and decides; each player is asked as well.{{else}}An administrator reads this and decides.{{end}}</p>
     <button type="submit">Send the request</button>
   </form></details>
   {{end}}{{end}}
@@ -77,6 +78,25 @@
     <input type="hidden" name="environment" value="{{$env}}">
     <button type="submit">Create a secret</button>
   </form>{{end}}
+  {{if $.Data.Players}}
+  <h4>Where players come back to</h4>
+  <p class="muted">Your app sends a player to be asked, and they come back to one of these addresses with the answer.{{if eq $env "test"}} <code>http://localhost:3000/callback</code> will do here.{{end}}</p>
+  {{if .Addresses}}<ul class="rows">{{range .Addresses}}
+    <li><code>{{.URI}}</code>
+      <form method="post" action="/apps/{{$a.ID}}/addresses/{{.ID}}/delete">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="plain" aria-label="Delete {{.URI}}">Delete</button>
+      </form></li>{{end}}
+  </ul>{{end}}
+  <form class="stack" method="post" action="/apps/{{$a.ID}}/addresses">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="environment" value="{{$env}}">
+    <label for="address-{{$env}}">Add an address</label>
+    <input id="address-{{$env}}" name="address" type="url" value="{{.Form.Name}}" maxlength="500" required autocomplete="off"{{if .Form.Problem}} aria-invalid="true" aria-describedby="address-{{$env}}-problem" autofocus{{end}}>
+    {{with .Form.Problem}}<p class="problem" id="address-{{$env}}-problem">{{.}}</p>{{end}}
+    <button type="submit">Add</button>
+  </form>
+  {{end}}
 </section>
 {{end}}
 </div>

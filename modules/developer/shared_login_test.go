@@ -20,6 +20,8 @@ import (
 	"github.com/zsrv/goscape/modules/account"
 	"github.com/zsrv/goscape/modules/feed"
 	"github.com/zsrv/goscape/modules/hiscore"
+	"github.com/zsrv/goscape/modules/playerdata"
+	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/util/testport"
@@ -101,6 +103,23 @@ func TestSharedLogin(t *testing.T) {
 	}
 	run(feed.NewFeedService(f, feedServ))
 
+	playerLis := listen()
+	var playerCfg playerdata.Config
+	playerCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
+	playerCfg.Enable = true
+	playerCfg.Server.Listener, playerCfg.Server.Log = playerLis, quiet()
+	server.DisableSignalHandling(&playerCfg.Server)
+	playerServ, err := server.New(playerCfg.Server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pd, err := playerdata.New(playerCfg, dbCfg, quiet(), playerServ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(playerdata.NewPlayerDataService(pd, playerServ))
+
+	cfg.APIs.PlayerData.URL = "http://" + playerLis.Addr().String()
 	cfg.APIs.Hiscores.URL = "http://" + apiLis.Addr().String()
 	cfg.APIs.Feed.URL, cfg.APIs.Feed.Approval = "http://"+feedLis.Addr().String(), approvalAutomatic
 	cfg.Portal.URL = acctCfg.PublicURL
@@ -232,9 +251,9 @@ func TestSharedLogin(t *testing.T) {
 
 	// What the pages say about using the API is true: the address the token
 	// is from, and those the API is at.
-	token := func(client, secret string) string {
+	exchange := func(client, secret string, form url.Values) (access, refresh string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, match(body, `(http://[^ <]*/oidc/token)`), strings.NewReader("grant_type=client_credentials"))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, match(body, `(http://[^ <]*/oidc/token)`), strings.NewReader(form.Encode()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,13 +265,19 @@ func TestSharedLogin(t *testing.T) {
 		}
 		defer resp.Body.Close()
 		var tok struct {
-			AccessToken string `json:"access_token"`
-			Error       string `json:"error_description"`
+			AccessToken  string `json:"access_token"`
+			RefreshToken string `json:"refresh_token"`
+			Error        string `json:"error_description"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil || tok.AccessToken == "" {
 			t.Fatalf("no token: %d %v %s", resp.StatusCode, err, tok.Error)
 		}
-		return tok.AccessToken
+		return tok.AccessToken, tok.RefreshToken
+	}
+	token := func(client, secret string) string {
+		t.Helper()
+		access, _ := exchange(client, secret, url.Values{"grant_type": {"client_credentials"}})
+		return access
 	}
 	ask := func(address, token string, status int) {
 		t.Helper()
@@ -300,6 +325,33 @@ func TestSharedLogin(t *testing.T) {
 	body = open(http.MethodGet, "/apis/feed", nil)
 	ask(cfg.APIs.Feed.URL+"/v1/events/stream", token(liveClient, live), http.StatusOK)
 
+	// The one that takes a player's consent, as its page has it: the address
+	// that asks them, the characters there are to pick from, and the code that
+	// comes back.
+	body = open(http.MethodGet, appPage, nil)
+	body = submit(body, "/apps/[^\"]*/addresses", url.Values{"address": {match(body, `<code>(http://localhost:[^<]*)</code> will do`)}})
+	says(body, "Players can come back to the address now")
+	page := open(http.MethodGet, "/apis/playerdata", nil)
+	const verifier = "a-verifier-that-nobody-but-this-visit-knows-0123456789"
+	authorize := strings.NewReplacer("\\\n", "", "$CLIENT_ID", testClient, "$CHALLENGE", apiaccess.Challenge(verifier)).Replace(match(page, `(?s)echo "(http[^"]*)"`))
+	body = open(http.MethodGet, authorize, nil)
+	says(body, "Rank Bot asks to see one of your characters", "This is a trial run")
+	body = submit(body, "/oidc/authorize/character", url.Values{"character": {apiaccess.MadeUpPlayers[1].ID}, "answer": {"yes"}})
+	back, err := url.Parse(match(body, `<a[^>]* href="(http://localhost:3000/callback\?[^"]*)"`))
+	if err != nil || back.Query().Get("state") != "try" {
+		t.Fatalf("the browser is sent to %v (%v)", back, err)
+	}
+	body = page
+	access, refresh := exchange(testClient, secret, url.Values{"grant_type": {"authorization_code"}, "code": {back.Query().Get("code")},
+		"redirect_uri": {match(page, `-d redirect_uri=([^ ]*) `)}, "code_verifier": {verifier}})
+	try = match(page, `"(http://[^ "<]*/test/v1/player/experience\?[^ "<]*)"`)
+	ask(try, access, http.StatusOK)
+	ask(try, token(testClient, secret), http.StatusForbidden)
+	ask(cfg.APIs.PlayerData.URL+"/v1/player", access, http.StatusForbidden)
+	access, _ = exchange(testClient, secret, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	ask(try, access, http.StatusOK)
+
+	at = nil
 	says(open(http.MethodGet, appPage, nil), "Last used")
 	// The API writes down what it counted before it stops.
 	if err := services.StopAndAwaitTerminated(t.Context(), api); err != nil {

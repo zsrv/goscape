@@ -5,7 +5,7 @@
 <section class="sheet">
   <h2><a href="/apis/{{.ID}}">{{.Name}}</a></h2>
   <p>{{.Summary}}</p>
-  <p class="muted">Version {{.Doc.Version}}. {{if .Automatic}}Your app gets access at once.{{else}}An administrator decides whether your app gets access.{{end}}</p>
+  <p class="muted">Version {{.Doc.Version}}. {{if .Automatic}}Your app gets access at once.{{else}}An administrator decides whether your app gets access{{if .Personal}}, and each player whether it sees theirs{{end}}.{{end}}</p>
 </section>
 {{else}}<p>No API is offered here yet.</p>{{end}}
 {{end}}

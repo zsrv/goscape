@@ -315,6 +315,7 @@ type appData struct {
 	App     app
 	Team    team
 	Clients []client
+	Players bool // whether there is an API that asks them
 	Access  []access
 	Delete  nameForm
 }
@@ -325,6 +326,9 @@ type access struct {
 	Has  *grant
 	Last *request // what the team asked for last, with the answer if there is one
 	Form accessForm
+	// Players is how many characters the app sees something of in
+	// production, by consent of whoever has them.
+	Players int
 }
 
 func (s *site) handleApp(w http.ResponseWriter, r *http.Request) {
@@ -338,7 +342,7 @@ func (s *site) appPage(w http.ResponseWriter, r *http.Request, status int, edit 
 		s.problem(w, r, err)
 		return
 	}
-	d := appData{App: a, Team: t}
+	d := appData{App: a, Team: t, Players: s.asksPlayers()}
 	if d.Clients, err = s.store.clients(r.Context(), a); err != nil {
 		s.problem(w, r, err)
 		return
