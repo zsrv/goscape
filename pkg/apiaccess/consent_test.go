@@ -48,7 +48,7 @@ func (w *world) mayAsk(app string) {
 // agree has the owner of account say yes, and returns the code.
 func (w *world) agree(client string, account int64, player string) string {
 	w.t.Helper()
-	a, err := Apply(w.t.Context(), w.db, client, callback)
+	a, err := Apply(w.t.Context(), w.db, w.now, client, callback)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func (w *world) connect(client string, account int64, player string) *Token {
 }
 
 func (w *world) playersGate() *Gate {
-	g := NewGate(w.db, ExperienceRead, 0, slog.New(slog.DiscardHandler))
+	g := NewGate(w.db, PlayerDataV1, 0, slog.New(slog.DiscardHandler))
 	g.now = func() time.Time { return w.now }
 	return g
 }
@@ -181,7 +181,7 @@ func TestConsent_TakesBoth(t *testing.T) {
 	} else if e, ok := errors.AsType[*ScopeError](err); !ok || e.Permission != ExperienceRead {
 		t.Errorf("a new token without the operator's yes: %v", err)
 	}
-	a, err := Apply(t.Context(), w.db, "app-production", callback)
+	a, err := Apply(t.Context(), w.db, w.now, "app-production", callback)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func (w *world) mayAsk2() {
 func TestApply(t *testing.T) {
 	w := newPlayers(t)
 	w.exec(`UPDATE developer_app SET homepage = 'https://app.example.com'`)
-	a, err := Apply(t.Context(), w.db, "app-test", callback)
+	a, err := Apply(t.Context(), w.db, w.now, "app-test", callback)
 	if err != nil || a.Name != "app" || a.Environment != Test || a.Homepage != "https://app.example.com" || a.RedirectURI != callback {
 		t.Fatalf("%+v %v", a, err)
 	}
@@ -215,12 +215,12 @@ func TestApply(t *testing.T) {
 		"one that begins alike": {"app-test", callback + "/x", ErrRedirect},
 		"none":                  {"app-test", "", ErrRedirect},
 	} {
-		if _, err := Apply(t.Context(), w.db, c.client, c.redirect); !errors.Is(err, c.want) {
+		if _, err := Apply(t.Context(), w.db, w.now, c.client, c.redirect); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	w.exec(`DELETE FROM developer_redirect WHERE client_id = 'app-production'`)
-	if _, err := Apply(t.Context(), w.db, "app-production", callback); !errors.Is(err, ErrRedirect) {
+	if _, err := Apply(t.Context(), w.db, w.now, "app-production", callback); !errors.Is(err, ErrRedirect) {
 		t.Errorf("the address of the other environment: %v", err)
 	}
 
@@ -236,7 +236,7 @@ func TestApply(t *testing.T) {
 		t.Errorf("%q %v", scope, err)
 	}
 	w.exec(`UPDATE developer_app SET paused_at = ?`, start)
-	if a, err = Apply(t.Context(), w.db, "app-test", callback); err != nil {
+	if a, err = Apply(t.Context(), w.db, w.now, "app-test", callback); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.Scope(ExperienceRead); !errors.Is(err, ErrOff) {
@@ -265,7 +265,7 @@ func TestPlayers(t *testing.T) {
 	if got := names(Test, 1); got != "Tester 001; Tester 060; Tester 120; " {
 		t.Errorf("test: %q", got)
 	}
-	a, err := Apply(t.Context(), w.db, "app-production", callback)
+	a, err := Apply(t.Context(), w.db, w.now, "app-production", callback)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,7 +580,7 @@ func TestConsents(t *testing.T) {
 	}
 
 	// Asked again, it is the same consent, and says that nothing is new.
-	a, err := Apply(t.Context(), w.db, "app-production", callback)
+	a, err := Apply(t.Context(), w.db, w.now, "app-production", callback)
 	if err != nil {
 		t.Fatal(err)
 	}

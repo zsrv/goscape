@@ -72,7 +72,7 @@ func TestPlayerDataService(t *testing.T) {
 func TestPlayerData_GoesOnSayingThatItServes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		db, _ := memoryDB(t)
-		p := &PlayerData{log: noopLogger(), db: db, gate: apiaccess.NewGate(db, apiaccess.ExperienceRead, 0, noopLogger())}
+		p := &PlayerData{log: noopLogger(), db: db, gate: apiaccess.NewGate(db, apiaccess.PlayerDataV1, 0, noopLogger())}
 		ctx, stop := context.WithCancel(t.Context())
 		done := make(chan error)
 		go func() { done <- p.running(ctx) }()

@@ -87,7 +87,7 @@ func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
 		store:     store,
 		sourceIPs: sourceIPs,
 		limiter:   newBackstop(cfg.BackstopRate),
-		gate:      apiaccess.NewGate(store.db, apiaccess.HiscoresRead, cfg.SharedAppRate, log),
+		gate:      apiaccess.NewGate(store.db, apiaccess.HiscoresV1, cfg.SharedAppRate, log),
 		metrics:   m,
 		now:       func() time.Time { return time.Now().UTC() },
 		log:       log,
@@ -158,11 +158,20 @@ func (a *api) clientIP(r *http.Request) string {
 // token has a limit of its own. The API is public, so it can also be used
 // without one, by addresses that keep to a lower limit. A token that is no
 // good is refused, and not taken for none: whoever sends it wants to know.
+//
+// Every reply says when this version of the API ends, once that is decided,
+// and from then on it is all that there is to say.
 func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := a.identify(r)
+		over := a.gate.Announce(r.Context(), w.Header())
 		token, registered := apiaccess.Bearer(r)
 		if !registered {
+			if over != nil {
+				a.metrics.Request(r.Context(), a.env, false, false)
+				a.refuse(w, over)
+				return
+			}
 			ok := a.limiter.allow(c.limiterKey(), a.now())
 			a.metrics.Request(r.Context(), a.env, false, ok)
 			if !ok {
@@ -181,9 +190,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 		if refusal, ok := errors.AsType[*apiaccess.Refusal](err); ok {
 			a.metrics.Request(r.Context(), a.env, true, false)
 			a.log.Debug("hiscore: app refused", append(callerAttrs(c), slog.String("code", refusal.Code))...)
-			if err := refusal.Write(w); err != nil {
-				a.log.Debug("hiscore: writing error response", slog.Any("err", err))
-			}
+			a.refuse(w, refusal)
 			return
 		}
 		if err != nil {
@@ -196,12 +203,12 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 }
 
 // handleOpenAPI serves the API's own description.
-func (a *api) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+func (a *api) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "application/yaml; charset=utf-8")
 	h.Set("Cache-Control", "public, max-age="+strconv.Itoa(int(a.cfg.CacheMaxAge.Seconds())))
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write(openAPISpec); err != nil {
+	if _, err := w.Write(a.gate.Ending(r.Context()).Document(openAPISpec)); err != nil {
 		a.log.Debug("hiscore: writing response", slog.Any("err", err))
 	}
 }
@@ -242,6 +249,12 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(body); err != nil {
 		a.log.Debug("hiscore: writing response", slog.Any("err", err))
+	}
+}
+
+func (a *api) refuse(w http.ResponseWriter, r *apiaccess.Refusal) {
+	if err := r.Write(w); err != nil {
+		a.log.Debug("hiscore: writing error response", slog.Any("err", err))
 	}
 }
 
