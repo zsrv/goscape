@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -15,6 +17,7 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	events "github.com/zsrv/goscape/pkg/feed"
+	"github.com/zsrv/goscape/pkg/webhook"
 )
 
 // The module as the app runs it, over a real connection: it starts, serves a
@@ -90,6 +93,62 @@ func TestFeedService(t *testing.T) {
 	var n int
 	if err := db.QueryRowContext(t.Context(), `SELECT requests FROM developer_usage WHERE client_id = 'production' AND permission = 'feed:read'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("%d requests noted (%v)", n, err)
+	}
+}
+
+// Webhooks as the app runs them. The server that they lead to is on this
+// machine, which has to be allowed, and has a certificate that nobody trusts,
+// which is as far as it gets.
+func TestFeedService_Webhooks(t *testing.T) {
+	other := httptest.NewUnstartedServer(http.NotFoundHandler())
+	other.Config.ErrorLog = log.New(io.Discard, "", 0)
+	other.StartTLS()
+	defer other.Close()
+	for name, tt := range map[string]struct {
+		cfg  WebhooksConfig
+		want string
+	}{
+		"off":         {WebhooksConfig{AllowNetworks: []string{"127.0.0.0/8"}}, "checking"},
+		"not allowed": {WebhooksConfig{Enable: true}, "off Its name does not lead to an address on the public internet."},
+		"allowed":     {WebhooksConfig{Enable: true, AllowNetworks: []string{"127.0.0.0/8"}}, "off Its certificate is not one that is trusted for this name."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, _ := memoryDB(t)
+			w := newWorld(t, db, nil)
+			now := time.Now().UTC()
+			w.exec(`INSERT INTO developer_webhook (public_id, client_id, url, types, secret, state, off_why, due_at, created_at) VALUES ('w', 'test', ?, '', ?, 'checking', 'new', ?, ?)`,
+				other.URL, webhook.NewSecret(), now, now)
+			cfg := defaultConfig()
+			cfg.Webhooks = tt.cfg
+			f := &Feed{cfg: cfg, log: noopLogger(), db: db, serv: &server.Server{HTTP: http.NewServeMux(), HTTPServer: &http.Server{}}}
+			if err := f.prepare(t.Context(), db); err != nil {
+				t.Fatal(err)
+			}
+			ctx, stop := context.WithCancel(t.Context())
+			done := make(chan error)
+			go func() { done <- f.running(ctx) }()
+			var got string
+			for range 60 {
+				if err := db.QueryRowContext(t.Context(), `SELECT TRIM(state || ' ' || problem) FROM developer_webhook`).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got == tt.want && name != "off" {
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			if got != tt.want {
+				t.Errorf("%q, want %q", got, tt.want)
+			}
+			// The developer portal goes by this.
+			if on, err := events.Sends(t.Context(), db, time.Now()); err != nil || on != tt.cfg.Enable {
+				t.Errorf("known to send: %t (%v)", on, err)
+			}
+			stop()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 
