@@ -229,7 +229,8 @@ A world then reports on itself. All durations are in milliseconds:
 The first five are the metrics the upstream engine keeps, under OpenTelemetry
 names; the script costs are a goscape addition.
 
-The hiscores API and the event feed count what they are asked for:
+The hiscores API, the event feed and the [player data API](player-data.md) count what
+they are asked for:
 
 | Metric | What it tells you |
 |--------|-------------------|

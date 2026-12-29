@@ -6,6 +6,9 @@ clan's chat bot can congratulate its members with it, and a fan site can show th
 latest levels. It is a **goscape extension** with no equivalent in upstream
 Engine-TS.
 
+It is about everybody and in public. What one player gained over time is not in
+it: that is [their own](player-data.md), for software they let see it.
+
 It is not the server's telemetry. It has no connection to Kafka or to the
 `telemetry` module, and works without them.
 

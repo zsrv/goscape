@@ -18,7 +18,9 @@ Software that people have registered in the
 its own: see [Tokens](#tokens).
 
 The hiscores change when a player logs out. Software that wants to know about a
-new level at once reads [the event feed](event-feed.md).
+new level at once reads [the event feed](event-feed.md), and how one player got
+to where they are is in [their own data](player-data.md), for software they let
+see it.
 
 Visibility is filtered **twice**:
 

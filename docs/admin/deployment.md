@@ -15,9 +15,9 @@ Two choices shape every layout:
   the modules, the [dependency graph](index.md#module-dependency-graph), and the
   [network listeners](index.md#network-surfaces-and-ports) they expose.
 - **Which database backend the central database uses.** `login`, `friends`,
-  `account`, `hiscore`, `feed`, `website` and `developer` are the modules that use the
-  central database (`website` only reads it, and `account`, `feed`, `website`
-  and `developer` run only when you enable them); `sqlite` keeps it in
+  `account`, `hiscore`, `feed`, `playerdata`, `website` and `developer` are the modules
+  that use the central database (`website` only reads it, and `account`, `feed`,
+  `playerdata`, `website` and `developer` run only when you enable them); `sqlite` keeps it in
   a local file, while `postgres` makes it a network service. See
   [Configuration](configuration.md#choosing-a-database-backend) for the
   `database:` section.
@@ -255,8 +255,8 @@ layouts for Kubernetes. You install it **once per role**, choosing the role with
 | `Management` | StatefulSet | login + friends + hiscore | PVC |
 | `World` | Deployment | ondemand + world (dials Management) | none |
 
-The `account`, `feed`, `website` and `developer` modules ride on the two stateful modes
-but are off unless you turn them on — see the bullets below.
+The `account`, `feed`, `playerdata`, `website` and `developer` modules ride on the two
+stateful modes but are off unless you turn them on — see the bullets below.
 
 The chart renders `world.node_production: true` (`goscape.node.production`),
 unlike the server's own default; set it to `false` only for a development
@@ -338,6 +338,11 @@ operators:
   `feedIngress` publishes it on its own host name. A controller with a limit on
   how long an answer may take needs it off for that host. See
   [The event feed](event-feed.md#behind-a-reverse-proxy).
+- **So is the player data API.** Set `goscape.playerdata.enabled=true` on a release
+  that runs the developer portal, and `goscape.developer.apis.playerdata.url` to
+  offer it there; `playerdataIngress` publishes it on its own host name. From then
+  on every player's history is kept: see
+  [Player data](player-data.md#what-is-kept-and-about-whom).
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with

@@ -219,7 +219,9 @@ started again.
 ## What is not there
 
 - **Refresh tokens and access for other purposes.** A login tells a site who
-  somebody is, once. It gives the site no access to the account.
+  somebody is, once. It gives the site no access to the account. Software that
+  wants to see a player's own data asks for that by itself:
+  [Player data](player-data.md).
 - **Software registering itself.** Only what is in the configuration can log
   people in.
 - **Telling the sites that somebody logged out** (back-channel logout); see

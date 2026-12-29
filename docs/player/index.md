@@ -94,6 +94,10 @@ with an email address and create your characters. On such a server:
 - The operator may let other people's software, such as a clan's chat bot, know at
   once when a character reaches a new level. If so, *Settings* is where you can
   keep each of your characters **out of the event feed**.
+- Somebody else's app may ask to see **one of your characters**: how much
+  experience it gained, hour by hour, which also shows when you were playing. You
+  are asked on the website and pick the character. The app is not told which other
+  characters are yours, and *Settings* is where you disconnect it.
 - If you **write software** for the game's APIs, the operator may run a developer
   portal on which you register it, with the same account.
 - Pick a password nobody would guess: common words, runs like `qwerty123`, and

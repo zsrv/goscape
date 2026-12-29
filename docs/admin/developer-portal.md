@@ -7,10 +7,13 @@ Engine-TS. People log in with the account they play with, at the
 
 What they get out of it: a description of each API with commands to try, access
 to it for their software with a limit of its own, a test environment with made-up
-players, and a page that shows how much their software asks for. There are two
-APIs: the [Hiscores API](hiscores-api.md), which can also be used without any of
-this, up to a lower limit for each address, and [the event feed](event-feed.md),
-which cannot.
+players, and a page that shows how much their software asks for. There are three
+APIs:
+
+- the [Hiscores API](hiscores-api.md), which can also be used without any of this,
+  up to a lower limit for each address,
+- [the event feed](event-feed.md), and
+- [Player data](player-data.md), which takes the player's consent as well.
 
 ## Enabling it
 
@@ -38,6 +41,8 @@ developer:
       url: https://api.example.com                # where software reaches the hiscores API
     feed:
       url: https://feed.example.com               # and the event feed, if you run one
+    playerdata:
+      url: https://players.example.com            # and the player data API
 ```
 
 If you also run [the game's website](website.md), name both in `origins`. A
@@ -114,6 +119,11 @@ This is OAuth 2.0's client credentials grant, which most HTTP libraries know. A
 token is good for an hour. `/oidc/token` is there whether or not you have set up
 [single sign-on](single-sign-on.md); there is nothing to switch on.
 
+That token is the app's own. For what is a player's, the app gets a token for each
+player who agrees, by OAuth 2.0's authorization code grant. The app's page then
+also has the **addresses that players come back to**: the software can send people
+nowhere else afterwards. See [Player data](player-data.md#using-it).
+
 ## Access to an API
 
 | | Test | Production |
@@ -130,6 +140,8 @@ You choose how an app gets access in production, for each API:
 | `developer.apis.hiscores.per_minute` | `600` | The limit an app starts with. Changing it leaves the apps that have access as they are. |
 | `developer.apis.feed.approval` | `review` | The same for the event feed. |
 | `developer.apis.feed.per_minute` | `60` | The same. A stream is one request, however long it lasts. |
+| `developer.apis.playerdata.approval` | `review` | Cannot be changed: the server does not start with `automatic`. |
+| `developer.apis.playerdata.per_minute` | `120` | The same, for all players of an app together. |
 
 The hiscores are public, so `automatic` gives nothing away; it only decides who
 can ask quickly. What bounds it is
@@ -137,7 +149,8 @@ can ask quickly. What bounds it is
 that nobody has reviewed, because anybody can register several.
 
 The feed shows when somebody is playing, so there an administrator looks at each
-app first unless you say otherwise.
+app first unless you say otherwise. Player data is private, and there is no saying
+otherwise; [what to look at](player-data.md#deciding-about-an-app) is on its page.
 
 A **higher limit** is always for an administrator to decide. The team asks for it
 on the app's page and says what for; the answer appears there. The portal mails
@@ -197,5 +210,6 @@ within an hour. A team with nobody left is deleted.
 
 `goscape.developer.enabled=true` and `goscape.developer.publicUrl`, on a release
 that runs the account portal, and `goscape.developer.apis.hiscores.url` to offer
-the hiscores API; `goscape.developer.apis.feed.url` offers the event feed. See the
-bullet in [Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).
+the hiscores API; `goscape.developer.apis.feed.url` offers the event feed and
+`goscape.developer.apis.playerdata.url` the player data API. See the bullet in
+[Deployment scenarios](deployment.md#4-kubernetes-with-the-helm-chart).

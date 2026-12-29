@@ -384,7 +384,8 @@ portal.
 The portal deletes what has run out when it starts and once an hour: website
 logins past `account.session.idle_ttl` or `absolute_ttl`, mailed links (used or
 not) past their time, address changes nobody confirmed, game logins nobody
-approved, approved places past `trust_ttl`, and finished runs of wrong
+approved, approved places past `trust_ttl`, apps that made no use of a
+[player's yes](player-data.md) for 90 days, and finished runs of wrong
 passwords. All of these had stopped counting already; deleting them only keeps
 addresses and names from piling up in the database. There is nothing to
 configure, and several account services on one database may all do it.
@@ -423,6 +424,7 @@ in.
 | The characters' save files, in every profile, and their hiscores, friend and ignore lists and login history | **Bans and mutes** on the characters |
 | The details of the audit log's rows about the account | Those rows themselves, without details, until `retention.audit_log` |
 | Their personal team in the [developer portal](developer-portal.md#when-an-account-is-deleted), with its apps | Apps of teams that have others in them, without the owner's name |
+| The [history of their experience](player-data.md), and every yes they gave to an app | |
 | What the [event feed](event-feed.md) said about their characters. In the days after, it tells the software that reads it, for each character by itself, that the player with this id is gone | Each character's public id, the one the APIs named it by. It says nothing about the owner, and nobody else is given it. |
 | | A **hash** of a linked Discord account, so that it cannot vouch for another account here. An admin can release it. |
 
@@ -443,7 +445,7 @@ within an hour, on the disk it keeps them on.
     records can erase what it has about the character; the events themselves go
     when the topic's retention ends. If you promise people a deletion, see to it
     that both happen. **Other software** the account was used on keeps what it
-    has.
+    has, and so do apps that the player let see a character.
 
 ## Behind a reverse proxy
 
@@ -462,7 +464,7 @@ looks like one network to the guessing limit.
   `account.game_logout`, `account.session_end` / `session_end_others` /
   `session_end_all`, `account.display_name`, `account.mail_step_enable`,
   `account.delete_request` / `delete_cancel` / `delete`, `oidc.connect` /
-  `disconnect`.
+  `disconnect`, `app.connect` / `disconnect`.
 - **Events.** With event export on, every auth event (login, refused login,
   ban or mute) carries `portal_account_id` beside the character's
   `account_id` — the person, where the character is one of theirs — so a

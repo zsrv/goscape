@@ -23,6 +23,7 @@ file). The selectable targets are:
 | `account` | Player portal (SSR web app) + AccountService gRPC only |
 | `hiscore` | HTTP hiscores API only |
 | `feed` | The public event feed only (level-ups as they happen, for other software) |
+| `playerdata` | The player data API only (what a player lets other software see of a character) |
 | `website` | The game's website only (news, hiscores, players online) |
 | `developer` | The developer portal only (people register the software they write for the APIs) |
 | `all` | All of the above (this is the default) |
@@ -49,6 +50,7 @@ graph TD
     all --> account
     all --> hiscore
     all --> feed
+    all --> playerdata
     all --> website
     all --> developer
 
@@ -73,6 +75,9 @@ graph TD
 
     feed[feed] --> database
     feed --> common
+
+    playerdata[playerdata] --> database
+    playerdata --> common
 
     website[website] --> database
     website --> common
@@ -148,10 +153,10 @@ from built-in defaults. Every port and bind address is configurable.
 | Game world | `world` | TCP | 43594 |
 | Hiscores API | `hiscore` | HTTP | 8082 |
 
-The `account`, `feed`, `website` and `developer` modules are part of the `all` target but
-ship **disabled** (their `enable` defaults to `false`), so they are not in the
+The `account`, `feed`, `playerdata`, `website` and `developer` modules are part of the
+`all` target but ship **disabled** (their `enable` defaults to `false`), so they are not in the
 bundled example and add no listener until you turn them on. When enabled they open
-five:
+six:
 
 | Listener | Module | Protocol | Default port |
 |----------|--------|----------|--------------|
@@ -160,6 +165,7 @@ five:
 | The game's website | `website` | HTTP | 8084 |
 | Developer portal | `developer` | HTTP | 8085 |
 | Event feed | `feed` | HTTP | 8086 |
+| Player data API | `playerdata` | HTTP | 8087 |
 
 All are safe to enable alongside everything else: `2006` was chosen so the account
 module does not collide with the friends server on `2005`. What the account module
@@ -167,7 +173,8 @@ does, how game logins are routed through it and how a website shares its login a
 in [Accounts and the portal](accounts.md); the website is described in
 [The game's website](website.md), the developer portal in
 [The developer portal](developer-portal.md), the feed in
-[The event feed](event-feed.md), and logging in to a forum or a wiki
+[The event feed](event-feed.md), the API for what is a player's own in
+[Player data](player-data.md), and logging in to a forum or a wiki
 with the same account in [Logging in to other software](single-sign-on.md).
 
 The OnDemand HTTP server delivers the game cache to connecting clients. The login
