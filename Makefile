@@ -93,7 +93,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-feed helm-test-playerdata
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-hiscore helm-test-feed helm-test-playerdata
 
 #############
 # Variables #
@@ -203,6 +203,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-production
 	$(MAKE) helm-test-website
 	$(MAKE) helm-test-developer
+	$(MAKE) helm-test-hiscore
 	$(MAKE) helm-test-feed
 	$(MAKE) helm-test-playerdata
 
@@ -454,6 +455,46 @@ helm-test-developer: ## render the developer portal variants, including the guar
 	if helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/world-values.yaml \
 		--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
 		$(DEVELOPER_ON) >/dev/null 2>&1; then echo "    FAIL: World mode"; exit 1; fi
+
+# The hiscores API runs in every release that has the login service. It can be
+# put behind any ingress controller, or behind Kong, which has an Ingress of its
+# own in hiscore-kong.yaml: never both.
+helm-test-hiscore: INGRESS_ON := --set hiscoreIngress.enabled=true \
+		--set hiscoreIngress.className=traefik \
+		--set hiscoreIngress.hosts[0].host=api.example.test \
+		--set hiscoreIngress.hosts[0].paths[0].path=/ \
+		--set hiscoreIngress.hosts[0].paths[0].pathType=Prefix
+helm-test-hiscore: FEED_AND_PLAYERDATA_ON := --set goscape.feed.enabled=true --set goscape.playerdata.enabled=true \
+		--set goscape.developer.enabled=true \
+		--set goscape.developer.publicUrl=https://developers.example.test \
+		--set goscape.account.enabled=true \
+		--set goscape.account.publicUrl=https://account.example.test \
+		--set goscape.account.cookieDomain=example.test
+helm-test-hiscore: KONG_ON := --api-versions configuration.konghq.com/v1 \
+		--set hiscoreGateway.createGatewayConfig=true --set hiscoreGateway.host=api.example.test
+helm-test-hiscore: ## render the ways to put the hiscores API behind something, including the guard rails
+	@set -e; \
+	T="helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)"; \
+	for mode in single-binary management; do \
+		echo "  $$mode: an Ingress for any controller"; \
+		$$T/$$mode-values.yaml $(INGRESS_ON) -s templates/hiscore-ingress.yaml \
+			| grep -c 'ingressClassName: traefik\|host: "api.example.test"\|number: 8082$$' | grep -qx 3; \
+	done; \
+	echo "  proxies and origins reach the config, of each API its own"; \
+	$$T/single-binary-values.yaml --set 'goscape.hiscore.trustedProxies={10.1.0.0/16}' --set 'goscape.hiscore.corsOrigins={*}' \
+		| grep -A11 '^    hiscore:' | grep -A1 'trusted_proxies:\|cors_origins:' | grep -c "10.1.0.0/16\|'\*'" | grep -qx 2; \
+	$$T/single-binary-values.yaml $(FEED_AND_PLAYERDATA_ON) --set 'goscape.feed.trustedProxies={10.2.0.0/16}' \
+		| grep -A7 '^    feed:' | grep -A1 'trusted_proxies:' | grep -q '10.2.0.0/16'; \
+	$$T/single-binary-values.yaml $(FEED_AND_PLAYERDATA_ON) --set 'goscape.playerdata.trustedProxies={10.3.0.0/16}' \
+		| grep -A8 '^    playerdata:' | grep -A1 'trusted_proxies:' | grep -q '10.3.0.0/16'; \
+	echo "  Kong instead, with one Ingress"; \
+	$$T/single-binary-values.yaml $(KONG_ON) | grep -c '^kind: Ingress$$' | grep -qx 1; \
+	echo "  default render has neither"; \
+	if $$T/single-binary-values.yaml | grep -q 'kind: Ingress\|trusted_proxies\|cors_origins'; then echo "    FAIL: the default render has one"; exit 1; fi; \
+	echo "  guards: both at once, a World release"; \
+	if $$T/single-binary-values.yaml $(INGRESS_ON) $(KONG_ON) >/dev/null 2>&1; then echo "    FAIL: two Ingresses for one API"; exit 1; fi; \
+	if $$T/world-values.yaml --set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005 \
+		$(INGRESS_ON) >/dev/null 2>&1; then echo "    FAIL: an Ingress without the hiscores"; exit 1; fi
 
 # The event feed is no use without the developer portal, where software gets the
 # right to read it.
