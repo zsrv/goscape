@@ -182,10 +182,14 @@ func (s *store) deleteHook(ctx context.Context, actor int64, appID, id string) e
 	})
 }
 
-// sends is whether webhooks can be had here: the feed is offered, and there is
-// a process that sends it.
+// sends is whether webhooks can be had here: the feed is offered and has not
+// come to its end, and there is a process that sends it.
 func (s *site) sends(ctx context.Context) (bool, error) {
-	if !slices.ContainsFunc(s.apis, func(a api) bool { return a.Permission == apiaccess.FeedRead }) {
+	all, err := s.offers(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !slices.ContainsFunc(all, func(o offered) bool { return o.Version == apiaccess.FeedV1 && !o.Over }) {
 		return false, nil
 	}
 	return feed.Sends(ctx, s.store.db, s.store.now())
