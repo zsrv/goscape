@@ -181,11 +181,59 @@ an answer. For everybody else it does not exist. They can
   test and production, and its webhooks get nothing, until the pause is ended.
   Nothing is deleted.
 
+- **end an API**: see [below](#ending-an-api).
+
 All of these work within about ten seconds, for tokens that are already given out
 too, and so does deleting a secret.
 
 To stop a *person* rather than an app, disable their account in the account
 portal: an app stops when nobody in its team has an account that is in use.
+
+## Ending an API
+
+Software breaks when an API it uses goes away. When you want to stop offering one,
+or a later goscape brings a new version of it and you want to be rid of the old,
+end it here instead of switching it off. `/admin` lists the APIs, and the page of
+each shows which apps have access and how much each asked for in the last seven
+days.
+
+1. **Deprecate it.** You choose the day it ends on, at least 30 days ahead (the
+   form proposes 90), and say what to use instead. You confirm by typing the
+   API's name and version, such as `hiscores v1`. From then on
+     - apps that have access go on as before, and can still ask for a higher
+       limit;
+     - no other app gets access, and requests for it that wait for an answer are
+       declined, with the reason;
+     - the portal marks the API as "(Deprecated, ends …)", and every reply of the
+       API says so too, in the headers `Deprecation`, `Sunset` and `Link`.
+2. **On that day it ends**, at 00:00 UTC. Every request is answered with `410` and
+   the code `VersionRetired`, in production and in test, with a token and
+   without. Streams end and webhooks get nothing more. The API's page still
+   counts who asks: those apps have not noticed.
+3. **Retire it**, once it has answered nothing for seven days. This deletes the
+   apps' access to it, their webhooks if it is the event feed, and what players
+   agreed to if it is player data. Its page in the portal stays, marked
+   "(Retired)", and says what to use instead, for as long as its address is in
+   `developer.apis`. You can switch off its module then: without it, nothing
+   answers at the address, not even `410`.
+
+| | Can it be undone? |
+|---|---|
+| Deprecating | No. You can put the end off, by up to two years from today at a time. |
+| The day | It can be put off, never brought forward: people have planned by it. |
+| The end | Yes, until you retire it. Give it a later day, and it answers again within seconds, with everybody's access as it was. |
+| Retiring | No. |
+
+**The leads** of the teams whose apps have access get a mail when it is announced,
+30 days before the end, 7 days before, on the day, and when you put the end off.
+Each step is mailed once, within the hour. The account portal sends these, so it
+needs [`account.smtp`](accounts.md), without which they are only written to its
+log. Members who are not leads see it on the portal's front page.
+
+**Whoever uses the hiscores without a token is not known**, and gets no mail. They
+have the headers and, in the end, the `410`. The same goes for software that comes
+through [Kong's own consumers](hiscores-api.md#deploying-behind-kong): tell those
+people yourself.
 
 ## Limits
 
@@ -203,7 +251,9 @@ Lowering one takes nothing away from a team that has more already.
 Everything done here is in the account portal's audit log, with who did it:
 actions that begin with `developer.`, about `developer_team:<id>` or
 `developer_app:<id>`. A secret is named by its id there, never by itself, and so
-is a webhook, whose address is noted once, when it is set up.
+is a webhook, whose address is noted once, when it is set up. The steps by which an
+API ends are `developer.api_deprecate`, `developer.api_ending` and
+`developer.api_retire`, about `developer_api:<name and version>`.
 
 ## When an account is deleted
 

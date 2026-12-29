@@ -146,7 +146,8 @@ curl -H "Authorization: Bearer $TOKEN" \
 - An app that a player disconnects from its own side should say so with
   `/oidc/revoke`; it then disappears from the player's settings as well.
 - The contract is an OpenAPI document, served by the module at `/v1/openapi.yaml`
-  to everybody.
+  to everybody. How you stop offering the API is described under
+  [Ending an API](developer-portal.md#ending-an-api).
 
 ### The test environment
 

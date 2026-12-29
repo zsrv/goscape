@@ -145,7 +145,8 @@ Events are kept for **seven days**; software that was away for longer gets
 The contract is an OpenAPI document, served by the module at `/v1/openapi.yaml`
 to everybody. Events can be given new fields, and there will be new types, which
 software has to ignore if it does not know them; what is there already does not
-change.
+change. How you stop offering the feed is described under
+[Ending an API](developer-portal.md#ending-an-api).
 
 ### The test environment
 

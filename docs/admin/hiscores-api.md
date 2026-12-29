@@ -162,7 +162,9 @@ without the document changing too. In the source tree it is
 New fields can appear in a response at any time, and new error codes can be
 added, so a client must ignore what it does not know. What the document already
 describes is not renamed, dropped or given another meaning: every change to it
-is compared with the version before.
+is compared with the version before. If version 1 is ever to go, every reply
+says so at least 30 days ahead, in the headers `Deprecation` and `Sunset`:
+see [Ending an API](developer-portal.md#ending-an-api).
 
 Two things to know when you hand it to a tool:
 
@@ -453,6 +455,7 @@ Every error has the same shape, the "problem details" of
 | 404 | `PlayerNotFound` | No player of that id or name has a standing to show. |
 | 404 | `SkillNotFound` | There is no board of that name. |
 | 404 | `EndpointNotFound` | There is nothing at this address. |
+| 410 | `VersionRetired` | This version of the API has [ended](developer-portal.md#ending-an-api). `detail` says what to use instead. |
 | 429 | `RateLimited` | Too many requests. Wait as many seconds as `Retry-After` says. |
 | 500 | `InternalError` | The server failed; the log says why. |
 
