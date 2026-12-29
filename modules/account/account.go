@@ -137,7 +137,9 @@ func (a *Account) running(ctx context.Context) error {
 	// Over before the pool is closed, whichever way this returns.
 	hkCtx, stopHousekeeping := context.WithCancel(ctx)
 	var hk sync.WaitGroup
-	hk.Go(func() { housekeeping(hkCtx, a.store, a.cfg, a.log, housekeepingEvery, a.portal.runDeletions) })
+	hk.Go(func() {
+		housekeeping(hkCtx, a.store, a.cfg, a.log, housekeepingEvery, a.portal.runDeletions, a.portal.tellOfEndings)
+	})
 	defer func() {
 		stopHousekeeping()
 		hk.Wait()
