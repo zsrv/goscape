@@ -253,10 +253,16 @@ goscape:
         perMinute: 600
 ```
 
-Behind an Ingress set `goscape.hiscore.trustedProxies`: otherwise all callers
-together have the 120 requests a minute that are meant for one address.
+The hiscores API runs in every `SingleBinary` and `Management` release.
+`hiscoreIngress` puts it on a host name of its own, with any ingress controller.
+Set `goscape.hiscore.trustedProxies` with it: otherwise all callers together
+have the 120 requests a minute that are meant for one address.
+`goscape.hiscore.corsOrigins` names the sites whose scripts may use the API from
+a browser, or `*` for all.
 
-Behind the Kong of `hiscoreGateway` an app counts as an anonymous caller, since
+`hiscoreGateway` is for those who run Kong and want its keys, limits and cache in
+front of this API. It has an Ingress of its own, so it is one or the other.
+Behind it an app counts as an anonymous caller, since
 it shows its token to goscape and not to Kong. Raise
 `hiscoreGateway.rateLimit.anonymousPerMinute` above `perMinute` there, or Kong
 stops an app before its own limit does. An address without a token is still held
@@ -473,4 +479,4 @@ Run the in-cluster connectivity test against a deployed release (requires a live
 helm test <release>
 ```
 
-For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account`, `helm-test-website` and `helm-test-developer`, which render the variants with the portal, the website and the developer portal and assert that each of their guard rails fires.
+For a cluster-free render/lint smoke check of all three example values files, use `make helm-test` and `make helm-lint` from the repo root. `make helm-test` also runs `helm-test-account`, `helm-test-website`, `helm-test-developer` and one target for each API, which render the variants with them and assert that each of their guard rails fires.

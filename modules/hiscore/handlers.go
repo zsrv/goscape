@@ -142,6 +142,9 @@ type appKey struct{}
 // and from then on it is all that there is to say.
 func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if a.share(w, r) {
+			return
+		}
 		c := a.identify(r)
 		over := a.gate.Announce(r.Context(), w.Header())
 		token, registered := apiaccess.Bearer(r)
