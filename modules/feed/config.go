@@ -36,6 +36,11 @@ type Config struct {
 	// 0 disables it.
 	SharedAppRate int `yaml:"shared_app_rate"`
 
+	// Webhooks is about sending events to the addresses that teams set up in
+	// the developer portal. It is off unless asked for: it has this process
+	// make requests to servers of other people's choosing.
+	Webhooks WebhooksConfig `yaml:"webhooks"`
+
 	// Meter is where requests and streams are counted: the meter of the
 	// telemetry module, or nil, the default, for not at all. The app root sets
 	// it.
@@ -59,6 +64,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.StreamsPerApp, "feed.streams-per-app", 3, "Streams an app may have open at once, in each environment. 0 is no limit.")
 	f.IntVar(&c.MaxStreams, "feed.max-streams", 1000, "Streams this process serves in all. 0 is no limit.")
 	f.IntVar(&c.BackstopRate, "feed.backstop-rate", 120, "Unknown tokens/minute from one address. 0 disables.")
+	f.BoolVar(&c.Webhooks.Enable, "feed.webhooks-enable", false, "Whether to send events to the webhooks that teams set up in the developer portal.")
 	f.IntVar(&c.SharedAppRate, "feed.shared-app-rate", 600, "In-process requests/minute of all registered apps together, apart from those an administrator has set a limit for. 0 disables.")
 }
 
@@ -74,5 +80,6 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("feed: %s must not be negative, got %d", v.name, v.value)
 		}
 	}
-	return nil
+	_, err := c.Webhooks.allowed()
+	return err
 }

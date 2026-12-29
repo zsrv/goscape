@@ -303,7 +303,7 @@ func TestMetrics(t *testing.T) {
 
 func TestConfig_Validate(t *testing.T) {
 	cfg := defaultConfig()
-	if err := cfg.Validate(); err != nil || cfg.Enable || cfg.Server.HTTPListenPort != 8086 {
+	if err := cfg.Validate(); err != nil || cfg.Enable || cfg.Webhooks.Enable || cfg.Server.HTTPListenPort != 8086 {
 		t.Errorf("the defaults: %+v (%v)", cfg, err)
 	}
 	for name, edit := range map[string]func(*Config){
@@ -311,6 +311,7 @@ func TestConfig_Validate(t *testing.T) {
 		"max_streams":     func(c *Config) { c.MaxStreams = -1 },
 		"backstop_rate":   func(c *Config) { c.BackstopRate = -1 },
 		"shared_app_rate": func(c *Config) { c.SharedAppRate = -1 },
+		"allow_networks":  func(c *Config) { c.Webhooks.AllowNetworks = []string{"10.0.0.0/8", "10.0.0.1"} },
 	} {
 		cfg := defaultConfig()
 		edit(&cfg)
