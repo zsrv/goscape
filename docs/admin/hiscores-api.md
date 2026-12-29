@@ -133,6 +133,10 @@ It takes the tokens of *test* credentials and production takes those of
 | One app, in the test environment | 60 | fixed |
 | All apps together that no administrator has set a limit for | 6000 | `hiscore.shared_app_rate`, `0` for none |
 
+**Behind a reverse proxy, name it in `hiscore.trusted_proxies`**, or all your
+callers share the limit of one address: see
+[Behind a reverse proxy](#behind-a-reverse-proxy).
+
 A request over a limit is answered with `429` and `Retry-After`. The limits are
 counted by each process for itself: with two of them behind a load balancer, an app
 gets up to twice as much.
@@ -481,8 +485,7 @@ curl -i http://localhost:8082/v1/players/Zezima \
 ```
 
 A match returns `304 Not Modified` with an empty body. Clients — and any
-caching proxy in front of the module, such as Kong's `proxy-cache` plugin
-(see [Deploying behind Kong](#deploying-behind-kong)) — should honour
+caching proxy in front of the module — should honour
 these headers rather than polling on a fixed interval.
 
 !!! note "A 304 still counts against the rate limiter"
@@ -520,7 +523,79 @@ gotcha: every error, `GET` or not, matched route or not, has the shape
 described under [Errors](#errors). There is no transport-level exception to
 special-case.
 
+One other method has a use: with [`cors_origins`](#use-from-a-web-page) set,
+browsers ask by `OPTIONS` whether they may send a request.
+
+## Use from a web page
+
+A browser does not let the script of one site read what another site answers,
+unless that one says so. `hiscore.cors_origins` names the sites that may, by the
+[CORS](https://developer.mozilla.org/docs/Web/HTTP/Guides/CORS) rules:
+
+```yaml
+hiscore:
+  cors_origins: ["https://fansite.example.com"]   # or ["*"] for every site
+```
+
+It is empty by default: programs on a server or a phone can use the API then, and
+scripts in web pages cannot. `"*"` gives nothing away, since the replies are
+public anyway and no cookie is ever looked at. An entry is an origin as browsers
+write it: a scheme and a host, a port only where it is not the usual one, and no
+slash at the end. Anything else stops the server from starting.
+
+A script can send a token, too, but should not have one: whoever opens the page
+can read it. A page that needs an app's limit asks a server of its own, which
+keeps the token to itself.
+
+## Behind a reverse proxy
+
+The API needs nothing special in front of it: any reverse proxy, ingress
+controller or load balancer that speaks HTTP will do, for TLS and the host name.
+There is one thing to set. Every request then comes from the proxy, so tell
+goscape which connections are the proxy's, as CIDRs:
+
+```yaml
+hiscore:
+  trusted_proxies: ["10.42.0.0/16"]
+```
+
+On connections from there, and on no others, the caller's address is taken from
+`X-Forwarded-For`: the last one in it that is not such a proxy itself. Without it
+the 120 requests a minute that one address has are shared by everybody.
+
+!!! warning "This changes behaviour on upgrade"
+    The limit used to go by the address in a `Forwarded`, `X-Real-IP` or
+    `X-Forwarded-For` header, whoever sent it, so a caller got round it by
+    writing another address into each request. If you have a proxy in front of the
+    hiscores, the [event feed](event-feed.md) or the
+    [player data API](player-data.md), set `trusted_proxies` for each when you
+    upgrade. The settings `log_source_ips_header` and `log_source_ips_regex` are
+    for the request log alone now.
+
+With the Helm chart, `hiscoreIngress` publishes the API on a host name of its own,
+with whatever ingress controller you have:
+
+```yaml
+hiscoreIngress:
+  enabled: true
+  className: traefik          # your controller's
+  hosts:
+    - host: hiscores.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+goscape:
+  hiscore:
+    trustedProxies: ["10.42.0.0/16"]   # the controller's pods
+    corsOrigins: ["*"]
+```
+
 ## Deploying behind Kong
+
+You need Kong for none of the above. This is for you if you run it already, or
+want its cache or its other plugins in front of the API. `hiscoreGateway` has an
+Ingress of its own, so the chart refuses it together with `hiscoreIngress`.
 
 The Helm chart renders Kong **configuration only** — it deliberately does
 **not** install Kong itself: Kong is a prerequisite, not a dependency of
@@ -553,6 +628,11 @@ rather than deploying half-wired routing. See
 for the rest of the chart's deployment modes.
 
 The routes cover `/v1` and `/test/v1`.
+
+Set `goscape.hiscore.trustedProxies` to the network of Kong's pods with it, as for
+[any proxy](#behind-a-reverse-proxy). Leave `goscape.hiscore.corsOrigins` empty:
+Kong's own `cors` plugin answers browsers here
+(`hiscoreGateway.corsOrigins`).
 
 ### Together with the developer portal
 

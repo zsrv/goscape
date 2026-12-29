@@ -430,6 +430,9 @@ that needs these steps:
   `CF-Connecting-IP` or `X-Forwarded-For`; now it reads `X-Forwarded-For`, and
   only from the proxies listed. Without the setting those players all have the
   proxy's address, for address bans and login limits too.
+- **On every revision, set `trusted_proxies` of `hiscore`, `feed` and
+  `playerdata` for the ones that are behind a proxy**, for the same reason: see
+  [Behind a reverse proxy](hiscores-api.md#behind-a-reverse-proxy).
 
 On rev-225 to rev-254 the server asks each client every few minutes for a short
 recording of its mouse and keyboard, and logs out one that sends nothing (not

@@ -88,8 +88,9 @@ developer:
 It uses the central database (the `database:` block shared with `login`), so with
 the SQLite backend it has to run where that file is.
 
-If the proxy in front of it passes on the caller's address in an unusual header,
-name it in `playerdata.log_source_ips_header`, as for the hiscores API. Replies
+If there is a proxy in front of it, name it in `playerdata.trusted_proxies`, as for
+[the hiscores API](hiscores-api.md#behind-a-reverse-proxy): `playerdata.backstop_rate`
+goes by the caller's address, and without it all callers have the proxy's. Replies
 carry `Cache-Control: private, no-store`: a cache that keeps them anyway would show
 one player's history to another player's app.
 

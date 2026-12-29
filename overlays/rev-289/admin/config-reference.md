@@ -844,6 +844,16 @@ hiscore:
   # Requests/minute from one address (or one gateway consumer) without a
   # token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
   backstop_rate: 120
+  # Reverse proxies in front of it, as CIDRs: only on connections from these is
+  # the caller's address taken from X-Forwarded-For. Empty means the
+  # connection's own address, which behind a proxy is one address, and so one
+  # backstop_rate, for every caller. (No CLI flag.)
+  trusted_proxies: []
+  # Sites whose scripts may read the replies in a browser, such as
+  # https://example.com; "*" is all of them. Without any, only software that is
+  # not a web page can use the API. The replies are public and go by no cookie,
+  # so "*" shows nobody anything new. (No CLI flag.)
+  cors_origins: []
   # Requests/minute of all registered apps together, on top of the limit each
   # has: what developer.apis.hiscores.approval: automatic can add up to. Apps
   # whose limit an administrator has set do not count. 0 disables.
@@ -871,10 +881,10 @@ hiscore:
   # --- Source-IP logging (inlined dskit server.Config) ---
   # CLI: --hiscore.log-source-ips-enabled (default: true)
   log_source_ips_enabled: true
+  # For the request log only; backstop_rate goes by trusted_proxies.
   # Both header and regex blank selects dskit's built-in Forwarded /
-  # X-Real-IP / X-Forwarded-For chain, which is what Kong populates —
-  # deliberately unlike ondemand, which defaults to cf-connecting-ip for
-  # its Cloudflare-fronted deployment.
+  # X-Real-IP / X-Forwarded-For chain — deliberately unlike ondemand, which
+  # defaults to cf-connecting-ip for its Cloudflare-fronted deployment.
   # CLI: --hiscore.log-source-ips-header (default: "")
   log_source_ips_header: ""
   # CLI: --hiscore.log-source-ips-regex (default: "")
@@ -915,6 +925,11 @@ feed:
   # each cost a look at the database. 0 disables.
   # CLI: --feed.backstop-rate (default: 120)
   backstop_rate: 120
+  # Reverse proxies in front of it, as CIDRs: only on connections from these is
+  # the caller's address taken from X-Forwarded-For. Empty means the
+  # connection's own address, which behind a proxy is one address, and so one
+  # backstop_rate, for every caller. (No CLI flag.)
+  trusted_proxies: []
   # Requests/minute of all registered apps together, on top of the limit each
   # has. Apps whose access or limit an administrator has decided on do not
   # count, so it matters with developer.apis.feed.approval: automatic only.
@@ -957,7 +972,7 @@ feed:
   http_server_idle_timeout: 120s
 
   # --- Source-IP logging (inlined dskit server.Config) ---
-  # backstop_rate goes by the address found this way, too.
+  # For the request log only; backstop_rate goes by trusted_proxies.
   # CLI: --feed.log-source-ips-enabled (default: true)
   log_source_ips_enabled: true
   # Both header and regex blank selects dskit's built-in Forwarded /
@@ -999,6 +1014,11 @@ playerdata:
   # each of its players every hour. 0 disables.
   # CLI: --playerdata.backstop-rate (default: 600)
   backstop_rate: 600
+  # Reverse proxies in front of it, as CIDRs: only on connections from these is
+  # the caller's address taken from X-Forwarded-For. Empty means the
+  # connection's own address, which behind a proxy is one address, and so one
+  # backstop_rate, for every caller. (No CLI flag.)
+  trusted_proxies: []
 
   # --- HTTP listener (inlined dskit server.Config) ---
   # CLI: --playerdata.http-listen-network (default: tcp)
@@ -1019,7 +1039,7 @@ playerdata:
   http_server_idle_timeout: 120s
 
   # --- Source-IP logging (inlined dskit server.Config) ---
-  # backstop_rate goes by the address found this way, too.
+  # For the request log only; backstop_rate goes by trusted_proxies.
   # CLI: --playerdata.log-source-ips-enabled (default: true)
   log_source_ips_enabled: true
   # Both header and regex blank selects dskit's built-in Forwarded /

@@ -346,6 +346,14 @@ operators:
   offer it there; `playerdataIngress` publishes it on its own host name. From then
   on every player's history is kept: see
   [Player data](player-data.md#what-is-kept-and-about-whom).
+- **The hiscores API runs in every `SingleBinary` and `Management` release**, and
+  `hiscoreIngress` publishes it on its own host name. See
+  [Behind a reverse proxy](hiscores-api.md#behind-a-reverse-proxy).
+- **Tell each module which proxy is in front of it.** Behind an Ingress every
+  request comes from the ingress controller, and the limits for each address would
+  be one for everybody. Give the network of the controller's pods to
+  `goscape.<module>.trustedProxies` of each that you publish: `account`,
+  `website`, `developer`, `hiscore`, `feed`, `playerdata`.
 - **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary`
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with

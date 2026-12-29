@@ -87,8 +87,9 @@ nginx does by default. Two things to look at:
 - **Do not limit how long an answer may take.** Envoy's route `timeout`, for
   example, has to be `0s` here.
 
-If the proxy passes on the caller's address in an unusual header, name it in
-`feed.log_source_ips_header`, as for the hiscores API.
+Name the proxy in `feed.trusted_proxies`, as for
+[the hiscores API](hiscores-api.md#behind-a-reverse-proxy): `feed.backstop_rate`
+goes by the caller's address, and without it all callers have the proxy's.
 
 ## Who gets access
 
