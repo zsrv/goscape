@@ -197,7 +197,8 @@ func (s *store) updateApp(ctx context.Context, actor int64, id string, about app
 			about.Name, about.Description, about.Homepage, a.row); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, actor, "app_update", appTarget(id), "")
+		// Players who are asked for what is theirs decide by these two.
+		return s.audit(ctx, tx, actor, "app_update", appTarget(id), fmt.Sprintf("name=%q homepage=%q", about.Name, about.Homepage))
 	})
 }
 
