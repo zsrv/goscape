@@ -604,6 +604,9 @@ func TestForms(t *testing.T) {
 	app := alice.app(team, "App")
 	alice.post(app+"/edit", "name", "", "description", "Kept").has(t, 422, "2 to 40", ">Kept<", "Edit app")
 	alice.did(app+"/edit", "name", "Other", "description", "New")
+	if n := r.number(`SELECT COUNT(*) FROM portal_audit_log WHERE action = 'developer.app_update' AND details = 'name="Other" homepage=""'`); n != 1 {
+		t.Errorf("%d rows of the audit log say what the app is called now", n)
+	}
 	alice.get(app).has(t, 200, "<h1>Other</h1>", "New")
 	alice.post("/teams", "name", "x").has(t, 422, "2 to 40", `value="x"`)
 }
