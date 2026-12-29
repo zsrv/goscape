@@ -2861,8 +2861,9 @@ Then:</p>
 </span></code></pre></div>
 <p>It uses the central database (the <code>database:</code> block shared with <code>login</code>), so with
 the SQLite backend it has to run where that file is.</p>
-<p>If the proxy in front of it passes on the caller's address in an unusual header,
-name it in <code>playerdata.log_source_ips_header</code>, as for the hiscores API. Replies
+<p>If there is a proxy in front of it, name it in <code>playerdata.trusted_proxies</code>, as for
+<a href="../hiscores-api/#behind-a-reverse-proxy">the hiscores API</a>: <code>playerdata.backstop_rate</code>
+goes by the caller's address, and without it all callers have the proxy's. Replies
 carry <code>Cache-Control: private, no-store</code>: a cache that keeps them anyway would show
 one player's history to another player's app.</p>
 <table>
@@ -2965,8 +2966,8 @@ address (<code>developer.address_add</code>, <code>developer.address_delete</cod
 <code>playerdata</code>: see <a href="../operations/#metrics">Operations</a>.</p>
 <h2 id="on-kubernetes">On Kubernetes<a class="headerlink" href="#on-kubernetes" title="Permanent link">&para;</a></h2>
 <p><code>goscape.playerdata.enabled=true</code> and <code>goscape.developer.apis.playerdata.url</code>, on a
-release that runs the developer portal. <code>playerdataIngress</code> publishes it on a host
-name of its own. See the bullet in
+release that runs the developer portal. <code>gateway.routes.playerdata</code> publishes
+it on the host name of that address. See the bullet in
 <a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
 
 

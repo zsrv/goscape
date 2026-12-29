@@ -747,6 +747,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="4. Kubernetes with the Helm chart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#publishing-the-sites-and-apis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Publishing the sites and APIs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2901,6 +2918,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="4. Kubernetes with the Helm chart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#publishing-the-sites-and-apis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Publishing the sites and APIs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3231,16 +3265,16 @@ behaves and how to catch a bad key before you deploy.</p>
   portal's secrets come from one Secret named by <code>goscape.account.existingSecret</code>,
   read for the optional keys <code>admin-token</code>, <code>smtp-password</code> and
   <code>discord-client-secret</code>; a key you do not create simply leaves that feature off.
-  <code>accountIngress</code> publishes the portal on its own hostname, which must match
-  <code>publicUrl</code>, since that URL is the base of every emailed link and the OAuth
-  redirect. Switching game login over to portal passwords is a separate flag,
+  Its <a href="#publishing-the-sites-and-apis">route</a> is on the host name of <code>publicUrl</code>,
+  since that URL is the base of every emailed link and the OAuth redirect. Switching
+  game login over to portal passwords is a separate flag,
   <code>goscape.account.gameLogin</code> — a change to how every player authenticates, so the
   chart never implies it from the portal being on. Letting a forum or a wiki log
   people in with the same account is <code>goscape.account.oidc</code>, with a Secret of its
   own; see <a href="../single-sign-on/">Logging in to other software</a>.</li>
 <li><strong>The game's website is opt-in too.</strong> Set <code>goscape.website.enabled=true</code> with
   <code>goscape.website.publicUrl</code> on a <code>SingleBinary</code> or <code>Management</code> release;
-  <code>websiteIngress</code> publishes it on its own host name. With the portal in the same
+  it has a host name of its own. With the portal in the same
   release the two share the login, and the chart then asks for
   <code>goscape.account.cookieDomain</code>, the domain both host names are under. News
   items go in <code>goscape.website.news</code> (file name to Markdown) or in a ConfigMap of
@@ -3248,23 +3282,22 @@ behaves and how to catch a bad key before you deploy.</p>
   not restart the pod. See <a href="../website/">The game's website</a>.</li>
 <li><strong>So is the developer portal.</strong> Set <code>goscape.developer.enabled=true</code> with
   <code>goscape.developer.publicUrl</code> on a release that runs the account portal, which
-  it needs, and <code>goscape.account.cookieDomain</code> as for the website;
-  <code>developerIngress</code> publishes it on its own host name.
+  it needs, and <code>goscape.account.cookieDomain</code> as for the website.
   <code>goscape.developer.apis.hiscores.url</code> offers the hiscores API there. See
   <a href="../developer-portal/">The developer portal</a>.</li>
 <li><strong>So is the event feed.</strong> Set <code>goscape.feed.enabled=true</code> on a release that runs
-  the developer portal, and <code>goscape.developer.apis.feed.url</code> to offer it there;
-  <code>feedIngress</code> publishes it on its own host name.
+  the developer portal, and <code>goscape.developer.apis.feed.url</code> to offer it there.
   <code>goscape.feed.webhooks=true</code> sends it to other people's servers, too, for which
   the pod needs <a href="../event-feed/#where-requests-go">a way to the internet</a>. The
-  chart's NetworkPolicy does not restrict that. A controller with a limit on
-  how long an answer may take needs it off for that host. See
-  <a href="../event-feed/#behind-a-reverse-proxy">The event feed</a>.</li>
+  chart's NetworkPolicy does not restrict that. See <a href="../event-feed/">The event feed</a>.</li>
 <li><strong>So is the player data API.</strong> Set <code>goscape.playerdata.enabled=true</code> on a release
   that runs the developer portal, and <code>goscape.developer.apis.playerdata.url</code> to
-  offer it there; <code>playerdataIngress</code> publishes it on its own host name. From then
+  offer it there. From then
   on every player's history is kept: see
   <a href="../player-data/#what-is-kept-and-about-whom">Player data</a>.</li>
+<li><strong>The hiscores API runs in every <code>SingleBinary</code> and <code>Management</code> release</strong>.
+  Its route takes the host name of <code>goscape.developer.apis.hiscores.url</code>, or the one
+  you give it. See <a href="../hiscores-api/">Hiscores API</a>.</li>
 <li><strong>A custom login RSA key is a mounted Secret.</strong> In <code>World</code> and <code>SingleBinary</code>
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with
@@ -3303,6 +3336,56 @@ in the values file.</p>
     end</code></pre>
 <p><em>Figure 4: the Helm chart's Management-plus-World topology in one namespace; the
 stateful Management release is dialed by scalable, stateless World replicas.</em></p>
+<h3 id="publishing-the-sites-and-apis">Publishing the sites and APIs<a class="headerlink" href="#publishing-the-sites-and-apis" title="Permanent link">&para;</a></h3>
+<p>What browsers and other people's software reach goes through a <strong>Gateway</strong>, an object
+of the <a href="https://gateway-api.sigs.k8s.io/">Kubernetes Gateway API</a>. The cluster brings
+it: it is where TLS ends, and all of the cluster shares it. The chart brings a route
+to it for each site and API that you switch on.</p>
+<p>You need three things in the cluster: the Gateway API's own objects (version 1.2 or
+newer, the standard channel), software that serves them, and a Gateway that takes
+routes from goscape's namespace. The routes are plain ones that any such software
+has; we have tried them with Traefik, whose <code>kubernetesGateway</code> provider you have to
+switch on, and with Envoy Gateway. The chart's README has a Gateway to start from.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">gateway</span><span class="p">:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">parentRefs</span><span class="p">:</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">public</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gateways</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">sectionName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span><span class="nt">trustedProxies</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&quot;10.42.0.0/16&quot;</span><span class="p p-Indicator">]</span><span class="w">    </span><span class="c1"># the network of the gateway&#39;s pods</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">  </span><span class="nt">routes</span><span class="p">:</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="nt">ondemand</span><span class="p">:</span><span class="w">                         </span><span class="c1"># the client&#39;s page, and playing in a browser</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">      </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">      </span><span class="nt">hostnames</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">play.example.com</span><span class="p p-Indicator">]</span>
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">    </span><span class="nt">account</span><span class="p">:</span>
+</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">      </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                   </span><span class="c1"># on the host name of goscape.account.publicUrl</span>
+</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">    </span><span class="nt">website</span><span class="p">:</span>
+</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">      </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">    </span><span class="nt">hiscore</span><span class="p">:</span>
+</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">      </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                   </span><span class="c1"># goscape.developer.apis.hiscores.url</span>
+</span></code></pre></div>
+<p><code>developer</code>, <code>feed</code> and <code>playerdata</code> are the others. A route is on the host name of
+the address that the module has already; <code>hostnames</code> is for another one, and for
+those that have none.</p>
+<div class="admonition warning">
+<p class="admonition-title">Set <code>gateway.trustedProxies</code></p>
+<p>Every request comes from the gateway, so without this all visitors have one
+address: they share the limits meant for one, and an address ban is for
+everybody who plays in a browser. The gateway has to see the visitors' addresses
+itself for it to work: give its own Service <code>externalTrafficPolicy: Local</code>, or
+whatever your load balancer has for that. The Settings page of the account
+portal lists your logins with their addresses: look there whether yours is
+right.</p>
+</div>
+<p><strong>The game's own port has to stay off the gateway.</strong> It is not HTTP, and the server
+goes by each player's address, for address bans, login limits and the places people
+log in from. <code>gameService.enabled=true</code> adds a LoadBalancer Service for that port
+alone, which keeps the addresses. Do not make the release's other Service a
+LoadBalancer: it has all the ports, without TLS.</p>
+<p>In a cluster with an ingress controller and no Gateway, write an Ingress of your own
+to the release's Service, for example in <code>extraManifests</code>, and set
+<code>gateway.trustedProxies</code> to the network of the controller's pods. If the controller
+limits how long an answer may take, switch that off for the
+<a href="../event-feed/#behind-a-reverse-proxy">event feed</a>.</p>
 <h2 id="5-container-images">5. Container images<a class="headerlink" href="#5-container-images" title="Permanent link">&para;</a></h2>
 <p>The Makefile's <code>images</code> target builds two images with <code>make images</code>:</p>
 <ul>
@@ -3311,8 +3394,9 @@ stateful Management release is dialed by scalable, stateless World replicas.</em
   distroless final image containing the <code>goscape</code> server at <code>/usr/bin/goscape</code>
   (the entrypoint), the <code>goscape-cli</code> tool at <code>/usr/bin/goscape-cli</code>, and the
   <strong>packed cache baked in at <code>/usr/share/goscape/pack</code></strong> — the path the Helm chart
-  expects. The pack step reads source content from <code>data/src</code> in the build context,
-  so that content must be present when you build.</li>
+  expects — with the chat filter's word lists beside it. The pack step reads source
+  content from <code>data/src</code> in the build context, so that content must be present when
+  you build.</li>
 <li><strong><code>goscape-cli</code></strong> (from <code>cmd/goscape-cli/Dockerfile</code>) — a slim, tooling-only image
   whose entrypoint is the <code>goscape-cli</code> offline tool (cache pack/unpack, RuneScript
   compile, RSA key generation, and the other subcommands). Use it when you want the

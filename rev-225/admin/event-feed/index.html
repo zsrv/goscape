@@ -2972,10 +2972,11 @@ nginx does by default. Two things to look at:</p>
   (<code>X-Accel-Buffering: no</code>). Switch buffering and compression off for this host in
   other proxies.</li>
 <li><strong>Do not limit how long an answer may take.</strong> Envoy's route <code>timeout</code>, for
-  example, has to be <code>0s</code> here.</li>
+  example, has to be <code>0s</code> here. The Helm chart's route says so.</li>
 </ul>
-<p>If the proxy passes on the caller's address in an unusual header, name it in
-<code>feed.log_source_ips_header</code>, as for the hiscores API.</p>
+<p>Name the proxy in <code>feed.trusted_proxies</code>, as for
+<a href="../hiscores-api/#behind-a-reverse-proxy">the hiscores API</a>: <code>feed.backstop_rate</code>
+goes by the caller's address, and without it all callers have the proxy's.</p>
 <h2 id="who-gets-access">Who gets access<a class="headerlink" href="#who-gets-access" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3149,8 +3150,8 @@ how many deliveries to webhooks arrived or failed: see
 <a href="../operations/#metrics">Operations</a>.</p>
 <h2 id="on-kubernetes">On Kubernetes<a class="headerlink" href="#on-kubernetes" title="Permanent link">&para;</a></h2>
 <p><code>goscape.feed.enabled=true</code> and <code>goscape.developer.apis.feed.url</code>, on a release
-that runs the developer portal. <code>feedIngress</code> publishes it on a host name of its
-own, and <code>goscape.feed.webhooks=true</code> sends to webhooks. See the bullet in
+that runs the developer portal. <code>gateway.routes.feed</code> publishes it on the host name
+of that address, and <code>goscape.feed.webhooks=true</code> sends to webhooks. See the bullet in
 <a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
 
 

@@ -3574,14 +3574,6 @@ same config and cache. Watch for these couplings:</p>
 <h4 id="upgrading-to-the-version-with-the-games-website">Upgrading to the version with the game's website<a class="headerlink" href="#upgrading-to-the-version-with-the-games-website" title="Permanent link">&para;</a></h4>
 <p>These things behave differently from the version before it, on every revision:</p>
 <ul>
-<li><strong>The Helm chart turns production mode on</strong> (<code>goscape.node.production: true</code>).
-  Until now a chart-installed world gave every player staff level 4. After the
-  upgrade a character has the staff level stored for it, so set your staff's
-  first (<code>account.staff_mod_level</code> in the central database). The login rate
-  limits come on with it; if your load balancer hides the players' addresses,
-  read the chart README's upgrade note. Outside the chart nothing changes:
-  <code>world.node_production</code> still defaults to <code>false</code>, and the server now
-  <a href="../deployment/#before-you-let-other-people-in">warns about it</a>.</li>
 <li><strong>Staff characters need two-factor login</strong> on their portal account
   (<code>account.two_factor.staff_required</code>). Only with <code>login.auth_mode: account</code>;
   see <a href="../accounts/#staff-characters-need-two-factor-login">Staff characters need two-factor login</a>.</li>
@@ -3655,6 +3647,9 @@ that needs these steps:</p>
   <code>CF-Connecting-IP</code> or <code>X-Forwarded-For</code>; now it reads <code>X-Forwarded-For</code>, and
   only from the proxies listed. Without the setting those players all have the
   proxy's address, for address bans and login limits too.</li>
+<li><strong>On every revision, set <code>trusted_proxies</code> of <code>hiscore</code>, <code>feed</code> and
+  <code>playerdata</code> for the ones that are behind a proxy</strong>, for the same reason: see
+  <a href="../hiscores-api/#behind-a-reverse-proxy">Behind a reverse proxy</a>.</li>
 </ul>
 <p>On rev-225 to rev-254 the server asks each client every few minutes for a short
 recording of its mouse and keyboard, and logs out one that sends nothing (not
