@@ -3280,7 +3280,9 @@ without the document changing too. In the source tree it is
 <p>New fields can appear in a response at any time, and new error codes can be
 added, so a client must ignore what it does not know. What the document already
 describes is not renamed, dropped or given another meaning: every change to it
-is compared with the version before.</p>
+is compared with the version before. If version 1 is ever to go, every reply
+says so at least 30 days ahead, in the headers <code>Deprecation</code> and <code>Sunset</code>:
+see <a href="../developer-portal/#ending-an-api">Ending an API</a>.</p>
 <p>Two things to know when you hand it to a tool:</p>
 <ul>
 <li>The page size limits (<code>limit</code> default 25, maximum 100), the depth limit on
@@ -3564,6 +3566,11 @@ module's startup migrations — see
 <td>404</td>
 <td><code>EndpointNotFound</code></td>
 <td>There is nothing at this address.</td>
+</tr>
+<tr>
+<td>410</td>
+<td><code>VersionRetired</code></td>
+<td>This version of the API has <a href="../developer-portal/#ending-an-api">ended</a>. <code>detail</code> says what to use instead.</td>
 </tr>
 <tr>
 <td>429</td>

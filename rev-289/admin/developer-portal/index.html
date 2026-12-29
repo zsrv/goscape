@@ -907,6 +907,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ending-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Ending an API
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2981,6 +2992,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ending-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Ending an API
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3253,14 +3275,83 @@ an answer. For everybody else it does not exist. They can</p>
 <li><strong>find an app</strong> by its name or client ID. The list starts with those that asked
   for the most in the last seven days.</li>
 <li><strong>set an app's limit.</strong> It then no longer counts towards the limit all apps share.</li>
-<li><strong>pause an app</strong>, with a reason its team is shown. Its requests are refused, in
+<li>
+<p><strong>pause an app</strong>, with a reason its team is shown. Its requests are refused, in
   test and production, and its webhooks get nothing, until the pause is ended.
-  Nothing is deleted.</li>
+  Nothing is deleted.</p>
+</li>
+<li>
+<p><strong>end an API</strong>: see <a href="#ending-an-api">below</a>.</p>
+</li>
 </ul>
 <p>All of these work within about ten seconds, for tokens that are already given out
 too, and so does deleting a secret.</p>
 <p>To stop a <em>person</em> rather than an app, disable their account in the account
 portal: an app stops when nobody in its team has an account that is in use.</p>
+<h2 id="ending-an-api">Ending an API<a class="headerlink" href="#ending-an-api" title="Permanent link">&para;</a></h2>
+<p>Software breaks when an API it uses goes away. When you want to stop offering one,
+or a later goscape brings a new version of it and you want to be rid of the old,
+end it here instead of switching it off. <code>/admin</code> lists the APIs, and the page of
+each shows which apps have access and how much each asked for in the last seven
+days.</p>
+<ol>
+<li><strong>Deprecate it.</strong> You choose the day it ends on, at least 30 days ahead (the
+   form proposes 90), and say what to use instead. You confirm by typing the
+   API's name and version, such as <code>hiscores v1</code>. From then on<ul>
+<li>apps that have access go on as before, and can still ask for a higher
+   limit;</li>
+<li>no other app gets access, and requests for it that wait for an answer are
+   declined, with the reason;</li>
+<li>the portal marks the API as "(Deprecated, ends …)", and every reply of the
+   API says so too, in the headers <code>Deprecation</code>, <code>Sunset</code> and <code>Link</code>.</li>
+</ul>
+</li>
+<li><strong>On that day it ends</strong>, at 00:00 UTC. Every request is answered with <code>410</code> and
+   the code <code>VersionRetired</code>, in production and in test, with a token and
+   without. Streams end and webhooks get nothing more. The API's page still
+   counts who asks: those apps have not noticed.</li>
+<li><strong>Retire it</strong>, once it has answered nothing for seven days. This deletes the
+   apps' access to it, their webhooks if it is the event feed, and what players
+   agreed to if it is player data. Its page in the portal stays, marked
+   "(Retired)", and says what to use instead, for as long as its address is in
+   <code>developer.apis</code>. You can switch off its module then: without it, nothing
+   answers at the address, not even <code>410</code>.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Can it be undone?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deprecating</td>
+<td>No. You can put the end off, by up to two years from today at a time.</td>
+</tr>
+<tr>
+<td>The day</td>
+<td>It can be put off, never brought forward: people have planned by it.</td>
+</tr>
+<tr>
+<td>The end</td>
+<td>Yes, until you retire it. Give it a later day, and it answers again within seconds, with everybody's access as it was.</td>
+</tr>
+<tr>
+<td>Retiring</td>
+<td>No.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The leads</strong> of the teams whose apps have access get a mail when it is announced,
+30 days before the end, 7 days before, on the day, and when you put the end off.
+Each step is mailed once, within the hour. The account portal sends these, so it
+needs <a href="../accounts/"><code>account.smtp</code></a>, without which they are only written to its
+log. Members who are not leads see it on the portal's front page.</p>
+<p><strong>Whoever uses the hiscores without a token is not known</strong>, and gets no mail. They
+have the headers and, in the end, the <code>410</code>. The same goes for software that comes
+through <a href="../hiscores-api/#deploying-behind-kong">Kong's own consumers</a>: tell those
+people yourself.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3298,7 +3389,9 @@ portal: an app stops when nobody in its team has an account that is in use.</p>
 <p>Everything done here is in the account portal's audit log, with who did it:
 actions that begin with <code>developer.</code>, about <code>developer_team:&lt;id&gt;</code> or
 <code>developer_app:&lt;id&gt;</code>. A secret is named by its id there, never by itself, and so
-is a webhook, whose address is noted once, when it is set up.</p>
+is a webhook, whose address is noted once, when it is set up. The steps by which an
+API ends are <code>developer.api_deprecate</code>, <code>developer.api_ending</code> and
+<code>developer.api_retire</code>, about <code>developer_api:&lt;name and version&gt;</code>.</p>
 <h2 id="when-an-account-is-deleted">When an account is deleted<a class="headerlink" href="#when-an-account-is-deleted" title="Permanent link">&para;</a></h2>
 <p>The personal team is deleted with its owner's account, and its apps with it. In a
 team with others the apps stay, without the name of whoever made them. If that
