@@ -172,6 +172,7 @@ func (r *realm) everything() string {
 		`SELECT public_id || name FROM developer_team`, `SELECT public_id || role FROM developer_member`, `SELECT public_id FROM developer_invitation`,
 		`SELECT public_id || name || description || pause_reason FROM developer_app`, `SELECT permission || CAST(per_minute AS TEXT) FROM developer_grant`,
 		`SELECT public_id || decision FROM developer_request`, `SELECT public_id FROM developer_secret`, `SELECT public_id || uri FROM developer_redirect`,
+		`SELECT public_id || url || secret || state || off_why FROM developer_webhook`,
 	} {
 		rows, err := r.db.QueryContext(r.t.Context(), q+` ORDER BY 1`)
 		if err != nil {
@@ -206,6 +207,8 @@ func TestAccess(t *testing.T) {
 	lead.did(app+"/access", "api", "hiscores", "purpose", "Ranks")
 	lead.did(app+"/access", "api", "hiscores", "purpose", "Ranks", "per_minute", "900")
 	lead.did(app+"/addresses", "environment", "production", "address", "https://app.example.com/back")
+	r.sendsWebhooks()
+	hook := lead.hook(app, "test", "https://app.example.com/hook")
 	request := r.requestOf(app)
 	admin := "/admin" + app
 	var invitation string
@@ -237,6 +240,12 @@ func TestAccess(t *testing.T) {
 		"POST /apps/{app}/secrets/{secret}/delete":           {app + "/secrets/" + r.secretID(apiaccess.Hash(secret)) + "/delete", nil, 0, false}, // works; see TestPortal
 		"POST /apps/{app}/addresses":                         {app + "/addresses", []string{"environment", "test", "address", "x"}, 422, false},
 		"POST /apps/{app}/addresses/{address}/delete":        {app + "/addresses/" + r.addressOf(app) + "/delete", nil, 0, false}, // works; see TestAddresses
+		"POST /apps/{app}/webhooks":                          {app + "/webhooks", []string{"environment", "test", "address", "x"}, 422, false},
+		"GET /apps/{app}/webhooks/{webhook}":                 {hook, nil, 200, false},
+		"POST /apps/{app}/webhooks/{webhook}/on":             {hook + "/on", nil, 0, false}, // these work; see TestWebhooks
+		"POST /apps/{app}/webhooks/{webhook}/off":            {hook + "/off", nil, 0, false},
+		"POST /apps/{app}/webhooks/{webhook}/secret":         {hook + "/secret", nil, 0, false},
+		"POST /apps/{app}/webhooks/{webhook}/delete":         {hook + "/delete", nil, 0, false},
 		"GET /apps/{app}/usage":                              {app + "/usage", nil, 200, false},
 		"POST /apps/{app}/access":                            {app + "/access", []string{"api", "hiscores", "per_minute", "x"}, 422, false},
 		"POST /apps/{app}/access/{request}/delete":           {app + "/access/" + request + "/delete", nil, 0, false}, // works; see TestAPIs_HigherLimit

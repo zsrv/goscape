@@ -8,6 +8,7 @@
   {{with $a.Description}}<dt>What it does</dt><dd class="lines">{{.}}</dd>{{end}}
   {{with $a.Homepage}}<dt>Website</dt><dd><a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></dd>{{end}}
   {{with .Data.Back}}<dt>Players come back to</dt><dd>{{range $i, $b := .}}{{if $i}}<br>{{end}}{{$b.URI}}{{end}}</dd>{{end}}
+  {{with .Data.Hooks}}<dt>Webhooks</dt><dd>{{range $i, $h := .}}{{if $i}}<br>{{end}}{{$h.URL}} ({{$h.Environment}}, {{if $h.On}}on{{else}}off{{end}}, {{num $h.Delivered}} delivered){{end}}</dd>{{end}}
   <dt>Registered</dt><dd><time datetime="{{isoday $a.CreatedAt}}">{{day $a.CreatedAt}}</time>{{with $a.CreatedBy}} by {{.}}{{end}}</dd>
   <dt>Team</dt><dd>{{template "teamname" .Data.Team}}</dd>
   <dt>People</dt><dd>{{range $i, $p := .Data.People}}{{if $i}}, {{end}}{{with $p.Name}}{{.}}{{else}}somebody without a name{{end}}{{if eq $p.Role "lead"}} (lead){{end}}{{end}}</dd>

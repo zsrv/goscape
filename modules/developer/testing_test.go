@@ -230,7 +230,7 @@ func (p *person) post(path string, fields ...string) answer {
 	p.t.Helper()
 	form := url.Values{"csrf": {"csrf-of-" + p.name}}
 	for i := 0; i < len(fields); i += 2 {
-		form.Set(fields[i], fields[i+1])
+		form.Add(fields[i], fields[i+1])
 	}
 	return p.send(http.MethodPost, path, p.name, form)
 }
@@ -244,7 +244,7 @@ func (p *person) did(path string, fields ...string) string {
 		p.t.Fatalf("%s: POST %s: %d %s", p.name, path, a.status, a.body)
 	}
 	to, notice, _ := strings.Cut(a.to, "?done=")
-	if _, ok := notices[notice]; !ok {
+	if _, ok := notices[notice]; !ok && !strings.HasSuffix(path, "/on") { // where the page itself says it
 		p.t.Errorf("POST %s leads to %q, which says nothing", path, a.to)
 	}
 	return to
@@ -270,6 +270,24 @@ func (p *person) invite(team, role string) string {
 func (p *person) secret(app, env string) string {
 	p.t.Helper()
 	return p.find(p.post(app+"/secrets", "environment", env), `<dt>Secret</dt><dd><code>([^<]+)</code>`)
+}
+
+// sendsWebhooks has it look as if a feed were sending to them.
+func (r *realm) sendsWebhooks() {
+	r.t.Helper()
+	r.exec(`UPDATE feed_state SET sender = 'x', sender_until = ?`, r.store.now())
+}
+
+// hook sets up a webhook and returns the path of its page.
+func (p *person) hook(app, env, address string, types ...string) string {
+	p.t.Helper()
+	fields := []string{"environment", env, "address", address}
+	for _, t := range types {
+		fields = append(fields, "type", t)
+	}
+	a := p.post(app+"/webhooks", fields...)
+	a.has(p.t, 200, "Copy the secret now")
+	return p.find(a, `href="(/apps/[^"]+/webhooks/[^"]+)">I have copied it`)
 }
 
 // find is the first group of re in a page that is there.
