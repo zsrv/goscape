@@ -38,6 +38,8 @@ type client struct {
 	ID          string // what the app will call itself to the APIs there
 	Environment apiaccess.Environment
 	Secrets     []secret
+	Addresses   []address // where players come back to; see addresses.go
+	Form        nameForm  // to add another
 }
 
 // Full is whether the client has as many secrets as it can.
@@ -143,6 +145,9 @@ func (s *store) clients(ctx context.Context, a app) ([]client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("developer: secrets: %w", err)
 		}
+		if clients[i].Addresses, err = s.addressesOf(ctx, s.db, clients[i].ID); err != nil {
+			return nil, err
+		}
 	}
 	return clients, nil
 }
@@ -206,18 +211,25 @@ func (s *store) deleteApp(ctx context.Context, actor int64, id string) error {
 	})
 }
 
+// clientIn is the ID of the app's client in env.
+func (s *store) clientIn(ctx context.Context, q querier, a app, env apiaccess.Environment) (id string, err error) {
+	err = q.QueryRowContext(ctx, s.db.Rebind(`SELECT client_id FROM developer_client WHERE app_id = ? AND environment = ?`), a.row, string(env)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("developer: client: %w", err)
+	}
+	return id, nil
+}
+
 // createSecret makes a secret for the app in env. What it returns is the only
 // time the secret is seen: the database has its hash.
 func (s *store) createSecret(ctx context.Context, actor int64, appID string, env apiaccess.Environment) (clientID, raw string, err error) {
 	raw = newSecret(env)
 	err = s.changeApp(ctx, actor, appID, roleMember, func(tx *sql.Tx, a app) error {
-		err := tx.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT client_id FROM developer_client WHERE app_id = ? AND environment = ?`), a.row, string(env)).Scan(&clientID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("developer: client: %w", err)
+		if clientID, err = s.clientIn(ctx, tx, a, env); err != nil {
+			return err
 		}
 		rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT slot FROM developer_secret WHERE client_id = ?`), clientID)
 		taken, err := collect(rows, err, func(r *sql.Rows) (n int, err error) { err = r.Scan(&n); return n, err })
