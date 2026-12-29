@@ -19,6 +19,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
 	events "github.com/zsrv/goscape/pkg/feed"
+	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/openapitest"
 	"github.com/zsrv/goscape/pkg/webhook"
 )
@@ -88,6 +89,8 @@ type sending struct {
 	*live
 	out *others
 	cfg Config
+	// reads is how long it takes to find out which webhooks are due.
+	reads time.Duration
 }
 
 func newSending(t *testing.T) *sending {
@@ -105,6 +108,11 @@ func (s *sending) sender() (stop func()) {
 	p, err := newSender(s.cfg, s.db, apis, s.out, noopLogger())
 	if err != nil {
 		s.t.Fatal(err)
+	}
+	p.due = func(ctx context.Context, db *gamedb.DB, now time.Time) ([]apiaccess.Webhook, error) {
+		list, err := apiaccess.Webhooks(ctx, db, now)
+		time.Sleep(s.reads)
+		return list, err
 	}
 	ctx, cancel := context.WithCancel(s.t.Context())
 	done := make(chan struct{})
@@ -648,6 +656,34 @@ func TestWebhooks_MuchAtOnce(t *testing.T) {
 			t.Errorf("up to %d, the first up to %s", next-1, got[0].NextCursor)
 		}
 	})
+}
+
+// A delivery that ends while the sender finds out what is due is not made
+// again, though what the sender has read is from before.
+func TestWebhooks_EndsMeanwhile(t *testing.T) {
+	for name, reply := range map[string]error{"arrived": nil, "failed": &webhook.Failure{Text: "status 500"}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := newSending(t)
+				s.reads = pollEvery / 2
+				s.sender()
+				s.hook("a", apiaccess.Production, "")
+				soon()
+				s.out.new()
+				// It begins half a second after the sender has begun to look, and
+				// ends in the first half of another one.
+				s.out.answer(func(context.Context, sent) error { time.Sleep(3*pollEvery - pollEvery/4); return reply })
+				s.up(1, 20)
+				time.Sleep(3 * pollEvery)
+				s.up(1, 21) // is not to come with the first one again
+				time.Sleep(pollEvery + pollEvery/2)
+				got := s.out.new()
+				if len(got) != 1 {
+					t.Fatalf("%s", told(got))
+				}
+			})
+		})
+	}
 }
 
 // No more deliveries a minute than the app may make requests.
