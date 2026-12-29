@@ -915,6 +915,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Ending an API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#two-versions-of-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two versions of an API
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#who-hears-of-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Who hears of it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2797,6 +2825,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Ending an API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#two-versions-of-an-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two versions of an API
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#who-hears-of-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Who hears of it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3098,7 +3154,7 @@ days.</p>
 <li>apps that have access go on as before, and can still ask for a higher
    limit;</li>
 <li>no other app gets access, and requests for it that wait for an answer are
-   declined, with the reason;</li>
+   declined, with the reason (but see <a href="#two-versions-of-an-api">two versions</a>);</li>
 <li>the portal marks the API as "(Deprecated, ends …)", and every reply of the
    API says so too, in the headers <code>Deprecation</code>, <code>Sunset</code> and <code>Link</code>.</li>
 </ul>
@@ -3140,6 +3196,28 @@ days.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="two-versions-of-an-api">Two versions of an API<a class="headerlink" href="#two-versions-of-an-api" title="Permanent link">&para;</a></h3>
+<p>No API has a second version yet. Once one has, the two are offered beside each
+other, until you end the first:</p>
+<ul>
+<li><strong>Access is to both.</strong> An app that has it to version 1 has it to version 2 as
+  well, with the same credentials and limit, and its team need not ask. The app's
+  page in the portal lists the versions its access opens. Each version counts the
+  limit by itself, so an app that is moving over can use it twice.</li>
+<li><strong>After you deprecate version 1</strong>, new apps still get access, but to version 2
+  only. Requests that wait for an answer are not declined.</li>
+<li><strong>The administrators' page of a version counts what was asked of that version</strong>,
+  so you see who still uses it. An app that has used version 2 in the last seven
+  days, and version 1 not at all, is marked "(has moved on)". Its team gets no more
+  mail about the end.</li>
+<li><strong>Retiring version 1</strong> leaves access, requests and what players agreed to as
+  they are. Only the webhooks of version 1 are deleted. Leave the module running:
+  it serves version 2.</li>
+<li><strong>What players agreed to</strong> is good for version 2 too. A version that shows more
+  of a player than the one before comes with a permission of its own: you decide
+  again which apps get it, and each player is asked again.</li>
+</ul>
+<h3 id="who-hears-of-it">Who hears of it<a class="headerlink" href="#who-hears-of-it" title="Permanent link">&para;</a></h3>
 <p><strong>The leads</strong> of the teams whose apps have access get a mail when it is announced,
 30 days before the end, 7 days before, on the day, and when you put the end off.
 Each step is mailed once, within the hour. The account portal sends these, so it
