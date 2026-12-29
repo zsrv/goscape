@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -78,6 +79,17 @@ func TestEndings_Mail(t *testing.T) {
 	round(ends, "Hiscores API: version 1 has ended", "Version 1 of the Hiscores API ended on 29 March 2027. Every request to it is answered with an error (410) now.")
 	exec(`UPDATE api_ending SET ends_at = ?`, ends.AddDate(0, 1, 0))
 	round(ends.Add(time.Hour), "Hiscores API: version 1 now ends on 29 April 2027", "Version 1 of the Hiscores API now ends on 29 April 2027. We told you of another day before.")
+
+	// Several account services on one database send one mail between them.
+	exec(`UPDATE api_ending SET ends_at = ?`, ends.AddDate(0, 1, 1))
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { p.tellOfEndings(ctx) })
+	}
+	wg.Wait()
+	if sent++; mails.count() != sent {
+		t.Errorf("%d mails, want %d", mails.count(), sent)
+	}
 
 	// Nothing is said to nobody, and a server that stops leaves it for later.
 	exec(`UPDATE api_ending SET ends_at = ?`, ends.AddDate(0, 2, 0))
