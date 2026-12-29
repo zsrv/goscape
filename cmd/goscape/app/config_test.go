@@ -139,10 +139,11 @@ func TestConfig_HiscoreDefaults(t *testing.T) {
 }
 
 // TestConfig_Feed pins that the event feed's settings are the app's too: off
-// by default, and looked at before anything starts.
+// by default, and looked at before anything starts. Nothing is sent to anybody's
+// server unless that is asked for by itself.
 func TestConfig_Feed(t *testing.T) {
 	cfg := newDefaultTestConfig(t)
-	if cfg.Feed.Enable || cfg.Feed.Server.HTTPListenPort != 8086 {
+	if cfg.Feed.Enable || cfg.Feed.Webhooks.Enable || len(cfg.Feed.Webhooks.AllowNetworks) != 0 || cfg.Feed.Server.HTTPListenPort != 8086 {
 		t.Errorf("the defaults: %+v", cfg.Feed)
 	}
 	cfg.Feed.MaxStreams = -1

@@ -479,6 +479,9 @@ helm-test-feed: ## render the event feed variants, including the guard rails
 		--set feedIngress.hosts[0].paths[0].path=/ \
 		--set feedIngress.hosts[0].paths[0].pathType=Prefix \
 		| grep -c '^ *\(- port\|number\|port\|containerPort\): 8086$$' | grep -qx 4; \
+	echo "  webhooks only when asked for"; \
+	$$T $(FEED_ON) --set goscape.feed.webhooks=true | grep -A7 '^    feed:' | grep -A1 '^      webhooks:' | grep -q '^        enable: true$$'; \
+	if $$T $(FEED_ON) | grep -q 'webhooks:'; then echo "    FAIL: webhooks without being asked for"; exit 1; fi; \
 	echo "  default render has no feed"; \
 	if $$T | grep -q 'feed'; then echo "    FAIL: the default render mentions the event feed"; exit 1; fi; \
 	echo "  guards: developer portal, Ingress"; \
