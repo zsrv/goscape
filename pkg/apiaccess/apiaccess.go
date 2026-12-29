@@ -14,8 +14,12 @@
 // every few seconds. So an app that is paused, or loses its access, is out at
 // once, whatever tokens it holds.
 //
-// All of this is about the operator's data that is public anyway. What is
-// private to a player is theirs to give, and no grant here stands for it.
+// Most permissions are about the operator's data, which is public anyway.
+// Some are about what is private to a player (Personal). Those take two people
+// to say yes: the operator, whose grant and limit is as for the others, and
+// the player, who is asked by the account portal, for one character at a time
+// (consent.go). Neither stands for the other: a token that an app gets for
+// itself never opens anything of a player's, whatever it was granted.
 package apiaccess
 
 import (
@@ -52,12 +56,38 @@ const (
 	HiscoresRead = "hiscores:read"
 	// FeedRead is the event feed, all of it.
 	FeedRead = "feed:read"
+	// ExperienceRead is the history of a player's experience, which also
+	// tells when they were playing. It is the player's own.
+	ExperienceRead = "experience:read"
 )
 
-var permissions = []string{FeedRead, HiscoresRead}
+var (
+	permissions = []string{ExperienceRead, FeedRead, HiscoresRead}
+	personal    = []string{ExperienceRead}
+)
+
+// Permissions lists them all.
+func Permissions() []string { return slices.Clone(permissions) }
 
 // Known is whether there is such a permission.
 func Known(permission string) bool { return slices.Contains(permissions, permission) }
+
+// Personal is whether a permission is about what is a player's own, so that it
+// takes their consent as well.
+func Personal(permission string) bool { return slices.Contains(personal, permission) }
+
+// split divides permissions into those an app has for itself and those it can
+// ask players for.
+func split(all []string) (own, players []string) {
+	for _, p := range all {
+		if Personal(p) {
+			players = append(players, p)
+		} else {
+			own = append(own, p)
+		}
+	}
+	return own, players
+}
 
 const (
 	// TokenTTL is how long a token is good for.
