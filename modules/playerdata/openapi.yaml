@@ -1,0 +1,546 @@
+openapi: 3.0.3
+info:
+  title: goscape player data API
+  version: 1.0.0
+  description: |
+    A read-only JSON API over what is a player's own, for software that the
+    player lets see it. What there is so far is the history of their
+    experience: how much they gained in each skill, hour by hour.
+
+    ## When to use it
+
+    For software that does something for one player: a progress tracker, a
+    planner that works out how long a goal will take, or a chart of a week's
+    training. The player has to agree, and you need a server that can keep a
+    secret.
+
+    To show where players stand, use the hiscores API: it is public and needs
+    nobody's consent. To hear of levels as they are reached, use the event
+    feed.
+
+    ## Before you start
+
+    1. Register your software in the deployment's developer portal and ask for
+       `experience:read`. An administrator looks at every request for it. The
+       test environment is open to you at once.
+    2. Enter the addresses that players may be sent back to.
+
+    ## How to ask a player
+
+    This is OAuth 2.0's authorization code grant with PKCE (RFC 6749, RFC
+    7636). An OAuth library does all of it, and finds the addresses at
+    `/.well-known/oauth-authorization-server` on the account portal.
+
+    1. Make up a random `state` and a `code_verifier` for this one visit. Send
+       the player's browser to the authorization endpoint with
+       `response_type=code`, your `client_id`, your `redirect_uri`,
+       `scope=experience:read`, `state`, `code_challenge` (the SHA-256 of the
+       verifier in base64url, without padding) and
+       `code_challenge_method=S256`.
+    2. The player logs in, picks **one** of their characters and agrees, or
+       does not. They come back to your address with `code` and `state`, or
+       with `error`. Go on only if `state` is the one you sent.
+    3. Post `grant_type=authorization_code`, the `code`, the same
+       `redirect_uri` and the `code_verifier` to the token endpoint, with your
+       client ID and secret as HTTP Basic authentication. The code is good for
+       one minute, and once.
+    4. The reply has an `access_token`, good for an hour, and a
+       `refresh_token`. Keep the refresh token as you would a password.
+    5. `GET /v1/player` with the access token says which character it is.
+    6. When the access token runs out, post `grant_type=refresh_token` and the
+       `refresh_token` in the same way. The refresh token stays the same.
+
+    ## What a token stands for
+
+    One character of one player, and nothing else of theirs. To see another of
+    their characters, ask again; you get another refresh token for it. Whether
+    two characters are the same person's is never said here.
+
+    The player can end your access at any time, on the account portal. The
+    API then answers `401`, and the token endpoint answers `invalid_grant` to
+    the refresh token: forget both, and ask the player again if they come back
+    to you. The same happens when you have not used the refresh token for 90
+    days. When a player disconnects on your side, post the refresh token to
+    the revocation endpoint (RFC 7009), and delete what you have stored of
+    them.
+
+    ## How to keep up
+
+    Remember the `start` of the last entry you have. The next time, ask with
+    it as `from`, and replace what you have from there on: the hour that is
+    going on still grows. What a player gains is here within two minutes.
+    Asking more than once every few minutes for a player tells you nothing
+    new.
+
+    ## The test environment
+
+    Everything here is also served under `/test`, with made-up players, for
+    trying your software out. Use the client ID and secret of your software's
+    test credentials with the same endpoints. You log in with your own account
+    and are offered these characters instead of yours:
+
+    - `Tester 001` plays all the time, every hour another skill.
+    - `Tester 060` plays from 18:00 to 22:00 UTC, every day another skill.
+    - `Tester 120` never plays, so there is nothing to see of them.
+
+    Their histories begin on 2026-01-01 and are the same everywhere. The test
+    environment allows 60 requests a minute.
+
+    ## What holds for every operation
+
+    - Only `GET` is served.
+    - A response may be given new fields at any time; ignore those you do not
+      know. What is described here stays as it is: a change that would break
+      your software comes as a new version beside this one.
+    - A player is named by an object with `id` and `name`, as in the hiscores
+      and the event feed. Remember them by the `id`; the name may change.
+    - Timestamps are RFC 3339, in UTC.
+    - The limit counts your software's requests, for all players together. The
+      portal shows what it is. A request over it is answered with `429` and
+      `Retry-After`.
+    - No response may be cached by anything between you and the API.
+
+    ## Errors
+
+    An error is `application/problem+json` (RFC 9457), of the shape described
+    by `Problem`, with `Cache-Control: no-store`. Decide on `code`, which does
+    not change; `detail` is for a person and may be reworded. When `retryable`
+    is true the same request may succeed later, after as many seconds as
+    `Retry-After` says if it is there; when it is false, change the request
+    first.
+
+    The account portal's endpoints answer errors as OAuth 2.0 has them, with
+    `error` and `error_description`.
+
+    A path this API does not serve answers `404` with the code
+    `EndpointNotFound`. A gateway in front of the API can answer by itself,
+    and need not use this shape.
+
+    ## Related
+
+    This document is served by the API itself at `/v1/openapi.yaml`, without a
+    token.
+  contact:
+    name: goscape
+    url: https://github.com/zsrv/goscape/issues
+  license:
+    name: MIT
+    url: https://github.com/zsrv/goscape/blob/main/LICENSE
+servers:
+  - url: http://localhost:8087
+    description: The module's default listener. Replace it with the address the deployment is published at.
+  - url: http://localhost:8087/test
+    description: The test environment, with made-up players.
+security:
+  - player: [experience:read]
+tags:
+  - name: experience
+    description: How a player's experience grew.
+  - name: meta
+    description: The API's own description.
+  - name: player
+    description: Who the token is for.
+paths:
+  /v1/player:
+    get:
+      tags: [player]
+      operationId: getPlayer
+      summary: Get the player the token is for
+      description: |
+        The character that the player picked when they agreed. Ask for it once
+        after you have got a refresh token, and keep the `id` with it.
+      responses:
+        "200":
+          description: The player.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/Private"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPlayer"
+              example:
+                player:
+                  id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                  name: Zezima
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NoAccess"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /v1/player/experience:
+    get:
+      tags: [experience]
+      operationId: getPlayerExperience
+      summary: Get what the player gained over time
+      description: |
+        What the player gained in each skill, by the hour or by the day, the
+        oldest first and entries of the same time by skill. Times in which
+        nothing was gained in a skill have no entry.
+
+        The history goes back up to 365 days. It is written only while this
+        API is served by the deployment, so it begins no earlier than that.
+        Experience that staff gave with a command is not in it, but it is in
+        `xp` from the next entry on.
+
+        The history is paged: while `nextCursor` is not empty there is more.
+        Send it as `cursor`, with the other parameters unchanged.
+      parameters:
+        - name: interval
+          in: query
+          description: What one entry is about, an hour or a day. Days are in UTC.
+          schema:
+            type: string
+            enum: [Hour, Day]
+            default: Hour
+          example: Day
+        - name: skill
+          in: query
+          description: Only this skill, by its name in the hiscores, in lower case. Without it you get all.
+          schema:
+            type: string
+            pattern: ^[a-z]+$
+          example: mining
+        - name: from
+          in: query
+          description: |
+            Only entries that begin at this time or later. Without it you get
+            everything there is.
+          schema:
+            type: string
+            format: date-time
+          example: "2026-12-21T00:00:00Z"
+        - name: to
+          in: query
+          description: Only entries that begin before this time. Without it you get them up to now.
+          schema:
+            type: string
+            format: date-time
+          example: "2026-12-28T00:00:00Z"
+        - name: profile
+          in: query
+          description: |
+            The game profile to read. A deployment has one default profile,
+            used when this is absent; most deployments have only that one.
+          schema:
+            type: string
+          example: main
+        - name: limit
+          in: query
+          description: How many entries to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+          example: 500
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page. Treat it as opaque.
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]*$
+          example: NDk5MTE2IG1pbmluZw
+      responses:
+        "200":
+          description: |
+            A page of the history. A profile the player has not played on, or a
+            time in which they gained nothing, is an empty page and not an
+            error.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/Private"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExperienceHistory"
+              example:
+                player:
+                  id: 6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
+                  name: Zezima
+                profile: main
+                interval: Day
+                entries:
+                  - start: "2026-12-27T00:00:00Z"
+                    skill: mining
+                    xpGained: 12017.5
+                    xp: 101333
+                    level: 50
+                  - start: "2026-12-28T00:00:00Z"
+                    skill: smithing
+                    xpGained: 350
+                    xp: 5018
+                    level: 21
+                nextCursor: ""
+        "400":
+          description: |
+            A query parameter is not valid; `detail` says which and what it may
+            be. Correct it before asking again.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: interval must be Hour or Day.
+                code: InvalidParameter
+                retryable: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NoAccess"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /v1/openapi.yaml:
+    get:
+      tags: [meta]
+      operationId: getOpenAPI
+      summary: Get this document
+      description: The OpenAPI description of this API, as you are reading it. It takes no token.
+      security: []
+      responses:
+        "200":
+          description: The document.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/yaml:
+              schema:
+                type: string
+              example: "openapi: 3.0.3"
+components:
+  securitySchemes:
+    player:
+      type: oauth2
+      description: |
+        A player lets software that is registered in the developer portal see
+        one of their characters. PKCE with `S256` is always needed, and so is
+        the client's secret.
+      flows:
+        authorizationCode:
+          authorizationUrl: http://localhost:8081/oidc/authorize
+          tokenUrl: http://localhost:8081/oidc/token
+          refreshUrl: http://localhost:8081/oidc/token
+          scopes:
+            experience:read: See the history of a player's experience, and with it when they played.
+  headers:
+    Private:
+      description: "`private, no-store`: it is the player's own."
+      schema:
+        type: string
+    CacheControl:
+      description: "`public, max-age=60`."
+      schema:
+        type: string
+    NoStore:
+      description: "`no-store`: an error must not be cached."
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before the next request.
+      schema:
+        type: integer
+        minimum: 1
+    WWWAuthenticate:
+      description: What is wrong with the token, as RFC 6750 has it. Absent when the app is paused.
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: |
+        There is no good token with the request. `code` says why:
+
+        - `TokenRequired`: there is none.
+        - `InvalidToken`: it is unknown or has run out, or the player has ended
+          your access. Get a new one with the refresh token. If the token
+          endpoint answers `invalid_grant`, your access is over.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WWWAuthenticate"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: The token is unknown or has run out. Get a new one with the refresh token. If that is refused too, the player has ended your app's access.
+            code: InvalidToken
+            retryable: false
+    NoAccess:
+      description: |
+        The token is good, and does not open this. `code` says why:
+
+        - `ConsentMissing`: the token is your software's own, got with
+          `client_credentials`. This needs one that a player agreed to.
+        - `PermissionMissing`: an administrator has taken `experience:read`
+          back.
+        - `WrongEnvironment`: the token is for the test environment and this
+          is production, or the reverse.
+        - `AppPaused`: an administrator has stopped the software. Its page in
+          the developer portal says why.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WWWAuthenticate"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            detail: This is a player's own data and the token is the app's. Ask the player for it, and use the token you get for them.
+            code: ConsentMissing
+            retryable: false
+    RateLimited:
+      description: |
+        Too many requests from your software, or too many tokens from your
+        address that have not been seen before. Wait as long as `Retry-After`
+        says, then send the same request again.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: The app may make 60 requests a minute. Wait as many seconds as the Retry-After header says.
+            code: RateLimited
+            retryable: true
+    InternalError:
+      description: |
+        The server failed. The same request may succeed later; wait longer
+        between one attempt and the next.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: The server failed to answer. Try again later.
+            code: InternalError
+            retryable: true
+  schemas:
+    Player:
+      type: object
+      description: How a response names a player.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: |
+            The player's id, by which to remember them. It is the one that the
+            hiscores and the event feed have, never changes and is never given
+            to anybody else.
+        name:
+          type: string
+          description: The player's name now, in display form. It may change.
+    TokenPlayer:
+      type: object
+      description: Who a token is for.
+      required: [player]
+      properties:
+        player:
+          $ref: "#/components/schemas/Player"
+    ExperienceEntry:
+      type: object
+      description: What the player gained in one skill in one hour or day.
+      required: [start, skill, xpGained, xp, level]
+      properties:
+        start:
+          type: string
+          format: date-time
+          description: When the hour or the day begins.
+        skill:
+          type: string
+          description: The skill's name, as in the hiscores.
+        xpGained:
+          type: number
+          minimum: 0
+          description: The experience gained in that time, in points. The game counts in tenths, so there can be one decimal.
+        xp:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The player's experience in the skill at the end of that time, or now, in whole points as in the hiscores.
+        level:
+          type: integer
+          minimum: 1
+          description: Their level in the skill then.
+    ExperienceHistory:
+      type: object
+      description: One page of a player's history.
+      required: [player, profile, interval, entries, nextCursor]
+      properties:
+        player:
+          $ref: "#/components/schemas/Player"
+        profile:
+          type: string
+          description: The game profile the history was read from.
+        interval:
+          type: string
+          description: What one entry is about, `Hour` or `Day`.
+        entries:
+          type: array
+          description: The entries of this page, the oldest first.
+          items:
+            $ref: "#/components/schemas/ExperienceEntry"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to read the next page. Empty when this page reached the end.
+    Problem:
+      type: object
+      description: An error, as RFC 9457 describes one, with a stable `code` and whether to try again.
+      required: [type, title, status, detail, code, retryable]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: "Always `about:blank`: `code` tells the kind of problem."
+        title:
+          type: string
+          description: The HTTP status in words.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: The HTTP status.
+        detail:
+          type: string
+          description: What is wrong and what to do about it, for a person to read. May be reworded.
+        code:
+          type: string
+          description: The stable name of the problem. Decide on this. New ones can be added.
+          x-extensible-enum: [AppPaused, ConsentMissing, EndpointNotFound, InternalError, InvalidParameter, InvalidToken, PermissionMissing, RateLimited, TokenRequired, WrongEnvironment]
+        retryable:
+          type: boolean
+          description: Whether the same request may succeed later. When false, change the request first.
