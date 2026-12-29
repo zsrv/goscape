@@ -22,7 +22,7 @@
   <label for="limit-{{.API.ID}}">{{.API.Name}}, requests a minute</label>
   <input id="limit-{{.API.ID}}" class="short" name="per_minute" inputmode="numeric" value="{{.Has.PerMinute}}" required>
   <button type="submit">Set</button>
-  {{if .API.Personal}}<span class="muted">sees {{num .Players}} character{{if ne .Players 1}}s{{end}}, whose players agreed</span>{{end}}
+  {{if .API.Personal}}<span class="muted">sees {{num .Players}} {{if eq .Players 1}}character, whose player{{else}}characters, whose players{{end}} agreed</span>{{end}}
 </form>{{else}}<p>{{.API.Name}}: no access.</p>{{end}}
 {{end}}
 </section>{{end}}
