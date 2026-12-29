@@ -9,7 +9,7 @@
 <section class="sheet request">
   <h3><a href="/admin/apps/{{.AppID}}">{{.AppName}}</a></h3>
   <dl class="facts">
-    <dt>Asks for</dt><dd>{{.API}}, {{num .PerMinute}} requests a minute{{if .Has}}. It has {{num .Has}} now{{end}}{{if .Private}}<br><strong>This is a player's own data.</strong> Each player is asked as well, by what the app says of itself.{{end}}</dd>
+    <dt>Asks for</dt><dd>{{.API}}, {{num .PerMinute}} requests a minute{{if .Has}}. It has {{num .Has}} now{{end}}{{if .Private}}<br><strong>This is a player's own data.</strong> Each player is asked as well, and sees the app's name and website.{{end}}</dd>
     <dt>Team</dt><dd>{{template "teamof" .}}</dd>
     <dt>Sent</dt><dd><time datetime="{{isoday .CreatedAt}}">{{day .CreatedAt}}</time>{{with .CreatedBy}} by {{.}}{{end}}</dd>
     {{with .Homepage}}<dt>Website</dt><dd><a href="{{.}}" rel="noopener noreferrer nofollow">{{.}}</a></dd>{{end}}
