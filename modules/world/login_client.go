@@ -23,6 +23,7 @@ type LoginClient interface {
 	PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest)
 	PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest)
 	ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error
+	ReportExperience(ctx context.Context, req *loginpb.ReportExperienceRequest) error
 	Close() error
 }
 
@@ -135,5 +136,12 @@ func (c *grpcLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMut
 // public event feed may say. What to do about an error is feedReports' matter.
 func (c *grpcLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error {
 	_, err := c.client.ReportFeedEvents(ctx, req)
+	return err
+}
+
+// ReportExperience tells the login service what players gained. What to do
+// about an error is experienceReports' matter.
+func (c *grpcLoginClient) ReportExperience(ctx context.Context, req *loginpb.ReportExperienceRequest) error {
+	_, err := c.client.ReportExperience(ctx, req)
 	return err
 }
