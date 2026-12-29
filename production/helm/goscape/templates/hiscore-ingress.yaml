@@ -1,0 +1,41 @@
+{{- if .Values.hiscoreIngress.enabled -}}
+{{- if eq .Values.deploymentMode "World" -}}
+{{- fail "hiscoreIngress.enabled needs deploymentMode SingleBinary or Management: the hiscores run beside the login service, not in a World release" -}}
+{{- end -}}
+{{- if .Values.hiscoreGateway.createGatewayConfig -}}
+{{- fail "hiscoreIngress.enabled and hiscoreGateway.createGatewayConfig both route to the hiscores API: use the Ingress of one of them" -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "goscape.fullname" . }}-hiscore
+  labels:
+    {{- include "goscape.labels" . | nindent 4 }}
+  {{- with .Values.hiscoreIngress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.hiscoreIngress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.hiscoreIngress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.hiscoreIngress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "goscape.fullname" $ }}
+                port:
+                  number: {{ $.Values.goscape.ports.hiscoreHTTP }}
+          {{- end }}
+    {{- end }}
+{{- end }}

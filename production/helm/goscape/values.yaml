@@ -349,6 +349,9 @@ goscape:
     # behind an Ingress share the 120 requests a minute that one address has
     # (hiscore.backstop_rate); see account.trustedProxies.
     trustedProxies: []
+    # -- Sites whose scripts may use the API from a browser, such as
+    # https://example.com, or "*" for all (sets hiscore.cors_origins)
+    corsOrigins: []
   feed:
     # -- Run the public event feed: which player has reached a new level, as a
     # list and as a live stream, for software registered in the developer
@@ -548,6 +551,17 @@ developerIngress:
   hosts: []
   tls: []
 
+# Ingress for the hiscores API (Management / SingleBinary), on its own host name
+# (that of goscape.developer.apis.hiscores.url, where that is set). It works with
+# any ingress controller; set goscape.hiscore.trustedProxies with it. For Kong
+# with keys and limits of its own there is hiscoreGateway below instead.
+hiscoreIngress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
 # Ingress for the event feed, on its own host name (that of
 # goscape.developer.apis.feed.url). A stream has something to send every 15
 # seconds, so a controller that closes silent connections after a minute, as
@@ -578,7 +592,9 @@ networkPolicy:
 # Arbitrary extra manifests rendered verbatim (list of objects or template strings)
 extraManifests: []
 
-# Kong gateway configuration for the hiscores API. With this, set
+# Kong gateway configuration for the hiscores API, for those who run Kong. The
+# API needs no gateway: hiscoreIngress above puts it behind any ingress
+# controller, and it has limits, tokens and CORS of its own. With this, set
 # goscape.hiscore.trustedProxies to the network of Kong's pods.
 #
 # This renders Kong Ingress Controller CONFIGURATION only (Ingress,

@@ -171,6 +171,10 @@ hiscore:
   trusted_proxies:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- with $g.hiscore.corsOrigins }}
+  cors_origins:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- if $g.feed.enabled }}
 feed:
   enable: true
