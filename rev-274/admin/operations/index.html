@@ -215,6 +215,8 @@
       
         
       
+        
+      
     
     
     
@@ -461,6 +463,8 @@
       
         
           
+        
+      
         
       
         
@@ -1172,6 +1176,33 @@
     
   
   Hiscores API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../event-feed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The event feed
 
     
   </span>
@@ -3514,7 +3545,7 @@ collector you name:</p>
 </table>
 <p>The first five are the metrics the upstream engine keeps, under OpenTelemetry
 names; the script costs are a goscape addition.</p>
-<p>The hiscores API counts what it is asked for:</p>
+<p>The hiscores API and the event feed count what they are asked for:</p>
 <table>
 <thead>
 <tr>
@@ -3526,6 +3557,10 @@ names; the script costs are a goscape addition.</p>
 <tr>
 <td><code>goscape.api.requests</code></td>
 <td>Requests, by <code>goscape.api.name</code>, <code>goscape.api.environment</code> (<code>production</code>, <code>test</code>), <code>goscape.api.caller</code> (<code>app</code> with a token, <code>anonymous</code> without) and <code>goscape.api.result</code> (<code>admitted</code>, <code>refused</code>). What a single app asks for is in the <a href="../developer-portal/#administration">developer portal</a>.</td>
+</tr>
+<tr>
+<td><code>goscape.api.streams</code></td>
+<td>Live streams of the <a href="../event-feed/">event feed</a> that are open, by <code>goscape.api.name</code> and <code>goscape.api.environment</code>.</td>
 </tr>
 </tbody>
 </table>

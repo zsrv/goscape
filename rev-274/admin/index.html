@@ -215,6 +215,8 @@
       
         
       
+        
+      
     
     
     
@@ -461,6 +463,8 @@
       
         
           
+        
+      
         
       
         
@@ -825,6 +829,33 @@
     
   
   Hiscores API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./event-feed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The event feed
 
     
   </span>
@@ -2701,6 +2732,10 @@ file). The selectable targets are:</p>
 <td>HTTP hiscores API only</td>
 </tr>
 <tr>
+<td><code>feed</code></td>
+<td>The public event feed only (level-ups as they happen, for other software)</td>
+</tr>
+<tr>
 <td><code>website</code></td>
 <td>The game's website only (news, hiscores, players online)</td>
 </tr>
@@ -2731,6 +2766,7 @@ dependencies exactly as they are declared in the source. <strong>An arrow from A
     all --&gt; world
     all --&gt; account
     all --&gt; hiscore
+    all --&gt; feed
     all --&gt; website
     all --&gt; developer
 
@@ -2752,6 +2788,9 @@ dependencies exactly as they are declared in the source. <strong>An arrow from A
 
     hiscore[hiscore] --&gt; database
     hiscore --&gt; common
+
+    feed[feed] --&gt; database
+    feed --&gt; common
 
     website[website] --&gt; database
     website --&gt; common
@@ -2853,10 +2892,10 @@ from built-in defaults. Every port and bind address is configurable.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>account</code>, <code>website</code> and <code>developer</code> modules are part of the <code>all</code> target but
+<p>The <code>account</code>, <code>feed</code>, <code>website</code> and <code>developer</code> modules are part of the <code>all</code> target but
 ship <strong>disabled</strong> (their <code>enable</code> defaults to <code>false</code>), so they are not in the
 bundled example and add no listener until you turn them on. When enabled they open
-four:</p>
+five:</p>
 <table>
 <thead>
 <tr>
@@ -2891,6 +2930,12 @@ four:</p>
 <td>HTTP</td>
 <td>8085</td>
 </tr>
+<tr>
+<td>Event feed</td>
+<td><code>feed</code></td>
+<td>HTTP</td>
+<td>8086</td>
+</tr>
 </tbody>
 </table>
 <p>All are safe to enable alongside everything else: <code>2006</code> was chosen so the account
@@ -2898,7 +2943,8 @@ module does not collide with the friends server on <code>2005</code>. What the a
 does, how game logins are routed through it and how a website shares its login are
 in <a href="accounts/">Accounts and the portal</a>; the website is described in
 <a href="website/">The game's website</a>, the developer portal in
-<a href="developer-portal/">The developer portal</a>, and logging in to a forum or a wiki
+<a href="developer-portal/">The developer portal</a>, the feed in
+<a href="event-feed/">The event feed</a>, and logging in to a forum or a wiki
 with the same account in <a href="single-sign-on/">Logging in to other software</a>.</p>
 <p>The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a

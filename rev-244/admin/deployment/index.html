@@ -215,6 +215,8 @@
       
         
       
+        
+      
     
     
     
@@ -461,6 +463,8 @@
       
         
           
+        
+      
         
       
         
@@ -938,6 +942,33 @@
     
   
   Hiscores API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../event-feed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The event feed
 
     
   </span>
@@ -2650,8 +2681,8 @@ needs.</p>
   the modules, the <a href="../#module-dependency-graph">dependency graph</a>, and the
   <a href="../#network-surfaces-and-ports">network listeners</a> they expose.</li>
 <li><strong>Which database backend the central database uses.</strong> <code>login</code>, <code>friends</code>,
-  <code>account</code>, <code>hiscore</code>, <code>website</code> and <code>developer</code> are the modules that use the
-  central database (<code>hiscore</code> and <code>website</code> only read it, and <code>account</code>, <code>website</code>
+  <code>account</code>, <code>hiscore</code>, <code>feed</code>, <code>website</code> and <code>developer</code> are the modules that use the
+  central database (<code>website</code> only reads it, and <code>account</code>, <code>feed</code>, <code>website</code>
   and <code>developer</code> run only when you enable them); <code>sqlite</code> keeps it in
   a local file, while <code>postgres</code> makes it a network service. See
   <a href="../configuration/#choosing-a-database-backend">Configuration</a> for the
@@ -2881,8 +2912,8 @@ layouts for Kubernetes. You install it <strong>once per role</strong>, choosing 
 </tr>
 </tbody>
 </table>
-<p>The <code>account</code>, <code>website</code> and <code>developer</code> modules ride on the two stateful modes but
-are off unless you turn them on — see the bullets below.</p>
+<p>The <code>account</code>, <code>feed</code>, <code>website</code> and <code>developer</code> modules ride on the two stateful modes
+but are off unless you turn them on — see the bullets below.</p>
 <p>The chart renders <code>world.node_production: true</code> (<code>goscape.node.production</code>),
 unlike the server's own default; set it to <code>false</code> only for a development
 cluster (<a href="#before-you-let-other-people-in">why</a>).</p>
@@ -2958,6 +2989,11 @@ behaves and how to catch a bad key before you deploy.</p>
   <code>developerIngress</code> publishes it on its own host name.
   <code>goscape.developer.apis.hiscores.url</code> offers the hiscores API there. See
   <a href="../developer-portal/">The developer portal</a>.</li>
+<li><strong>So is the event feed.</strong> Set <code>goscape.feed.enabled=true</code> on a release that runs
+  the developer portal, and <code>goscape.developer.apis.feed.url</code> to offer it there;
+  <code>feedIngress</code> publishes it on its own host name. A controller with a limit on
+  how long an answer may take needs it off for that host. See
+  <a href="../event-feed/#behind-a-reverse-proxy">The event feed</a>.</li>
 <li><strong>A custom login RSA key is a mounted Secret.</strong> In <code>World</code> and <code>SingleBinary</code>
   modes you can replace the built-in login-decryption key: pre-create a Secret
   holding the PEM-encoded private key and reference it with

@@ -215,6 +215,8 @@
       
         
       
+        
+      
     
     
     
@@ -461,6 +463,8 @@
       
         
           
+        
+      
         
       
         
@@ -993,6 +997,33 @@
     
   
   Hiscores API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../event-feed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The event feed
 
     
   </span>
@@ -2810,9 +2841,10 @@ Engine-TS. People log in with the account they play with, at the
 <a href="../accounts/">account portal</a>; there is no separate developer account.</p>
 <p>What they get out of it: a description of each API with commands to try, access
 to it for their software with a limit of its own, a test environment with made-up
-players, and a page that shows how much their software asks for. The
-<a href="../hiscores-api/">Hiscores API</a> can also be used without any of this, up to a
-lower limit for each address.</p>
+players, and a page that shows how much their software asks for. There are two
+APIs: the <a href="../hiscores-api/">Hiscores API</a>, which can also be used without any of
+this, up to a lower limit for each address, and <a href="../event-feed/">the event feed</a>,
+which cannot.</p>
 <h2 id="enabling-it">Enabling it<a class="headerlink" href="#enabling-it" title="Permanent link">&para;</a></h2>
 <p>It needs the account portal, and a host name of its own under the same domain:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">account</span><span class="p">:</span>
@@ -2834,6 +2866,8 @@ lower limit for each address.</p>
 </span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="nt">apis</span><span class="p">:</span>
 </span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">    </span><span class="nt">hiscores</span><span class="p">:</span>
 </span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://api.example.com</span><span class="w">                </span><span class="c1"># where software reaches the hiscores API</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">    </span><span class="nt">feed</span><span class="p">:</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://feed.example.com</span><span class="w">               </span><span class="c1"># and the event feed, if you run one</span>
 </span></code></pre></div>
 <p>If you also run <a href="../website/">the game's website</a>, name both in <code>origins</code>. A
 process that runs the account portal and the developer portal says in the log at
@@ -2935,7 +2969,7 @@ token is good for an hour. <code>/oidc/token</code> is there whether or not you 
 </tr>
 </tbody>
 </table>
-<p>You choose how an app gets access in production:</p>
+<p>You choose how an app gets access in production, for each API:</p>
 <table>
 <thead>
 <tr>
@@ -2955,17 +2989,29 @@ token is good for an hour. <code>/oidc/token</code> is there whether or not you 
 <td><code>600</code></td>
 <td>The limit an app starts with. Changing it leaves the apps that have access as they are.</td>
 </tr>
+<tr>
+<td><code>developer.apis.feed.approval</code></td>
+<td><code>review</code></td>
+<td>The same for the event feed.</td>
+</tr>
+<tr>
+<td><code>developer.apis.feed.per_minute</code></td>
+<td><code>60</code></td>
+<td>The same. A stream is one request, however long it lasts.</td>
+</tr>
 </tbody>
 </table>
 <p>The hiscores are public, so <code>automatic</code> gives nothing away; it only decides who
 can ask quickly. What bounds it is
 <a href="../hiscores-api/#limits"><code>hiscore.shared_app_rate</code></a>, a limit for all apps together
 that nobody has reviewed, because anybody can register several.</p>
+<p>The feed shows when somebody is playing, so there an administrator looks at each
+app first unless you say otherwise.</p>
 <p>A <strong>higher limit</strong> is always for an administrator to decide. The team asks for it
 on the app's page and says what for; the answer appears there. The portal mails
 nobody, so look at the administration page now and then.</p>
 <h2 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h2>
-<p>Each app has a page with its requests of the last 30 days, by day (UTC): how many
+<p>Each app has a page with its requests of the last 30 days, by day (UTC) and API: how many
 were answered, and how many were over the limit and turned away, in production and
 in test. It is about a minute behind. Usage is kept for 90 days.</p>
 <h2 id="administration">Administration<a class="headerlink" href="#administration" title="Permanent link">&para;</a></h2>
@@ -3030,8 +3076,8 @@ within an hour. A team with nobody left is deleted.</p>
 <h2 id="on-kubernetes">On Kubernetes<a class="headerlink" href="#on-kubernetes" title="Permanent link">&para;</a></h2>
 <p><code>goscape.developer.enabled=true</code> and <code>goscape.developer.publicUrl</code>, on a release
 that runs the account portal, and <code>goscape.developer.apis.hiscores.url</code> to offer
-the hiscores API. See the bullet in
-<a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
+the hiscores API; <code>goscape.developer.apis.feed.url</code> offers the event feed. See the
+bullet in <a href="../deployment/#4-kubernetes-with-the-helm-chart">Deployment scenarios</a>.</p>
 
 
 

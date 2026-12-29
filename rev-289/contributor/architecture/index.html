@@ -213,6 +213,8 @@
       
         
       
+        
+      
     
     
     
@@ -459,6 +461,8 @@
       
         
           
+        
+      
         
       
         
@@ -820,6 +824,33 @@
     
   
   Hiscores API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin/event-feed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The event feed
 
     
   </span>
@@ -2917,7 +2948,7 @@ terminal <code>Failed</code> state instead of <code>Terminated</code>. The key t
 </ul>
 <h2 id="module-system-and-the-registration-pattern">Module system and the registration pattern<a class="headerlink" href="#module-system-and-the-registration-pattern" title="Permanent link">&para;</a></h2>
 <p>The named modules (<code>ondemand</code>, <code>world</code>, <code>login</code>, <code>friends</code>, <code>account</code>, <code>hiscore</code>,
-<code>website</code>, <code>developer</code>, plus the invisible <code>common</code> and <code>database</code>) are wired by
+<code>feed</code>, <code>website</code>, <code>developer</code>, plus the invisible <code>common</code> and <code>database</code>) are wired by
 <code>pkg/dskit/modules.Manager</code>, which resolves
 the dependency graph and initialises modules in topological order. The wiring
 lives in <code>cmd/goscape/app/modules.go</code>:</p>

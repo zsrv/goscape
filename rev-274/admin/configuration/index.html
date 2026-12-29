@@ -215,6 +215,8 @@
       
         
       
+        
+      
     
     
     
@@ -461,6 +463,8 @@
       
         
           
+        
+      
         
       
         
@@ -960,6 +964,33 @@
     
   
   Hiscores API
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../event-feed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The event feed
 
     
   </span>
@@ -2923,7 +2954,7 @@ registered as value flags, so the <code>=true</code> is not optional. A bare
 </div>
 <h2 id="choosing-which-modules-run-target">Choosing which modules run: <code>target</code><a class="headerlink" href="#choosing-which-modules-run-target" title="Permanent link">&para;</a></h2>
 <p>The <code>target</code> key (or the <code>--target</code> flag) selects which modules the process runs:
-<code>ondemand</code>, <code>world</code>, <code>login</code>, <code>friends</code>, <code>account</code>, <code>hiscore</code>, <code>website</code>,
+<code>ondemand</code>, <code>world</code>, <code>login</code>, <code>friends</code>, <code>account</code>, <code>hiscore</code>, <code>feed</code>, <code>website</code>,
 <code>developer</code>, or <code>all</code> (the default). Selecting a target pulls in the modules it depends on automatically. The
 <a href="../#modules-and-the-target-flag">Administrator's Guide overview</a> explains
 each target and the dependency graph between modules.</p>
@@ -2931,14 +2962,14 @@ each target and the dependency graph between modules.</p>
 both its <code>enable</code> is set to <code>true</code> and it is included by the active <code>target</code>.</strong> The
 bundled preset sets <code>target: all</code> and enables <code>ondemand</code>, <code>world</code>, <code>login</code>,
 <code>friends</code> and <code>hiscore</code>, so the whole game server runs in one process. It leaves
-<code>account</code>, <code>website</code> and <code>developer</code> at their default <code>enable: false</code>, so the player
-portal, the game's website and the developer portal do not start even though <code>all</code>
-covers them — see
+<code>account</code>, <code>feed</code>, <code>website</code> and <code>developer</code> at their default <code>enable: false</code>, so the
+player portal, the event feed, the game's website and the developer portal do not start
+even though <code>all</code> covers them — see
 <a href="../#network-surfaces-and-ports">their listeners</a>. To split the server across hosts — for example, to run
 only the login service on its own machine — set <code>target: login</code> there and enable
 just that module; see <a href="../deployment/">Deployment scenarios</a>.</p>
 <h2 id="choosing-a-database-backend">Choosing a database backend<a class="headerlink" href="#choosing-a-database-backend" title="Permanent link">&para;</a></h2>
-<p>The <code>login</code>, <code>friends</code>, <code>account</code>, <code>hiscore</code>, <code>website</code> and <code>developer</code> modules share
+<p>The <code>login</code>, <code>friends</code>, <code>account</code>, <code>hiscore</code>, <code>feed</code>, <code>website</code> and <code>developer</code> modules share
 one <strong>central database</strong> — each is an independent client of it with its own connection pool. The
 <code>database:</code> section selects the backend with <code>database.backend</code>, which is one of:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="choosing-a-database-backend-sqlite-default" name="__tabbed_1" type="radio" /><input id="choosing-a-database-backend-postgres" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="choosing-a-database-backend-sqlite-default"><code>sqlite</code> (default)</label><label for="choosing-a-database-backend-postgres"><code>postgres</code></label></div>
