@@ -8,13 +8,15 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/dskit/server"
 )
 
 // Config is the hiscore module's configuration. The embedded
-// server.Config supplies the listener, timeouts, request logging and
-// source-IP extraction (log_source_ips_header / _regex), which is how
-// the real client IP is recovered from behind the gateway.
+// server.Config supplies the listener, timeouts and request logging. Its
+// source-IP settings (log_source_ips_*) are for the request log alone: they
+// believe whatever headers a caller sends. TrustedProxies is what decides
+// whose request it is.
 type Config struct {
 	Server server.Config `yaml:",inline"`
 	Enable bool          `yaml:"enable"`
@@ -48,6 +50,11 @@ type Config struct {
 	// developer portal has a limit of its own instead. 0 disables it.
 	BackstopRate int `yaml:"backstop_rate"`
 
+	// TrustedProxies names the reverse proxies whose X-Forwarded-For header
+	// is believed, as CIDRs, as account.trusted_proxies does. BackstopRate
+	// goes by the address found this way.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+
 	// SharedAppRate is how many requests a minute all registered software
 	// may make together, apart from the apps an administrator has set a
 	// limit for. It bounds what automatic approval can add up to. 0
@@ -72,13 +79,12 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.Server.HTTPServerWriteTimeout, "hiscore.http-write-timeout", 30*time.Second, "Write timeout for the hiscore HTTP server.")
 	f.DurationVar(&c.Server.HTTPServerIdleTimeout, "hiscore.http-idle-timeout", 120*time.Second, "Idle timeout for the hiscore HTTP server.")
 
-	// Source-IP extraction is how the real client IP is recovered from
-	// behind the gateway. Both blank selects dskit's built-in
-	// Forwarded / X-Real-IP / X-Forwarded-For chain, which is what Kong
-	// populates — deliberately unlike ondemand, which defaults to
-	// cf-connecting-ip for its Cloudflare-fronted deployment.
+	// For the request log only. Both blank selects dskit's built-in
+	// Forwarded / X-Real-IP / X-Forwarded-For chain — deliberately unlike
+	// ondemand, which defaults to cf-connecting-ip for its
+	// Cloudflare-fronted deployment.
 	f.BoolVar(&c.Server.LogSourceIPs, "hiscore.log-source-ips-enabled", true, "Log source IPs on hiscore API requests.")
-	f.StringVar(&c.Server.LogSourceIPsHeader, "hiscore.log-source-ips-header", "", "Header holding the source IP. Blank uses the built-in Forwarded/X-Real-IP/X-Forwarded-For chain.")
+	f.StringVar(&c.Server.LogSourceIPsHeader, "hiscore.log-source-ips-header", "", "Header holding the source IP for the request log. Blank uses the built-in Forwarded/X-Real-IP/X-Forwarded-For chain.")
 	f.StringVar(&c.Server.LogSourceIPsRegex, "hiscore.log-source-ips-regex", "", "Regex for extracting the source IP from the configured header. Must be set together with the header.")
 	f.BoolVar(&c.Server.LogSourceIPsFull, "hiscore.log-source-ips-full", false, "Log all source IPs instead of the first match.")
 
@@ -119,6 +125,9 @@ func (c *Config) Validate() error {
 	}
 	if c.SharedAppRate < 0 {
 		return fmt.Errorf("hiscore: shared_app_rate must not be negative, got %d", c.SharedAppRate)
+	}
+	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
+		return fmt.Errorf("hiscore: %w", err)
 	}
 	return nil
 }

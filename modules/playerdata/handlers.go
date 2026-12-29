@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
-	"github.com/zsrv/goscape/pkg/dskit/middleware"
+	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/experience"
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -75,7 +75,7 @@ type api struct {
 	env       apiaccess.Environment
 	src       source
 	cfg       Config
-	sourceIPs *middleware.SourceIPExtractor
+	proxies   []netip.Prefix     // cfg.TrustedProxies
 	strangers *ratelimit.Limiter // addresses, by the new tokens they send
 	gate      *apiaccess.Gate
 	metrics   *apiaccess.Metrics
@@ -86,15 +86,15 @@ type api struct {
 // newAPIs makes both environments. The gate and the limits are the same for
 // both; the gate tells them apart.
 func newAPIs(cfg Config, db *gamedb.DB, gate *apiaccess.Gate, now func() time.Time, log *slog.Logger) ([]*api, error) {
-	sourceIPs, err := middleware.NewSourceIPs(cfg.Server.LogSourceIPsHeader, cfg.Server.LogSourceIPsRegex, cfg.Server.LogSourceIPsFull)
+	proxies, err := clientip.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
-		return nil, fmt.Errorf("source IP extractor: %w", err)
+		return nil, err
 	}
 	m, err := apiaccess.NewMetrics(cfg.Meter, "playerdata")
 	if err != nil {
 		return nil, fmt.Errorf("metrics: %w", err)
 	}
-	live := &api{env: apiaccess.Production, src: database{db}, cfg: cfg, sourceIPs: sourceIPs, strangers: ratelimit.New(), gate: gate, metrics: m, now: now, log: log}
+	live := &api{env: apiaccess.Production, src: database{db}, cfg: cfg, proxies: proxies, strangers: ratelimit.New(), gate: gate, metrics: m, now: now, log: log}
 	test := *live
 	test.env, test.src = apiaccess.Test, madeUp{cfg.Profile}
 	return []*api{live, &test}, nil
@@ -116,18 +116,9 @@ func (a *api) register(mux *http.ServeMux) {
 	})
 }
 
-// clientIP prefers the header that the config names, which is how the address
-// is found behind a gateway, and falls back to the socket's peer.
-func (a *api) clientIP(r *http.Request) string {
-	if ip := a.sourceIPs.Get(r); ip != "" {
-		return ip
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+// clientIP is the address a request came from, which the limit on tokens that
+// are not known goes by.
+func (a *api) clientIP(r *http.Request) string { return clientip.From(r, a.proxies) }
 
 // guard lets a request with a player's token through to h, or answers it.
 // Every reply says when this version of the API ends, once that is decided.

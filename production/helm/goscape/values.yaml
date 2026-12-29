@@ -341,6 +341,14 @@ goscape:
         url: ""
         # -- Requests a minute an app may make, for all its players together
         perMinute: 120
+  # The hiscores API runs wherever the login service does; these are its
+  # settings for what stands in front of it.
+  hiscore:
+    # -- Reverse proxies in front of it, as CIDRs (sets hiscore.trusted_proxies):
+    # the ingress controller's pods, or Kong's. With this empty all callers
+    # behind an Ingress share the 120 requests a minute that one address has
+    # (hiscore.backstop_rate); see account.trustedProxies.
+    trustedProxies: []
   feed:
     # -- Run the public event feed: which player has reached a new level, as a
     # list and as a live stream, for software registered in the developer
@@ -351,12 +359,19 @@ goscape:
     # The pod then makes requests to other people's servers: HTTPS, to port 443
     # or one from 1024 on. It needs a way to the internet, and not by a proxy.
     webhooks: false
+    # -- Reverse proxies in front of it, as CIDRs (sets feed.trusted_proxies);
+    # see account.trustedProxies. It matters for the limit on unknown tokens.
+    trustedProxies: []
   playerdata:
     # -- Run the player data API: the history of a player's experience, for
     # software that this player lets see it. While it runs, what players gain is
     # kept for a year, hour by hour. Requires goscape.developer.enabled; offer it
     # there with goscape.developer.apis.playerdata.url.
     enabled: false
+    # -- Reverse proxies in front of it, as CIDRs (sets
+    # playerdata.trusted_proxies); see account.trustedProxies. It matters for
+    # the limit on tokens that have not been seen before.
+    trustedProxies: []
 
 # Workload knobs for SingleBinary mode
 singleBinary:
@@ -563,7 +578,8 @@ networkPolicy:
 # Arbitrary extra manifests rendered verbatim (list of objects or template strings)
 extraManifests: []
 
-# Kong gateway configuration for the hiscores API.
+# Kong gateway configuration for the hiscores API. With this, set
+# goscape.hiscore.trustedProxies to the network of Kong's pods.
 #
 # This renders Kong Ingress Controller CONFIGURATION only (Ingress,
 # KongPlugin, KongConsumer). It does NOT install Kong. Kong is a
