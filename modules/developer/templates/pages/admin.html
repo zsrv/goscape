@@ -30,6 +30,14 @@
 {{else}}<p class="muted">There are none.</p>{{end}}
 </section>
 
+{{if .Data.APIs}}<section>
+<h2>APIs</h2>
+<div class="scroll"><table class="limits">
+  <tr><th>API</th><th>Version</th><th>State</th></tr>
+  {{range .Data.APIs}}<tr><td><a href="/admin/apis/{{.ID}}">{{.Name}}</a></td><td>{{.Version.Major}}</td><td>{{template "state" .}}</td></tr>{{end}}
+</table></div>
+</section>{{end}}
+
 <section>
 <h2>Apps</h2>
 <form class="line" method="get" action="/admin">

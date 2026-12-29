@@ -2,6 +2,7 @@ package developer
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -12,15 +13,6 @@ import (
 
 // The APIs, what apps may do there and how much they do, and the
 // administrators' side of it.
-
-// apiNamed is the API the address or a form names.
-func (s *site) apiNamed(id string) (api, error) {
-	i := slices.IndexFunc(s.apis, func(a api) bool { return a.ID == id })
-	if i < 0 {
-		return api{}, errNoPage
-	}
-	return s.apis[i], nil
-}
 
 // apiName is the name of the API that a permission is for; the permission,
 // when the portal does not offer that API any more.
@@ -40,21 +32,30 @@ func (s *site) usage(ctx context.Context, a app) ([]dayUsage, error) {
 }
 
 func (s *site) handleAPIs(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "apis.html", nil)
-}
-
-type apiData struct {
-	api
-	Sends bool // whether its webhooks can be had here
-}
-
-func (s *site) handleAPI(w http.ResponseWriter, r *http.Request) {
-	a, err := s.apiNamed(r.PathValue("api"))
+	all, err := s.offers(r.Context())
 	if err != nil {
 		s.problem(w, r, err)
 		return
 	}
-	d := apiData{api: a}
+	s.render(w, r, http.StatusOK, "apis.html", all)
+}
+
+type apiData struct {
+	offered
+	Sends bool // whether its webhooks can be had here
+}
+
+func (s *site) handleAPI(w http.ResponseWriter, r *http.Request) {
+	a, err := s.offerNamed(r.Context(), r.PathValue("api"))
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	d := apiData{offered: a}
+	if a.Retired() {
+		s.render(w, r, http.StatusOK, "api_retired.html", d)
+		return
+	}
 	if len(a.Doc.Webhooks) > 0 {
 		if d.Sends, err = s.sends(r.Context()); err != nil {
 			s.problem(w, r, err)
@@ -66,7 +67,10 @@ func (s *site) handleAPI(w http.ResponseWriter, r *http.Request) {
 
 // handleDocument serves an API's own description, for programs.
 func (s *site) handleDocument(w http.ResponseWriter, r *http.Request) {
-	a, err := s.apiNamed(r.PathValue("api"))
+	a, err := s.offerNamed(r.Context(), r.PathValue("api"))
+	if err == nil && a.Retired() {
+		err = &refusal{http.StatusGone, fmt.Sprintf("Version %d of this API is retired. %s", a.Version.Major, a.Ending.Instead)}
+	}
 	if err != nil {
 		s.problem(w, r, err)
 		return
@@ -74,7 +78,7 @@ func (s *site) handleDocument(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "application/yaml; charset=utf-8")
 	h.Set("Cache-Control", "public, max-age=300")
-	if _, err := w.Write(a.Raw); err != nil {
+	if _, err := w.Write(a.Ending.Document(a.Raw)); err != nil {
 		s.log.Debug("write", slog.String("page", "openapi.yaml"), slog.Any("err", err))
 	}
 }
@@ -93,8 +97,15 @@ func (s *site) accessOf(ctx context.Context, a app) ([]access, error) {
 	if err != nil {
 		return nil, err
 	}
+	all, err := s.offers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []access
-	for _, x := range s.apis {
+	for _, x := range all {
+		if x.Retired() {
+			continue
+		}
 		one := access{API: x, Players: agreed[x.Permission]}
 		if g, ok := grants[x.Permission]; ok {
 			one.Has = &g
@@ -114,14 +125,14 @@ func (s *site) handleAsk(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, err)
 		return
 	}
-	to, err := s.apiNamed(r.PostForm.Get("api"))
+	to, err := s.offerNamed(r.Context(), r.PostForm.Get("api"))
 	if err != nil {
 		s.problem(w, r, err)
 		return
 	}
 	form, given := readAccessForm(r.PostForm), false
 	if form.Problem == "" {
-		given, err = s.store.ask(r.Context(), who(r).AccountID, id, to, form)
+		given, err = s.store.ask(r.Context(), who(r).AccountID, id, to.api, form)
 		if ref := asRefusal(err); ref != nil && ref.status == http.StatusUnprocessableEntity {
 			form.Problem = ref.text
 		}
@@ -189,6 +200,7 @@ type openRequest struct {
 
 type adminData struct {
 	Open  []openRequest
+	APIs  []offered
 	Apps  []listedApp
 	Query string
 	Most  int // how many apps are listed at most
@@ -211,6 +223,10 @@ func (s *site) adminPage(w http.ResponseWriter, r *http.Request, status int, edi
 			edit(&o)
 		}
 		d.Open = append(d.Open, o)
+	}
+	if d.APIs, err = s.offers(r.Context()); err != nil {
+		s.problem(w, r, err)
+		return
 	}
 	if d.Apps, err = s.store.findApps(r.Context(), d.Query); err != nil {
 		s.problem(w, r, err)
