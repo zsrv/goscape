@@ -181,6 +181,8 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	exec(`INSERT INTO developer_grant (app_id, permission, per_minute, granted_at) SELECT id, 'p', 1, created_at FROM developer_app`)
 	exec(`INSERT INTO developer_token (token_hash, secret_id, scope, expires_at) SELECT public_id, id, 'p', created_at FROM developer_secret`)
 	exec(`INSERT INTO developer_usage (client_id, permission, day, requests, refused) SELECT client_id, 'p', '2026-12-28', 1, 1 FROM developer_client`)
+	exec(`INSERT INTO developer_webhook (public_id, client_id, url, types, secret, state, off_why, due_at, created_at)
+		SELECT client_id, client_id, 'https://a.test/', '', 'x', 'off', 'new', ?, ? FROM developer_client`, now, now)
 	// What they let an app of the shared team see, and somebody else did.
 	exec(`INSERT INTO developer_redirect (public_id, client_id, uri, created_at) SELECT client_id, client_id, 'https://a.test/', ? FROM developer_client`, now)
 	for _, who := range []int64{id, other} {
@@ -274,7 +276,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 	// The team with others in it keeps its software; the one of their own
 	// is gone with everything in it.
 	for _, table := range []string{"developer_team", "developer_member", "developer_app", "developer_client", "developer_secret",
-		"developer_request", "developer_grant", "developer_usage", "developer_redirect", "player_consent", "player_consent_code", "player_consent_token"} {
+		"developer_request", "developer_grant", "developer_usage", "developer_redirect", "developer_webhook", "player_consent", "player_consent_code", "player_consent_token"} {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d rows, want the one of the team that stays (%v)", table, n, err)
