@@ -141,7 +141,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		GameLogins:        p.gameLogins(r.Context(), acct.ID),
 		DeletionDue:       p.deletionDue(r.Context(), acct.ID),
 		DisplayName:       name,
-		CanRename:         p.cfg.Rename.Every > 0,
+		CanRename:         p.cfg.Rename.ByOwner,
 		StaffHeld:         p.staffWithoutTwoFactor(r.Context(), acct.ID),
 	})
 }
