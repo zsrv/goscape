@@ -85,17 +85,16 @@ make pack   # packs CACHE_SRC_DIR (data/src) → CACHE_OUT_DIR (data/pack)
 The packer reads source content from `data/src` by default (`CACHE_SRC_DIR`),
 stages intermediate output under `data/raw` (`CACHE_RAW_DIR`), and writes the
 finished cache to `data/pack` (`CACHE_OUT_DIR`). goscape does **not** vendor the
-Content tree, so before your first `make pack` you must point `data/src` at a
-checkout of the Content repo pinned for your revision — the simplest way is a
-symlink:
+Content tree; `make content` fetches the commit that your revision is made for
+(`content.lock`) into `data/src`. If you have a checkout of the Content repo already, a
+symlink to it does as well:
 
 ```bash
-# from the repo root; use the Content checkout pinned for your revision
+# from the repo root; the checkout has to be at the commit in content.lock
 [ -e data/src ] || ln -s /path/to/Content data/src
 ```
 
-The exact Content commit each revision is pinned to is on the
-[References & pins](references-pins.md) page. `data/pack/` is what the OnDemand
+The same commits are on the [References & pins](references-pins.md) page. `data/pack/` is what the OnDemand
 module serves to clients and what the world module reads maps from, so the same
 `make pack` output feeds both a running server and the cache-dependent tests.
 

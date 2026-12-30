@@ -59,7 +59,7 @@ there is, and it travels unencrypted.
 
 ### Kubernetes
 
-The Helm chart binds every module to `0.0.0.0` inside the pod, which is normal —
+The [Helm chart](https://github.com/goscape/helm-charts) binds every module to `0.0.0.0` inside the pod, which is normal —
 the pod boundary is the isolation. But `networkPolicy.enabled` defaults to
 `false`, so on a cluster with no default-deny policy, any pod can reach the
 login/friends gRPC ports. Set `networkPolicy.enabled=true` in `Management` mode,

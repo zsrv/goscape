@@ -6,13 +6,18 @@ compatible with the Lost City Java client.
 
 This repository hosts **one Go port per game revision, one branch per
 revision**. `main` carries no engine code — only the cross-revision
-documentation below and the tooling for the documentation site.
+documentation below, the tooling for the documentation site, and a Docker Compose
+setup to try goscape with.
 
 Because `main` holds no Go code, the module resolves per revision rather than
 from the default branch — `go install github.com/zsrv/goscape/cmd/goscape@rev-291`
 (or any other `rev-N`), not `@latest`.
 The module path still names the account this repository was in before it moved to
 the `goscape` organization; GitHub sends Go on to where it is now.
+
+To try all of it on your own machine, with nothing but Docker, go to
+[`compose`](compose/README.md). For Kubernetes there is a
+[Helm chart](https://github.com/goscape/helm-charts).
 
 How to contribute, including which branch to target and the porting rules that
 govern engine changes: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security policy,
@@ -53,6 +58,8 @@ branch and apply the upstream delta — see the "Future revisions" recipe in
 - [`PORTING-LESSONS.md`](PORTING-LESSONS.md) — durable TS→Go porting
   knowledge that applies across revisions. Read it before starting a new
   revision.
+- [`compose/`](compose/README.md) — the whole of goscape with Docker Compose, for
+  any revision, to try it out.
 
 Revision-specific docs (architecture, build/run, the deviation tracker) live
 on each revision branch: see `README.md`, `CLAUDE.md`, `PORTING.md`, and

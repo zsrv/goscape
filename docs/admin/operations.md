@@ -452,9 +452,11 @@ over HTTP, and the world server reads map data from `world.cache_path` (default
 
 ### Packing the cache
 
-Pack the cache with `make pack`, which drives the `goscape-cli pack` subcommand:
+`make content` fetches the game's files for the revision, and `make pack` packs them, by
+the `goscape-cli pack` subcommand:
 
 ```bash
+make content    # once
 make pack
 ```
 

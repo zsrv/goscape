@@ -4,10 +4,6 @@ from pathlib import Path
 
 from .render import GENERATED
 
-HELM_VALUES = ["single-binary-values.yaml", "management-values.yaml",
-               "world-values.yaml"]
-
-
 def git_show(repo: Path, ref: str, path: str) -> str | None:
     r = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{path}"],
                        capture_output=True, text=True)
@@ -34,16 +30,3 @@ def write_snapshots(repo: Path, branch: str, overlay_docs: Path) -> None:
         f"Every option at its default, as shipped on `{branch}`.\n\n"
         f"```yaml\n{ref_yaml}```\n"
     )
-
-    lines = [GENERATED, "", "# Helm values examples", "",
-             f"Example values files from `{branch}:production/helm/goscape/`.", ""]
-    for name in HELM_VALUES:
-        text = git_show(repo, branch, f"production/helm/goscape/{name}")
-        lines.append(f"## {name}")
-        lines.append("")
-        if text is None:
-            lines.append(f"_Not present on `{branch}`._")
-        else:
-            lines.append(f"```yaml\n{text}```")
-        lines.append("")
-    (overlay_docs / "admin" / "helm-values.md").write_text("\n".join(lines))

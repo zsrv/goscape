@@ -7,6 +7,26 @@ what the server is and how its parts fit together, start with the
 [Deployment scenarios](deployment.md), and for how configuration itself works see
 [Configuration](configuration.md).
 
+## The short way: Docker
+
+With Docker you need nothing else, not even the game's files. This starts all of
+goscape at once: the game and a client for it in the browser, the account portal, the
+website, the developer portal, the APIs, a database, and a mailbox that every mail
+ends up in.
+
+```bash
+git clone https://github.com/goscape/goscape.git
+cd goscape/compose
+docker compose up -d
+```
+
+Then open <http://localhost:8084>. It is for trying things out on your own machine, and
+its [README](https://github.com/goscape/goscape/blob/main/compose/README.md) says how to
+play, how to pick a game revision (`REVISION` in the file `.env`), and how to run code of
+your own in it.
+
+The rest of this page is about running the server without Docker, from its source.
+
 ## Before you start
 
 You need three things:
@@ -16,8 +36,8 @@ You need three things:
   older toolchain refuses to build the module.
 - **A packed game cache.** The `ondemand` module serves the game cache to
   connecting clients, and the `world` module reads map data from it. Both read
-  it from `./data/pack` by default. Produce it with the cache-packing tooling
-  (`make pack`) before players connect — the [Operations runbook](operations.md)
+  it from `./data/pack` by default. `make content pack` fetches the game's files for
+  the revision and packs them — the [Operations runbook](operations.md)
   covers packing in detail.
 - **(Optional) `grpcurl`.** The login smoke-test script below uses it to trigger
   a single login without a game client.
