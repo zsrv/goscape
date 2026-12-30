@@ -457,10 +457,14 @@ field is ignored.
 
 `goscape.shutdownDelay` (default `0s`) makes the process keep serving for that
 long after SIGTERM while both readiness surfaces already report not-ready, so
-the pod leaves its Service endpoints before it stops accepting. Keep it
-comfortably below the pod's `terminationGracePeriodSeconds`; this chart does not
-set that field, so the Kubernetes default of 30s applies unless you add one via
-`extraManifests` or a patch.
+the pod leaves its Service endpoints before it stops accepting.
+
+A world that stops hands its players' saves to the login service, and waits for
+that service when it is away: `goscape.shutdownSaveTimeout` (default `1m`) at
+most. A `helm upgrade` that restarts both needs this. What has not arrived by then
+is lost, and the players go back to their last autosave. Kubernetes kills a pod
+that takes longer to stop than `goscape.terminationGracePeriodSeconds` (default
+`90`), so keep that above `shutdownDelay` and `shutdownSaveTimeout` together.
 
 `--config.expand-env=true` is always on, so `${VAR}` references inside
 `goscape.extraConfig` resolve from the container's environment — set the var

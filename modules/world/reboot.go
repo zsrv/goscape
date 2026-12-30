@@ -128,7 +128,10 @@ func (s *Server) processShutdown() {
 		}
 	}
 
-	// (c) Graceful exit when zero players remain. TS calls
+	// (c) Graceful exit when zero players remain and the login service has
+	// all their saves (TS World.ts:1227-1231, `online === 0 &&
+	// this.logoutRequests.size === 0`): a world that is told to reboot while
+	// the login service is away waits for it. TS calls
 	// process.exit(0); goscape signals via shutdownGraceful + closes
 	// gracefulExit. The tick loop returns; Server.Run() selects on
 	// gracefulExit and returns nil; world.go runFn checks
@@ -136,7 +139,8 @@ func (s *Server) processShutdown() {
 	//
 	// We deliberately do NOT close(s.quit) — the dskit stoppingFn later
 	// calls Server.Shutdown() which closes s.quit; double-close would panic.
-	if s.getTotalPlayers() == 0 {
+	online, unsaved := s.getTotalPlayers(), s.pendingLogouts()
+	if online == 0 && unsaved == 0 {
 		s.shutdownGraceful = true
 		close(s.gracefulExit)
 	}
@@ -147,7 +151,13 @@ func (s *Server) processShutdown() {
 	// Mirrors TS World.processShutdown (World.ts:1222-1225). The 1024-
 	// tick force-removal deadline is reached in seconds rather than the
 	// ~10 minutes a normal 600ms cadence would take.
+	//
+	// Not while only saves are left: nothing in the world makes them arrive
+	// sooner, and TS spins here for as long as the login server is away.
 	if duration > 2 {
 		s.tickRate = 0
+		if online == 0 && unsaved > 0 {
+			s.tickRate = defaultTickRate
+		}
 	}
 }

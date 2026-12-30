@@ -203,23 +203,6 @@ func TestWorldStateOps_ClearLogins_IsTaggedNoop(t *testing.T) {
 	}
 }
 
-// TestWorldStateOps_ClearLogouts_IsTaggedNoop pins that
-// ClearLogouts() runs without panic and emits a single Info log line
-// referencing the no-op. NAI-S5B-D-CLEARLOGOUTS-NO-GOSCAPE-QUEUE.
-func TestWorldStateOps_ClearLogouts_IsTaggedNoop(t *testing.T) {
-	s := newTestServer(t)
-	buf := &syncBuffer{}
-	s.log = slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-
-	var ops WorldStateOps = s
-	ops.ClearLogouts()
-	s.drainRelayActions()
-
-	if !strings.Contains(buf.String(), "RELAY_CLEARLOGOUTS") {
-		t.Fatalf("expected ClearLogouts Info log; got: %s", buf.String())
-	}
-}
-
 // TestWorldStateOps_BroadcastMessage_FansOutToPlayers pins that
 // BroadcastMessage(m) enqueues a closure that calls BroadcastMes(m).
 // Verified by counting bytes written to the player's bufw — every

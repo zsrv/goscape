@@ -3,6 +3,7 @@ package world
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -194,15 +195,11 @@ type FriendsAdminBridge interface {
 //
 // NAI-S5A-D-DISPATCHER-NO-ACTION — RETIRED 2026-05-20 (slice 5b):
 // all 9 wired opcodes (MUTE, KICK, SHUTDOWN, BROADCAST, TRACK, RELOAD,
-// CLEARLOGINS, CLEARLOGOUTS-tagged-noop, QUEUESCRIPT) apply real
+// CLEARLOGINS, CLEARLOGOUTS, QUEUESCRIPT) apply real
 // effects. QUEUESCRIPT was wired in the runtime-fixups-cluster slice.
 //
-// Slice 5b opens these new tags:
-//
-// NAI-S5B-D-CLEARLOGOUTS-NO-GOSCAPE-QUEUE — permanent (architectural
-//
-//	divergence from TS; goscape has no logout-request queue). See
-//	(*Server).ClearLogouts in world_state_ops.go.
+// NAI-S5B-D-CLEARLOGOUTS-NO-GOSCAPE-QUEUE — RETIRED 2026-12-29: goscape has
+// World.logoutRequests too, and clears it.
 type WorldEventsDispatcher interface {
 	OnMute(username37 uint64, mutedUntilMs int64)
 	OnKick(username37 uint64)
@@ -239,9 +236,6 @@ type WorldStateOps interface {
 	SetPlayerInputTracking(username37 uint64, state int32)
 	RelayReload()
 	ClearLogins()
-	// ClearLogouts is a tagged no-op: goscape has no logout-request
-	// queue analogous to TS's World.logoutRequests. See
-	// NAI-S5B-D-CLEARLOGOUTS-NO-GOSCAPE-QUEUE (slice 5b spec §6.4).
 	ClearLogouts()
 	QueueScript(scriptName string, username37 uint64)
 }
@@ -330,56 +324,60 @@ const bridgeCallTimeout = 5 * time.Second
 
 // loginGRPCBridgeMod is the production LoginBridgeMod impl. Translates
 // moderation actions into gRPC RPCs against the login server. Calls are
-// fired in a goroutine so packet handlers and the tick loop never block
-// on network I/O — mirrors the goroutine fan-out used by autosave
-// (server.go:1018) and force-logout (server.go:982). Callers must
-// compute the absolute deadline (time.Now().Add(d)) before invocation;
-// the bridge does not coerce zero times.
+// made from a goroutine so packet handlers and the tick loop never block
+// on network I/O. Callers must compute the absolute deadline
+// (time.Now().Add(d)) before invocation; the bridge does not coerce zero
+// times.
 //
-// Each call is wrapped in context.WithTimeout(parentCtx, bridgeCallTimeout)
-// so a hung login service cannot pile up goroutines indefinitely. parentCtx
-// is derived from Server.bridgesCtx (canceled by Shutdown). Arc 18 R3.
+// Each is sent until the login service has accepted it, and in the order in
+// which they were given: a mute that is lifted again must not come out as a
+// mute because the first attempt at the one failed and at the other did not.
 type loginGRPCBridgeMod struct {
-	client    LoginClient
-	parentCtx context.Context
-	log       *slog.Logger
+	client LoginClient
+	// ctx is Server.bridgesCtx, and deliver Server.untilAccepted.
+	ctx     context.Context
+	deliver func(ctx context.Context, what, username string, call func(context.Context) error)
+	// wg is Server.saveWg, which Shutdown waits for.
+	wg *sync.WaitGroup
+
+	mu sync.Mutex
+	// last is closed once the login service has the action given last.
+	last chan struct{}
 }
 
 func (b *loginGRPCBridgeMod) NotifyPlayerBan(staff, username string, until time.Time) {
-	go func() {
-		ctx, cancel := context.WithTimeout(b.parentCtx, bridgeCallTimeout)
-		defer cancel()
-		b.client.PlayerBan(ctx, &loginpb.PlayerBanRequest{
-			Staff:    staff,
-			Username: username,
-			Until:    timestamppb.New(until),
-		})
-	}()
+	req := &loginpb.PlayerBanRequest{Staff: staff, Username: username, Until: timestamppb.New(until)}
+	b.enqueue("ban", username, func(ctx context.Context) error { return b.client.PlayerBan(ctx, req) })
 }
 
 func (b *loginGRPCBridgeMod) NotifyPlayerMute(staff, username string, until time.Time) {
-	go func() {
-		ctx, cancel := context.WithTimeout(b.parentCtx, bridgeCallTimeout)
-		defer cancel()
-		b.client.PlayerMute(ctx, &loginpb.PlayerMuteRequest{
-			Staff:    staff,
-			Username: username,
-			Until:    timestamppb.New(until),
-		})
-	}()
+	req := &loginpb.PlayerMuteRequest{Staff: staff, Username: username, Until: timestamppb.New(until)}
+	b.enqueue("mute", username, func(ctx context.Context) error { return b.client.PlayerMute(ctx, req) })
+}
+
+// enqueue delivers call after everything that was enqueued before it.
+func (b *loginGRPCBridgeMod) enqueue(what, username string, call func(context.Context) error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	before, done := b.last, make(chan struct{})
+	b.last = done
+	b.wg.Go(func() {
+		defer close(done)
+		if before != nil {
+			<-before
+		}
+		b.deliver(b.ctx, what, username, call)
+	})
 }
 
 var _ LoginBridgeMod = (*loginGRPCBridgeMod)(nil)
 
-// defaultLoginBridgeMod returns the production LoginBridgeMod for the
-// given LoginClient: a goroutine-fanout gRPC adapter when client != nil,
-// otherwise noopBridges{}. Called from NewServer; broken out for
-// testability without spinning up the full Server. parentCtx is the
-// Server.bridgesCtx (Arc 18 R3); canceled by Shutdown to abort in-flight
-// calls early.
-func defaultLoginBridgeMod(client LoginClient, parentCtx context.Context, log *slog.Logger) LoginBridgeMod {
-	if client != nil {
-		return &loginGRPCBridgeMod{client: client, parentCtx: parentCtx, log: log}
+// defaultLoginBridgeMod returns the production LoginBridgeMod for s: the gRPC
+// adapter when it has a login client, otherwise noopBridges{}. Called from
+// NewServer; broken out for testability without spinning up the full Server.
+func defaultLoginBridgeMod(s *Server) LoginBridgeMod {
+	if s.loginClient != nil {
+		return &loginGRPCBridgeMod{client: s.loginClient, ctx: s.bridgesCtx, deliver: s.untilAccepted, wg: &s.saveWg}
 	}
 	return noopBridges{}
 }

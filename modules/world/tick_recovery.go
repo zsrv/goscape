@@ -10,7 +10,7 @@ import (
 // crashSaveAll is the tick loop's last act before an unrecovered panic
 // kills the process: log the panic with its stack, fire a per-player
 // best-effort PlayerAutosave for every online player, and wait (bounded
-// by playerSaveFlushTimeout) for the RPCs to flush. The caller re-panics
+// by crashSaveFlushTimeout) for the RPCs to flush. The caller re-panics
 // afterwards so crash semantics for supervisors are unchanged.
 //
 // DEVIATION SEC1-D2: TS World.cycle's catch logs and process.exit(1)s
@@ -26,7 +26,7 @@ func (s *Server) crashSaveAll(r any) {
 		"err", r,
 		"stack", string(debug.Stack()))
 	s.crashSavePlayers(func(p *Player) []byte { return p.Save(s.invTypes, s.varpTypes) })
-	s.waitForSaveFlush()
+	s.waitForSaveFlush(crashSaveFlushTimeout)
 }
 
 // recoverPlayer recovers from panics during a per-player tick step.
