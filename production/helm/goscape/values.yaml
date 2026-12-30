@@ -78,11 +78,18 @@ goscape:
   logFormat: json
   # -- How long the process keeps serving after SIGTERM while reporting
   # not-ready on /readyz and over grpc.health.v1, so the pod leaves its Service
-  # endpoints before it stops accepting (sets shutdown_delay). Keep it well
-  # below the pod's terminationGracePeriodSeconds — this chart does not change
-  # that field, so the Kubernetes default of 30s applies unless you set one.
-  # "0s" (the default) stops immediately, as before.
+  # endpoints before it stops accepting (sets shutdown_delay).
+  # "0s" (the default) stops immediately.
   shutdownDelay: 0s
+  # -- How long a world that is stopping waits for the login service to accept
+  # its players' saves (sets world.shutdown_save_timeout). It takes that long
+  # only while the login service is away, as when one `helm upgrade` restarts
+  # both.
+  shutdownSaveTimeout: 1m
+  # -- How long Kubernetes lets a pod stop before it kills it. More than
+  # shutdownDelay and shutdownSaveTimeout together, or players lose what they
+  # did since their last autosave.
+  terminationGracePeriodSeconds: 90
   # -- Path to the baked-in packed cache (must match the image)
   cachePath: /usr/share/goscape/pack
   # -- Data dir for stateful modes (central sqlite DB + player saves)

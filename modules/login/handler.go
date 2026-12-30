@@ -37,6 +37,9 @@ type handler struct {
 	// so duplicate attempts (racing login) can be rejected cleanly.
 	// Key: username (string), value: struct{}.
 	loginRequests sync.Map
+
+	// saving lets one save of a character be handled at a time.
+	saving saveLocks
 }
 
 // extractIP strips the port from a "host:port" remote address.
@@ -461,27 +464,47 @@ func (h *handler) persistSave(profile, username string, save []byte) (bool, erro
 	if problem == "" {
 		return true, writeSave(h.cfg.SavePath, profile, username+".sav", save)
 	}
+	return false, h.rejectSave(profile, username, save, problem)
+}
 
+// rejectSave keeps a save that is not to be the character's as
+// <username>.sav.rejected, and says why in the log.
+func (h *handler) rejectSave(profile, username string, save []byte, problem string) error {
 	file := username + ".sav.rejected"
 	if err := writeSave(h.cfg.SavePath, profile, file, save); err != nil {
-		return false, fmt.Errorf("keep the rejected save: %w", err)
+		return fmt.Errorf("keep the rejected save: %w", err)
 	}
 	h.log.Error("rejected a save and kept a copy of it",
 		slog.String("problem", problem), slog.String("profile", profile),
 		slog.String("username", username), slog.String("copy", filepath.Join(h.cfg.SavePath, profile, file)))
-	return false, nil
+	return nil
 }
 
 // PlayerLogout writes the final save blob to disk and marks the account as logged out.
+//
+// A world sends it again until it is told that it arrived, so the same logout
+// can come twice: when the first answer was lost, or came too late for the
+// world to hear it. By then the player may be in another world. What that
+// world holds is theirs now, so such a logout changes nothing: not the save,
+// and above all not that they are logged in, which is what keeps the same
+// character from being in two worlds.
 func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutRequest) (*loginpb.PlayerLogoutResponse, error) {
-	saved, err := h.persistSave(req.Profile, req.Username, req.Save)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "write save: %v", err)
-	}
+	defer h.saving.lock(req.Profile, req.Username)()
 
 	account, err := accountByUsername(ctx, h.db, req.Username, req.Profile)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "accountByUsername: %v", err)
+	}
+	if account != nil && account.LoggedIn == 1 && account.NodeID != int(req.NodeId) {
+		if err := h.rejectSave(req.Profile, req.Username, req.Save, "the character is in another world by now"); err != nil {
+			return nil, status.Errorf(codes.Internal, "write save: %v", err)
+		}
+		return &loginpb.PlayerLogoutResponse{Success: true}, nil
+	}
+
+	saved, err := h.persistSave(req.Profile, req.Username, req.Save)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "write save: %v", err)
 	}
 	if account == nil {
 		return nil, status.Errorf(codes.NotFound, "account %q not found", req.Username)
@@ -511,6 +534,7 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 
 // PlayerAutosave writes the save blob to disk (best-effort; failures log and return success).
 func (h *handler) PlayerAutosave(_ context.Context, req *loginpb.PlayerAutosaveRequest) (*emptypb.Empty, error) {
+	defer h.saving.lock(req.Profile, req.Username)()
 	if _, err := h.persistSave(req.Profile, req.Username, req.Save); err != nil {
 		h.log.Warn("autosave write failed",
 			slog.String("profile", req.Profile),

@@ -203,6 +203,13 @@ A portal table whose rows run out belongs in `DeleteExpired` (`modules/account/h
 
 Deleting an account (`modules/account/deletion.go`, `Store.DeleteAccount`) removes the `portal_account` row, so a new portal table must reference it `ON DELETE CASCADE`; `TestAccountDeletion_Flow` reads the whole database afterwards and fails on anything personal that is left, so give its account a row in the new table. What stays, by decision (2026-12-27): the characters' game `account` rows (names reserved, bans on record, `deleted_at` set), a hash of each linked identity, and the audit log's rows without details. Saves belong to `modules/login`, which goes by `deleted_at` (`deleted.go`); the account module never touches a save file. The same sweep announces each deleted character on the auth topic (`AuthEnvelope.account_deleted`), again daily for 30 days, so that whoever keeps the event records can erase theirs; a consumer has to bear the repetition.
 
+What the world tells the login service and holds nowhere else — the save of a player who has left, a ban,
+a mute — goes through `Server.untilAccepted` (`modules/world/login_delivery.go`), which tries until the
+login service has it, on a goroutine that `saveWg` tracks, so that a stopping world waits for it
+(`world.shutdown_save_timeout`). So a logout can arrive twice, and late: `PlayerLogout` in `modules/login`
+changes nothing for a character who is in another world by then, and `saving` lets one save of a character
+be handled at a time. An autosave is sent once; the next one, or the logout, makes up for it.
+
 A player's departure is the world's to report, although a login is the login service's:
 `AuthEnvelope.logout` is emitted by `modules/world/logout_event.go` from `removePlayerOnTick`, once per
 stay (a reconnect does not end one), with the time spent in the world and why it ended. The reason is

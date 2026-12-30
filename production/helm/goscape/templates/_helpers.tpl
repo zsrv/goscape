@@ -360,6 +360,7 @@ world:
   node_profile: {{ $g.node.profile | quote }}
   node_debug: {{ $g.node.debug }}
   node_production: {{ $g.node.production }}
+  shutdown_save_timeout: {{ $g.shutdownSaveTimeout | quote }}
   cache_path: {{ $g.cachePath | quote }}
 {{- if and $g.loginRsaKey.existingSecret (or (eq $mode "SingleBinary") (eq $mode "World")) }}
   rsa_private_key_path: {{ printf "/etc/goscape-login-rsa/%s" $g.loginRsaKey.key | quote }}
@@ -432,6 +433,7 @@ spec:
   securityContext:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  terminationGracePeriodSeconds: {{ $g.terminationGracePeriodSeconds }}
   containers:
     - name: goscape
       image: {{ include "goscape.image" $ctx }}
