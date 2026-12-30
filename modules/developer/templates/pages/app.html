@@ -130,7 +130,7 @@
     <fieldset>
       <legend>Events</legend>
       {{range $types}}<label class="tick"><input type="checkbox" name="type" value="{{.}}"{{if $form.Wants .}} checked{{end}}> <code>{{.}}</code></label>{{end}}
-      <p class="muted">With none ticked you get all of them, also those of types that are added later. If your software keeps names, let it have <code>PlayerDeleted</code>.</p>
+      <p class="muted">With none ticked you get all of them, also those of types that are added later. If your software keeps names, let it have <code>PlayerRenamed</code> and <code>PlayerDeleted</code>.</p>
     </fieldset>
     <button type="submit">Set it up</button>
   </form></details>

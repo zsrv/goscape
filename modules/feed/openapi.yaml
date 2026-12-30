@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: goscape event feed
-  version: 1.1.0
+  version: 1.2.0
   description: |
     What happens to the players of the game, as it happens: that somebody has
-    reached a new level, and that a player is gone for good. Read-only, for
-    registered software.
+    reached a new level, that a player has another name, and that one is gone
+    for good. Read-only, for registered software.
 
     ## When to use it
 
@@ -39,7 +39,8 @@ info:
     Whichever way you use:
 
     1. Remember a player by `player.id`. It is theirs for good, and the same
-       as in the hiscores API; the name may change.
+       as in the hiscores API. The name may change: a `PlayerRenamed` tells
+       you the new one, and some time later somebody else can have the old one.
     2. Ignore events of a `type` you do not know. New ones will be added.
     3. When a `PlayerDeleted` arrives, delete what you have kept about that
        player, their name above all.
@@ -86,8 +87,9 @@ info:
       `Tester 120`, with the same ids. They reach the level they have there,
       again and again.
     - Every 5 minutes a player called `Leaver` and a number reaches a level,
-      and is deleted 150 seconds later. What was told of them before is gone
-      then, as in production.
+      is called `Renamed` and the number 75 seconds later, and is deleted 75
+      seconds after that. What was told of them before is gone then, as in
+      production.
     - The events of the last 7 days can be read, as in production, so `cursor=1`
       shows you what `CursorExpired` looks like.
     - A webhook of the test environment is turned off a day after you turned
@@ -157,7 +159,8 @@ info:
       your software comes as a new version beside this one.
     - Events come in the order in which the feed got them. `time` is when
       something happened and may be a little out of order.
-    - A player is named by an object with `id` and `name`, everywhere.
+    - A player is named by an object with `id` and `name`, everywhere. The
+      name is the one they have when you ask, in older events too.
     - Players can keep a character out of the feed, and staff accounts and
       currently banned accounts are never in it. Nothing tells you that
       somebody is left out. An event can also be gone the second time you ask,
@@ -550,7 +553,7 @@ components:
         type: array
         items:
           type: string
-          x-extensible-enum: [LevelUp, PlayerDeleted]
+          x-extensible-enum: [LevelUp, PlayerRenamed, PlayerDeleted]
       example: [LevelUp]
     Player:
       name: player
@@ -792,10 +795,12 @@ components:
           type: string
           description: |
             What has happened. `LevelUp`: a player has reached a new level.
+            `PlayerRenamed`: a player has another name, the one in `player`;
+            their `id` is the same as before.
             `PlayerDeleted`: a player is gone for good, and what you have kept
             about them is to be deleted; it can come some days after the
             deletion. New types will be added: ignore those you do not know.
-          x-extensible-enum: [LevelUp, PlayerDeleted]
+          x-extensible-enum: [LevelUp, PlayerRenamed, PlayerDeleted]
         time:
           type: string
           format: date-time

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
 // ErrTwoFactorEnabled is returned when a setup is started for an account
@@ -66,7 +68,7 @@ func (s *Store) SetPendingTwoFactor(ctx context.Context, accountID int64, stored
 		_, err := tx.ExecContext(ctx, s.db.Rebind(
 			`INSERT INTO portal_totp (account_id, secret, enabled, last_step, created_at)
 			 VALUES (?, ?, 0, 0, ?)`), accountID, storedSecret, time.Now().UTC())
-		if isUniqueViolation(err) {
+		if gamedb.IsUniqueViolation(err) {
 			return ErrTwoFactorEnabled
 		}
 		if err != nil {

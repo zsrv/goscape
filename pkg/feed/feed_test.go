@@ -114,6 +114,10 @@ func says(p feed.Page) string {
 			out = append(out, "gone")
 			continue
 		}
+		if e.Type == feed.TypePlayerRenamed {
+			out = append(out, "now "+*e.Player.Name)
+			continue
+		}
 		out = append(out, fmt.Sprintf("%s %d", *e.Player.Name, e.LevelUp.Level))
 	}
 	return strings.Join(out, ", ")
@@ -293,6 +297,44 @@ func TestHide(t *testing.T) {
 }
 
 // A week later an event is gone, and whoever was further back is told.
+// That a player has another name is told, and what was told before is told by
+// the new name from then on.
+func TestRenamed(t *testing.T) {
+	w := newWorld(t, "zezima", "some_one", "hidden", "banned", "staff")
+	w.exec(`UPDATE account SET feed_hidden = 1 WHERE username = 'hidden'`)
+	w.exec(`UPDATE account SET banned_until = ? WHERE username = 'banned'`, w.now.Add(time.Hour))
+	w.exec(`UPDATE account SET staff_mod_level = 2 WHERE username = 'staff'`)
+	w.publish(w.report("zezima", 50))
+	rename := func(name, to string) {
+		w.Helper()
+		w.tx(func(tx *sql.Tx) error {
+			if err := feed.Renamed(t.Context(), w.db, tx, w.ids[name], w.now); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(t.Context(), w.db.Rebind(`UPDATE account SET username = ? WHERE id = ?`), to, w.ids[name])
+			return err
+		})
+	}
+	rename("hidden", "h2")
+	rename("banned", "b2")
+	rename("staff", "s2")
+	rename("zezima", "bob_the_2nd")
+	w.publish(w.report("some_one", 20))
+	p := w.read(0, feed.Filter{}, 10)
+	w.want(p, "Bob The 2nd 50, now Bob The 2nd, Some One 20")
+	if e := p.Events[1]; e.Seq != 2 || p.Events[2].Seq != 3 || e.LevelUp != nil || !e.Time.Equal(w.now) || e.Player.ID != p.Events[0].Player.ID {
+		t.Errorf("%+v", p.Events) // no number is missing, which would tell of the others
+	}
+	w.want(w.read(0, feed.Filter{Types: []string{feed.TypePlayerRenamed}}, 10), "now Bob The 2nd")
+	// It goes by the rule when it is read, too.
+	w.exec(`UPDATE account SET feed_hidden = 1 WHERE username = 'bob_the_2nd'`)
+	w.want(w.read(0, feed.Filter{}, 10), "Some One 20")
+
+	w.exec(`UPDATE feed_state SET served_at = NULL`)
+	rename("some_one", "sum1")
+	w.want(w.read(0, feed.Filter{}, 10), "Sum1 20")
+}
+
 func TestTidyDropsOldEvents(t *testing.T) {
 	w := newWorld(t, "zezima")
 	tidy := func() { t.Helper(); w.ok(feed.Tidy(t.Context(), w.db, w.now)) }

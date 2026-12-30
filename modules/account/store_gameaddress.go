@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
 // Bounds per account: the networks most recently used and the requests most
@@ -172,7 +174,7 @@ func (s *Store) RecordLoginApproval(ctx context.Context, accountID int64, networ
 		return err
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if gamedb.IsUniqueViolation(err) {
 			// Another login from the same network opened it first.
 			return false, nil
 		}
