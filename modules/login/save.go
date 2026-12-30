@@ -133,8 +133,8 @@ type saveLocks [64]sync.Mutex
 var saveLockSeed = maphash.MakeSeed()
 
 // lock waits for its turn and returns what ends it.
-func (l *saveLocks) lock(profile, username string) (unlock func()) {
-	m := &l[maphash.String(saveLockSeed, profile+"/"+username)%uint64(len(l))]
+func (l *saveLocks) lock(profile, file string) (unlock func()) {
+	m := &l[maphash.String(saveLockSeed, profile+"/"+file)%uint64(len(l))]
 	m.Lock()
 	return m.Unlock
 }

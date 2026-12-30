@@ -53,11 +53,12 @@ const (
 // The types of events. They are part of the contract (modules/feed/openapi.yaml).
 const (
 	TypeLevelUp       = "LevelUp"
+	TypePlayerRenamed = "PlayerRenamed"
 	TypePlayerDeleted = "PlayerDeleted"
 )
 
 // Types lists them.
-var Types = []string{TypeLevelUp, TypePlayerDeleted}
+var Types = []string{TypeLevelUp, TypePlayerRenamed, TypePlayerDeleted}
 
 // Event is one of them as it is served. Of the members that belong to one
 // type, those of the others are nil.
@@ -70,8 +71,8 @@ type Event struct {
 	LevelUp *LevelUp  `json:"levelUp"`
 }
 
-// Player names who the event is about. A player who was deleted has no name
-// any more.
+// Player names who the event is about, by the name they have when the event is
+// read. A player who was deleted has no name any more.
 type Player struct {
 	ID   string  `json:"id"`
 	Name *string `json:"name"`
@@ -153,6 +154,17 @@ func add(ctx context.Context, db *gamedb.DB, tx *sql.Tx, now time.Time, seq int6
 	return err
 }
 
+// mayBeIn is visible for one character.
+func mayBeIn(ctx context.Context, db *gamedb.DB, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, accountID int64, now time.Time) (bool, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, db.Rebind(`SELECT COUNT(*) FROM account a WHERE a.id = ? AND `+visible), accountID, now).Scan(&n); err != nil {
+		return false, fmt.Errorf("feed: look up player: %w", err)
+	}
+	return n > 0, nil
+}
+
 // Publish writes down what a world reports, as far as it may be known.
 func Publish(ctx context.Context, db *gamedb.DB, now time.Time, reports []Report) error {
 	now = now.UTC()
@@ -163,11 +175,9 @@ func Publish(ctx context.Context, db *gamedb.DB, now time.Time, reports []Report
 		if r.LevelUp.Level < MinLevel {
 			continue
 		}
-		var n int
-		if err := db.QueryRowContext(ctx, db.Rebind(`SELECT COUNT(*) FROM account a WHERE a.id = ? AND `+visible), r.AccountID, now).Scan(&n); err != nil {
-			return fmt.Errorf("feed: look up player: %w", err)
-		}
-		if n > 0 {
+		if ok, err := mayBeIn(ctx, db, db, r.AccountID, now); err != nil {
+			return err
+		} else if ok {
 			told = append(told, r)
 		}
 	}
@@ -201,6 +211,22 @@ func Hide(ctx context.Context, db *gamedb.DB, tx *sql.Tx, accountID int64, hide 
 	}
 	_, err := exec(ctx, db, tx, "hide", `UPDATE account SET feed_hidden = ? WHERE id = ?`, hidden, accountID)
 	return err
+}
+
+// Renamed has the feed say that a character has another name, as part of the
+// transaction that gives it one, and before it does (see the callers). The
+// event does not say which name it had: whoever knows the player by the id has
+// no need to be told, and for anybody else it is nothing to know.
+func Renamed(ctx context.Context, db *gamedb.DB, tx *sql.Tx, accountID int64, now time.Time) error {
+	now = now.UTC()
+	if ok, err := mayBeIn(ctx, db, tx, accountID, now); err != nil || !ok {
+		return err
+	}
+	before, ok, err := take(ctx, db, tx, now, 1)
+	if err != nil || !ok {
+		return err
+	}
+	return add(ctx, db, tx, now, before+1, uuid.New().String(), TypePlayerRenamed, accountID, now, struct{}{})
 }
 
 // Deleted takes a character that is being deleted out of the feed, and has the

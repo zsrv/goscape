@@ -588,7 +588,7 @@ func TestStream_MadeUp(t *testing.T) {
 		s := l.listen("/test/v1/events/stream", l.tokens[apiaccess.Test], "")
 		time.Sleep(5*time.Minute + time.Second)
 		got := s.told()
-		if n := len(strings.Fields(strings.ReplaceAll(got, "r ", "r"))); n != 60 || strings.Count(got, "Leaver") != 1 || strings.Count(got, "- ") != 1 {
+		if n := len(strings.Fields(strings.NewReplacer("r ", "r", "Renamed ", "Renamed").Replace(got))); n != 60 || strings.Count(got, "Leaver") != 1 || strings.Count(got, "Renamed") != 1 || strings.Count(got, "- ") != 1 {
 			t.Errorf("%d in five minutes: %s", n, got)
 		}
 		missed := s.place().id
