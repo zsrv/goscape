@@ -215,10 +215,10 @@ info:
     everybody.
   contact:
     name: goscape
-    url: https://github.com/zsrv/goscape/issues
+    url: https://github.com/goscape/goscape/issues
   license:
     name: MIT
-    url: https://github.com/zsrv/goscape/blob/main/LICENSE
+    url: https://github.com/goscape/goscape/blob/main/LICENSE
 servers:
   - url: http://localhost:8086
     description: The module's default listener. Replace it with the address the deployment is published at.
