@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/gamedb/gamedbtest"
@@ -65,6 +66,27 @@ func postgresTestDB(t *testing.T) *gamedb.DB {
 
 func TestPostgres_PublicCharacterID(t *testing.T) {
 	publicCharacterID(t, postgresTestDB(t), "postgres")
+}
+
+// Whatever the time zone of the machine, times come back in UTC.
+func TestPostgres_TimesAreUTC(t *testing.T) {
+	local := time.Local
+	time.Local = time.FixedZone("elsewhere", -5*60*60)
+	t.Cleanup(func() { time.Local = local })
+	db := postgresTestDB(t)
+	seedAccount(t, db, "someone")
+	want := time.Date(2026, 12, 30, 1, 30, 0, 0, time.UTC)
+	if _, err := db.ExecContext(t.Context(), db.Rebind(`UPDATE account SET banned_until = ?`), want.Local()); err != nil {
+		t.Fatal(err)
+	}
+	var plain time.Time
+	var null sql.NullTime
+	if err := db.QueryRowContext(t.Context(), `SELECT banned_until, banned_until FROM account`).Scan(&plain, &null); err != nil {
+		t.Fatal(err)
+	}
+	if plain != want || null.Time != want {
+		t.Errorf("%v and %v, want %v", plain, null.Time, want)
+	}
 }
 
 func TestPostgres_MigrateAndCascade(t *testing.T) {
