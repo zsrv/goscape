@@ -1,0 +1,100 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "One pull request a month for each branch, with everything but major versions in it, and a separate one at once for a known vulnerability. Every revision has a branch of its own, and this file on main is for all of them. Nothing is merged by itself.",
+  "extends": [
+    "config:recommended",
+    "group:allNonMajor",
+    "schedule:monthly",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommitTypeAll(build)",
+    ":semanticCommitScopeDisabled"
+  ],
+  "baseBranchPatterns": [
+    "main",
+    "/^rev-.+$/"
+  ],
+  "minimumReleaseAge": "7 days",
+  "osvVulnerabilityAlerts": true,
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Go that builds the releases and the images",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "GO_VERSION\\s*:=\\s*(?<currentValue>\\d\\S+)"
+      ],
+      "depNameTemplate": "go",
+      "datasourceTemplate": "golang-version"
+    },
+    {
+      "customType": "regex",
+      "description": "The scanner that `make vulncheck` runs",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "GOVULNCHECK_VERSION\\s*:=\\s*(?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "golang.org/x/vuln",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "What checks the API documents",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "VACUUM_VERSION\\s*:=\\s*(?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "github.com/daveshanley/vacuum",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "What checks the API documents",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "OASDIFF_VERSION\\s*:=\\s*(?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "github.com/oasdiff/oasdiff",
+      "datasourceTemplate": "go"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A major version is asked for on the dependency dashboard first",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "CI downloads these by address and checksum, which are not updated along",
+      "matchPackageNames": [
+        "github.com/daveshanley/vacuum",
+        "github.com/oasdiff/oasdiff"
+      ],
+      "groupName": "API document checks",
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "Raise the address and the checksum in `.github/workflows/api.yml` too."
+      ]
+    },
+    {
+      "description": "What the documentation site is built with decides what its pages look like: build every revision and compare, as requirements.txt says",
+      "matchFileNames": [
+        "requirements.txt"
+      ],
+      "groupName": "documentation site",
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
