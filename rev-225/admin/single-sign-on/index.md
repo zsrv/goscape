@@ -1,8 +1,8 @@
 # Logging in to other software
 
-A forum, a wiki or a chat server can log people in with their account on [the portal](<https://zsrv.github.io/goscape/rev-225/admin/accounts/index.md>), so that nobody needs a second password for it. The portal is an **OpenID Connect provider** for this, which most such software knows how to use. It is a **goscape extension**, part of the `account` module, and off until you register the first piece of software.
+A forum, a wiki or a chat server can log people in with their account on [the portal](<https://goscape.github.io/goscape/rev-225/admin/accounts/index.md>), so that nobody needs a second password for it. The portal is an **OpenID Connect provider** for this, which most such software knows how to use. It is a **goscape extension**, part of the `account` module, and off until you register the first piece of software.
 
-Your own game website does not need it: a website under the same domain [shares the login directly](<https://zsrv.github.io/goscape/rev-225/admin/accounts/index.md#sharing-the-login-with-the-game-website>).
+Your own game website does not need it: a website under the same domain [shares the login directly](<https://goscape.github.io/goscape/rev-225/admin/accounts/index.md#sharing-the-login-with-the-game-website>).
 
 ## What a person sees
 
@@ -157,7 +157,7 @@ What they do is stop the next login: a disabled account can log in nowhere, and 
 The other direction works. Software that supports it can log a person out of the portal when they log out of the software.
 
 - **Bans and mutes are not passed on.** They belong to a character and to the game; whether somebody banned in the game may write on the forum is the forum's decision.
-- **[Deleting an account](<https://zsrv.github.io/goscape/rev-225/admin/accounts/index.md#deleting-an-account>)** does not reach the sites it was used on. The portal tells the owner to ask them.
+- **[Deleting an account](<https://goscape.github.io/goscape/rev-225/admin/accounts/index.md#deleting-an-account>)** does not reach the sites it was used on. The portal tells the owner to ask them.
 
 ## Replacing the signing key
 
@@ -171,6 +171,6 @@ If the old key has become known to somebody else, put the new key in its place a
 
 ## What is not there
 
-- **Refresh tokens and access for other purposes.** A login tells a site who somebody is, once. It gives the site no access to the account. Software that wants to see a player's own data asks for that by itself: [Player data](<https://zsrv.github.io/goscape/rev-225/admin/player-data/index.md>).
+- **Refresh tokens and access for other purposes.** A login tells a site who somebody is, once. It gives the site no access to the account. Software that wants to see a player's own data asks for that by itself: [Player data](<https://goscape.github.io/goscape/rev-225/admin/player-data/index.md>).
 - **Software registering itself.** Only what is in the configuration can log people in.
 - **Telling the sites that somebody logged out** (back-channel logout); see above.

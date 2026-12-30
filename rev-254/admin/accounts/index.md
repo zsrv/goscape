@@ -1,6 +1,6 @@
 # Accounts and the portal
 
-`account` is the module that gives a person **one account** for everything: the website they register and manage it on (the *portal*), the game, and the game website that shares the portal's login. It is a **goscape extension** with no equivalent in upstream Engine-TS, where the only account is the row a first game login creates. This page covers turning it on, routing game logins through it, who may create characters, what protects an account's password, and how a website shares the login. Logging in to a forum or a wiki with the account is on a [page of its own](<https://zsrv.github.io/goscape/rev-254/admin/single-sign-on/index.md>).
+`account` is the module that gives a person **one account** for everything: the website they register and manage it on (the *portal*), the game, and the game website that shares the portal's login. It is a **goscape extension** with no equivalent in upstream Engine-TS, where the only account is the row a first game login creates. This page covers turning it on, routing game logins through it, who may create characters, what protects an account's password, and how a website shares the login. Logging in to a forum or a wiki with the account is on a [page of its own](<https://goscape.github.io/goscape/rev-254/admin/single-sign-on/index.md>).
 
 ## What an account is
 
@@ -9,7 +9,7 @@ A portal account is a person: an email address, a password, and optionally two-f
 - **One password.** With game login routed through the portal (below), a character logs in with its own name and *the account's* password. There is no second password to keep.
 - **Bans, mutes and staff level belong to the character**, not to the account. A ban earned on one character does not touch the owner's other characters, and a staff character's rights do not carry over to the same person's ordinary characters. A staff character does need its account to have [two-factor login](<#staff-characters-need-two-factor-login>).
 - **The account-wide control is disabling the account** (the portal's admin page, or `goscape-cli account disable`). No character of a disabled account can log in, and those that are in the game are logged out ([when the portal is told where the friends service is](<#changing-the-password-or-disabling-the-account-logs-characters-out>)).
-- **It goes by the name of one of its characters** outside the game: on the game website, and in [other software](<https://zsrv.github.io/goscape/rev-254/admin/single-sign-on/index.md>) that shares the login. The owner picks which, under *Settings*. No other name can be picked, so nobody can call themselves what somebody else is called in the game.
+- **It goes by the name of one of its characters** outside the game: on the game website, and in [other software](<https://goscape.github.io/goscape/rev-254/admin/single-sign-on/index.md>) that shares the login. The owner picks which, under *Settings*. No other name can be picked, so nobody can call themselves what somebody else is called in the game.
 - **A character can be [renamed](<#renaming-a-character>)**, by an administrator unless you let owners do it too, and stays the same character.
 
 ## Enabling it
@@ -30,7 +30,7 @@ account:
 
 `public_url` is the address players actually reach: it is the base of every mailed link and of the OAuth redirect. The module needs the **central database** (the `database:` block shared with `login`, `friends` and `hiscore`); its tables are created and upgraded on start. Without `smtp.host` no mail is sent and the links are written to the log instead, which is enough for a development server and nothing more.
 
-The portal opens two listeners — the website (HTTP, `8081`) and `AccountService` (gRPC, `2006`). The website is public; **the gRPC port is internal only**. See [Network surfaces and ports](<https://zsrv.github.io/goscape/rev-254/admin/index.md#network-surfaces-and-ports>).
+The portal opens two listeners — the website (HTTP, `8081`) and `AccountService` (gRPC, `2006`). The website is public; **the gRPC port is internal only**. See [Network surfaces and ports](<https://goscape.github.io/goscape/rev-254/admin/index.md#network-surfaces-and-ports>).
 
 The first admin is made from the command line, once that person has registered:
 
@@ -40,7 +40,7 @@ GOSCAPE_ACCOUNT_TOKEN=... goscape-cli account bootstrap-admin someone@example.co
 
 `goscape-cli account --help` lists the rest (search, show, approve, disable, reset a password, unlink an identity). Every one of them needs `account.admin_token`; with the token empty, every admin call is refused.
 
-On Kubernetes the chart renders all of this from `goscape.account.*` — see [the portal bullet in Deployment scenarios](<https://zsrv.github.io/goscape/rev-254/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).
+On Kubernetes the chart renders all of this from `goscape.account.*` — see [the portal bullet in Deployment scenarios](<https://goscape.github.io/goscape/rev-254/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).
 
 ## Routing game logins through the portal
 
@@ -110,7 +110,7 @@ An owner can have the website ask for a code as well as the password, under *Set
 - **An authenticator app**, with recovery codes for the day the phone is lost.
 - **A code by mail**, for people without such an app. It needs `smtp.host`. It stops somebody who has the password and not the mailbox, which is what a guessed or reused password is. It does nothing against somebody who reads the mailbox, because the mailbox also resets the password.
 
-Where two-factor login is **required** — for staff characters, for admins with `account.two_factor.admin_required`, and for the [developer portal](<https://zsrv.github.io/goscape/rev-254/admin/developer-portal/index.md>) — it means the app.
+Where two-factor login is **required** — for staff characters, for admins with `account.two_factor.admin_required`, and for the [developer portal](<https://goscape.github.io/goscape/rev-254/admin/developer-portal/index.md>) — it means the app.
 
 ### Mail about the account
 
@@ -165,7 +165,7 @@ account:
   friends_server_addresses: ["127.0.0.1:2005"]
 ```
 
-Empty (the default) asks nobody. The Helm chart sets it for you. The request carries [`internal_grpc.token`](<https://zsrv.github.io/goscape/rev-254/admin/deployment/index.md#3-multi-host-central-management-plus-world-hosts>) when one is set. [Deleting an account](<#deleting-an-account>) uses the same way: its characters are asked to leave the game first.
+Empty (the default) asks nobody. The Helm chart sets it for you. The request carries [`internal_grpc.token`](<https://goscape.github.io/goscape/rev-254/admin/deployment/index.md#3-multi-host-central-management-plus-world-hosts>) when one is set. [Deleting an account](<#deleting-an-account>) uses the same way: its characters are asked to leave the game first.
 
 ### Changing the email address
 
@@ -175,11 +175,11 @@ The address is the login name and where password-reset links go, so whoever cont
 
 *Settings* lists the browsers an account is logged in to the website with: the browser and system, the address it logged in from, when, and when it was last used. The owner can log out one of them, every one but the browser they are using, or all of those and the account's characters in the game with them (which needs `account.friends_server_addresses`). None of it asks for the password. The browser's name is what the browser says about itself, so it is a label and not evidence.
 
-Somebody who knows the password can log in again, so changing it is what an owner should do who does not recognise a login; that ends all of them as well. None of this reaches [other software](<https://zsrv.github.io/goscape/rev-254/admin/single-sign-on/index.md#logging-out-banning-and-deleting>) the account is logged in to.
+Somebody who knows the password can log in again, so changing it is what an owner should do who does not recognise a login; that ends all of them as well. None of this reaches [other software](<https://goscape.github.io/goscape/rev-254/admin/single-sign-on/index.md#logging-out-banning-and-deleting>) the account is logged in to.
 
 ## Sharing the login with the game website
 
-The game website does not log anybody in. The portal keeps the login pages and the session, and the website asks the portal whose session the browser has. goscape has [a website of its own](<https://zsrv.github.io/goscape/rev-254/admin/website/index.md>) and a [developer portal](<https://zsrv.github.io/goscape/rev-254/admin/developer-portal/index.md>) that do this; what follows is for any other.
+The game website does not log anybody in. The portal keeps the login pages and the session, and the website asks the portal whose session the browser has. goscape has [a website of its own](<https://goscape.github.io/goscape/rev-254/admin/website/index.md>) and a [developer portal](<https://goscape.github.io/goscape/rev-254/admin/developer-portal/index.md>) that do this; what follows is for any other.
 
 ```yaml
 account:
@@ -214,9 +214,9 @@ account:
   }
   ```
 
-  It answers `200` whether or not anybody is logged in; `authenticated` says which. `account.id` is the stable identifier of the person — an email address can change, the id does not, so key stored data on it. `displayName` is the name to show: that of the character the owner picked, or empty until they have picked one. It can change too. `twoFactorMethod` is `None`, `App` or `Mail`: ask for `App` where a second factor matters. `admin` means the portal's admin group and says nothing about staff rights in the game, which belong to a character. A character's `id` is the one the [hiscores API](<https://zsrv.github.io/goscape/rev-254/admin/hiscores-api/index.md#how-players-are-named>) gives it: it is the character's for good, while the name may change.
+  It answers `200` whether or not anybody is logged in; `authenticated` says which. `account.id` is the stable identifier of the person — an email address can change, the id does not, so key stored data on it. `displayName` is the name to show: that of the character the owner picked, or empty until they have picked one. It can change too. `twoFactorMethod` is `None`, `App` or `Mail`: ask for `App` where a second factor matters. `admin` means the portal's admin group and says nothing about staff rights in the game, which belong to a character. A character's `id` is the one the [hiscores API](<https://goscape.github.io/goscape/rev-254/admin/hiscores-api/index.md#how-players-are-named>) gives it: it is the character's for good, while the name may change.
 
-  A portal that cannot read the session answers `500` with an error of the [same shape](<https://zsrv.github.io/goscape/rev-254/admin/hiscores-api/index.md#errors>) as the hiscores API's. Treat the person as not logged in for the moment. - **To log out**, post a form to `urls.logout` with the field `csrf` (the reply's `csrfToken`) and, optionally, `returnTo`.
+  A portal that cannot read the session answers `500` with an error of the [same shape](<https://goscape.github.io/goscape/rev-254/admin/hiscores-api/index.md#errors>) as the hiscores API's. Treat the person as not logged in for the moment. - **To log out**, post a form to `urls.logout` with the field `csrf` (the reply's `csrfToken`) and, optionally, `returnTo`.
 
 The website's own server can ask the same question by passing on the `Cookie` header of the request it is answering. For it to be sent the cookie at all, the portal has to set it for the parent domain — that is `session.cookie_domain`. Every host under that domain is then sent the session cookie, so name a domain you control all of.
 
@@ -226,13 +226,13 @@ The full contract is OpenAPI 3.0, served by the portal itself at `/api/v1/openap
 >
 > **Same site only**
 >
-> The website has to be on the same registrable domain as the portal (`www.example.com` and `account.example.com`): browsers do not send the session cookie along with a request from another site. Software on **another** site, and software you did not write yourself, uses [OpenID Connect](<https://zsrv.github.io/goscape/rev-254/admin/single-sign-on/index.md>) instead. Both name a person by the same number: `account.id` here is the subject (`sub`) there.
+> The website has to be on the same registrable domain as the portal (`www.example.com` and `account.example.com`): browsers do not send the session cookie along with a request from another site. Software on **another** site, and software you did not write yourself, uses [OpenID Connect](<https://goscape.github.io/goscape/rev-254/admin/single-sign-on/index.md>) instead. Both name a person by the same number: `account.id` here is the subject (`sub`) there.
 
 All three settings are off by default: with `website.origins` empty, only the portal's own pages can read the session and `returnTo` can only point at the portal.
 
 ## What is kept, and for how long
 
-The portal deletes what has run out when it starts and once an hour: website logins past `account.session.idle_ttl` or `absolute_ttl`, mailed links (used or not) past their time, address changes nobody confirmed, game logins nobody approved, approved places past `trust_ttl`, apps that made no use of a [player's yes](<https://zsrv.github.io/goscape/rev-254/admin/player-data/index.md>) for 90 days, and finished runs of wrong passwords. All of these had stopped counting already; deleting them only keeps addresses and names from piling up in the database. There is nothing to configure, and several account services on one database may all do it.
+The portal deletes what has run out when it starts and once an hour: website logins past `account.session.idle_ttl` or `absolute_ttl`, mailed links (used or not) past their time, address changes nobody confirmed, game logins nobody approved, approved places past `trust_ttl`, apps that made no use of a [player's yes](<https://goscape.github.io/goscape/rev-254/admin/player-data/index.md>) for 90 days, and finished runs of wrong passwords. All of these had stopped counting already; deleting them only keeps addresses and names from piling up in the database. There is nothing to configure, and several account services on one database may all do it.
 
 Two records have no end of their own, so they are given one:
 
@@ -267,7 +267,7 @@ Owners cannot do it themselves unless you turn that on: in the game of these rev
 - **An owner who can rename** still cannot do it to a staff character, or to one that is banned or muted at the moment. A ban or a mute is the character's and not the name's: it stays.
 - **An administrator does not have to wait**, and can rename those too. "Nobody can have the old name again" is for a name that should not have been there. The admin page also lists what each character was called before.
 - **Save files are not renamed.** They keep the name the character was created with. If somebody else is given that name later, their file is called by their public id. Wherever a file is not called by its character's name, the column `save_name` of the `account` table says what it is called.
-- [Software that shares the login](<https://zsrv.github.io/goscape/rev-254/admin/single-sign-on/index.md>) is told the new name when the person next logs in there, and the [event feed](<https://zsrv.github.io/goscape/rev-254/admin/event-feed/index.md>) has an event of its own for it.
+- [Software that shares the login](<https://goscape.github.io/goscape/rev-254/admin/single-sign-on/index.md>) is told the new name when the person next logs in there, and the [event feed](<https://goscape.github.io/goscape/rev-254/admin/event-feed/index.md>) has an event of its own for it.
 
 ## Deleting an account
 
@@ -278,9 +278,9 @@ An owner can ask for their account to be deleted, under *Settings*, with the cur
 | The email address, the password, the two-factor secret, linked identities, website logins, known and approved networks | The characters' **names**, so that nobody else is given them |
 | The characters' save files, in every profile, and their hiscores, friend and ignore lists and login history | **Bans and mutes** on the characters |
 | The details of the audit log's rows about the account | Those rows themselves, without details, until `retention.audit_log` |
-| Their personal team in the [developer portal](<https://zsrv.github.io/goscape/rev-254/admin/developer-portal/index.md#when-an-account-is-deleted>), with its apps | Apps of teams that have others in them, without the owner's name |
-| The [history of their experience](<https://zsrv.github.io/goscape/rev-254/admin/player-data/index.md>), and every yes they gave to an app |  |
-| What the [event feed](<https://zsrv.github.io/goscape/rev-254/admin/event-feed/index.md>) said about their characters. In the days after, it tells the software that reads it, for each character by itself, that the player with this id is gone | Each character's public id, the one the APIs named it by. It says nothing about the owner, and nobody else is given it. |
+| Their personal team in the [developer portal](<https://goscape.github.io/goscape/rev-254/admin/developer-portal/index.md#when-an-account-is-deleted>), with its apps | Apps of teams that have others in them, without the owner's name |
+| The [history of their experience](<https://goscape.github.io/goscape/rev-254/admin/player-data/index.md>), and every yes they gave to an app |  |
+| What the [event feed](<https://goscape.github.io/goscape/rev-254/admin/event-feed/index.md>) said about their characters. In the days after, it tells the software that reads it, for each character by itself, that the player with this id is gone | Each character's public id, the one the APIs named it by. It says nothing about the owner, and nobody else is given it. |
 |  | A **hash** of a linked Discord account, so that it cannot vouch for another account here. An admin can release it. |
 
 A character that is in the game when the time comes is logged out first, which needs `account.friends_server_addresses`; without it the deletion waits up to a day for the player to leave. Save files are deleted by each `login` service, within an hour, on the disk it keeps them on.
@@ -325,6 +325,6 @@ Every limit on this page that speaks of an address or a network needs the real o
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
 | `account.website.origins` | `[]` | Origins that may read the session and be a `returnTo` target. |
-| `account.oidc.signing_keys` / `clients` | `[]` | [Other software](<https://zsrv.github.io/goscape/rev-254/admin/single-sign-on/index.md>) that logs people in with their account. |
+| `account.oidc.signing_keys` / `clients` | `[]` | [Other software](<https://goscape.github.io/goscape/rev-254/admin/single-sign-on/index.md>) that logs people in with their account. |
 
-Every `account.*` key at its default, with its command-line flag, is in the [Config reference](<https://zsrv.github.io/goscape/rev-254/admin/config-reference/index.md>).
+Every `account.*` key at its default, with its command-line flag, is in the [Config reference](<https://goscape.github.io/goscape/rev-254/admin/config-reference/index.md>).

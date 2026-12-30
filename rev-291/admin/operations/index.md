@@ -1,6 +1,6 @@
 # Operations runbook
 
-This page covers the recurring operational tasks for a running goscape server: backing up its state, managing the login RSA key, watching its health, restarting and upgrading it, and packing the game cache. It assumes you already have a server running — see the [Quick start](<https://zsrv.github.io/goscape/rev-291/admin/quickstart/index.md>) to get there, and the [Administrator's overview](<https://zsrv.github.io/goscape/rev-291/admin/index.md>) for the modules, ports, and data layout the tasks below refer to.
+This page covers the recurring operational tasks for a running goscape server: backing up its state, managing the login RSA key, watching its health, restarting and upgrading it, and packing the game cache. It assumes you already have a server running — see the [Quick start](<https://goscape.github.io/goscape/rev-291/admin/quickstart/index.md>) to get there, and the [Administrator's overview](<https://goscape.github.io/goscape/rev-291/admin/index.md>) for the modules, ports, and data layout the tasks below refer to.
 
 ## Backups
 
@@ -9,15 +9,15 @@ A goscape server keeps its durable state in **two independent places**. A comple
 | State | What it holds | Where it lives | Written by |
 | --- | --- | --- | --- |
 | Central database | Accounts, bcrypt password hashes, staff levels, membership, ban/mute timers, sessions, hiscores, friend and ignore lists, private/public chat logs, login history | SQLite file `data/goscape.db` (default), or a PostgreSQL database | `login` and `friends` |
-| Player save files | One binary `.sav` per account per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](<https://zsrv.github.io/goscape/rev-291/admin/accounts/index.md#renaming-a-character>) | `login` only |
+| Player save files | One binary `.sav` per account per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](<https://goscape.github.io/goscape/rev-291/admin/accounts/index.md#renaming-a-character>) | `login` only |
 
-The database path is set by `database.sqlite.dsn` (default `data/goscape.db`) or, for the PostgreSQL backend, `database.postgres.dsn`. The save directory is set by `login.save_path` (default `data/players`). See [Configuration](<https://zsrv.github.io/goscape/rev-291/admin/configuration/index.md#choosing-a-database-backend>) and the [Config reference](<https://zsrv.github.io/goscape/rev-291/admin/config-reference/index.md>) for these keys.
+The database path is set by `database.sqlite.dsn` (default `data/goscape.db`) or, for the PostgreSQL backend, `database.postgres.dsn`. The save directory is set by `login.save_path` (default `data/players`). See [Configuration](<https://goscape.github.io/goscape/rev-291/admin/configuration/index.md#choosing-a-database-backend>) and the [Config reference](<https://goscape.github.io/goscape/rev-291/admin/config-reference/index.md>) for these keys.
 
 > [!WARNING]
 >
 > **Player saves and the database are separate — back up both**
 >
-> The `login` module writes player `.sav` files to the local filesystem, while the account and social data live in the central database. In a single-host deployment both sit under the same `data/` directory. In a [multi-host deployment](<https://zsrv.github.io/goscape/rev-291/admin/deployment/index.md#3-multi-host-central-management-plus-world-hosts>) with the PostgreSQL backend they are on different machines: the database is on the PostgreSQL host, and the saves are on whichever host runs the `login` module. Back up both locations.
+> The `login` module writes player `.sav` files to the local filesystem, while the account and social data live in the central database. In a single-host deployment both sit under the same `data/` directory. In a [multi-host deployment](<https://goscape.github.io/goscape/rev-291/admin/deployment/index.md#3-multi-host-central-management-plus-world-hosts>) with the PostgreSQL backend they are on different machines: the database is on the PostgreSQL host, and the saves are on whichever host runs the `login` module. Back up both locations.
 
 ### Backing up the SQLite database
 
@@ -86,7 +86,7 @@ world:
 
 The file may be PKCS\#1 or PKCS\#8. When the key path is empty, the server falls back to the built-in default key. Whichever key the server uses, **the client must carry the matching public key** — otherwise the server cannot decrypt the login block and logins fail.
 
-On Kubernetes the private key is supplied as a mounted Secret rather than a file on disk; the Helm chart mounts it read-only and sets `world.rsa_private_key_path` for you. See [Deployment scenarios](<https://zsrv.github.io/goscape/rev-291/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).
+On Kubernetes the private key is supplied as a mounted Secret rather than a file on disk; the Helm chart mounts it read-only and sets `world.rsa_private_key_path` for you. See [Deployment scenarios](<https://goscape.github.io/goscape/rev-291/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).
 
 ## Health & monitoring
 
@@ -169,13 +169,13 @@ A world then reports on itself. All durations are in milliseconds:
 
 The first five are the metrics the upstream engine keeps, under OpenTelemetry names; the script costs are a goscape addition.
 
-The hiscores API, the event feed and the [player data API](<https://zsrv.github.io/goscape/rev-291/admin/player-data/index.md>) count what they are asked for:
+The hiscores API, the event feed and the [player data API](<https://goscape.github.io/goscape/rev-291/admin/player-data/index.md>) count what they are asked for:
 
 | Metric | What it tells you |
 | --- | --- |
-| `goscape.api.requests` | Requests, by `goscape.api.name`, `goscape.api.environment` (`production`, `test`), `goscape.api.caller` (`app` with a token, `anonymous` without) and `goscape.api.result` (`admitted`, `refused`). What a single app asks for is in the [developer portal](<https://zsrv.github.io/goscape/rev-291/admin/developer-portal/index.md#administration>). |
-| `goscape.api.streams` | Live streams of the [event feed](<https://zsrv.github.io/goscape/rev-291/admin/event-feed/index.md>) that are open, by `goscape.api.name` and `goscape.api.environment`. |
-| `goscape.api.deliveries` | Requests to [webhooks](<https://zsrv.github.io/goscape/rev-291/admin/event-feed/index.md#webhooks>), by `goscape.api.name`, `goscape.api.environment` and `goscape.api.result` (`delivered`, `failed`). A delivery that is tried again counts each time. |
+| `goscape.api.requests` | Requests, by `goscape.api.name`, `goscape.api.environment` (`production`, `test`), `goscape.api.caller` (`app` with a token, `anonymous` without) and `goscape.api.result` (`admitted`, `refused`). What a single app asks for is in the [developer portal](<https://goscape.github.io/goscape/rev-291/admin/developer-portal/index.md#administration>). |
+| `goscape.api.streams` | Live streams of the [event feed](<https://goscape.github.io/goscape/rev-291/admin/event-feed/index.md>) that are open, by `goscape.api.name` and `goscape.api.environment`. |
+| `goscape.api.deliveries` | Requests to [webhooks](<https://goscape.github.io/goscape/rev-291/admin/event-feed/index.md#webhooks>), by `goscape.api.name`, `goscape.api.environment` and `goscape.api.result` (`delivered`, `failed`). A delivery that is tried again counts each time. |
 
 With telemetry off, the default, nothing is measured.
 
@@ -211,7 +211,7 @@ Logging is configured at the top level and, optionally, per module:
 - `log_format` — `text` (default) or `json`. Use `json` when shipping logs to an aggregator.
 - A per-module `log_level` inside a module's section overrides the global level for that module only (YAML-only; there is no CLI flag). The `ondemand` module does not support `trace`; the `world`, `login`, and `friends` modules do.
 
-See [Configuration](<https://zsrv.github.io/goscape/rev-291/admin/configuration/index.md#logging-and-per-module-log-levels>) for the full logging model.
+See [Configuration](<https://goscape.github.io/goscape/rev-291/admin/configuration/index.md#logging-and-per-module-log-levels>) for the full logging model.
 
 ## Restarts & upgrades
 
@@ -227,7 +227,7 @@ While a world runs there is no such limit: the save of a player who has left, a 
 >
 > **One failure also stops everything**
 >
-> The process has no partial, half-running state. If any single module fails, the App stops the whole group and the process comes down. See the [service lifecycle](<https://zsrv.github.io/goscape/rev-291/admin/index.md#service-lifecycle>) in the overview.
+> The process has no partial, half-running state. If any single module fails, the App stops the whole group and the process comes down. See the [service lifecycle](<https://goscape.github.io/goscape/rev-291/admin/index.md#service-lifecycle>) in the overview.
 
 ### In-game reboot commands
 
@@ -237,7 +237,7 @@ The engine also supports operator-scheduled reboots issued from the in-game admi
 >
 > **Reboot commands are inert unless production mode is on**
 >
-> `::reboot` and `::slowreboot` only take effect when `world.node_production` is `true`. Under the default `world.node_production: false` they do nothing — the operator path for stopping the server is the OS signal above. (The Helm chart sets it to `true`.) A world other people can reach should have it on for [a more important reason](<https://zsrv.github.io/goscape/rev-291/admin/deployment/index.md#before-you-let-other-people-in>).
+> `::reboot` and `::slowreboot` only take effect when `world.node_production` is `true`. Under the default `world.node_production: false` they do nothing — the operator path for stopping the server is the OS signal above. (The Helm chart sets it to `true`.) A world other people can reach should have it on for [a more important reason](<https://goscape.github.io/goscape/rev-291/admin/deployment/index.md#before-you-let-other-people-in>).
 
 When production mode is enabled:
 
@@ -262,7 +262,7 @@ An upgrade is, in the normal case, **replace the binary and restart** against th
 goscape --config.file /etc/goscape/goscape.yaml --config.verify=true
 ```
 
-Nothing binds a port; the command exits `0` if the config is valid. See [Verify a config before booting](<https://zsrv.github.io/goscape/rev-291/admin/quickstart/index.md#verify-a-config-before-booting>).
+Nothing binds a port; the command exits `0` if the config is valid. See [Verify a config before booting](<https://goscape.github.io/goscape/rev-291/admin/quickstart/index.md#verify-a-config-before-booting>).
 
 1. **Back up the database before migrating.** The `database` module runs schema migrations automatically at startup, before `login` and `friends` come up. The migrations are forward-only, so if you ever need to roll back to the previous binary you roll back by restoring the pre-upgrade database backup — take one first (see [Backups](<#backups>)).
 2. **Repack the cache when the engine expects a newer one.** The cache format is tied to the engine revision. When you upgrade across revisions, repack the cache from source with the new revision's tooling — see below.
@@ -271,11 +271,11 @@ Nothing binds a port; the command exits `0` if the config is valid. See [Verify 
 
 These things behave differently from the version before it, on every revision:
 
-- **Staff characters need two-factor login** on their portal account (`account.two_factor.staff_required`). Only with `login.auth_mode: account`; see [Staff characters need two-factor login](<https://zsrv.github.io/goscape/rev-291/admin/accounts/index.md#staff-characters-need-two-factor-login>).
-- **Audit log rows older than a year are deleted**, and networks an account has not logged in from for 180 days. Set `account.retention` before the upgrade to keep them; see [What is kept, and for how long](<https://zsrv.github.io/goscape/rev-291/admin/accounts/index.md#what-is-kept-and-for-how-long>).
-- **Owners can delete their portal account**, with 30 days to change their mind. `account.deletion.wait: 0` leaves it out; see [Deleting an account](<https://zsrv.github.io/goscape/rev-291/admin/accounts/index.md#deleting-an-account>).
-- **A verified email address is enough to create characters** (`account.gate.providers: [email, discord]`). Until now it took a linked Discord account or an admin's approval. Set `providers: [discord]` to keep it that way; see [Who may create characters](<https://zsrv.github.io/goscape/rev-291/admin/accounts/index.md#who-may-create-characters>).
-- **Owners are mailed about logins from new places** and about changes to how their account is got into; see [Mail about the account](<https://zsrv.github.io/goscape/rev-291/admin/accounts/index.md#mail-about-the-account>).
+- **Staff characters need two-factor login** on their portal account (`account.two_factor.staff_required`). Only with `login.auth_mode: account`; see [Staff characters need two-factor login](<https://goscape.github.io/goscape/rev-291/admin/accounts/index.md#staff-characters-need-two-factor-login>).
+- **Audit log rows older than a year are deleted**, and networks an account has not logged in from for 180 days. Set `account.retention` before the upgrade to keep them; see [What is kept, and for how long](<https://goscape.github.io/goscape/rev-291/admin/accounts/index.md#what-is-kept-and-for-how-long>).
+- **Owners can delete their portal account**, with 30 days to change their mind. `account.deletion.wait: 0` leaves it out; see [Deleting an account](<https://goscape.github.io/goscape/rev-291/admin/accounts/index.md#deleting-an-account>).
+- **A verified email address is enough to create characters** (`account.gate.providers: [email, discord]`). Until now it took a linked Discord account or an admin's approval. Set `providers: [discord]` to keep it that way; see [Who may create characters](<https://goscape.github.io/goscape/rev-291/admin/accounts/index.md#who-may-create-characters>).
+- **Owners are mailed about logins from new places** and about changes to how their account is got into; see [Mail about the account](<https://goscape.github.io/goscape/rev-291/admin/accounts/index.md#mail-about-the-account>).
 - **There is a new kind of auth event**, `account_deleted`, and login events have three more fields. Only with event export on. Software that reads the events has to pass over a kind it does not know.
 
 #### Upgrading to the engine of December 2026
@@ -294,7 +294,7 @@ In December 2026 rev-225, rev-244, rev-245.2 and rev-254 moved to the engine ups
 - **On rev-225, rename** `friends.node_profile` to `friends.profile`, `world.node_rate_limit_address_login` to `world.node_ratelimit_address_login` and `world.node_rate_limit_device_login` to `world.node_ratelimit_device_login`.
 - **On rev-244, rev-245.2 and rev-254, update goscape-client together with the server.** The client gets its game files over the file connection now; the `/ondemand.zip` an older one asks for is gone.
 - **On every revision, set `ondemand.websocket.trusted_proxies` if browser players come through a web proxy.** List the proxy's addresses or networks. Until now the server believed the address any visitor wrote into `CF-Connecting-IP` or `X-Forwarded-For`; now it reads `X-Forwarded-For`, and only from the proxies listed. Without the setting those players all have the proxy's address, for address bans and login limits too.
-- **On every revision, set `trusted_proxies` of `hiscore`, `feed` and `playerdata` for the ones that are behind a proxy**, for the same reason: see [Behind a reverse proxy](<https://zsrv.github.io/goscape/rev-291/admin/hiscores-api/index.md#behind-a-reverse-proxy>).
+- **On every revision, set `trusted_proxies` of `hiscore`, `feed` and `playerdata` for the ones that are behind a proxy**, for the same reason: see [Behind a reverse proxy](<https://goscape.github.io/goscape/rev-291/admin/hiscores-api/index.md#behind-a-reverse-proxy>).
 
 On rev-225 to rev-254 the server asks each client every few minutes for a short recording of its mouse and keyboard, and logs out one that sends nothing (not with `world.node_debug`). The original clients and goscape-client answer; a home-made client has to as well. Unless the player was reported, the recording is thrown away.
 

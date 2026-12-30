@@ -4,7 +4,7 @@ goscape ships **one Go port per game revision, and one branch per revision**. Th
 
 ## One port per revision, cut from the nearest prior
 
-A new revision branch is **cut from the nearest prior revision branch** and then brought forward by translating the upstream Engine-TS delta for that gap (the mechanics are in [Porting a new revision](<https://zsrv.github.io/goscape/rev-274/contributor/porting/index.md>)). The port of revision *N* is, by construction, the port of revision *N−1* plus the translated TS diff — so branching is the natural operation.
+A new revision branch is **cut from the nearest prior revision branch** and then brought forward by translating the upstream Engine-TS delta for that gap (the mechanics are in [Porting a new revision](<https://goscape.github.io/goscape/rev-274/contributor/porting/index.md>)). The port of revision *N* is, by construction, the port of revision *N−1* plus the translated TS diff — so branching is the natural operation.
 
 The supported revisions form a single lineage. Each arrow below points from a branch to the branch cut from it, labelled with the exact commit on the parent branch where the cut was made:
 
@@ -24,8 +24,8 @@ Each branch stands on its own: it has its own engine code, its own tooling, and 
 
 ## "The pin is the commit hash"
 
-Every revision branch is anchored to a precise set of upstream commits — the Engine-TS translation source plus the Content, client, and compiler references that the port was built against. These are recorded in the [References & pins](<https://zsrv.github.io/goscape/rev-274/contributor/references-pins/index.md>) page (assembled from the repository's `REFERENCES.md`), which is treated as a **lockfile** for the port.
+Every revision branch is anchored to a precise set of upstream commits — the Engine-TS translation source plus the Content, client, and compiler references that the port was built against. These are recorded in the [References & pins](<https://goscape.github.io/goscape/rev-274/contributor/references-pins/index.md>) page (assembled from the repository's `REFERENCES.md`), which is treated as a **lockfile** for the port.
 
 The governing rule there is that **branch names move, so the commit hash is the real pin.** Upstream branches like Engine-TS `291` advance over time; the number in a table cell is only a label. What actually defines "the revision this port corresponds to" is the pinned 40-character commit hash. When you need to know what a goscape branch was translated from — to reproduce a diff, to audit a region, or to advance a pin deliberately — you read the commit hash from the pins page, never the upstream branch tip.
 
-For the actual per-revision pin tables (Engine-TS, Content, Client-Java, the compiler, and the gzip/renderer references), and for the notes that explain each revision's toolchain and lineage quirks, see [References & pins](<https://zsrv.github.io/goscape/rev-274/contributor/references-pins/index.md>).
+For the actual per-revision pin tables (Engine-TS, Content, Client-Java, the compiler, and the gzip/renderer references), and for the notes that explain each revision's toolchain and lineage quirks, see [References & pins](<https://goscape.github.io/goscape/rev-274/contributor/references-pins/index.md>).

@@ -2,7 +2,7 @@
 
 This page describes how a goscape packet is delimited on the wire: the opcode + size model, how a reader knows when a whole packet has arrived, and the byte-order / string conventions the accessors use. It documents wire revision 225 as implemented in `pkg/io/protocol` and `pkg/io/packet`.
 
-The server-side accessor naming (`G` = get/read, `P` = put/write, the digit is the byte width, bit-level access via `AccessBits`/`AccessBytes`) is covered in the [contributor architecture guide](<https://zsrv.github.io/goscape/rev-225/contributor/architecture/index.md#packet-buffer-conventions-pkgiopacket>) — this page only states the wire-level facts those methods produce.
+The server-side accessor naming (`G` = get/read, `P` = put/write, the digit is the byte width, bit-level access via `AccessBits`/`AccessBytes`) is covered in the [contributor architecture guide](<https://goscape.github.io/goscape/rev-225/contributor/architecture/index.md#packet-buffer-conventions-pkgiopacket>) — this page only states the wire-level facts those methods produce.
 
 ## The `Operation` model
 
@@ -16,7 +16,7 @@ type Operation struct {
 }
 ```
 
-- **`Opcode`** — the single unsigned byte that identifies the packet. For game packets this byte is ISAAC-enciphered (see [ISAAC](<https://zsrv.github.io/goscape/rev-225/protocol/isaac/index.md>)); during the login handshake it is plaintext.
+- **`Opcode`** — the single unsigned byte that identifies the packet. For game packets this byte is ISAAC-enciphered (see [ISAAC](<https://goscape.github.io/goscape/rev-225/protocol/isaac/index.md>)); during the login handshake it is plaintext.
 - **`PayloadSize`** — the shape of the payload that follows the opcode:
 
 | `PayloadSize` | Meaning | On the wire after the opcode |

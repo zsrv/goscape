@@ -7,7 +7,7 @@ The world server is a raw TCP listener. A fresh connection starts in the **login
 | Opcode | Meaning | Where documented |
 | --- | --- | --- |
 | `14` | Check-login / server session-key exchange | Below |
-| `15` | OnDemand cache-connection entry | [OnDemand](<https://zsrv.github.io/goscape/rev-245.2/protocol/ondemand/index.md>) |
+| `15` | OnDemand cache-connection entry | [OnDemand](<https://goscape.github.io/goscape/rev-245.2/protocol/ondemand/index.md>) |
 | `16` | New game connection (`OpReqInitGameConnection`) | Below |
 | `18` | Game reconnect (`OpReqGameReconnect`) | Below |
 
@@ -108,7 +108,7 @@ Immediately after the RSA block decrypts, the server keys its two ISAAC streams 
 - **decryptor** ← the seeds as received.
 - **encryptor** ← the same seeds with **`+50` added to each of the four words**.
 
-The client does the mirror image (its out-cipher = the server's in-cipher), so the two ends stay in lockstep. From this point every game opcode is ISAAC-enciphered. See [ISAAC](<https://zsrv.github.io/goscape/rev-245.2/protocol/isaac/index.md>) for the seeding and cipher mechanics.
+The client does the mirror image (its out-cipher = the server's in-cipher), so the two ends stay in lockstep. From this point every game opcode is ISAAC-enciphered. See [ISAAC](<https://goscape.github.io/goscape/rev-245.2/protocol/isaac/index.md>) for the seeding and cipher mechanics.
 
 ## Step 4 — login result and response byte
 

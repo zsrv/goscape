@@ -44,7 +44,7 @@ Notes:
 
 ### `/crc`
 
-`/crc` returns the serialized archive CRC table — at rev-225 a fixed **40-byte** blob: nine 4-byte big-endian CRC-32 slots (archive-0 files) followed by a 4-byte big-endian rolling-hash trailer (`hash = 1234; for i in 0..9: hash = (hash<<1) + crc[i]`). This is the same table the login handshake validates the client's nine archive checksums against (see [login](<https://zsrv.github.io/goscape/rev-225/protocol/login/index.md#cleartext-header>)) — the client fetches it to know whether its cached archives are current. It is built by `cache.MakeCRCs` (`pkg/cache/crctable.go`).
+`/crc` returns the serialized archive CRC table — at rev-225 a fixed **40-byte** blob: nine 4-byte big-endian CRC-32 slots (archive-0 files) followed by a 4-byte big-endian rolling-hash trailer (`hash = 1234; for i in 0..9: hash = (hash<<1) + crc[i]`). This is the same table the login handshake validates the client's nine archive checksums against (see [login](<https://goscape.github.io/goscape/rev-225/protocol/login/index.md#cleartext-header>)) — the client fetches it to know whether its cached archives are current. It is built by `cache.MakeCRCs` (`pkg/cache/crctable.go`).
 
 ### Health routes
 

@@ -6,57 +6,57 @@ Every game revision has its own documentation, and this is revision 289. Opcodes
 
 ## Start here
 
-- [Home](<https://zsrv.github.io/goscape/rev-289/index.md>)
+- [Home](<https://goscape.github.io/goscape/rev-289/index.md>)
 
 ## Administrator's Guide
 
-- [Accounts and the portal](<https://zsrv.github.io/goscape/rev-289/admin/accounts/index.md>)
-- [Config reference](<https://zsrv.github.io/goscape/rev-289/admin/config-reference/index.md>)
-- [Configuration](<https://zsrv.github.io/goscape/rev-289/admin/configuration/index.md>)
-- [Deployment scenarios](<https://zsrv.github.io/goscape/rev-289/admin/deployment/index.md>)
-- [The developer portal](<https://zsrv.github.io/goscape/rev-289/admin/developer-portal/index.md>)
-- [The event feed](<https://zsrv.github.io/goscape/rev-289/admin/event-feed/index.md>)
-- [Helm values examples](<https://zsrv.github.io/goscape/rev-289/admin/helm-values/index.md>)
-- [Hiscores API](<https://zsrv.github.io/goscape/rev-289/admin/hiscores-api/index.md>)
-- [Administrator's Guide](<https://zsrv.github.io/goscape/rev-289/admin/index.md>)
-- [Operations runbook](<https://zsrv.github.io/goscape/rev-289/admin/operations/index.md>)
-- [Player data](<https://zsrv.github.io/goscape/rev-289/admin/player-data/index.md>)
-- [Quick start](<https://zsrv.github.io/goscape/rev-289/admin/quickstart/index.md>)
-- [Logging in to other software](<https://zsrv.github.io/goscape/rev-289/admin/single-sign-on/index.md>)
-- [The game's website](<https://zsrv.github.io/goscape/rev-289/admin/website/index.md>)
+- [Accounts and the portal](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md>)
+- [Config reference](<https://goscape.github.io/goscape/rev-289/admin/config-reference/index.md>)
+- [Configuration](<https://goscape.github.io/goscape/rev-289/admin/configuration/index.md>)
+- [Deployment scenarios](<https://goscape.github.io/goscape/rev-289/admin/deployment/index.md>)
+- [The developer portal](<https://goscape.github.io/goscape/rev-289/admin/developer-portal/index.md>)
+- [The event feed](<https://goscape.github.io/goscape/rev-289/admin/event-feed/index.md>)
+- [Helm values examples](<https://goscape.github.io/goscape/rev-289/admin/helm-values/index.md>)
+- [Hiscores API](<https://goscape.github.io/goscape/rev-289/admin/hiscores-api/index.md>)
+- [Administrator's Guide](<https://goscape.github.io/goscape/rev-289/admin/index.md>)
+- [Operations runbook](<https://goscape.github.io/goscape/rev-289/admin/operations/index.md>)
+- [Player data](<https://goscape.github.io/goscape/rev-289/admin/player-data/index.md>)
+- [Quick start](<https://goscape.github.io/goscape/rev-289/admin/quickstart/index.md>)
+- [Logging in to other software](<https://goscape.github.io/goscape/rev-289/admin/single-sign-on/index.md>)
+- [The game's website](<https://goscape.github.io/goscape/rev-289/admin/website/index.md>)
 
 ## Player's Guide
 
-- [Player's Guide](<https://zsrv.github.io/goscape/rev-289/player/index.md>)
-- [Commands](<https://zsrv.github.io/goscape/rev-289/player/commands/index.md>)
-- [Music tracks](<https://zsrv.github.io/goscape/rev-289/player/music/index.md>)
-- [Places](<https://zsrv.github.io/goscape/rev-289/player/places/index.md>)
-- [Revision comparison](<https://zsrv.github.io/goscape/rev-289/player/revision-comparison/index.md>)
+- [Player's Guide](<https://goscape.github.io/goscape/rev-289/player/index.md>)
+- [Commands](<https://goscape.github.io/goscape/rev-289/player/commands/index.md>)
+- [Music tracks](<https://goscape.github.io/goscape/rev-289/player/music/index.md>)
+- [Places](<https://goscape.github.io/goscape/rev-289/player/places/index.md>)
+- [Revision comparison](<https://goscape.github.io/goscape/rev-289/player/revision-comparison/index.md>)
 
 ## RuneScript
 
-- [Deploying scripts](<https://zsrv.github.io/goscape/rev-289/runescript/deploying/index.md>)
-- [Examples](<https://zsrv.github.io/goscape/rev-289/runescript/examples/index.md>)
-- [RuneScript](<https://zsrv.github.io/goscape/rev-289/runescript/index.md>)
-- [Language reference](<https://zsrv.github.io/goscape/rev-289/runescript/language/index.md>)
-- [Toolchain](<https://zsrv.github.io/goscape/rev-289/runescript/toolchain/index.md>)
-- [Varps & varbits](<https://zsrv.github.io/goscape/rev-289/runescript/varps/index.md>)
-- [Writing scripts](<https://zsrv.github.io/goscape/rev-289/runescript/writing-scripts/index.md>)
+- [Deploying scripts](<https://goscape.github.io/goscape/rev-289/runescript/deploying/index.md>)
+- [Examples](<https://goscape.github.io/goscape/rev-289/runescript/examples/index.md>)
+- [RuneScript](<https://goscape.github.io/goscape/rev-289/runescript/index.md>)
+- [Language reference](<https://goscape.github.io/goscape/rev-289/runescript/language/index.md>)
+- [Toolchain](<https://goscape.github.io/goscape/rev-289/runescript/toolchain/index.md>)
+- [Varps & varbits](<https://goscape.github.io/goscape/rev-289/runescript/varps/index.md>)
+- [Writing scripts](<https://goscape.github.io/goscape/rev-289/runescript/writing-scripts/index.md>)
 
 ## Contributor's Guide
 
-- [Architecture](<https://zsrv.github.io/goscape/rev-289/contributor/architecture/index.md>)
-- [Branch model](<https://zsrv.github.io/goscape/rev-289/contributor/branches/index.md>)
-- [Dev environment](<https://zsrv.github.io/goscape/rev-289/contributor/dev-setup/index.md>)
-- [Contributor's Guide](<https://zsrv.github.io/goscape/rev-289/contributor/index.md>)
-- [Porting lessons](<https://zsrv.github.io/goscape/rev-289/contributor/porting-lessons/index.md>)
-- [Porting a new revision](<https://zsrv.github.io/goscape/rev-289/contributor/porting/index.md>)
-- [References & pins](<https://zsrv.github.io/goscape/rev-289/contributor/references-pins/index.md>)
+- [Architecture](<https://goscape.github.io/goscape/rev-289/contributor/architecture/index.md>)
+- [Branch model](<https://goscape.github.io/goscape/rev-289/contributor/branches/index.md>)
+- [Dev environment](<https://goscape.github.io/goscape/rev-289/contributor/dev-setup/index.md>)
+- [Contributor's Guide](<https://goscape.github.io/goscape/rev-289/contributor/index.md>)
+- [Porting lessons](<https://goscape.github.io/goscape/rev-289/contributor/porting-lessons/index.md>)
+- [Porting a new revision](<https://goscape.github.io/goscape/rev-289/contributor/porting/index.md>)
+- [References & pins](<https://goscape.github.io/goscape/rev-289/contributor/references-pins/index.md>)
 
 ## Protocol
 
-- [Packet framing](<https://zsrv.github.io/goscape/rev-289/protocol/framing/index.md>)
-- [Protocol](<https://zsrv.github.io/goscape/rev-289/protocol/index.md>)
-- [ISAAC](<https://zsrv.github.io/goscape/rev-289/protocol/isaac/index.md>)
-- [Login handshake](<https://zsrv.github.io/goscape/rev-289/protocol/login/index.md>)
-- [OnDemand](<https://zsrv.github.io/goscape/rev-289/protocol/ondemand/index.md>)
+- [Packet framing](<https://goscape.github.io/goscape/rev-289/protocol/framing/index.md>)
+- [Protocol](<https://goscape.github.io/goscape/rev-289/protocol/index.md>)
+- [ISAAC](<https://goscape.github.io/goscape/rev-289/protocol/isaac/index.md>)
+- [Login handshake](<https://goscape.github.io/goscape/rev-289/protocol/login/index.md>)
+- [OnDemand](<https://goscape.github.io/goscape/rev-289/protocol/ondemand/index.md>)

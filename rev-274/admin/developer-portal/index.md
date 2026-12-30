@@ -1,12 +1,12 @@
 # The developer portal
 
-`developer` is the site on which people register the software they write for your server's APIs. It is a **goscape extension** with no equivalent in upstream Engine-TS. People log in with the account they play with, at the [account portal](<https://zsrv.github.io/goscape/rev-274/admin/accounts/index.md>); there is no separate developer account.
+`developer` is the site on which people register the software they write for your server's APIs. It is a **goscape extension** with no equivalent in upstream Engine-TS. People log in with the account they play with, at the [account portal](<https://goscape.github.io/goscape/rev-274/admin/accounts/index.md>); there is no separate developer account.
 
 What they get out of it: a description of each API with commands to try, access to it for their software with a limit of its own, a test environment with made-up players, and a page that shows how much their software asks for. There are three APIs:
 
-- the [Hiscores API](<https://zsrv.github.io/goscape/rev-274/admin/hiscores-api/index.md>), which can also be used without any of this, up to a lower limit for each address,
-- [the event feed](<https://zsrv.github.io/goscape/rev-274/admin/event-feed/index.md>), and
-- [Player data](<https://zsrv.github.io/goscape/rev-274/admin/player-data/index.md>), which takes the player's consent as well.
+- the [Hiscores API](<https://goscape.github.io/goscape/rev-274/admin/hiscores-api/index.md>), which can also be used without any of this, up to a lower limit for each address,
+- [the event feed](<https://goscape.github.io/goscape/rev-274/admin/event-feed/index.md>), and
+- [Player data](<https://goscape.github.io/goscape/rev-274/admin/player-data/index.md>), which takes the player's consent as well.
 
 ## Enabling it
 
@@ -38,9 +38,9 @@ developer:
       url: https://players.example.com            # and the player data API
 ```
 
-If you also run [the game's website](<https://zsrv.github.io/goscape/rev-274/admin/website/index.md>), name both in `origins`. A process that runs the account portal and the developer portal says in the log at startup when one of these settings is missing.
+If you also run [the game's website](<https://goscape.github.io/goscape/rev-274/admin/website/index.md>), name both in `origins`. A process that runs the account portal and the developer portal says in the log at startup when one of these settings is missing.
 
-It reads and writes the central database (the `database:` block shared with `login`), so with the SQLite backend it has to run where that file is. It is meant to face the internet, behind a reverse proxy that terminates TLS; list that proxy in `developer.trusted_proxies`, as for [the website](<https://zsrv.github.io/goscape/rev-274/admin/website/index.md#enabling-it>).
+It reads and writes the central database (the `database:` block shared with `login`), so with the SQLite backend it has to run where that file is. It is meant to face the internet, behind a reverse proxy that terminates TLS; list that proxy in `developer.trusted_proxies`, as for [the website](<https://goscape.github.io/goscape/rev-274/admin/website/index.md#enabling-it>).
 
 An API is offered once you say where software reaches it. Give what comes before `/v1`; a path is fine. The portal cannot know this by itself, as the API may run elsewhere and behind a gateway. Without an address, people can register software and nothing more, and the pages say so.
 
@@ -51,7 +51,7 @@ When the account portal does not answer, nobody can use the developer portal: it
 Anybody with an account that has
 
 - a **verified email address**, and
-- **two-factor login with an authenticator app**. A code by mail is not enough here, as it is not for staff characters ([why](<https://zsrv.github.io/goscape/rev-274/admin/accounts/index.md#two-factor-login>)).
+- **two-factor login with an authenticator app**. A code by mail is not enough here, as it is not for staff characters ([why](<https://goscape.github.io/goscape/rev-274/admin/accounts/index.md#two-factor-login>)).
 
 Whoever lacks one of them is told which, with a link to where to set it up.
 
@@ -65,7 +65,7 @@ Teams own the apps. Everybody has a **personal team**, for apps they look after 
 | Lead | That, and invite and remove people, change roles, rename the team, delete apps and the team. |
 
 - An **invitation is a link** that lets one person in, and is good for seven days. The portal mails nobody: the lead sends the link. It asks the person before they join, and tells them under which name the team will see them.
-- People are shown by the [name they picked](<https://zsrv.github.io/goscape/rev-274/admin/accounts/index.md>) for use outside the game, or as "No name picked". Nobody sees an email address.
+- People are shown by the [name they picked](<https://goscape.github.io/goscape/rev-274/admin/accounts/index.md>) for use outside the game, or as "No name picked". Nobody sees an email address.
 - A team always has a lead: the last one cannot leave or step down.
 - When a lead stops being one, the invitations they made stop working.
 - **Whoever leaves a team may still know the secrets of its apps.** Replace those they had.
@@ -86,11 +86,11 @@ curl -H "Authorization: Bearer $TOKEN" \
   https://api.example.com/test/v1/players/Tester%20001
 ```
 
-This is OAuth 2.0's client credentials grant, which most HTTP libraries know. A token is good for an hour. `/oidc/token` is there whether or not you have set up [single sign-on](<https://zsrv.github.io/goscape/rev-274/admin/single-sign-on/index.md>); there is nothing to switch on.
+This is OAuth 2.0's client credentials grant, which most HTTP libraries know. A token is good for an hour. `/oidc/token` is there whether or not you have set up [single sign-on](<https://goscape.github.io/goscape/rev-274/admin/single-sign-on/index.md>); there is nothing to switch on.
 
-That token is the app's own. For what is a player's, the app gets a token for each player who agrees, by OAuth 2.0's authorization code grant. The app's page then also has the **addresses that players come back to**: the software can send people nowhere else afterwards. See [Player data](<https://zsrv.github.io/goscape/rev-274/admin/player-data/index.md#using-it>).
+That token is the app's own. For what is a player's, the app gets a token for each player who agrees, by OAuth 2.0's authorization code grant. The app's page then also has the **addresses that players come back to**: the software can send people nowhere else afterwards. See [Player data](<https://goscape.github.io/goscape/rev-274/admin/player-data/index.md#using-it>).
 
-An app can also have **webhooks**, with which the event feed is sent to it. They have a secret of their own, which is shown once too. They are there when you have [switched them on](<https://zsrv.github.io/goscape/rev-274/admin/event-feed/index.md#webhooks>).
+An app can also have **webhooks**, with which the event feed is sent to it. They have a secret of their own, which is shown once too. They are there when you have [switched them on](<https://goscape.github.io/goscape/rev-274/admin/event-feed/index.md#webhooks>).
 
 ## Access to an API
 
@@ -111,9 +111,9 @@ You choose how an app gets access in production, for each API:
 | `developer.apis.playerdata.approval` | `review` | Cannot be changed: the server does not start with `automatic`. |
 | `developer.apis.playerdata.per_minute` | `120` | The same, for all players of an app together. |
 
-The hiscores are public, so `automatic` gives nothing away; it only decides who can ask quickly. What bounds it is [`hiscore.shared_app_rate`](<https://zsrv.github.io/goscape/rev-274/admin/hiscores-api/index.md#limits>), a limit for all apps together that nobody has reviewed, because anybody can register several.
+The hiscores are public, so `automatic` gives nothing away; it only decides who can ask quickly. What bounds it is [`hiscore.shared_app_rate`](<https://goscape.github.io/goscape/rev-274/admin/hiscores-api/index.md#limits>), a limit for all apps together that nobody has reviewed, because anybody can register several.
 
-The feed shows when somebody is playing, so there an administrator looks at each app first unless you say otherwise. Player data is private, and there is no saying otherwise; [what to look at](<https://zsrv.github.io/goscape/rev-274/admin/player-data/index.md#deciding-about-an-app>) is on its page.
+The feed shows when somebody is playing, so there an administrator looks at each app first unless you say otherwise. Player data is private, and there is no saying otherwise; [what to look at](<https://goscape.github.io/goscape/rev-274/admin/player-data/index.md#deciding-about-an-app>) is on its page.
 
 A **higher limit** is always for an administrator to decide. The team asks for it on the app's page and says what for; the answer appears there. The portal mails nobody, so look at the administration page now and then.
 
@@ -123,7 +123,7 @@ Each app has a page with its requests of the last 30 days, by day (UTC) and API:
 
 ## Administration
 
-The account portal's [administrators](<https://zsrv.github.io/goscape/rev-274/admin/accounts/index.md>) have one more page here, `/admin`, linked from their front page with the number of requests that wait for an answer. For everybody else it does not exist. They can
+The account portal's [administrators](<https://goscape.github.io/goscape/rev-274/admin/accounts/index.md>) have one more page here, `/admin`, linked from their front page with the number of requests that wait for an answer. For everybody else it does not exist. They can
 
 - **approve or decline requests.** They can give another limit than was asked for, and have to say why when they decline.
 - **find an app** by its name or client ID. The list starts with those that asked for the most in the last seven days.
@@ -166,7 +166,7 @@ No API has a second version yet. Once one has, the two are offered beside each o
 
 ### Who hears of it
 
-**The leads** of the teams whose apps have access get a mail when it is announced, 30 days before the end, 7 days before, on the day, and when you put the end off. Each step is mailed once, within the hour. The account portal sends these, so it needs [`account.smtp`](<https://zsrv.github.io/goscape/rev-274/admin/accounts/index.md>), without which they are only written to its log. Members who are not leads see it on the portal's front page.
+**The leads** of the teams whose apps have access get a mail when it is announced, 30 days before the end, 7 days before, on the day, and when you put the end off. Each step is mailed once, within the hour. The account portal sends these, so it needs [`account.smtp`](<https://goscape.github.io/goscape/rev-274/admin/accounts/index.md>), without which they are only written to its log. Members who are not leads see it on the portal's front page.
 
 **Whoever uses the hiscores without a token is not known**, and gets no mail. They have the headers and, in the end, the `410`.
 
@@ -191,4 +191,4 @@ The personal team is deleted with its owner's account, and its apps with it. In 
 
 ## On Kubernetes
 
-`goscape.developer.enabled=true` and `goscape.developer.publicUrl`, on a release that runs the account portal, and `goscape.developer.apis.hiscores.url` to offer the hiscores API; `goscape.developer.apis.feed.url` offers the event feed and `goscape.developer.apis.playerdata.url` the player data API. See the bullet in [Deployment scenarios](<https://zsrv.github.io/goscape/rev-274/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).
+`goscape.developer.enabled=true` and `goscape.developer.publicUrl`, on a release that runs the account portal, and `goscape.developer.apis.hiscores.url` to offer the hiscores API; `goscape.developer.apis.feed.url` offers the event feed and `goscape.developer.apis.playerdata.url` the player data API. See the bullet in [Deployment scenarios](<https://goscape.github.io/goscape/rev-274/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).

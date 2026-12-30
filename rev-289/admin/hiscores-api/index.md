@@ -6,9 +6,9 @@
 
 Hiscore data is written by the `login` module on every player logout. This module never writes; it only reads the central database's hiscore tables and renders them as JSON.
 
-Anybody may call it, without registering, up to a limit for each address. Software that people have registered in the [developer portal](<https://zsrv.github.io/goscape/rev-289/admin/developer-portal/index.md>) sends a token and has a higher limit of its own: see [Tokens](<#tokens>).
+Anybody may call it, without registering, up to a limit for each address. Software that people have registered in the [developer portal](<https://goscape.github.io/goscape/rev-289/admin/developer-portal/index.md>) sends a token and has a higher limit of its own: see [Tokens](<#tokens>).
 
-The hiscores change when a player logs out. Software that wants to know about a new level at once reads [the event feed](<https://zsrv.github.io/goscape/rev-289/admin/event-feed/index.md>), and how one player got to where they are is in [their own data](<https://zsrv.github.io/goscape/rev-289/admin/player-data/index.md>), for software they let see it.
+The hiscores change when a player logs out. Software that wants to know about a new level at once reads [the event feed](<https://goscape.github.io/goscape/rev-289/admin/event-feed/index.md>), and how one player got to where they are is in [their own data](<https://goscape.github.io/goscape/rev-289/admin/player-data/index.md>), for software they let see it.
 
 Visibility is filtered **twice**:
 
@@ -25,7 +25,7 @@ Every reply that names a player does it with both an id and a name:
 { "id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "Zezima" }
 ```
 
-**Software that remembers players should store the `id`.** It is a random UUID that is the player's for good and is never given to anybody else. A name is what the player is called now, and [may change](<https://zsrv.github.io/goscape/rev-289/admin/accounts/index.md#renaming-a-character>); some time later somebody else can have it.
+**Software that remembers players should store the `id`.** It is a random UUID that is the player's for good and is never given to anybody else. A name is what the player is called now, and [may change](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#renaming-a-character>); some time later somebody else can have it.
 
 The id says nothing about the player. In particular it is not the number the server keeps for the account (`account.id`), which would tell how many accounts there are and which came first; the API never gives that number away. The database makes the id: existing characters are given one when the schema is upgraded, new ones when they are created. It is the column `public_id` of the `account` table, should you need to look somebody up by hand.
 
@@ -41,7 +41,7 @@ hiscore:
   http_listen_port: 8082
 ```
 
-See the [Config reference](<https://zsrv.github.io/goscape/rev-289/admin/config-reference/index.md>) for every `hiscore.*` key at its default. The module needs the **central database** — the same `database:` block used by `login`, `friends`, and `account`. In the [module dependency graph](<https://zsrv.github.io/goscape/rev-289/admin/index.md#module-dependency-graph>), `hiscore` depends on `database`, which brings the schema up to date (including the index migration described in [Pagination](<#pagination>)) before any database-using module starts.
+See the [Config reference](<https://goscape.github.io/goscape/rev-289/admin/config-reference/index.md>) for every `hiscore.*` key at its default. The module needs the **central database** — the same `database:` block used by `login`, `friends`, and `account`. In the [module dependency graph](<https://goscape.github.io/goscape/rev-289/admin/index.md#module-dependency-graph>), `hiscore` depends on `database`, which brings the schema up to date (including the index migration described in [Pagination](<#pagination>)) before any database-using module starts.
 
 Run it standalone with:
 
@@ -51,7 +51,7 @@ CGO_ENABLED=0 go run -trimpath ./cmd/goscape \
   --target=hiscore
 ```
 
-`--target=hiscore` starts only the `database` anchor and the `hiscore` module — no world, login, friends, or account server. It also runs as part of `--target=all` (the default), alongside every other module. See [Choosing which modules run](<https://zsrv.github.io/goscape/rev-289/admin/configuration/index.md#choosing-which-modules-run-target>) for how `target` and each module's `enable` key combine.
+`--target=hiscore` starts only the `database` anchor and the `hiscore` module — no world, login, friends, or account server. It also runs as part of `--target=all` (the default), alongside every other module. See [Choosing which modules run](<https://goscape.github.io/goscape/rev-289/admin/configuration/index.md#choosing-which-modules-run-target>) for how `target` and each module's `enable` key combine.
 
 ## Tokens
 
@@ -61,7 +61,7 @@ A caller may send a token with a request:
 curl -H "Authorization: Bearer $TOKEN" https://api.example.com/v1/skills
 ```
 
-Software gets one from the account portal for the credentials it has in the developer portal ([how](<https://zsrv.github.io/goscape/rev-289/admin/developer-portal/index.md#apps-and-their-credentials>)). The token decides which limit the request counts towards, and nothing else: the replies are the same with and without one.
+Software gets one from the account portal for the credentials it has in the developer portal ([how](<https://goscape.github.io/goscape/rev-289/admin/developer-portal/index.md#apps-and-their-credentials>)). The token decides which limit the request counts towards, and nothing else: the replies are the same with and without one.
 
 **A token that is not good is an error, not the same as no token.** It is answered with `401` or `403`, so that whoever wrote the software notices.
 
@@ -104,7 +104,7 @@ curl http://localhost:8082/v1/openapi.yaml
 
 The document is built into the server, so it always belongs to the version that is answering. The server's tests validate every real response against it, which means a field cannot be added to or dropped from a response without the document changing too. In the source tree it is `modules/hiscore/openapi.yaml`.
 
-New fields can appear in a response at any time, and new error codes can be added, so a client must ignore what it does not know. What the document already describes is not renamed, dropped or given another meaning: every change to it is compared with the version before. If version 1 is ever to go, every reply says so at least 30 days ahead, in the headers `Deprecation` and `Sunset`: see [Ending an API](<https://zsrv.github.io/goscape/rev-289/admin/developer-portal/index.md#ending-an-api>).
+New fields can appear in a response at any time, and new error codes can be added, so a client must ignore what it does not know. What the document already describes is not renamed, dropped or given another meaning: every change to it is compared with the version before. If version 1 is ever to go, every reply says so at least 30 days ahead, in the headers `Deprecation` and `Sunset`: see [Ending an API](<https://goscape.github.io/goscape/rev-289/admin/developer-portal/index.md#ending-an-api>).
 
 Two things to know when you hand it to a tool:
 
@@ -312,7 +312,7 @@ Offset paging is also bounded: `offset + limit` must not exceed `leaderboard_max
 
 Cursor paging has no such ceiling. Out-of-range `limit`/`offset` values (e.g. `limit` outside its valid range, negative `offset`) are rejected with `400` the same way — never silently clamped to the nearest valid value.
 
-An additive index migration is what makes both paging modes an index range scan rather than a sort; it changes no existing table shape and touches no write-path behavior. It runs automatically as part of the `database` module's startup migrations — see [Back up the database before migrating](<https://zsrv.github.io/goscape/rev-289/admin/operations/index.md#upgrading-the-binary>).
+An additive index migration is what makes both paging modes an index range scan rather than a sort; it changes no existing table shape and touches no write-path behavior. It runs automatically as part of the `database` module's startup migrations — see [Back up the database before migrating](<https://goscape.github.io/goscape/rev-289/admin/operations/index.md#upgrading-the-binary>).
 
 ## Errors
 
@@ -331,7 +331,7 @@ Every error has the same shape, the "problem details" of [RFC 9457](<https://www
 | 404 | `PlayerNotFound` | No player of that id or name has a standing to show. |
 | 404 | `SkillNotFound` | There is no board of that name. |
 | 404 | `EndpointNotFound` | There is nothing at this address. |
-| 410 | `VersionRetired` | This version of the API has [ended](<https://zsrv.github.io/goscape/rev-289/admin/developer-portal/index.md#ending-an-api>). `detail` says what to use instead. |
+| 410 | `VersionRetired` | This version of the API has [ended](<https://goscape.github.io/goscape/rev-289/admin/developer-portal/index.md#ending-an-api>). `detail` says what to use instead. |
 | 429 | `RateLimited` | Too many requests. Wait as many seconds as `Retry-After` says. |
 | 500 | `InternalError` | The server failed; the log says why. |
 
@@ -410,7 +410,7 @@ On connections from there, and on no others, the caller's address is taken from 
 >
 > **This changes behaviour on upgrade**
 >
-> The limit used to go by the address in a `Forwarded`, `X-Real-IP` or `X-Forwarded-For` header, whoever sent it, so a caller got round it by writing another address into each request. If you have a proxy in front of the hiscores, the [event feed](<https://zsrv.github.io/goscape/rev-289/admin/event-feed/index.md>) or the [player data API](<https://zsrv.github.io/goscape/rev-289/admin/player-data/index.md>), set `trusted_proxies` for each when you upgrade. The settings `log_source_ips_header` and `log_source_ips_regex` are for the request log alone now.
+> The limit used to go by the address in a `Forwarded`, `X-Real-IP` or `X-Forwarded-For` header, whoever sent it, so a caller got round it by writing another address into each request. If you have a proxy in front of the hiscores, the [event feed](<https://goscape.github.io/goscape/rev-289/admin/event-feed/index.md>) or the [player data API](<https://goscape.github.io/goscape/rev-289/admin/player-data/index.md>), set `trusted_proxies` for each when you upgrade. The settings `log_source_ips_header` and `log_source_ips_regex` are for the request log alone now.
 
 With the Helm chart, a route publishes the API on a host name of its own, and `gateway.trustedProxies` tells every module at once where the gateway is:
 
@@ -428,9 +428,9 @@ goscape:
     corsOrigins: ["*"]
 ```
 
-See [Publishing the sites and APIs](<https://zsrv.github.io/goscape/rev-289/admin/deployment/index.md#publishing-the-sites-and-apis>).
+See [Publishing the sites and APIs](<https://goscape.github.io/goscape/rev-289/admin/deployment/index.md#publishing-the-sites-and-apis>).
 
-You need no API gateway, meaning one that knows the callers and counts their requests: goscape does that itself, with the [tokens](<#tokens>) of the [developer portal](<https://zsrv.github.io/goscape/rev-289/admin/developer-portal/index.md>) and a limit for each app. A gateway that has limits, a cache or a login of its own can stand in front all the same. Set its limits above those your apps have, or it stops them first; what it answers from its cache is not in an app's usage; and see that it leaves the `Authorization` header alone.
+You need no API gateway, meaning one that knows the callers and counts their requests: goscape does that itself, with the [tokens](<#tokens>) of the [developer portal](<https://goscape.github.io/goscape/rev-289/admin/developer-portal/index.md>) and a limit for each app. A gateway that has limits, a cache or a login of its own can stand in front all the same. Set its limits above those your apps have, or it stops them first; what it answers from its cache is not in an app's usage; and see that it leaves the `Authorization` header alone.
 
 ## Security posture
 

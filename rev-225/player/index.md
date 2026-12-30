@@ -8,7 +8,7 @@ goscape is a **server** — it does not include a game client. You play through 
 
 To play you need the **LostCityRS Client-Java** build that matches the server's revision. Client and server speak a wire protocol that changes between revisions, so a rev-225 client will not work against a server built for another revision, and vice versa.
 
-Each revision branch pins the exact upstream client commit it was built and tested against. Rather than repeat commit hashes here (they change as the port advances), the pins are recorded in one place and treated like a lockfile — see the [References & pins](<https://zsrv.github.io/goscape/rev-225/contributor/references-pins/index.md>) page in the Contributor's Guide, which lists the pinned `Client-Java` commit for every revision alongside the other upstream sources.
+Each revision branch pins the exact upstream client commit it was built and tested against. Rather than repeat commit hashes here (they change as the port advances), the pins are recorded in one place and treated like a lockfile — see the [References & pins](<https://goscape.github.io/goscape/rev-225/contributor/references-pins/index.md>) page in the Contributor's Guide, which lists the pinned `Client-Java` commit for every revision alongside the other upstream sources.
 
 ## Connecting to a server
 
@@ -17,7 +17,7 @@ You connect to a goscape server that someone else (the **server operator**) is r
 - **World (TCP)** — the port your client talks to for live gameplay: movement, chat, combat, everything you do in the world. By default this is TCP port `43594`, the classic RuneScape game port.
 - **OnDemand (HTTP)** — an HTTP service the client downloads the game cache from (the map, models, and other assets it needs to render the world). By default this is port `8080`.
 
-Both ports are configurable by the operator, so the numbers above are only the defaults. Everything about wiring a client to a running server — the full list of listeners, and how a client that runs on a different machine reaches them — is covered from the operator's side in the Administrator's Guide under [Connecting a client](<https://zsrv.github.io/goscape/rev-225/admin/quickstart/index.md#connecting-a-client>).
+Both ports are configurable by the operator, so the numbers above are only the defaults. Everything about wiring a client to a running server — the full list of listeners, and how a client that runs on a different machine reaches them — is covered from the operator's side in the Administrator's Guide under [Connecting a client](<https://goscape.github.io/goscape/rev-225/admin/quickstart/index.md#connecting-a-client>).
 
 ## Accounts and logging in
 
@@ -26,7 +26,7 @@ There is **no separate sign-up step**. You log in from the client with a usernam
 - **When auto-registration is enabled** (`login.auto-register`, which is on by default), the *first* time you log in with a username, the server creates the account for that username and remembers the password you used. Every later login checks your password against that stored account.
 - **When auto-registration is disabled**, logging in with a username the server has never seen is rejected as invalid credentials — the operator has to provide accounts some other way.
 
-Passwords are **case-insensitive**: the server lowercases the password before storing and before checking it, so `Hunter2` and `hunter2` are the same password. Whether auto-registration is on is the operator's choice; it is one of the login settings documented in the Administrator's Guide [Config reference](<https://zsrv.github.io/goscape/rev-225/admin/config-reference/index.md>).
+Passwords are **case-insensitive**: the server lowercases the password before storing and before checking it, so `Hunter2` and `hunter2` are the same password. Whether auto-registration is on is the operator's choice; it is one of the login settings documented in the Administrator's Guide [Config reference](<https://goscape.github.io/goscape/rev-225/admin/config-reference/index.md>).
 
 ### On a server with accounts
 
@@ -47,15 +47,15 @@ An operator can instead run the **account portal**, a website where you register
 - *Settings* is also where you can **delete your account**. By default you have 30 days to change your mind: log in and take it back. After that your characters, their progress and their hiscores are gone for good, and nobody gets their names, you included.
 - A character with a staff level can log in only while its account has two-factor login on with an authenticator app. Your other characters are not affected.
 
-The operator's side of this is [Accounts and the portal](<https://zsrv.github.io/goscape/rev-225/admin/accounts/index.md>).
+The operator's side of this is [Accounts and the portal](<https://goscape.github.io/goscape/rev-225/admin/accounts/index.md>).
 
 ## Reference tour
 
-The rest of the Player's Guide is generated directly from the server's game data for this revision, so the numbers and names match exactly what is live on a rev-225 server. Use these as a lookup when you want to know what something is or where to find it. For a side-by-side of how the totals differ between revisions, see [Revision comparison](<https://zsrv.github.io/goscape/rev-225/player/revision-comparison/index.md>).
+The rest of the Player's Guide is generated directly from the server's game data for this revision, so the numbers and names match exactly what is live on a rev-225 server. Use these as a lookup when you want to know what something is or where to find it. For a side-by-side of how the totals differ between revisions, see [Revision comparison](<https://goscape.github.io/goscape/rev-225/player/revision-comparison/index.md>).
 
-- **[Commands](<https://zsrv.github.io/goscape/rev-225/player/commands/index.md>)** — the text commands you can type in chat. These come in two families: `::` **engine cheat commands** (built into the server engine) and `~` **debugproc commands** (defined in the game's RuneScript content; the `~` prefix is itself configurable by the operator). All of them are gated behind **staff levels** and exist for administration and testing — an ordinary player account cannot run any of them. The page lists, for each engine command, the staff level it needs and whether it works on a production world, a development world or both.
-- **[Items](<https://zsrv.github.io/goscape/rev-225/player/items/index.md>)** — every object in the game, from coins to equipment, with each one's description, shop value, and properties, spread across several pages.
-- **[NPCs](<https://zsrv.github.io/goscape/rev-225/player/npcs/index.md>)** — the non-player characters that populate the world, such as townspeople, shopkeepers, and monsters.
-- **[Locations](<https://zsrv.github.io/goscape/rev-225/player/locs/index.md>)** — the world objects you see and interact with, such as doors, ladders, trees, and furniture (often called "locs").
-- **[Music tracks](<https://zsrv.github.io/goscape/rev-225/player/music/index.md>)** — the in-game music tracks and short jingles.
-- **[Places](<https://zsrv.github.io/goscape/rev-225/player/places/index.md>)** — the named world-map labels (regions and landmarks) and their map coordinates.
+- **[Commands](<https://goscape.github.io/goscape/rev-225/player/commands/index.md>)** — the text commands you can type in chat. These come in two families: `::` **engine cheat commands** (built into the server engine) and `~` **debugproc commands** (defined in the game's RuneScript content; the `~` prefix is itself configurable by the operator). All of them are gated behind **staff levels** and exist for administration and testing — an ordinary player account cannot run any of them. The page lists, for each engine command, the staff level it needs and whether it works on a production world, a development world or both.
+- **[Items](<https://goscape.github.io/goscape/rev-225/player/items/index.md>)** — every object in the game, from coins to equipment, with each one's description, shop value, and properties, spread across several pages.
+- **[NPCs](<https://goscape.github.io/goscape/rev-225/player/npcs/index.md>)** — the non-player characters that populate the world, such as townspeople, shopkeepers, and monsters.
+- **[Locations](<https://goscape.github.io/goscape/rev-225/player/locs/index.md>)** — the world objects you see and interact with, such as doors, ladders, trees, and furniture (often called "locs").
+- **[Music tracks](<https://goscape.github.io/goscape/rev-225/player/music/index.md>)** — the in-game music tracks and short jingles.
+- **[Places](<https://goscape.github.io/goscape/rev-225/player/places/index.md>)** — the named world-map labels (regions and landmarks) and their map coordinates.

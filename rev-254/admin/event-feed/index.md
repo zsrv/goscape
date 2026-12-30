@@ -2,7 +2,7 @@
 
 `feed` tells other people's software what happens in your game, as it happens: today, that a player has reached a new level, and that a player was deleted. A clan's chat bot can congratulate its members with it, and a fan site can show the latest levels. It is a **goscape extension** with no equivalent in upstream Engine-TS.
 
-It is about everybody and in public. What one player gained over time is not in it: that is [their own](<https://zsrv.github.io/goscape/rev-254/admin/player-data/index.md>), for software they let see it.
+It is about everybody and in public. What one player gained over time is not in it: that is [their own](<https://goscape.github.io/goscape/rev-254/admin/player-data/index.md>), for software they let see it.
 
 It is not the server's telemetry. It has no connection to Kafka or to the `telemetry` module, and works without them.
 
@@ -11,10 +11,10 @@ It is not the server's telemetry. It has no connection to Kafka or to the `telem
 | Event | Says | When |
 | --- | --- | --- |
 | `LevelUp` | Which player, which skill, the level before and after, the total level, and the world's profile | Within a second or two of it happening. Levels below 15 are left out, as on the hiscores. |
-| `PlayerRenamed` | The id of a player who was [renamed](<https://zsrv.github.io/goscape/rev-254/admin/accounts/index.md#renaming-a-character>), and the new name. Not what the old one was. | Within a second or two |
+| `PlayerRenamed` | The id of a player who was [renamed](<https://goscape.github.io/goscape/rev-254/admin/accounts/index.md#renaming-a-character>), and the new name. Not what the old one was. | Within a second or two |
 | `PlayerDeleted` | The id of a player who is gone for good, without a name | At some moment in the three days after the deletion |
 
-A player is named by the same id and name as in the [Hiscores API](<https://zsrv.github.io/goscape/rev-254/admin/hiscores-api/index.md#how-players-are-named>). An event never says where somebody is, what script or command was behind it, or which characters belong to one person. The last is why a deletion is told late: characters that are deleted together would otherwise show up together.
+A player is named by the same id and name as in the [Hiscores API](<https://goscape.github.io/goscape/rev-254/admin/hiscores-api/index.md#how-players-are-named>). An event never says where somebody is, what script or command was behind it, or which characters belong to one person. The last is why a deletion is told late: characters that are deleted together would otherwise show up together.
 
 **Never in it:** characters with a staff level above 1, characters that are banned, levels that were given with a command, and characters whose owner keeps them out. Nothing tells whoever reads the feed that somebody is left out. A ban takes effect at once, for what was in the feed before as well.
 
@@ -30,7 +30,7 @@ Every character is in the feed until its owner takes it out, in the account port
 
 ## Enabling it
 
-Every request needs a token, so the feed needs the [developer portal](<https://zsrv.github.io/goscape/rev-254/admin/developer-portal/index.md>), where people register their software, and the account portal behind that. Then:
+Every request needs a token, so the feed needs the [developer portal](<https://goscape.github.io/goscape/rev-254/admin/developer-portal/index.md>), where people register their software, and the account portal behind that. Then:
 
 ```yaml
 feed:
@@ -57,7 +57,7 @@ A stream is an answer that does not end. It has something in it at least every 1
 - **Do not hold the answer back.** The feed asks nginx for that by itself (`X-Accel-Buffering: no`). Switch buffering and compression off for this host in other proxies.
 - **Do not limit how long an answer may take.** Envoy's route `timeout`, for example, has to be `0s` here. The Helm chart's route says so.
 
-Name the proxy in `feed.trusted_proxies`, as for [the hiscores API](<https://zsrv.github.io/goscape/rev-254/admin/hiscores-api/index.md#behind-a-reverse-proxy>): `feed.backstop_rate` goes by the caller's address, and without it all callers have the proxy's.
+Name the proxy in `feed.trusted_proxies`, as for [the hiscores API](<https://goscape.github.io/goscape/rev-254/admin/hiscores-api/index.md#behind-a-reverse-proxy>): `feed.backstop_rate` goes by the caller's address, and without it all callers have the proxy's.
 
 ## Who gets access
 
@@ -66,7 +66,7 @@ Name the proxy in `feed.trusted_proxies`, as for [the hiscores API](<https://zsr
 | `developer.apis.feed.approval` | `review` | `review`: people say what their app does, and an administrator decides on the portal's `/admin` page. `automatic`: whoever asks has it. |
 | `developer.apis.feed.per_minute` | `60` | Requests a minute an app starts with. Opening a stream is one, however long it lasts. |
 
-Everything else about access is as for any API in the [developer portal](<https://zsrv.github.io/goscape/rev-254/admin/developer-portal/index.md#access-to-an-api>). Pausing an app, deleting its secret or disabling its owner's account also ends the streams it has open, within about twenty seconds.
+Everything else about access is as for any API in the [developer portal](<https://goscape.github.io/goscape/rev-254/admin/developer-portal/index.md#access-to-an-api>). Pausing an app, deleting its secret or disabling its owner's account also ends the streams it has open, within about twenty seconds.
 
 ## Limits
 
@@ -102,11 +102,11 @@ data: {"id":"48214","type":"LevelUp","time":"2026-12-28T12:00:00.25Z","player":{
 
 Whoever is cut off connects again with the last `id` in the header `Last-Event-ID`, which most libraries do by themselves, and gets everything since. Events are kept for **seven days**; software that was away for longer gets `CursorExpired` and starts afresh.
 
-The contract is an OpenAPI document, served by the module at `/v1/openapi.yaml` to everybody. Events can be given new fields, and there will be new types, which software has to ignore if it does not know them; what is there already does not change. How you stop offering the feed is described under [Ending an API](<https://zsrv.github.io/goscape/rev-254/admin/developer-portal/index.md#ending-an-api>).
+The contract is an OpenAPI document, served by the module at `/v1/openapi.yaml` to everybody. Events can be given new fields, and there will be new types, which software has to ignore if it does not know them; what is there already does not change. How you stop offering the feed is described under [Ending an API](<https://goscape.github.io/goscape/rev-254/admin/developer-portal/index.md#ending-an-api>).
 
 ### The test environment
 
-The same is served under `/test`, with made-up events, for software to be tried out: one every five seconds, about the [made-up players of the hiscores](<https://zsrv.github.io/goscape/rev-254/admin/hiscores-api/index.md#the-test-environment>). Every app may use it, without asking, with the credentials it has for testing.
+The same is served under `/test`, with made-up events, for software to be tried out: one every five seconds, about the [made-up players of the hiscores](<https://goscape.github.io/goscape/rev-254/admin/hiscores-api/index.md#the-test-environment>). Every app may use it, without asking, with the credentials it has for testing.
 
 ## Webhooks
 
@@ -163,8 +163,8 @@ The webhook's page shows what went wrong last and when the next attempt is due. 
 
 ## Metrics
 
-With telemetry on, `goscape.api.requests` counts the feed's requests, and `goscape.api.streams` says how many streams are open and `goscape.api.deliveries` how many deliveries to webhooks arrived or failed: see [Operations](<https://zsrv.github.io/goscape/rev-254/admin/operations/index.md#metrics>).
+With telemetry on, `goscape.api.requests` counts the feed's requests, and `goscape.api.streams` says how many streams are open and `goscape.api.deliveries` how many deliveries to webhooks arrived or failed: see [Operations](<https://goscape.github.io/goscape/rev-254/admin/operations/index.md#metrics>).
 
 ## On Kubernetes
 
-`goscape.feed.enabled=true` and `goscape.developer.apis.feed.url`, on a release that runs the developer portal. `gateway.routes.feed` publishes it on the host name of that address, and `goscape.feed.webhooks=true` sends to webhooks. See the bullet in [Deployment scenarios](<https://zsrv.github.io/goscape/rev-254/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).
+`goscape.feed.enabled=true` and `goscape.developer.apis.feed.url`, on a release that runs the developer portal. `gateway.routes.feed` publishes it on the host name of that address, and `goscape.feed.webhooks=true` sends to webhooks. See the bullet in [Deployment scenarios](<https://goscape.github.io/goscape/rev-254/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>).

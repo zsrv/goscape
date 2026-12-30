@@ -6,16 +6,16 @@ ISAAC is the stream cipher goscape uses to encipher **game-packet opcodes** once
 
 Only the **opcode byte** of each game packet is enciphered — not the length prefix, not the payload. After login:
 
-- **Write path** (`player.go`, `writeOut`): the outgoing opcode is `(opcode + encryptor.GetNext()) & 0xff`. The length prefix (0/1/2 bytes per the [framing](<https://zsrv.github.io/goscape/rev-225/protocol/framing/index.md>) model) and payload are written in the clear.
+- **Write path** (`player.go`, `writeOut`): the outgoing opcode is `(opcode + encryptor.GetNext()) & 0xff`. The length prefix (0/1/2 bytes per the [framing](<https://goscape.github.io/goscape/rev-225/protocol/framing/index.md>) model) and payload are written in the clear.
 - **Read path** (`player.go`, `readPacket`): the incoming opcode is recovered as `(rawByte - decryptor.GetNext()) & 0xff`, then looked up in the opcode table.
 
 Each direction consumes one 32-bit ISAAC output per opcode, truncated to a byte. Because both ends advance their streams in lockstep, opcode *N* on one side is deciphered against the same keystream word on the other.
 
-This cipher is armed during the login handshake — see [login](<https://zsrv.github.io/goscape/rev-225/protocol/login/index.md#step-3-arming-isaac>) for where in the sequence it happens and the [architecture guide](<https://zsrv.github.io/goscape/rev-225/contributor/architecture/index.md#connection-lifecycle-and-isaac-placement>) for its place in the connection lifecycle.
+This cipher is armed during the login handshake — see [login](<https://goscape.github.io/goscape/rev-225/protocol/login/index.md#step-3-arming-isaac>) for where in the sequence it happens and the [architecture guide](<https://goscape.github.io/goscape/rev-225/contributor/architecture/index.md#connection-lifecycle-and-isaac-placement>) for its place in the connection lifecycle.
 
 ## Seeding from the login block
 
-The RSA-encrypted portion of the login block carries **four 32-bit seeds** (`ISAACSeed[0..3]`; see the [login RSA-block table](<https://zsrv.github.io/goscape/rev-225/protocol/login/index.md#rsa-encrypted-block>)). `isaac.New(seed [4]uint32)` copies those four words into the first four slots of its 256-word result array and zero-fills the rest, then runs the key schedule (`init`). Only 4 of the 256 words are seeded from the client — the rest of the entropy comes from the mixing schedule, matching the client.
+The RSA-encrypted portion of the login block carries **four 32-bit seeds** (`ISAACSeed[0..3]`; see the [login RSA-block table](<https://goscape.github.io/goscape/rev-225/protocol/login/index.md#rsa-encrypted-block>)). `isaac.New(seed [4]uint32)` copies those four words into the first four slots of its 256-word result array and zero-fills the rest, then runs the key schedule (`init`). Only 4 of the 256 words are seeded from the client — the rest of the entropy comes from the mixing schedule, matching the client.
 
 ### The encryptor/decryptor offset
 

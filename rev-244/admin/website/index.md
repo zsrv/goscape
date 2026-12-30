@@ -1,6 +1,6 @@
 # The game's website
 
-`website` is a small website for the game: news, hiscores and how many players are online. It is a **goscape extension** with no equivalent in upstream Engine-TS. It has no accounts of its own and writes nothing: people log in at the [account portal](<https://zsrv.github.io/goscape/rev-244/admin/accounts/index.md>), and the website asks the portal who is looking at it.
+`website` is a small website for the game: news, hiscores and how many players are online. It is a **goscape extension** with no equivalent in upstream Engine-TS. It has no accounts of its own and writes nothing: people log in at the [account portal](<https://goscape.github.io/goscape/rev-244/admin/accounts/index.md>), and the website asks the portal who is looking at it.
 
 ## Enabling it
 
@@ -46,7 +46,7 @@ World 2 opened today. This paragraph also stands on the front page.
 
 ## Hiscores and players online
 
-The hiscores follow the same rules as the [Hiscores API](<https://zsrv.github.io/goscape/rev-244/admin/hiscores-api/index.md>): staff and banned characters do not appear. The website does not need that module to be running. It shows one profile, `website.profile` (default `main`).
+The hiscores follow the same rules as the [Hiscores API](<https://goscape.github.io/goscape/rev-244/admin/hiscores-api/index.md>): staff and banned characters do not appear. The website does not need that module to be running. It shows one profile, `website.profile` (default `main`).
 
 The number of players online is the number of characters the central database has as logged in, for that profile and over all worlds. It is read again every ten seconds. After a world crashed it can be too high until that world is started again.
 
@@ -85,8 +85,8 @@ When the portal does not answer, the website goes on working and shows everybody
 
 ## Your own website instead
 
-Nothing ties you to this one. The portal offers the same login to any website under the same domain; see [Sharing the login with the game website](<https://zsrv.github.io/goscape/rev-244/admin/accounts/index.md#sharing-the-login-with-the-game-website>). The hiscores are there for it as JSON through the [Hiscores API](<https://zsrv.github.io/goscape/rev-244/admin/hiscores-api/index.md>).
+Nothing ties you to this one. The portal offers the same login to any website under the same domain; see [Sharing the login with the game website](<https://goscape.github.io/goscape/rev-244/admin/accounts/index.md#sharing-the-login-with-the-game-website>). The hiscores are there for it as JSON through the [Hiscores API](<https://goscape.github.io/goscape/rev-244/admin/hiscores-api/index.md>).
 
 ## On Kubernetes
 
-`goscape.website.enabled=true` on a `SingleBinary` or `Management` release; see the website bullet in [Deployment scenarios](<https://zsrv.github.io/goscape/rev-244/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>). News go in the chart's values or a ConfigMap of your own, and a new item is on the site about a minute after it was changed, without a restart.
+`goscape.website.enabled=true` on a `SingleBinary` or `Management` release; see the website bullet in [Deployment scenarios](<https://goscape.github.io/goscape/rev-244/admin/deployment/index.md#4-kubernetes-with-the-helm-chart>). News go in the chart's values or a ConfigMap of your own, and a new item is on the site about a minute after it was changed, without a restart.

@@ -6,11 +6,11 @@ Turning a `.rs2` source tree into a cache the server can serve is the job of **`
 - **`pack`** — run the full pipeline that compiles the scripts and packs every other archive into the game cache.
 - **`smoke-pack`** — a diagnostic driver that runs every pack stage individually, reports per-stage results, and can byte-diff its output against a reference cache.
 
-For the shape of a script and a first compile-checked example, read [Writing scripts](<https://zsrv.github.io/goscape/rev-289/runescript/writing-scripts/index.md>); for getting a freshly packed cache onto a running server, read [Deploying scripts](<https://zsrv.github.io/goscape/rev-289/runescript/deploying/index.md>). The operational side of packing — `make pack`, the `CACHE_*` variables, and when to repack — lives in the [Operations runbook](<https://zsrv.github.io/goscape/rev-289/admin/operations/index.md#cache-packing>).
+For the shape of a script and a first compile-checked example, read [Writing scripts](<https://goscape.github.io/goscape/rev-289/runescript/writing-scripts/index.md>); for getting a freshly packed cache onto a running server, read [Deploying scripts](<https://goscape.github.io/goscape/rev-289/runescript/deploying/index.md>). The operational side of packing — `make pack`, the `CACHE_*` variables, and when to repack — lives in the [Operations runbook](<https://goscape.github.io/goscape/rev-289/admin/operations/index.md#cache-packing>).
 
 ## The RuneScript compiler
 
-goscape does not shell out to an external compiler. It compiles RuneScript with its own Go implementation (`pkg/pack/compiler`, with the `.dat`/`.idx` writer in `pkg/pack/compiler/runescript`) — a faithful port of the LostCity reference compiler, the TypeScript **RuneScriptTS** (`@lostcityrs/runescript` on npm). Every revision's upstream engine bundles the same version of it, `0.9.8`, and so does goscape's port. The compiler's output is byte-checked against the cache the upstream packer makes; the exact commits are pinned per revision in [`REFERENCES.md`](<https://zsrv.github.io/goscape/rev-289/contributor/references-pins/index.md>).
+goscape does not shell out to an external compiler. It compiles RuneScript with its own Go implementation (`pkg/pack/compiler`, with the `.dat`/`.idx` writer in `pkg/pack/compiler/runescript`) — a faithful port of the LostCity reference compiler, the TypeScript **RuneScriptTS** (`@lostcityrs/runescript` on npm). Every revision's upstream engine bundles the same version of it, `0.9.8`, and so does goscape's port. The compiler's output is byte-checked against the cache the upstream packer makes; the exact commits are pinned per revision in [`REFERENCES.md`](<https://goscape.github.io/goscape/rev-289/contributor/references-pins/index.md>).
 
 This build documents revision **289**. All revisions write **compiled cache version 27**, the version byte in the script archive header (`script.dat`). goscape's server reads that byte on load and refuses a cache of another version. Until December 2026, rev-225, rev-244 and rev-245.2 were ports of older compilers (the Kotlin RuneScriptKt for the last two) and wrote version 26: **a cache of those revisions packed before then has to be packed again.** The value is a build product of the revision, not something you set.
 
@@ -18,11 +18,11 @@ This build documents revision **289**. All revisions write **compiled cache vers
 >
 > **You do not install a compiler**
 >
-> Because the compiler is built into `goscape-cli`, there is no separate npm package to fetch. RuneScriptTS is the *reference* the Go port was translated from and is byte-compared against — see the [byte-parity philosophy](<https://zsrv.github.io/goscape/rev-289/runescript/deploying/index.md#byte-parity>) on the Deploying page. Pack with the `goscape-cli` built from the **same revision** as your server binary.
+> Because the compiler is built into `goscape-cli`, there is no separate npm package to fetch. RuneScriptTS is the *reference* the Go port was translated from and is byte-compared against — see the [byte-parity philosophy](<https://goscape.github.io/goscape/rev-289/runescript/deploying/index.md#byte-parity>) on the Deploying page. Pack with the `goscape-cli` built from the **same revision** as your server binary.
 
 ## `compile` — check the script tree
 
-`goscape-cli compile -check` type-checks the `.rs2` tree and reports diagnostics without writing a cache. It is the fast inner-loop tool: it catches unresolved commands, unknown entities, and type errors in a second or two, before you spend the time to pack. The [Writing scripts](<https://zsrv.github.io/goscape/rev-289/runescript/writing-scripts/index.md#compile-checking-it>) page walks through it with a worked example and a sample error; the essentials:
+`goscape-cli compile -check` type-checks the `.rs2` tree and reports diagnostics without writing a cache. It is the fast inner-loop tool: it catches unresolved commands, unknown entities, and type errors in a second or two, before you spend the time to pack. The [Writing scripts](<https://goscape.github.io/goscape/rev-289/runescript/writing-scripts/index.md#compile-checking-it>) page walks through it with a worked example and a sample error; the essentials:
 
 ```console
 $ goscape-cli compile -check \
@@ -41,7 +41,7 @@ $ goscape-cli compile -check \
 >
 > **Compile the whole tree, not a lone file**
 >
-> Engine commands such as `mes` are declared in `scripts/engine.rs2`, and any procs a script calls are defined elsewhere in the tree. The compiler only sees files under the path you give it, so a single-file compile fails to resolve those references. Point the positional argument at the whole `scripts/` directory (`data/src/scripts`), which the compiler walks recursively. See [Compile-checking it](<https://zsrv.github.io/goscape/rev-289/runescript/writing-scripts/index.md#compile-checking-it>).
+> Engine commands such as `mes` are declared in `scripts/engine.rs2`, and any procs a script calls are defined elsewhere in the tree. The compiler only sees files under the path you give it, so a single-file compile fails to resolve those references. Point the positional argument at the whole `scripts/` directory (`data/src/scripts`), which the compiler walks recursively. See [Compile-checking it](<https://goscape.github.io/goscape/rev-289/runescript/writing-scripts/index.md#compile-checking-it>).
 
 A clean run logs `compile succeeded` and exits `0`. A failure prints the file, line, and column of the first error and exits non-zero.
 
@@ -53,7 +53,7 @@ A clean run logs `compile succeeded` and exits `0`. A failure prints the file, l
 make pack
 ```
 
-`make pack` calls `goscape-cli pack` with three directories, each overridable as a make variable ([Operations runbook](<https://zsrv.github.io/goscape/rev-289/admin/operations/index.md#packing-the-cache>)):
+`make pack` calls `goscape-cli pack` with three directories, each overridable as a make variable ([Operations runbook](<https://goscape.github.io/goscape/rev-289/admin/operations/index.md#packing-the-cache>)):
 
 | `pack` flag | Make variable | Default | Contents |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ make pack
 | `--raw-dir` | `CACHE_RAW_DIR` | `data/raw` | Engine-owned raw blobs (the `wordenc` Jagfile) |
 | `--datapack-dir` | — | falls back to `--out-dir` | Entity-type cache directory |
 
-`pack` writes the RS2 client cache files (`main_file_cache.*`) plus the server-side archives (`server/script.dat`, `server/*.dat`, …) under `--out-dir`. The packed cache is a build product of the source: editing content under `--src-dir` has no effect on a running server until you repack. When to repack — after content changes, and when upgrading to a revision whose engine expects a newer cache — is covered in the [Operations runbook](<https://zsrv.github.io/goscape/rev-289/admin/operations/index.md#when-to-repack>).
+`pack` writes the RS2 client cache files (`main_file_cache.*`) plus the server-side archives (`server/script.dat`, `server/*.dat`, …) under `--out-dir`. The packed cache is a build product of the source: editing content under `--src-dir` has no effect on a running server until you repack. When to repack — after content changes, and when upgrading to a revision whose engine expects a newer cache — is covered in the [Operations runbook](<https://goscape.github.io/goscape/rev-289/admin/operations/index.md#when-to-repack>).
 
 ## `smoke-pack` — per-stage report and byte-diff
 
@@ -108,7 +108,7 @@ With `-reference-dir` set, the table gains a `DIFF` column counting per-stage by
 | `MISS` | The file is present in the output but absent from the reference. |
 | `ERR` | The comparison itself failed (e.g. an unreadable file). |
 
-A run with `0` diffs across all stages is the byte-parity proof the pack pipeline is designed to produce — see [byte-parity philosophy](<https://zsrv.github.io/goscape/rev-289/runescript/deploying/index.md#byte-parity>).
+A run with `0` diffs across all stages is the byte-parity proof the pack pipeline is designed to produce — see [byte-parity philosophy](<https://goscape.github.io/goscape/rev-289/runescript/deploying/index.md#byte-parity>).
 
 > [!NOTE]
 >
@@ -118,7 +118,7 @@ A run with `0` diffs across all stages is the byte-parity proof the pack pipelin
 
 ## Where to go next
 
-- **[Deploying scripts](<https://zsrv.github.io/goscape/rev-289/runescript/deploying/index.md>)** — the edit → compile → pack → reload dev loop and the production procedure.
-- **[Writing scripts](<https://zsrv.github.io/goscape/rev-289/runescript/writing-scripts/index.md>)** — file layout and a worked compile-checked first script.
-- **[Operations runbook](<https://zsrv.github.io/goscape/rev-289/admin/operations/index.md#cache-packing>)** — `make pack`, the `CACHE_*` variables, and when to repack.
-- **[References & pins](<https://zsrv.github.io/goscape/rev-289/contributor/references-pins/index.md>)** — the per-revision upstream compiler and content pins.
+- **[Deploying scripts](<https://goscape.github.io/goscape/rev-289/runescript/deploying/index.md>)** — the edit → compile → pack → reload dev loop and the production procedure.
+- **[Writing scripts](<https://goscape.github.io/goscape/rev-289/runescript/writing-scripts/index.md>)** — file layout and a worked compile-checked first script.
+- **[Operations runbook](<https://goscape.github.io/goscape/rev-289/admin/operations/index.md#cache-packing>)** — `make pack`, the `CACHE_*` variables, and when to repack.
+- **[References & pins](<https://goscape.github.io/goscape/rev-289/contributor/references-pins/index.md>)** — the per-revision upstream compiler and content pins.

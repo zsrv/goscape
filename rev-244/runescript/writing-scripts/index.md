@@ -1,12 +1,12 @@
 # Writing scripts
 
-This page walks through the shape of a RuneScript file and ends with a compile-checked first script. It is deliberately a tour, not a specification: wherever a topic has depth, it links into the [Language reference](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md>) rather than restating it. If you already know the model and just want working code, jump to [Examples](<https://zsrv.github.io/goscape/rev-244/runescript/examples/index.md>).
+This page walks through the shape of a RuneScript file and ends with a compile-checked first script. It is deliberately a tour, not a specification: wherever a topic has depth, it links into the [Language reference](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md>) rather than restating it. If you already know the model and just want working code, jump to [Examples](<https://goscape.github.io/goscape/rev-244/runescript/examples/index.md>).
 
 ## File layout & naming
 
 Scripts are plain-text `.rs2` files under the content repository's `scripts/` tree (goscape reads it as `data/src/scripts`). A single file may contain one script or many; the directory structure is organisational only — the compiler walks the whole tree, so a script in one file can call a proc defined in another. Alongside the source live two other content inputs the compiler needs:
 
-- **`.constant` files** under `scripts/` declare `^name value` constants that are inlined at compile time — see [§2 of the reference](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#2-variables>).
+- **`.constant` files** under `scripts/` declare `^name value` constants that are inlined at compile time — see [§2 of the reference](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#2-variables>).
 - **`.pack` files** under `pack/` (`obj.pack`, `loc.pack`, `npc.pack`, `varp.pack`, …) define the entities scripts name. When you write `oak_tree` or `bronze_dagger`, the compiler resolves it against these files and fails if the symbol does not exist.
 
 ## Anatomy of a script
@@ -26,11 +26,11 @@ The pieces:
 - **Locals** — `def_int $count = …` declares a typed, script-local variable. Locals live for exactly one execution.
 - **Commands** — `mes(…)`, `inv_total(…)` are engine commands. Statements end with `;`.
 
-Procedures and labels add a signature after the header — `[proc,greet](string $who)(string)` takes a `string` and returns a `string`. See [§5, Procedures, labels, and the call stack](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#5-procedures-labels-and-the-call-stack>).
+Procedures and labels add a signature after the header — `[proc,greet](string $who)(string)` takes a `string` and returns a `string`. See [§5, Procedures, labels, and the call stack](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#5-procedures-labels-and-the-call-stack>).
 
 ## Trigger families
 
-The header's trigger word selects one of several families. This is the condensed map; the full table with exact opcodes is [§1 of the reference](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#1-file-layout-triggers>).
+The header's trigger word selects one of several families. This is the condensed map; the full table with exact opcodes is [§1 of the reference](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#1-file-layout-triggers>).
 
 | Family | Representative triggers | Fires when… |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ The header's trigger word selects one of several families. This is the condensed
 
 ## Variables & types in brief
 
-RuneScript has four variable scopes, each marked by a sigil. This is the short version of [§2](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#2-variables>):
+RuneScript has four variable scopes, each marked by a sigil. This is the short version of [§2](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#2-variables>):
 
 | Sigil | Scope | Lifetime |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ RuneScript has four variable scopes, each marked by a sigil. This is the short v
 | `^x` | constant | compile-time, inlined |
 | `~x` | procedure call | — (not a variable) |
 
-The `%`-scoped variables are catalogued on the [Varps & varbits](<https://zsrv.github.io/goscape/rev-244/runescript/varps/index.md>) page. Locals are typed at declaration:
+The `%`-scoped variables are catalogued on the [Varps & varbits](<https://goscape.github.io/goscape/rev-244/runescript/varps/index.md>) page. Locals are typed at declaration:
 
 ```text
 def_int $count = 0;
@@ -64,13 +64,13 @@ def_string $name = "Bob";
 def_coord $home = 0_50_50_25_25;
 ```
 
-The primitive types are `int`, `string`, `boolean` (an int 0/1), and `coord` (a packed `level_mx_mz_lx_lz` literal). On top of those, cache-typed references such as `obj`, `loc`, `npc`, `seq`, and `inv` are first-class — the compiler verifies each name exists in its config. The full list is in [§3, Types](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#3-types>).
+The primitive types are `int`, `string`, `boolean` (an int 0/1), and `coord` (a packed `level_mx_mz_lx_lz` literal). On top of those, cache-typed references such as `obj`, `loc`, `npc`, `seq`, and `inv` are first-class — the compiler verifies each name exists in its config. The full list is in [§3, Types](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#3-types>).
 
-One rule catches every newcomer: **arithmetic only happens inside `calc(…)`**. Outside a `calc`, the right-hand side of a statement may only be an assignment or a call, so `$total = calc($base + $bonus * 2);` is written with the `calc(…)` wrapper. Conditionals (`if` / `else if` / `else`), `while` loops, and typed `switch_int` / `switch_obj` jump tables are covered in [§4, Expressions & control flow](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#4-expressions-control-flow>).
+One rule catches every newcomer: **arithmetic only happens inside `calc(…)`**. Outside a `calc`, the right-hand side of a statement may only be an assignment or a call, so `$total = calc($base + $bonus * 2);` is written with the `calc(…)` wrapper. Conditionals (`if` / `else if` / `else`), `while` loops, and typed `switch_int` / `switch_obj` jump tables are covered in [§4, Expressions & control flow](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#4-expressions-control-flow>).
 
 ## Queues & timers
 
-Most "later" behaviour — a delayed hit, a repeating environmental effect, a persistent quest beat — is scheduled rather than run inline. There are two mechanisms, both fully described in [§7, Queues, timers, and engine-driven scheduling](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md#7-queues-timers-and-engine-driven-scheduling>).
+Most "later" behaviour — a delayed hit, a repeating environmental effect, a persistent quest beat — is scheduled rather than run inline. There are two mechanisms, both fully described in [§7, Queues, timers, and engine-driven scheduling](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md#7-queues-timers-and-engine-driven-scheduling>).
 
 **Queues** run a `[queue,name]` script after a tick delay. Four flavours differ only in whether the pending action survives logout and death:
 
@@ -81,7 +81,7 @@ Most "later" behaviour — a delayed hit, a repeating environmental effect, a pe
 | `longqueue` | yes | yes | persistent quest beat |
 | `strongqueue` | no | yes | combat hits, must-fire effects |
 
-**Timers** repeat. `settimer(timer_id, interval)` registers a `[timer,name]` script to fire every `interval` ticks until `cleartimer(timer_id)` cancels it. The [Examples](<https://zsrv.github.io/goscape/rev-244/runescript/examples/index.md>) page includes a timer that starts on zone entry and clears itself when the player leaves.
+**Timers** repeat. `settimer(timer_id, interval)` registers a `[timer,name]` script to fire every `interval` ticks until `cleartimer(timer_id)` cancels it. The [Examples](<https://goscape.github.io/goscape/rev-244/runescript/examples/index.md>) page includes a timer that starts on zone entry and clears itself when the player leaves.
 
 ## Your first script
 
@@ -108,7 +108,7 @@ $ goscape-cli compile -check \
 
 - `-check` is diagnostics-only; it discards the compiled output.
 - `-src-dir` is the content root (the directory holding `scripts/` and `pack/`), from which the compiler loads entity symbols.
-- `-datapack-dir` points at the packed entity-type cache — the `data/pack/server/*.dat` files produced by `goscape-cli pack`. The [Toolchain](<https://zsrv.github.io/goscape/rev-244/runescript/toolchain/index.md>) page covers packing.
+- `-datapack-dir` points at the packed entity-type cache — the `data/pack/server/*.dat` files produced by `goscape-cli pack`. The [Toolchain](<https://goscape.github.io/goscape/rev-244/runescript/toolchain/index.md>) page covers packing.
 - The final argument is the source path to compile: a directory (walked recursively) or a single file.
 
 A clean run ends with `compile succeeded` and exit status `0`. An error prints the offending file, line, and column with a caret under the token, and exits non-zero — for example a mistyped command:
@@ -119,4 +119,4 @@ data/src/scripts/hello.rs2:3:1: ERROR: 'messs' cannot be resolved to a command.
     > ^
 ```
 
-With a working first script in hand, read [Examples](<https://zsrv.github.io/goscape/rev-244/runescript/examples/index.md>) for real, annotated content, or the [Language reference](<https://zsrv.github.io/goscape/rev-244/runescript/language/index.md>) for the complete spec.
+With a working first script in hand, read [Examples](<https://goscape.github.io/goscape/rev-244/runescript/examples/index.md>) for real, annotated content, or the [Language reference](<https://goscape.github.io/goscape/rev-244/runescript/language/index.md>) for the complete spec.

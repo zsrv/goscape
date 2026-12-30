@@ -39,7 +39,7 @@ The suite is green out of the box. Two things are worth knowing:
 - **The race detector needs cgo.** `go test -race` requires `CGO_ENABLED=1` (the default), so it links against a C toolchain. The world tick loop is goroutine-heavy, so race coverage on packages you touch there is worth the cost.
 - **Some tests need the packed cache.** Tests that exercise the world server's reload pipeline require `data/pack/` (produced by `goscape-cli pack`, below) and skip automatically when it is absent.
 
-The full verification gate that porting work is held to — `CGO_ENABLED=0 go build -trimpath ./...`, `go vet ./...`, `go test ./...`, and `go test -race` on touched packages — is documented in the [Porting lessons](<https://zsrv.github.io/goscape/rev-254/contributor/porting-lessons/index.md>) (§5, "Verification").
+The full verification gate that porting work is held to — `CGO_ENABLED=0 go build -trimpath ./...`, `go vet ./...`, `go test ./...`, and `go test -race` on touched packages — is documented in the [Porting lessons](<https://goscape.github.io/goscape/rev-254/contributor/porting-lessons/index.md>) (§5, "Verification").
 
 CI holds every revision branch to two more things, and both can be run locally:
 
@@ -61,7 +61,7 @@ The packer reads source content from `data/src` by default (`CACHE_SRC_DIR`), st
 [ -e data/src ] || ln -s /path/to/Content data/src
 ```
 
-The exact Content commit each revision is pinned to is on the [References & pins](<https://zsrv.github.io/goscape/rev-254/contributor/references-pins/index.md>) page. `data/pack/` is what the OnDemand module serves to clients and what the world module reads maps from, so the same `make pack` output feeds both a running server and the cache-dependent tests.
+The exact Content commit each revision is pinned to is on the [References & pins](<https://goscape.github.io/goscape/rev-254/contributor/references-pins/index.md>) page. `data/pack/` is what the OnDemand module serves to clients and what the world module reads maps from, so the same `make pack` output feeds both a running server and the cache-dependent tests.
 
 ## Docs site: toolchain
 
@@ -115,4 +115,4 @@ python tools/build.py all   # assemble + mike deploy every revision, set default
 mike serve                  # preview the deployed versions locally
 ```
 
-The revision set and which one is `latest` are defined by the `order` and `latest` keys in `tools/docsgen/revisions.toml`; adding a revision there is the first step of [Porting a new revision](<https://zsrv.github.io/goscape/rev-254/contributor/porting/index.md>)'s documentation task.
+The revision set and which one is `latest` are defined by the `order` and `latest` keys in `tools/docsgen/revisions.toml`; adding a revision there is the first step of [Porting a new revision](<https://goscape.github.io/goscape/rev-254/contributor/porting/index.md>)'s documentation task.
