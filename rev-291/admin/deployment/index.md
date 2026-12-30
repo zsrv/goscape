@@ -189,11 +189,11 @@ You install it **once per role**, choosing the role with `deploymentMode`:
 | `Management` | StatefulSet | login + friends + hiscore | PVC |
 | `World` | Deployment | ondemand + world (dials Management) | none |
 
-The `account`, `feed`, `playerdata`, `website` and `developer` modules ride on the two stateful modes but are off unless you turn them on — see the bullets below.
+The `account`, `feed`, `playerdata`, `website` and `developer` modules ride on the two stateful modes but are off unless you turn them on — see the bullets below. The game's client for the browser is a small pod of its own beside a `SingleBinary` or `World` release, and off by default too.
 
 The chart renders `world.node_production: true` (`goscape.node.production`), unlike the server's own default; set it to `false` only for a development cluster ([why](<#before-you-let-other-people-in>)).
 
-`SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a single `Management` release (a StatefulSet with a PersistentVolumeClaim for its database) is dialed by any number of stateless `World` releases (a Deployment you can scale horizontally). Install one `World` release per world with a distinct release name and `goscape.node.id`, pointing each at the management Service:
+`SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a single `Management` release (a StatefulSet with a PersistentVolumeClaim for its database) is dialed by any number of stateless `World` releases (a Deployment you can scale horizontally). Install one `World` release per world with a distinct release name and `goscape.node.id`, the number of the world as players see it, pointing each at the management Service:
 
 ```bash
 helm install goscape-mgmt goscape/goscape --set image.tag=rev291 \
@@ -216,15 +216,22 @@ helm install goscape-world-1 goscape/goscape --set image.tag=rev291 \
   > goscape decodes its config strictly, so an unknown key under `goscape.extraConfig` — a typo or a stale key — makes the pod fail at startup rather than warn. See [Configuration](<https://goscape.github.io/goscape/rev-291/admin/configuration/index.md#strict-decoding>) for how strict decoding behaves and how to catch a bad key before you deploy.
 - **NetworkPolicy is same-namespace.** With `networkPolicy.enabled=true` in `Management` mode, only goscape pods carrying the `app.kubernetes.io/name: goscape` label **in the same namespace** may reach the login and friends gRPC ports. Install `World` releases in the same namespace as the `Management` release, or widen the policy yourself.
 - **The account portal is opt-in.** It is the one module the chart cannot switch on for you: `goscape.account.publicUrl` has no sensible default and the module refuses to start without it. Set `goscape.account.enabled=true` with that URL on a `SingleBinary` or `Management` release, and the chart renders the portal's config, its two container ports, and a Service entry for the portal. The portal's secrets come from one Secret named by `goscape.account.existingSecret`, read for the optional keys `admin-token`, `smtp-password` and `discord-client-secret`; a key you do not create simply leaves that feature off. Its [route](<#publishing-the-sites-and-apis>) is on the host name of `publicUrl`, since that URL is the base of every emailed link and the OAuth redirect. Switching game login over to portal passwords is a separate flag, `goscape.account.gameLogin` — a change to how every player authenticates, so the chart never implies it from the portal being on. Letting a forum or a wiki log people in with the same account is `goscape.account.oidc`, with a Secret of its own; see [Logging in to other software](<https://goscape.github.io/goscape/rev-291/admin/single-sign-on/index.md>).
+- **People can play in their browser.** Set `client.enabled=true` and `client.publicUrl` on a `SingleBinary` or `World` release. The chart takes the client of the server's revision, and the website's "Play now" leads to it. Each `World` release has a client of its own, for its own world, on a host name of its own. The published client knows the built-in login key alone, so with a key of your own build one and name it in `client.image`.
 - **The game's website is opt-in too.** Set `goscape.website.enabled=true` with `goscape.website.publicUrl` on a `SingleBinary` or `Management` release; it has a host name of its own. With the portal in the same release the two share the login, and the chart then asks for `goscape.account.cookieDomain`, the domain both host names are under. News items go in `goscape.website.news` (file name to Markdown) or in a ConfigMap of your own named by `goscape.website.existingNewsConfigMap`; changing them does not restart the pod. See [The game's website](<https://goscape.github.io/goscape/rev-291/admin/website/index.md>).
 - **So is the developer portal.** Set `goscape.developer.enabled=true` with `goscape.developer.publicUrl` on a release that runs the account portal, which it needs, and `goscape.account.cookieDomain` as for the website. `goscape.developer.apis.hiscores.url` offers the hiscores API there. See [The developer portal](<https://goscape.github.io/goscape/rev-291/admin/developer-portal/index.md>).
 - **So is the event feed.** Set `goscape.feed.enabled=true` on a release that runs the developer portal, and `goscape.developer.apis.feed.url` to offer it there. `goscape.feed.webhooks=true` sends it to other people's servers, too, for which the pod needs [a way to the internet](<https://goscape.github.io/goscape/rev-291/admin/event-feed/index.md#where-requests-go>). The chart's NetworkPolicy does not restrict that. See [The event feed](<https://goscape.github.io/goscape/rev-291/admin/event-feed/index.md>).
 - **So is the player data API.** Set `goscape.playerdata.enabled=true` on a release that runs the developer portal, and `goscape.developer.apis.playerdata.url` to offer it there. From then on every player's history is kept: see [Player data](<https://goscape.github.io/goscape/rev-291/admin/player-data/index.md#what-is-kept-and-about-whom>).
 - **The hiscores API runs in every `SingleBinary` and `Management` release**. Its route takes the host name of `goscape.developer.apis.hiscores.url`, or the one you give it. See [Hiscores API](<https://goscape.github.io/goscape/rev-291/admin/hiscores-api/index.md>).
-- **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary` modes you can replace the built-in login-decryption key: pre-create a Secret holding the PEM-encoded private key and reference it with `goscape.loginRsaKey.existingSecret`. The chart mounts it read-only at `/etc/goscape-login-rsa` and wires it into `world.rsa_private_key_path`. The Java client must carry the matching public key or every login fails; leave `existingSecret` empty to keep the built-in key.
+- **A custom login RSA key is a mounted Secret.** In `World` and `SingleBinary` modes you can replace the built-in login-decryption key: pre-create a Secret holding the PEM-encoded private key and reference it with `goscape.loginRsaKey.existingSecret`. The chart mounts it read-only at `/etc/goscape-login-rsa` and wires it into `world.rsa_private_key_path`. The Java client must carry the matching public key or every login fails, and so must the one for the browser; leave `existingSecret` empty to keep the built-in key.
 - **The shared secret between releases is a referenced Secret.** A `World` release dials the login and friends servers of a `Management` release, and those answer any caller unless they share a secret (see the warning in the multi-host section above). Create one Secret with a `token` key, name it in `goscape.internalGrpc.existingSecret` on **every** release, and roll the releases out together; the chart passes it to the server as `internal_grpc.token`. It is worth setting on a `SingleBinary` release too, where the services talk over the loopback address inside one pod.
 
-For PostgreSQL, set `goscape.database.backend=postgres` (in `Management` or `SingleBinary` mode) and supply the password through a referenced Secret rather than in the values file.
+For PostgreSQL, set `goscape.database.backend=postgres` (in `Management` or `SingleBinary` mode) and supply the password through a referenced Secret rather than in the values file. goscape can log in with a certificate instead, and check the server's: `goscape.database.postgres.tls`.
+
+> [!WARNING]
+>
+> **SQLite does not belong on network storage**
+>
+> Without that setting the database is a SQLite file on the release's volume, and SQLite does not support the way goscape uses it on a network filesystem such as NFS. If your cluster has no other volumes, use PostgreSQL. The players' saves are plain files and may stay there.
 
 ```
 graph LR
@@ -262,9 +269,8 @@ gateway:
       sectionName: https
   trustedProxies: ["10.42.0.0/16"]    # the network of the gateway's pods
   routes:
-    ondemand:                         # the client's page, and playing in a browser
-      enabled: true
-      hostnames: [play.example.com]
+    client:                           # the client's page, and playing in a browser
+      enabled: true                   # on the host name of client.publicUrl
     account:
       enabled: true                   # on the host name of goscape.account.publicUrl
     website:
@@ -273,7 +279,7 @@ gateway:
       enabled: true                   # goscape.developer.apis.hiscores.url
 ```
 
-`developer`, `feed` and `playerdata` are the others. A route is on the host name of the address that the module has already; `hostnames` is for another one, and for those that have none.
+`developer`, `feed` and `playerdata` are others, and `ondemand` has the game's files and the game itself for a browser client that you run elsewhere. A route is on the host name of the address that the module has already; `hostnames` is for another one, and for those that have none.
 
 > [!WARNING]
 >
