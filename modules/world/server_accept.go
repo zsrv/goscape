@@ -16,11 +16,12 @@ import (
 )
 
 // connEndLevel is the level at which the end of a connection's read loop is
-// logged. Two ends are ordinary: the server closed the socket itself (a
-// logout, a kick, a refused login, shutdown), and the peer sent nothing for
-// the read timeout. Anything else is an error of the connection.
+// logged. Three ends are ordinary: the server closed the socket itself (a
+// logout, a kick, a refused login, shutdown), the peer sent nothing for the
+// read timeout, and the peer went away, which a browser may do without closing
+// its WebSocket. Anything else is an error of the connection.
 func connEndLevel(err error) slog.Level {
-	if errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrDeadlineExceeded) {
+	if errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, io.EOF) {
 		return slog.LevelDebug
 	}
 	return slog.LevelError
