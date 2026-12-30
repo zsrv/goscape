@@ -25,11 +25,15 @@ go test -race ./...
 # Build both binaries: goscape (server) + goscape-cli (cache/RuneScript tooling)
 make all
 
+# Fetch the game content this branch is made for (content.lock) into CACHE_SRC_DIR
+make content
+
 # Pack the game cache from CACHE_SRC_DIR into CACHE_OUT_DIR (uses goscape-cli)
 make pack
 
-# Build container images (goscape + goscape-cli)
-make images
+# Build the server's image, with the game packed into it, and see that it serves
+# (podman; OCI=docker for docker). A release tag publishes it to ghcr.io.
+make content goscape-image image-check
 
 # Known vulnerabilities the code can reach (needs the network; CI runs it too)
 make vulncheck

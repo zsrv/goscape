@@ -1,78 +1,87 @@
+# The server, with everything it needs to run except a config file.
+#
+# The game content has to be in the build context: `make content` fetches it to
+# data/src. `make goscape-image` builds the image.
+
 ARG GO_VERSION=1.27
 
+# Building and packing happen on the machine's own architecture, whatever the
+# image is for: Go builds for another one, and a pack is the same for all.
+#
 # https://hub.docker.com/_/golang
-FROM docker.io/golang:${GO_VERSION} AS build
-ARG IMAGE_TAG
-
+FROM --platform=$BUILDPLATFORM docker.io/golang:${GO_VERSION} AS source
+# Only for those who cannot reach Go's own module proxy.
+ARG GOPROXY
 WORKDIR /go/src
-
-# pre-copy/cache go.mod for pre-downloading dependencies and only redownloading
-# them in subsequent builds if they change
+# First, so that changing the code does not download the modules again.
 COPY go.mod go.sum ./
 RUN go mod download
-
 COPY . .
 
-RUN make clean && make IMAGE_TAG=${IMAGE_TAG} goscape goscape-cli
-
-# Pack the game cache from source content (must be present at data/src in the
-# build context) into /pack, to be baked into the final image.
-#
-# PACK_FLAGS is empty by default, which is Engine-TS's default: build
-# verification on, so the build fails unless data/src is the pinned Content
-# tree. For any other content pass --build-arg PACK_FLAGS=--verify=false
-# (see `goscape-cli pack -h`).
+# Packs the content, as Engine-TS does by default: with build verification on,
+# so the build fails unless data/src is the pinned Content tree. For any other
+# content pass --build-arg PACK_FLAGS=--verify=false (see `goscape-cli pack -h`).
+FROM source AS pack
 ARG CACHE_SRC_DIR=data/src
 ARG CACHE_RAW_DIR=data/raw
 ARG PACK_FLAGS=""
-RUN ./cmd/goscape-cli/goscape-cli pack \
+RUN test -d "${CACHE_SRC_DIR}/scripts" || { echo "no game content at ${CACHE_SRC_DIR}: run 'make content' first" >&2; exit 1; }
+RUN CGO_ENABLED=0 go run -trimpath ./cmd/goscape-cli pack \
       --src-dir "${CACHE_SRC_DIR}" \
       --raw-dir "${CACHE_RAW_DIR}" \
       --out-dir /pack \
       ${PACK_FLAGS}
+# What the image has beside the pack: the words of the chat filter, the
+# instruments the browser client plays its music with, and the licenses.
+RUN mkdir -p /files/data/raw /files/public /licenses/content /state && \
+    cp "${CACHE_RAW_DIR}/wordenc" /files/data/raw/ && \
+    cp public/SCC1_Florestan.sf2 /files/public/ && \
+    cp LICENSE NOTICE /licenses/ && \
+    if [ -f "${CACHE_SRC_DIR}/LICENSE" ]; then cp "${CACHE_SRC_DIR}/LICENSE" /licenses/content/; fi
 
-## https://hub.docker.com/r/rockylinux/rockylinux
-#FROM docker.io/rockylinux/rockylinux:10.1.20251123
-#
-#COPY --from=build /go/bin/goscape /usr/local/bin/goscape
-#
-#RUN groupadd --gid 65532 nonroot && \
-#    useradd --uid 65532 --gid 65532 --comment nonroot nonroot
-#
-## Use numeric IDs for compatibility with runAsNonRoot in Kubernetes
-#USER 65532:65532
-#
-#CMD ["goscape"]
+FROM source AS binaries
+ARG TARGETOS
+ARG TARGETARCH
+ARG IMAGE_TAG=unknown
+ARG GIT_REVISION=unknown
+ARG GIT_BRANCH=unknown
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} make goscape goscape-cli \
+      IMAGE_TAG="${IMAGE_TAG}" GIT_REVISION="${GIT_REVISION}" GIT_BRANCH="${GIT_BRANCH}"
 
 # https://github.com/googlecontainertools/distroless
-# nonroot, debug-nonroot
+#
+# "debug" is the one with a shell, at /busybox/sh; the entrypoint has to be
+# overridden to get it.
 FROM gcr.io/distroless/static-debian13:debug-nonroot
 
-# Use numeric IDs for compatibility with runAsNonRoot in Kubernetes
+ARG IMAGE_TAG=unknown
+LABEL org.opencontainers.image.title="goscape" \
+      org.opencontainers.image.description="RuneScape game server in Go, with its game files" \
+      org.opencontainers.image.source="https://github.com/goscape/goscape" \
+      org.opencontainers.image.documentation="https://goscape.github.io/goscape/" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${IMAGE_TAG}"
+
+COPY --from=binaries /go/src/cmd/goscape/goscape /usr/bin/goscape
+COPY --from=binaries /go/src/cmd/goscape-cli/goscape-cli /usr/bin/goscape-cli
+COPY --from=pack /licenses /usr/share/doc/goscape
+# Where the Helm chart expects it (goscape.cachePath).
+COPY --from=pack /pack /usr/share/goscape/pack
+# Relative to where the server runs, which is where its defaults look:
+# world.wordenc_path and ondemand.public_dir.
+WORKDIR /home/nonroot
+COPY --from=pack /files/data/raw/wordenc data/raw/wordenc
+COPY --from=pack /files/public public
+
+# For what has to stay: the players' saves, and the database if it is SQLite. A
+# new volume that is mounted here gets the folder's owner with it.
+COPY --from=pack --chown=65532:65532 /state /var/lib/goscape
+
+# In numbers, for runAsNonRoot in Kubernetes.
 USER 65532:65532
 
-COPY --from=build /go/src/cmd/goscape/goscape /usr/bin/goscape
-COPY --from=build /go/src/cmd/goscape-cli/goscape-cli /usr/bin/goscape-cli
+# What the game needs from outside; the sites, the APIs and the services
+# between goscape's own processes have ports of their own (see the docs).
+EXPOSE 8080 43594
 
-# Baked-in packed cache (matches chart default goscape.cachePath)
-ARG CACHE_IMAGE_DIR=/usr/share/goscape/pack
-COPY --from=build /pack ${CACHE_IMAGE_DIR}
-
-# The world reads the chat filter's words from here, relative to where it runs
-# (world.wordenc_path), and does not start without them.
-WORKDIR /home/nonroot
-ARG CACHE_RAW_DIR=data/raw
-COPY --from=build /go/src/${CACHE_RAW_DIR}/wordenc data/raw/wordenc
-
-# problem with entrypoint is we can't get a shell?
 ENTRYPOINT ["/usr/bin/goscape"]
-# Place default goscape args in CMD
-#CMD ["--config.file=/etc/goscape/local-config.yaml"]
-
-# https://friday-go.icu/golang/Go-Containerization-Best-Practices-Docker-Optimization
-
-# TODO: opencontainer labels, EXPOSE
-# https://github.com/opencontainers/image-spec/blob/main/annotations.md
-# https://www.docker.com/blog/docker-best-practices-using-tags-and-labels-to-manage-docker-image-sprawl/
-# https://docs.docker.com/engine/manage-resources/labels/#manage-labels-on-objects
-# https://docs.docker.com/build/building/best-practices/#from
