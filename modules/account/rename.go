@@ -16,24 +16,29 @@ import (
 
 // Giving a character another name.
 //
-// The owner does it under Settings, with the password (and the second factor
-// where the account has one): the name is what they log in to the game with.
-// An admin can do it for them, and has to for a staff character, whose name
-// people trust. What a name is, who can have it and what goes with it is
-// pkg/charname's; here is who may ask, and how often.
+// An admin can, always. The owner can where account.rename.by_owner says so,
+// which is off unless an operator turns it on: in the game of these revisions
+// nobody could change their character's name. They do it under Settings, with
+// the password (and the second factor where the account has one), since the name
+// is what they log in to the game with. A staff character, whose name people
+// trust, is an admin's to rename either way. What a name is, who can have it
+// and what goes with it is pkg/charname's; here is who may ask, and how often.
 
-// RenameConfig says whether owners can rename their characters.
+// RenameConfig says whether owners can rename their characters, and what holds
+// for a name that was given up.
 type RenameConfig struct {
+	// ByOwner lets owners rename their characters. Admins can without it.
+	ByOwner bool `yaml:"by_owner"`
 	// Every is how long after a character was renamed its owner can rename it
-	// again. 0: owners cannot rename their characters.
+	// again.
 	Every time.Duration `yaml:"every"`
 	// Hold is how long nobody else can have the name that a character gave up.
 	Hold time.Duration `yaml:"hold"`
 }
 
 func (c RenameConfig) validate() error {
-	if c.Every != 0 && c.Every < 24*time.Hour {
-		return fmt.Errorf("account: rename.every must be 0 (owners cannot rename their characters) or at least 24h, got %v", c.Every)
+	if c.Every < 24*time.Hour {
+		return fmt.Errorf("account: rename.every must be at least 24h (rename.by_owner says whether owners can rename their characters), got %v", c.Every)
 	}
 	// What a world has yet to deliver goes by the old name (charname.Find).
 	if c.Hold < 24*time.Hour {
@@ -196,7 +201,7 @@ type cannotRename struct{ Name, Why string }
 // account without any.
 func (p *portal) renames(ctx context.Context, accountID int64) *renamePage {
 	cfg := p.cfg.Rename
-	if cfg.Every == 0 {
+	if !cfg.ByOwner {
 		return nil
 	}
 	chars, err := p.store.CharactersByAccount(ctx, accountID)
@@ -223,7 +228,7 @@ func (p *portal) renames(ctx context.Context, accountID int64) *renamePage {
 }
 
 func (p *portal) handleSettingsRename(w http.ResponseWriter, r *http.Request) {
-	if p.cfg.Rename.Every == 0 {
+	if !p.cfg.Rename.ByOwner {
 		http.NotFound(w, r)
 		return
 	}
