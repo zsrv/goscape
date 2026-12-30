@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +85,33 @@ func newTestOnDemand(t *testing.T, cfg WebSocketConfig, handler *fakeConnHandler
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return a, srv
+}
+
+// TestWebSocketHandler_Subprotocol: a browser ends the connection if it asked for
+// a subprotocol and the answer names none of those, or one it did not ask for.
+// Go's client does not mind either, so this reads what the answer says.
+func TestWebSocketHandler_Subprotocol(t *testing.T) {
+	_, srv := newTestOnDemand(t, WebSocketConfig{Enable: true, MaxPayloadBytes: 1600}, newFakeConnHandler())
+	for _, tc := range []struct {
+		name string
+		asks []string
+		want []string
+	}{
+		{"the web clients", []string{"binary"}, []string{"binary"}},
+		{"the first of several", []string{"chat", "binary"}, []string{"chat"}},
+		{"none", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws, resp, err := websocket.Dial(t.Context(), srv.URL, &websocket.DialOptions{Subprotocols: tc.asks})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ws.CloseNow()
+			if got := resp.Header.Values("Sec-WebSocket-Protocol"); !slices.Equal(got, tc.want) {
+				t.Errorf("asked for %q: got %q, want %q", tc.asks, got, tc.want)
+			}
+		})
+	}
 }
 
 // TestWebSocketHandler_NonUpgradeRequest_FallsThroughToRootHandler asserts
