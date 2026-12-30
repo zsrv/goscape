@@ -10,7 +10,7 @@ This site is organised into five guides. Start with the one that matches what yo
 
 ### [Administrator's Guide](<https://goscape.github.io/goscape/rev-244/admin/index.md>)
 
-Run and operate a goscape server. goscape ships as a **single binary** that can run the whole server or just one part of it, selected with the `--target` flag. This guide covers the module layout and service lifecycle, then the practical work of running a server: a quick start, the configuration reference, deployment scenarios, Helm value examples, and an operations runbook.
+Run and operate a goscape server. goscape ships as a **single binary** that can run the whole server or just one part of it, selected with the `--target` flag. This guide covers the module layout and service lifecycle, then the practical work of running a server: a quick start, the configuration reference, deployment scenarios, and an operations runbook.
 
 ### [Player's Guide](<https://goscape.github.io/goscape/rev-244/player/index.md>)
 

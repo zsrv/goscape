@@ -174,7 +174,14 @@ graph LR
 
 ## 4\. Kubernetes with the Helm chart
 
-The repository ships a Helm chart at `production/helm/goscape` that packages these layouts for Kubernetes. You install it **once per role**, choosing the role with `deploymentMode`:
+goscape has a [Helm chart](<https://github.com/goscape/helm-charts>) that packages these layouts for Kubernetes, one for all game revisions:
+
+```bash
+helm repo add goscape https://goscape.github.io/helm-charts
+helm install goscape goscape/goscape --set image.tag=rev291
+```
+
+You install it **once per role**, choosing the role with `deploymentMode`:
 
 | `deploymentMode` | Workload | Modules | State |
 | --- | --- | --- | --- |
@@ -189,19 +196,19 @@ The chart renders `world.node_production: true` (`goscape.node.production`), unl
 `SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a single `Management` release (a StatefulSet with a PersistentVolumeClaim for its database) is dialed by any number of stateless `World` releases (a Deployment you can scale horizontally). Install one `World` release per world with a distinct release name and `goscape.node.id`, pointing each at the management Service:
 
 ```bash
-helm install goscape-mgmt ./production/helm/goscape \
-  -f production/helm/goscape/management-values.yaml
+helm install goscape-mgmt goscape/goscape --set image.tag=rev291 \
+  --set deploymentMode=Management
 
-helm install goscape-world-1 ./production/helm/goscape \
-  -f production/helm/goscape/world-values.yaml \
+helm install goscape-world-1 goscape/goscape --set image.tag=rev291 \
+  --set deploymentMode=World \
   --set goscape.node.id=1 \
   --set goscape.loginServerAddress=goscape-mgmt:2004 \
   --set goscape.friendsServerAddress=goscape-mgmt:2005
 ```
 
-The chart's rendered values for every revision are captured on the [Helm values examples](<https://goscape.github.io/goscape/rev-244/admin/helm-values/index.md>) page. A few chart-specific points matter to operators:
+`helm show values goscape/goscape` prints every value with what it does, and [the chart's README](<https://github.com/goscape/helm-charts/tree/main/charts/goscape>) goes through them. A few points matter to operators:
 
-- **The image must carry the packed cache.** The chart expects the game cache baked into the image at `/usr/share/goscape/pack` (the default `goscape.cachePath`), so the pods have no cache PVC. Build the image with the repository's `cmd/goscape/Dockerfile`, which packs the content placed at `data/src` into the image during the build (see [scenario 5](<#5-container-images>)).
+- **The image tag is the game revision.** `rev291` is the newest release of revision 291, `rev274` that of 274, and `rev291-v…` a certain release. Without a tag the chart installs the newest revision. The images have the packed game cache in them, so the pods have no volume for it; see [scenario 5](<#5-container-images>).
 - **`goscape.extraConfig` is an escape hatch, deep-merged over the generated config.** Any setting without a dedicated chart value can be set under `goscape.extraConfig`, which is merged on top of the config the chart generates.
 
   > **`extraConfig` keys must match the config schema exactly**
@@ -280,28 +287,39 @@ In a cluster with an ingress controller and no Gateway, write an Ingress of your
 
 ## 5\. Container images
 
-The Makefile's `images` target builds two images with `make images`:
+Every release of goscape is also an image, for `linux/amd64` and `linux/arm64`:
 
-- **`goscape`** (from `cmd/goscape/Dockerfile`) — the server image. Its multi-stage build compiles both binaries, packs the game cache, and assembles a small distroless final image containing the `goscape` server at `/usr/bin/goscape` (the entrypoint), the `goscape-cli` tool at `/usr/bin/goscape-cli`, and the **packed cache baked in at `/usr/share/goscape/pack`** — the path the Helm chart expects — with the chat filter's word lists beside it. The pack step reads source content from `data/src` in the build context, so that content must be present when you build.
-- **`goscape-cli`** (from `cmd/goscape-cli/Dockerfile`) — a slim, tooling-only image whose entrypoint is the `goscape-cli` offline tool (cache pack/unpack, RuneScript compile, RSA key generation, and the other subcommands). Use it when you want the tooling without the full server image.
+```bash
+docker pull ghcr.io/goscape/goscape:rev291
+```
+
+`rev291` is the newest release of revision 291, and every other revision has one like it. Each release has a tag of its own as well, `rev291-v…`, which never changes. In the image are the `goscape` server at `/usr/bin/goscape` (the entrypoint), the `goscape-cli` tool at `/usr/bin/goscape-cli`, and the **packed game cache at `/usr/share/goscape/pack`**. It runs as user `65532` and needs a config file, and somewhere to write if `login` runs in it:
+
+```bash
+docker run -d --name goscape -p 8080:8080 -p 43594:43594 \
+  -v "$PWD/goscape.yaml:/etc/goscape/goscape.yaml:ro" \
+  -v goscape-data:/var/lib/goscape \
+  --stop-timeout 90 \
+  ghcr.io/goscape/goscape:rev291 --config.file=/etc/goscape/goscape.yaml
+```
+
+In that file, `ondemand` and `world` have to listen on `0.0.0.0`, both have `cache_path: /usr/share/goscape/pack`, and what is to be kept (`login.save_path`, a SQLite database) goes under `/var/lib/goscape`. For all of it at once on your own machine there is [Docker Compose](<https://goscape.github.io/goscape/rev-244/admin/quickstart/index.md#the-short-way-docker>).
+
+To build the image yourself, for example with content of your own, in a checkout of the revision's branch:
+
+```bash
+make content                  # the revision's game files, into data/src
+make goscape-image            # OCI=docker for docker; it is podman otherwise
+make image-check              # starts it and sees that it serves the game
+```
+
+The build checks the files in `data/src` against those that the revision is made for. For any others, add `PACK_FLAGS=--verify=false`. `make goscape-cli-image` builds a small image with only the `goscape-cli` tool in it.
 
 ```
 graph LR
-    src["Repository checkout<br/>+ content at data/src"]
-    subgraph make["make images"]
-        d1["cmd/goscape/Dockerfile"]
-        d2["cmd/goscape-cli/Dockerfile"]
-    end
-    src --> d1
-    src --> d2
-    d1 -->|goscape + goscape-cli<br/>+ packed cache| img1["goscape image<br/>cache at /usr/share/goscape/pack"]
-    d2 -->|goscape-cli only| img2["goscape-cli image"]
+    src["Checkout of the revision<br/>+ content at data/src"]
+    src -->|cmd/goscape/Dockerfile| img1["goscape image<br/>goscape + goscape-cli<br/>cache at /usr/share/goscape/pack"]
+    src -->|cmd/goscape-cli/Dockerfile| img2["goscape-cli image"]
 ```
 
-*Figure 5: `make images` builds a server image with the cache baked in and a separate tooling-only image.*
-
-> [!NOTE]
->
-> **Building the images**
->
-> `make images` builds with `podman` by default (or `docker buildx` under CI, which produces multi-architecture `linux/amd64` and `linux/arm64` images). The image name prefix (`goscape/`) and tag come from Makefile variables. To pack a cache outside of an image build — for a local run or to prepare `data/src` — use `make pack`, described in the [Operations runbook](<https://goscape.github.io/goscape/rev-244/admin/operations/index.md>).
+*Figure 5: the server image has the game cache in it; the other is for tooling only.*

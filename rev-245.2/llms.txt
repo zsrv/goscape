@@ -16,7 +16,6 @@ Every game revision has its own documentation, and this is revision 245.2. Opcod
 - [Deployment scenarios](<https://goscape.github.io/goscape/rev-245.2/admin/deployment/index.md>)
 - [The developer portal](<https://goscape.github.io/goscape/rev-245.2/admin/developer-portal/index.md>)
 - [The event feed](<https://goscape.github.io/goscape/rev-245.2/admin/event-feed/index.md>)
-- [Helm values examples](<https://goscape.github.io/goscape/rev-245.2/admin/helm-values/index.md>)
 - [Hiscores API](<https://goscape.github.io/goscape/rev-245.2/admin/hiscores-api/index.md>)
 - [Administrator's Guide](<https://goscape.github.io/goscape/rev-245.2/admin/index.md>)
 - [Operations runbook](<https://goscape.github.io/goscape/rev-245.2/admin/operations/index.md>)

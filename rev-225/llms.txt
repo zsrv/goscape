@@ -16,7 +16,6 @@ Every game revision has its own documentation, and this is revision 225. Opcodes
 - [Deployment scenarios](<https://goscape.github.io/goscape/rev-225/admin/deployment/index.md>)
 - [The developer portal](<https://goscape.github.io/goscape/rev-225/admin/developer-portal/index.md>)
 - [The event feed](<https://goscape.github.io/goscape/rev-225/admin/event-feed/index.md>)
-- [Helm values examples](<https://goscape.github.io/goscape/rev-225/admin/helm-values/index.md>)
 - [Hiscores API](<https://goscape.github.io/goscape/rev-225/admin/hiscores-api/index.md>)
 - [Administrator's Guide](<https://goscape.github.io/goscape/rev-225/admin/index.md>)
 - [Operations runbook](<https://goscape.github.io/goscape/rev-225/admin/operations/index.md>)
