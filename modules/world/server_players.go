@@ -2,7 +2,6 @@ package world
 
 import (
 	"context"
-	"log/slog"
 	"runtime/debug"
 	"time"
 
@@ -219,47 +218,27 @@ func (s *Server) removePlayerInternal(p *Player) {
 	}
 }
 
-// sendPlayerLogoutWithRetry fires the PlayerLogout RPC, retrying up to
-// logoutSaveAttempts total attempts on failure (arch-28.5), with
-// s.logoutSaveRetryDelay between attempts. Blocking — callers run it on
-// their own goroutine (removePlayerOnTick tracks it via saveWg). Aborts
-// early if s.bridgesCtx is cancelled, so shutdown's bounded
-// waitForSaveFlush isn't held hostage by a dead login service.
-func (s *Server) sendPlayerLogoutWithRetry(username string, save []byte) {
+// sendPlayerLogout hands the login service the save of a player who has left,
+// and keeps at it until the login service has it: see untilAccepted. Blocking —
+// callers run it on their own goroutine (removePlayerOnTick tracks it via
+// saveWg).
+func (s *Server) sendPlayerLogout(username string, save []byte) {
 	req := &loginpb.PlayerLogoutRequest{
 		NodeId:   int32(s.cfg.NodeID),
 		Profile:  s.cfg.NodeProfile,
 		Username: username,
 		Save:     save,
 	}
-	for attempt := 1; ; attempt++ {
-		ctx, cancel := context.WithTimeout(s.bridgesCtx, bridgeCallTimeout)
+	s.untilAccepted(s.logoutsContext(), "save", username, func(ctx context.Context) error {
 		_, err := s.loginClient.PlayerLogout(ctx, req)
-		cancel()
-		if err == nil {
-			return
-		}
-		if attempt >= logoutSaveAttempts || s.bridgesCtx.Err() != nil {
-			s.log.Error("PlayerLogout RPC failed; save lost until next login",
-				slog.String("username", username), slog.Int("attempt", attempt), slog.Any("err", err))
-			return
-		}
-		s.log.Warn("PlayerLogout RPC failed; retrying",
-			slog.String("username", username), slog.Int("attempt", attempt), slog.Any("err", err))
-		select {
-		case <-time.After(s.logoutSaveRetryDelay):
-		case <-s.bridgesCtx.Done():
-		}
-	}
+		return err
+	})
 }
 
 // removePlayerOnTick handles graceful logout from the tick goroutine.
-// Captures p.Save() while still on-tick (thread-safe) and fires a
-// best-effort PlayerLogout RPC (bounded retry, arch-28.5) in a goroutine,
+// Captures p.Save() while still on-tick (thread-safe) and hands it to the
+// login service from a goroutine that does not give up (sendPlayerLogout),
 // then performs internal cleanup.
-//
-// Deviation NAI-PLAYERLOADING-D-LOGOUT-NO-FORCE-FALLBACK: on RPC
-// failure, log only — no PlayerForceLogout belt-and-braces (TS parity).
 //
 // PlayerLogout RPC contents pinned by TestRemovePlayerOnTick_*
 // (server_logout_test.go).
@@ -297,7 +276,7 @@ func (s *Server) removePlayerOnTick(p *Player) {
 		s.beginLogoutRequest(username)
 		s.saveWg.Go(func() {
 			defer s.endLogoutRequest(username)
-			s.sendPlayerLogoutWithRetry(username, save)
+			s.sendPlayerLogout(username, save)
 		})
 	}
 	if s.friendsClient != nil && p.username != "" {
@@ -343,7 +322,7 @@ func (s *Server) removePlayerOnTick(p *Player) {
 // tick goroutine when the tick loop is exiting (Shutdown closed s.quit), so
 // p.Save() inside removePlayerOnTick is race-free. Each removePlayerOnTick
 // fires a saveWg-tracked PlayerLogout RPC; Shutdown then waits on saveWg
-// (bounded by playerSaveFlushTimeout) before cancelling bridgesCtx so these
+// (for shutdown_save_timeout at most) before cancelling bridgesCtx so these
 // saves reach the login server. Without this, players still online when the
 // operator stops the server lost all progress since the last autosave.
 func (s *Server) saveAllOnShutdown() {
@@ -361,14 +340,20 @@ func (s *Server) saveAllOnShutdown() {
 	}
 }
 
-// waitForSaveFlush blocks until all in-flight save RPCs complete or
-// playerSaveFlushTimeout elapses, whichever comes first.
-func (s *Server) waitForSaveFlush() {
+// pendingLogouts is TS `this.logoutRequests.size`: how many players have left
+// whose save the login service has not accepted yet.
+func (s *Server) pendingLogouts() int {
 	s.logoutRequestsMu.Lock()
-	pending := len(s.logoutRequests)
-	s.logoutRequestsMu.Unlock()
-	if pending > 0 {
-		s.log.Info("waiting on player saves", "players", pending)
+	defer s.logoutRequestsMu.Unlock()
+	return len(s.logoutRequests)
+}
+
+// waitForSaveFlush blocks until the login service has accepted everything that
+// saveWg tracks — saves, bans and mutes — or limit has passed, whichever comes
+// first.
+func (s *Server) waitForSaveFlush(limit time.Duration) {
+	if pending := s.pendingLogouts(); pending > 0 {
+		s.log.Info("waiting on player saves", "players", pending, "atMost", limit)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -377,8 +362,8 @@ func (s *Server) waitForSaveFlush() {
 	}()
 	select {
 	case <-done:
-	case <-time.After(playerSaveFlushTimeout):
-		s.log.Warn("timed out waiting for player saves to flush")
+	case <-time.After(limit):
+		s.log.Warn("timed out waiting for player saves to flush", "players", s.pendingLogouts())
 	}
 }
 

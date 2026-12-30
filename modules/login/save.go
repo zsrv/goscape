@@ -3,7 +3,9 @@ package login
 import (
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"os"
+	"sync"
 
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/objtype"
@@ -119,4 +121,20 @@ func wouldResetSaveFile(savePath string, newSave []byte) (bool, error) {
 		return false, nil
 	}
 	return existingPlaytime > newPlaytime, nil
+}
+
+// saveLocks lets one save of a character be handled at a time. Whether a save
+// may be written depends on the one that is there (wouldResetSaveFile), and
+// the two steps together have to be one: an autosave that was held up must not
+// go over the save of the logout that came after it. Characters share a lock
+// now and then, which only makes one wait for the other.
+type saveLocks [64]sync.Mutex
+
+var saveLockSeed = maphash.MakeSeed()
+
+// lock waits for its turn and returns what ends it.
+func (l *saveLocks) lock(profile, username string) (unlock func()) {
+	m := &l[maphash.String(saveLockSeed, profile+"/"+username)%uint64(len(l))]
+	m.Lock()
+	return m.Unlock
 }

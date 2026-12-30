@@ -20,8 +20,8 @@ type LoginClient interface {
 	PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutRequest) (*loginpb.PlayerLogoutResponse, error)
 	PlayerAutosave(ctx context.Context, req *loginpb.PlayerAutosaveRequest)
 	PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) // TS player_force_logout; see grpcLoginClient.PlayerForceLogout
-	PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest)
-	PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest)
+	PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) error
+	PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) error
 	ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error
 	ReportExperience(ctx context.Context, req *loginpb.ReportExperienceRequest) error
 	Close() error
@@ -42,6 +42,7 @@ func NewLoginClient(addr string, log *slog.Logger, opts ...grpc.DialOption) (Log
 	dialOpts := append([]grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		worldClientKeepalive(),
+		worldClientReconnect(),
 	}, opts...)
 	conn, err := grpc.NewClient(addr, dialOpts...)
 	if err != nil {
@@ -112,24 +113,18 @@ func (c *grpcLoginClient) PlayerForceLogout(ctx context.Context, req *loginpb.Pl
 	}
 }
 
-// PlayerBan sets the banned_until timestamp on the login server (best-effort; errors are logged and swallowed).
-func (c *grpcLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) {
-	if _, err := c.client.PlayerBan(ctx, req); err != nil {
-		c.log.Warn("PlayerBan RPC failed",
-			slog.String("username", req.Username),
-			slog.Any("err", err),
-		)
-	}
+// PlayerBan sets the banned_until timestamp on the login server. The caller sends
+// it again until the login service has accepted it (Server.untilAccepted).
+func (c *grpcLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) error {
+	_, err := c.client.PlayerBan(ctx, req)
+	return err
 }
 
-// PlayerMute sets the muted_until timestamp on the login server (best-effort; errors are logged and swallowed).
-func (c *grpcLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) {
-	if _, err := c.client.PlayerMute(ctx, req); err != nil {
-		c.log.Warn("PlayerMute RPC failed",
-			slog.String("username", req.Username),
-			slog.Any("err", err),
-		)
-	}
+// PlayerMute sets the muted_until timestamp on the login server. The caller sends
+// it again until the login service has accepted it (Server.untilAccepted).
+func (c *grpcLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) error {
+	_, err := c.client.PlayerMute(ctx, req)
+	return err
 }
 
 // ReportFeedEvents tells the login service what happened to players that the

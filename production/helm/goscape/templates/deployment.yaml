@@ -12,6 +12,11 @@ metadata:
   {{- end }}
 spec:
   replicas: {{ $w.replicas }}
+  # The old world has to be gone before the new one starts: they have the same
+  # number, and a player who logs in to the new one while the old one is still
+  # handing over their save would get an older save.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "goscape.selectorLabels" . | nindent 6 }}
