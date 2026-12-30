@@ -248,7 +248,7 @@ when known and never the name the client typed) and `AuthEnvelope.restriction`
 know a payload kind sees an envelope with no payload, so a new kind can ship
 before its consumers do.
 
-Adding a new module: register it in `modules.go`, wire its dependencies, and add its config to `cmd/goscape/app/config.go`. One that serves HTTP needs its place in the Helm chart too: a route (`templates/httproutes.yaml`, `gateway.routes` in `values.yaml` and its schema), its `trusted_proxies` from `gateway.trustedProxies`, and a line in `make helm-test-routes`. The chart has routes and no gateway, and who may use an API is never the gateway's to decide.
+Adding a new module: register it in `modules.go`, wire its dependencies, and add its config to `cmd/goscape/app/config.go`. It needs its place in the Helm chart too, which is `goscape/helm-charts`, one for all revisions: its config, and if it serves HTTP a route (`templates/httproutes.yaml`, `gateway.routes` in `values.yaml` and its schema), its `trusted_proxies` from `gateway.trustedProxies`, and a line in `make test-routes` there. The chart has routes and no gateway, and who may use an API is never the gateway's to decide. A key is taken out of the config, or renamed, only after the chart has stopped writing it: a server does not start with a key it does not know.
 
 ### Health checking
 
