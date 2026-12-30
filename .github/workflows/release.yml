@@ -14,10 +14,11 @@
 # the server needs, so shipping the server alone would be shipping half a
 # working install.
 #
-# Not built here, deliberately: container images (cmd/goscape/Dockerfile bakes
-# a packed cache built from the pinned Content tree, which is not in this
-# repository and not available to CI) and the Helm chart (its image reference
-# would point at images this workflow does not publish).
+# The same tag publishes the server's image, for amd64 and arm64, as
+# ghcr.io/goscape/goscape:<tag>, and as :rev<N> for whoever wants the newest of
+# a revision. It has the game packed into it, from the content that content.lock
+# names. The Helm chart has a repository and versions of its own
+# (goscape/helm-charts).
 #
 # Security: github.ref_name is passed via env, never inlined into a run:
 # script. The only other ${{ }} uses are matrix.* and workflow-defined values.
@@ -121,8 +122,55 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
 
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the image to ghcr.io
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch the game content
+        run: make content
+
+      # The gate has started this same image and seen it serve the game
+      # (go.yml), so here it is only built for both architectures and pushed.
+      # Nothing of the image runs during the build, so no emulator is needed.
+      - name: Build and push
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/goscape
+        run: |
+          set -euo pipefail
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          docker buildx create --use
+
+          # rev291-v1.0.0 -> rev291, and the branch as in the job above. The
+          # newest release of a revision is the one to have; a pre-release
+          # (rev291-v1.0.0-rc.1) is only for who asks for it by name.
+          tags=(--tag "$IMAGE:$VERSION")
+          if [[ "$VERSION" != *-v*-* ]]; then
+            tags+=(--tag "$IMAGE:${VERSION%%-v*}")
+          fi
+          # Where GitHub reads the text on the image's page from, for an image
+          # with several architectures.
+          docker buildx build --push \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg "IMAGE_TAG=$VERSION" \
+            --build-arg "GIT_REVISION=$(git rev-parse --short HEAD)" \
+            --build-arg "GIT_BRANCH=$(sed -E 's/^rev([0-9][0-9.]*)-v.*/rev-\1/' <<<"$VERSION")" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=RuneScape game server in Go, with its game files" \
+            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            "${tags[@]}" -f cmd/goscape/Dockerfile .
+
   release:
-    needs: build
+    # A release has everything or is not made.
+    needs: [build, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release
