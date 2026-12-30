@@ -63,23 +63,17 @@ IMAGE_PREFIX      ?= goscape
 GOSCAPE_IMAGE     := $(IMAGE_PREFIX)/goscape:$(IMAGE_TAG)
 GOSCAPE_CLI_IMAGE := $(IMAGE_PREFIX)/goscape-cli:$(IMAGE_TAG)
 
-# OCI (Docker) setup
-# TODO: Adjust for whichever CI builder we select
-OCI_PLATFORMS  := --platform=linux/amd64,linux/arm64
-OCI_BUILD_ARGS := --build-arg GO_VERSION=$(GO_VERSION) --build-arg IMAGE_TAG=$(IMAGE_TAG)
-#OCI_PUSH       := docker push
-OCI_PUSH       := podman push
-#OCI_TAG        := docker tag
-
-ifeq ($(CI),true)
-	# TODO: change this to whichever CI builder we end up using
-	# ensure buildx is set up
-	_               := $(shell ./tools/ensure-buildx-builder.sh)
-	OCI_BUILD       := DOCKER_BUILDKIT=1 docker buildx build $(OCI_PLATFORMS) $(OCI_BUILD_ARGS)
-else
-#	OCI_BUILD       := DOCKER_BUILDKIT=1 docker build $(OCI_BUILD_ARGS)
-	OCI_BUILD       := podman build $(OCI_BUILD_ARGS)
-endif
+# Images are built with podman, or with docker: `make images OCI=docker`.
+OCI            ?= podman
+# Further flags for the build, such as --platform=linux/arm64 (this machine's
+# architecture is the default) or --build-arg GOPROXY=https://proxy.example.com.
+OCI_FLAGS      ?=
+OCI_BUILD       = $(OCI) build \
+                  --build-arg GO_VERSION=$(GO_VERSION) \
+                  --build-arg IMAGE_TAG=$(IMAGE_TAG) \
+                  --build-arg GIT_REVISION=$(GIT_REVISION) \
+                  --build-arg GIT_BRANCH=$(GIT_BRANCH) \
+                  $(OCI_FLAGS)
 
 # Adapted from https://www.thapaliya.com/en/writings/well-documented-makefiles/
 help: ## Display this help
@@ -87,7 +81,7 @@ help: ## Display this help
 
 .PHONY: all images check-generated-files goscape goscape-debug goscape-cli pack pack-incremental lint test clean protos proto
 .PHONY: format check-format
-.PHONY: goscape-image goscape-cli-image build-image build-image-push
+.PHONY: content goscape-image goscape-cli-image image-check
 .PHONY: check-mod
 .PHONY: migrate migrate-image lint-markdown
 .PHONY: validate-example-configs
@@ -149,6 +143,26 @@ cmd/goscape-cli/goscape-cli:
 
 cmd/goscape-cli/goscape-cli-debug:
 	CGO_ENABLED=0 go build $(DEBUG_GO_FLAGS) -o ./cmd/goscape-cli/goscape-cli-debug ./cmd/goscape-cli
+
+# The content has a repository of its own; content.lock names the commit that
+# this branch is made for. What is there already is left alone: it may be
+# somebody's own.
+CONTENT_REPO   := $(shell sed -n 's/^repo[[:space:]]*=[[:space:]]*//p' content.lock)
+CONTENT_COMMIT := $(shell sed -n 's/^commit[[:space:]]*=[[:space:]]*//p' content.lock)
+content: ## fetch the game content this branch is made for into $(CACHE_SRC_DIR)
+	@set -e; dir=$(CACHE_SRC_DIR); \
+	if [ -e "$$dir" ]; then \
+		if [ -e "$$dir/.git" ] && [ "$$(git -C "$$dir" rev-parse HEAD)" = "$(CONTENT_COMMIT)" ]; then \
+			echo "$$dir is at $(CONTENT_COMMIT) already"; exit 0; \
+		fi; \
+		echo "$$dir is there already and is not the content of content.lock; move it away first" >&2; exit 1; \
+	fi; \
+	rm -rf "$$dir.part"; mkdir -p "$$dir.part"; \
+	git -C "$$dir.part" init -q; \
+	git -C "$$dir.part" fetch -q --depth 1 https://github.com/$(CONTENT_REPO).git $(CONTENT_COMMIT); \
+	git -C "$$dir.part" -c advice.detachedHead=false checkout -q FETCH_HEAD; \
+	mv "$$dir.part" "$$dir"; \
+	echo "$$dir is at $(CONTENT_COMMIT)"
 
 # `pack` wipes $(CACHE_OUT_DIR) first so a full rebuild is the default. The
 # packer's own format stamp (pkg/pack.FormatVersion) already forces a rebuild
@@ -653,21 +667,14 @@ protos: clean-protos
 
 images: goscape-image goscape-cli-image
 
-# goscape image
-goscape-image: ## build the goscape docker image
+goscape-image: ## build the goscape image (needs the content: `make content`)
 	$(OCI_BUILD) --build-arg PACK_FLAGS="$(PACK_FLAGS)" -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
-goscape-debug-image: ## build the goscape debug docker image
-	$(OCI_BUILD) -t $(GOSCAPE_IMAGE)-debug -f cmd/goscape/Dockerfile.debug .
 
-# goscape local image
-# Default architecture for local builds
-LOCAL_ARCH ?= linux/amd64
-goscape-local-image: ## build the goscape docker image locally (set LOCAL_ARCH=linux/arm64 for arm64)
-	docker buildx build --load --platform=$(LOCAL_ARCH) --build-arg PACK_FLAGS="$(PACK_FLAGS)" -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
-
-# goscape-cli image
-goscape-cli-image: ## build the goscape-cli docker image
+goscape-cli-image: ## build the goscape-cli image
 	$(OCI_BUILD) -t $(GOSCAPE_CLI_IMAGE) -f cmd/goscape-cli/Dockerfile .
+
+image-check: ## start the goscape image and see that it serves the game
+	OCI=$(OCI) tools/image-check.sh $(GOSCAPE_IMAGE)
 
 ########
 # Misc #
