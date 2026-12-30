@@ -74,6 +74,19 @@ jobs:
       - name: Lint and render the Helm chart
         run: make helm-lint helm-test
 
+  # The image as a release publishes it, built from the pinned content and
+  # started: see tools/image-check.sh.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the game content
+        run: make content
+      - name: Build the image
+        run: make goscape-image OCI=docker IMAGE_TAG=check
+      - name: Start it and see that it serves the game
+        run: make image-check OCI=docker IMAGE_TAG=check
+
   # Known vulnerabilities this code can reach (see `make vulncheck`). A red
   # run names the module to raise, or says that the fix is a newer Go.
   # check-latest makes the scan use the newest Go patch release instead of

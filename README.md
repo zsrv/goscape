@@ -98,10 +98,11 @@ Requirements: Go ≥ 1.27.
 # Build the server and the CLI
 make            # or: go build ./cmd/goscape ./cmd/goscape-cli
 
-# Pack game content (generates data/pack/ — the server's config/script/map cache).
-# Build verification is on by default, as in Engine-TS, and only the pinned
-# Content tree passes it; pack anything else with --verify=false.
-./cmd/goscape-cli/goscape-cli pack -h
+# Fetch the game content this branch is made for (data/src/, see content.lock)
+# and pack it (data/pack/ — the server's config/script/map cache). Build
+# verification is on by default, as in Engine-TS, and only that content passes
+# it; pack anything else with PACK_FLAGS=--verify=false.
+make content pack
 
 # Run with the bundled example config
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape --config.file examples/bundled/goscape.yaml
@@ -110,6 +111,22 @@ CGO_ENABLED=0 go run -trimpath ./cmd/goscape --config.file examples/bundled/gosc
 See `examples/bundled/README.md` for the example config, ports, and data locations, and
 `examples/bundled/scripts/fake-login.sh` for a one-shot login smoke test (needs `grpcurl`).
 For the complete set of tunables, see `examples/full-config-reference.yaml`.
+
+## Container image
+
+Every release is also an image for amd64 and arm64, with the game files in it:
+`ghcr.io/goscape/goscape:<release>`, and `ghcr.io/goscape/goscape:rev274` for the
+newest of this revision. It needs a config file in which the listeners are on `0.0.0.0`
+rather than `127.0.0.1`, and the `cache_path` of `ondemand` and of `world` is
+`/usr/share/goscape/pack`:
+
+```bash
+docker run -v "$PWD/goscape.yaml:/etc/goscape/goscape.yaml:ro" -p 8080:8080 -p 43594:43594 \
+  ghcr.io/goscape/goscape:rev274 --config.file=/etc/goscape/goscape.yaml
+```
+
+`make content goscape-image` builds it from a checkout, with podman, or with docker if you
+add `OCI=docker`.
 
 ## CLI
 
