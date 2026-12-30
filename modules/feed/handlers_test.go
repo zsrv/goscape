@@ -168,7 +168,7 @@ func TestMadeUp(t *testing.T) {
 		levels[p.ID] = p.Levels
 	}
 	all := read(events.FromStart, events.Filter{}, 1_000_000)
-	var testers, gone, open int
+	var testers, gone, open, renamed int
 	leavers := map[string]bool{}
 	seen := map[string]bool{}
 	for i, e := range all.Events {
@@ -185,6 +185,9 @@ func TestMadeUp(t *testing.T) {
 		case e.Type == events.TypeLevelUp:
 			open++
 			leavers[e.Player.ID] = true
+		case e.Type == events.TypePlayerRenamed && up == nil && strings.HasPrefix(*e.Player.Name, "Renamed "):
+			renamed++
+			leavers[e.Player.ID] = true
 		case e.Type == events.TypePlayerDeleted && up == nil && e.Player.Name == nil:
 			gone++
 			if leavers[e.Player.ID] {
@@ -194,7 +197,7 @@ func TestMadeUp(t *testing.T) {
 			t.Fatalf("%+v", e)
 		}
 	}
-	if len(seen) != len(m.ups) || gone != 7*24*12 || open > 1 || testers != 58*7*24*12 || all.Next != last || all.More {
+	if len(seen) != len(m.ups) || gone != 7*24*12 || open > 1 || renamed > open || testers != 57*7*24*12 || all.Next != last || all.More {
 		t.Errorf("%d of %d levels, %d deleted, %d about to be, %d levels in all, up to %d of %d", len(seen), len(m.ups), gone, open, testers, all.Next, last)
 	}
 	// Somebody is there, and then is not.
@@ -208,7 +211,11 @@ func TestMadeUp(t *testing.T) {
 	if p := read(events.FromStart, one, 10); short(p.Events) != "Leaver 000=20 " {
 		t.Errorf("%+v", p)
 	}
-	now = now.Add(150 * time.Second)
+	now = now.Add(75 * time.Second)
+	if p := read(events.FromStart, one, 10); short(p.Events) != "Renamed 000=20 Renamed 000! " {
+		t.Errorf("%+v", p)
+	}
+	now = now.Add(75 * time.Second)
 	if p := read(events.FromStart, one, 10); short(p.Events) != "- " {
 		t.Errorf("%+v", p)
 	}
@@ -218,7 +225,7 @@ func TestMadeUp(t *testing.T) {
 	first := last - int64(events.Keep/madeUpEvery)
 	all = read(events.FromStart, events.Filter{}, 1_000_000)
 	tester := all.Events[0].Player.ID
-	for _, f := range []events.Filter{one, {Types: []string{events.TypePlayerDeleted}}, {Types: []string{events.TypeLevelUp}, Players: []string{tester}}, {Players: []string{tester, who.Player.ID}}} {
+	for _, f := range []events.Filter{one, {Types: []string{events.TypePlayerDeleted}}, {Types: []string{events.TypePlayerRenamed}}, {Types: []string{events.TypeLevelUp}, Players: []string{tester}}, {Players: []string{tester, who.Player.ID}}} {
 		var want []events.Event
 		for _, e := range all.Events {
 			if f.Match(e) {

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
 // SetPendingEmailChange records that the account asked to move to newEmail
@@ -98,7 +100,7 @@ func (s *Store) ApplyEmailChange(ctx context.Context, tokenHash string) (account
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
 			`UPDATE portal_account SET email = ?, email_verified = 1, updated_at = ? WHERE id = ?`),
 			newEmail, now, accountID); err != nil {
-			if isUniqueViolation(err) {
+			if gamedb.IsUniqueViolation(err) {
 				// Registered between the lookup and the update.
 				return ErrEmailTaken
 			}

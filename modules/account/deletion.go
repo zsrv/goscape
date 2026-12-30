@@ -43,9 +43,9 @@ func (c DeletionConfig) validate() error {
 	return nil
 }
 
-// waitInWords is the wait as a page says it, "" for none.
-func (c DeletionConfig) waitInWords() string {
-	switch n, day := c.Wait, 24*time.Hour; {
+// inWords is a time in days as a page says it, "" for none.
+func inWords(n time.Duration) string {
+	switch day := 24 * time.Hour; {
 	case n == 0:
 		return ""
 	case n == day:

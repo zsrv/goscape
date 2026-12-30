@@ -137,6 +137,19 @@ func IsForeignKeyViolation(err error) bool {
 	return strings.Contains(err.Error(), "FOREIGN KEY constraint failed")
 }
 
+// IsUniqueViolation reports whether err is a UNIQUE-constraint violation: the
+// row that was to be written has a value that another row has.
+func IsUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	// postgres: SQLSTATE 23505 unique_violation.
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code == "23505"
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
 // HasTable reports whether the database has a table of this name. The
 // revisions' schemas are not all the same, so shared code asks before it
 // touches a table that only some of them have. Do not call it while holding a

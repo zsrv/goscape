@@ -21,10 +21,11 @@ const (
 	madeUpEvery   = 5 * time.Second
 	madeUpProfile = "main"
 	// Of so many events, one is a player reaching a level who is deleted half
-	// as many events later.
-	leaverCycle  = 60
-	leaverLevels = leaverCycle/2 - 1
-	leaverGoes   = leaverCycle - 1
+	// as many events later, and renamed half way to that.
+	leaverCycle   = 60
+	leaverLevels  = leaverCycle/2 - 1
+	leaverRenamed = leaverCycle*3/4 - 1
+	leaverGoes    = leaverCycle - 1
 )
 
 // madeUpSince is when event number 0 would have been.
@@ -52,13 +53,21 @@ func newMadeUp(now func() time.Time) *madeUp {
 	return m
 }
 
-// event is the one with that number.
-func (m *madeUp) event(n int64) events.Event {
+// event is the one with that number, as it is told when the feed has got to
+// last: by the name the player has by then.
+func (m *madeUp) event(n, last int64) events.Event {
 	var e events.Event
-	switch gone := n / leaverCycle; n % leaverCycle {
+	gone := n / leaverCycle
+	leaver := events.Player{ID: leaverID(gone), Name: new(fmt.Sprintf("Leaver %03d", gone%1000))}
+	if last >= gone*leaverCycle+leaverRenamed {
+		leaver.Name = new(fmt.Sprintf("Renamed %03d", gone%1000))
+	}
+	switch n % leaverCycle {
 	case leaverLevels:
-		e = events.Event{Type: events.TypeLevelUp, Player: events.Player{ID: leaverID(gone), Name: new(fmt.Sprintf("Leaver %03d", gone%1000))},
+		e = events.Event{Type: events.TypeLevelUp, Player: leaver,
 			LevelUp: &events.LevelUp{Profile: madeUpProfile, Skill: "attack", Level: 20, PreviousLevel: 19, TotalLevel: 120}}
+	case leaverRenamed:
+		e = events.Event{Type: events.TypePlayerRenamed, Player: leaver}
 	case leaverGoes:
 		e = events.Event{Type: events.TypePlayerDeleted, Player: events.Player{ID: leaverID(gone)}}
 	default:
@@ -87,6 +96,8 @@ func (m *madeUp) wanted(f events.Filter, last int64) func(n int64) bool {
 		case leaverLevels:
 			// What was told of a player goes with them, as in production.
 			return n+leaverGoes-leaverLevels > last && f.Wants(events.TypeLevelUp, leaverID(n/leaverCycle))
+		case leaverRenamed:
+			return n+leaverGoes-leaverRenamed > last && f.Wants(events.TypePlayerRenamed, leaverID(n/leaverCycle))
 		case leaverGoes:
 			return f.Wants(events.TypePlayerDeleted, leaverID(n/leaverCycle))
 		}
@@ -119,7 +130,7 @@ func (m *madeUp) read(ctx context.Context, after int64, f events.Filter, limit i
 		if !wanted(n) {
 			continue
 		}
-		p.Events = append(p.Events, m.event(n))
+		p.Events = append(p.Events, m.event(n, last))
 		if len(p.Events) == limit {
 			p.Next, p.More = n, n < last
 			break

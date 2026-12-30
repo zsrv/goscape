@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 )
 
@@ -18,12 +19,17 @@ type adminAccountData struct {
 	Groups     []string
 	Approved   bool
 	Identities []Identity
-	Characters []Character
+	Characters []adminCharacter
 	Audit      []AuditEntry
 	TwoFactor  string // "by mail", "with an app"; empty: off
 
 	CanDelete   bool   // accounts can be deleted at all
 	DeletionDue string // when this one is, "" when nobody asked
+}
+
+type adminCharacter struct {
+	Character
+	Former []formerName
 }
 
 type adminAuditData struct {
@@ -87,9 +93,16 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	// The account's own entries, and those about its characters: a ban or
 	// mute issued in game is recorded against the character (modules/login).
+	var shown []adminCharacter
 	auditTargets := []string{fmt.Sprintf("account:%d", acct.ID)}
 	for _, c := range chars {
-		auditTargets = append(auditTargets, "character:"+c.Username)
+		auditTargets = append(auditTargets, characterTarget(c.Username))
+		former, err := p.store.FormerNames(r.Context(), c.GameAccountID)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		shown = append(shown, adminCharacter{c, former})
 	}
 	audit, err := p.store.RecentAudit(r.Context(), 25, auditTargets...)
 	if err != nil {
@@ -109,10 +122,15 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	p.render(w, r, "admin_account.html", adminAccountData{
 		Acct: acct, Groups: groups, Approved: approved,
-		Identities: ids, Characters: chars, Audit: audit, TwoFactor: map[secondStep]string{stepMail: "by mail", stepApp: "with an app"}[step],
+		Identities: ids, Characters: shown, Audit: audit, TwoFactor: map[secondStep]string{stepMail: "by mail", stepApp: "with an app"}[step],
 		CanDelete: p.cfg.Deletion.Wait > 0, DeletionDue: p.deletionDue(r.Context(), acct.ID),
 	})
 }
+
+// errNotDone is why an action was not carried out, in words for the admin.
+type errNotDone string
+
+func (e errNotDone) Error() string { return string(e) }
 
 // adminAction wraps the shared shape of the POST actions: resolve
 // target, run the mutation, audit as the acting admin, bounce back.
@@ -123,6 +141,10 @@ func (p *portal) adminAction(action string, mutate func(r *http.Request, target 
 			return
 		}
 		details, err := mutate(r, target)
+		if why, ok := errors.AsType[errNotDone](err); ok {
+			http.Redirect(w, r, fmt.Sprintf("/admin/accounts/%d?msg=%s", target.ID, url.QueryEscape("Not done: "+string(why))), http.StatusFound)
+			return
+		}
 		if err != nil {
 			p.log.Error("admin action failed", slog.String("action", action), slog.Any("err", err))
 			http.Redirect(w, r, fmt.Sprintf("/admin/accounts/%d?msg=Action+failed:+%s", target.ID, action), http.StatusFound)

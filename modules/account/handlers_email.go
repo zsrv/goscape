@@ -43,6 +43,7 @@ type settingsPage struct {
 	DeletionDue  string          // when the account is deleted, "" when nobody asked
 	Names        []nameChoice    // the characters to pick a display name from
 	DisplayName  string          // the one picked, "" when there is none
+	Rename       *renamePage     // what renaming a character takes; nil where owners cannot, and without characters
 	Feed         []feedCharacter // the characters, and whether each is kept out of the event feed; none where there is no feed
 }
 
@@ -63,11 +64,12 @@ func (p *portal) renderSettings(w http.ResponseWriter, r *http.Request, errMsg, 
 	data.Sessions, data.OtherLogins = p.sessionRows(r, acct.ID)
 	data.Sites = p.connectedSites(r.Context(), acct.ID)
 	data.Apps = p.connectedApps(r, acct.ID)
-	data.DeletionWait = p.cfg.Deletion.waitInWords()
+	data.DeletionWait = inWords(p.cfg.Deletion.Wait)
 	data.DeletionDue = p.deletionDue(r.Context(), acct.ID)
 	if data.Names, data.DisplayName, err = p.nameChoices(r.Context(), acct.ID); err != nil {
 		p.log.Warn("display name not read", slog.Any("err", err))
 	}
+	data.Rename = p.renames(r.Context(), acct.ID)
 	data.Feed = p.feedCharacters(r.Context(), acct.ID, p.now())
 	p.render(w, r, "settings.html", data)
 }

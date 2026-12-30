@@ -49,17 +49,6 @@ type AuditEntry struct {
 	CreatedAt time.Time
 }
 
-// isUniqueViolation reports whether err is a UNIQUE-constraint failure
-// on either backend (modernc sqlite: "UNIQUE constraint failed";
-// pgx: SQLSTATE 23505).
-func isUniqueViolation(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "UNIQUE constraint failed") || strings.Contains(msg, "23505")
-}
-
 // NormalizeEmail is the single place email case/space normalization
 // happens; every read and write path goes through it.
 func NormalizeEmail(email string) string {
@@ -72,7 +61,7 @@ func (s *Store) CreateAccount(ctx context.Context, email, passwordHash string) (
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO portal_account (email, email_verified, password_hash, status, created_at, updated_at)
 		 VALUES (?, 0, ?, ?, ?, ?)`), email, passwordHash, StatusActive, now, now)
-	if isUniqueViolation(err) {
+	if gamedb.IsUniqueViolation(err) {
 		return 0, ErrEmailTaken
 	}
 	if err != nil {
@@ -167,7 +156,7 @@ func (s *Store) AddGroupMember(ctx context.Context, group string, accountID, add
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO portal_group_member (group_id, account_id, added_by, added_at)
 		 VALUES (?, ?, ?, ?)`), gid, accountID, actor, time.Now().UTC())
-	if isUniqueViolation(err) {
+	if gamedb.IsUniqueViolation(err) {
 		return nil
 	}
 	if err != nil {
@@ -280,8 +269,9 @@ func (s *Store) SearchAccounts(ctx context.Context, query string) ([]PortalAccou
 		 FROM portal_account pa
 		 LEFT JOIN portal_character pc ON pc.account_id = pa.id
 		 LEFT JOIN portal_identity pi ON pi.account_id = pa.id
-		 WHERE pa.email LIKE ? OR pc.username = ? OR pi.provider_user_id = ?
-		 ORDER BY pa.id LIMIT 50`), pattern, exact, query)
+		 LEFT JOIN former_name fn ON fn.account_id = pc.game_account_id
+		 WHERE pa.email LIKE ? OR pc.username = ? OR pi.provider_user_id = ? OR fn.name = ?
+		 ORDER BY pa.id LIMIT 50`), pattern, exact, query, exact)
 	if err != nil {
 		return nil, fmt.Errorf("account: search: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/charname"
 	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
@@ -25,6 +26,9 @@ type accountRow struct {
 	// Deleted: the portal account that owned the character was deleted. The
 	// row is what is left of it; see deleted.go.
 	Deleted bool
+	// SaveName is what the character's save files are called, without the
+	// ending. It stays the same when the character is renamed.
+	SaveName string
 }
 
 // accountRowScanner is the common subset of *sql.Row used by
@@ -53,6 +57,7 @@ func scanAccountRow(row accountRowScanner) (*accountRow, error) {
 		&r.NodeID,
 		&hasLoginRow,
 		&deleted,
+		&r.SaveName,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -72,7 +77,8 @@ SELECT a.id, a.username, a.password, a.staff_mod_level, a.members,
        COALESCE(al.logged_in, 0),
        COALESCE(al.node_id, 0),
        CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row,
-       CASE WHEN a.deleted_at IS NOT NULL THEN 1 ELSE 0 END as deleted
+       CASE WHEN a.deleted_at IS NOT NULL THEN 1 ELSE 0 END as deleted,
+       ` + charname.SaveName + `
 FROM account a
 LEFT JOIN account_login al ON al.account_id = a.id AND al.profile = ?
 WHERE a.username = ?`
@@ -94,7 +100,8 @@ SELECT a.id, a.username, a.password, a.staff_mod_level, a.members,
        COALESCE(al.logged_in, 0),
        COALESCE(al.node_id, 0),
        CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row,
-       CASE WHEN a.deleted_at IS NOT NULL THEN 1 ELSE 0 END as deleted
+       CASE WHEN a.deleted_at IS NOT NULL THEN 1 ELSE 0 END as deleted,
+       ` + charname.SaveName + `
 FROM account a
 LEFT JOIN account_login al ON al.account_id = a.id AND al.profile = ?
 WHERE a.id = ?`
@@ -115,16 +122,29 @@ func ipBanned(ctx context.Context, db *gamedb.DB, ip string) (bool, error) {
 	return count > 0, nil
 }
 
+// insertAccount creates a character. charname.ErrTaken when the name is held
+// for another one that had it before.
 func insertAccount(ctx context.Context, db *gamedb.DB, username, hashedPassword, registrationIP string) (int64, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("insertAccount: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	// INSERT ... RETURNING is the dialect-uniform id-retrieval form
 	// (SQLite >= 3.35 and Postgres both support it; LastInsertId is
 	// sqlite-only).
 	var id int64
-	err := db.QueryRowContext(ctx,
+	err = tx.QueryRowContext(ctx,
 		db.Rebind(`INSERT INTO account (username, password, registration_ip) VALUES (?, ?, ?) RETURNING id`),
 		username, hashedPassword, registrationIP,
 	).Scan(&id)
 	if err != nil {
+		return 0, fmt.Errorf("insertAccount: %w", err)
+	}
+	if err := charname.Created(ctx, db, tx, id, time.Now()); err != nil {
+		return 0, fmt.Errorf("insertAccount: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("insertAccount: %w", err)
 	}
 	return id, nil

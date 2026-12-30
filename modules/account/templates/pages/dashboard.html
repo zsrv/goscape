@@ -78,6 +78,7 @@
 <div class="scroll"><table><tr><th>Name</th><th>Created</th></tr>
 {{range .Data.Characters}}<tr><td>{{.Username}}</td><td class="nowrap">{{.CreatedAt.Format "2006-01-02"}}</td></tr>{{end}}
 </table></div>
+{{if .Data.CanRename}}<p><a href="/settings/password#rename">Rename a character</a></p>{{end}}
 {{else}}<p>No characters yet.</p>{{end}}
 {{if not .Data.Gate.Why}}
 <p><a class="button" href="/characters/new">Create a character</a></p>
