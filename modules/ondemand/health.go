@@ -36,7 +36,7 @@ type HealthSnapshot struct {
 // the process-wide /readyz on the admin listener treats "starting" as not
 // ready, because a pod must not receive players before its first tick.
 //
-// /healthz is wired only as a readiness probe (production/helm), never a
+// /healthz is wired only as a readiness probe (by the Helm chart), never a
 // liveness probe, so a 503 removes the pod from Service endpoints but never
 // restarts it, and it self-heals the moment the first tick lands.
 //
