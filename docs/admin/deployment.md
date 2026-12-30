@@ -262,7 +262,9 @@ You install it **once per role**, choosing the role with `deploymentMode`:
 | `World` | Deployment | ondemand + world (dials Management) | none |
 
 The `account`, `feed`, `playerdata`, `website` and `developer` modules ride on the two
-stateful modes but are off unless you turn them on — see the bullets below.
+stateful modes but are off unless you turn them on — see the bullets below. The game's
+client for the browser is a small pod of its own beside a `SingleBinary` or `World`
+release, and off by default too.
 
 The chart renders `world.node_production: true` (`goscape.node.production`),
 unlike the server's own default; set it to `false` only for a development
@@ -272,7 +274,8 @@ cluster ([why](#before-you-let-other-people-in)).
 single `Management` release (a StatefulSet with a PersistentVolumeClaim for its
 database) is dialed by any number of stateless `World` releases (a Deployment you
 can scale horizontally). Install one `World` release per world with a distinct
-release name and `goscape.node.id`, pointing each at the management Service:
+release name and `goscape.node.id`, the number of the world as players see it,
+pointing each at the management Service:
 
 ```bash
 helm install goscape-mgmt goscape/goscape --set image.tag=rev291 \
@@ -324,6 +327,12 @@ goes through them. A few points matter to operators:
   chart never implies it from the portal being on. Letting a forum or a wiki log
   people in with the same account is `goscape.account.oidc`, with a Secret of its
   own; see [Logging in to other software](single-sign-on.md).
+- **People can play in their browser.** Set `client.enabled=true` and
+  `client.publicUrl` on a `SingleBinary` or `World` release. The chart takes the
+  client of the server's revision, and the website's "Play now" leads to it. Each
+  `World` release has a client of its own, for its own world, on a host name of its
+  own. The published client knows the built-in login key alone, so with a key of your
+  own build one and name it in `client.image`.
 - **The game's website is opt-in too.** Set `goscape.website.enabled=true` with
   `goscape.website.publicUrl` on a `SingleBinary` or `Management` release;
   it has a host name of its own. With the portal in the same
@@ -355,8 +364,8 @@ goes through them. A few points matter to operators:
   holding the PEM-encoded private key and reference it with
   `goscape.loginRsaKey.existingSecret`. The chart mounts it read-only at
   `/etc/goscape-login-rsa` and wires it into `world.rsa_private_key_path`. The Java
-  client must carry the matching public key or every login fails; leave
-  `existingSecret` empty to keep the built-in key.
+  client must carry the matching public key or every login fails, and so must the one
+  for the browser; leave `existingSecret` empty to keep the built-in key.
 - **The shared secret between releases is a referenced Secret.** A `World`
   release dials the login and friends servers of a `Management` release, and
   those answer any caller unless they share a secret (see the warning in the
@@ -368,7 +377,14 @@ goes through them. A few points matter to operators:
 
 For PostgreSQL, set `goscape.database.backend=postgres` (in `Management` or
 `SingleBinary` mode) and supply the password through a referenced Secret rather than
-in the values file.
+in the values file. goscape can log in with a certificate instead, and check the
+server's: `goscape.database.postgres.tls`.
+
+!!! warning "SQLite does not belong on network storage"
+    Without that setting the database is a SQLite file on the release's volume, and
+    SQLite does not support the way goscape uses it on a network filesystem such as
+    NFS. If your cluster has no other volumes, use PostgreSQL. The players' saves are
+    plain files and may stay there.
 
 ```mermaid
 graph LR
@@ -414,9 +430,8 @@ gateway:
       sectionName: https
   trustedProxies: ["10.42.0.0/16"]    # the network of the gateway's pods
   routes:
-    ondemand:                         # the client's page, and playing in a browser
-      enabled: true
-      hostnames: [play.example.com]
+    client:                           # the client's page, and playing in a browser
+      enabled: true                   # on the host name of client.publicUrl
     account:
       enabled: true                   # on the host name of goscape.account.publicUrl
     website:
@@ -425,7 +440,8 @@ gateway:
       enabled: true                   # goscape.developer.apis.hiscores.url
 ```
 
-`developer`, `feed` and `playerdata` are the others. A route is on the host name of
+`developer`, `feed` and `playerdata` are others, and `ondemand` has the game's files
+and the game itself for a browser client that you run elsewhere. A route is on the host name of
 the address that the module has already; `hostnames` is for another one, and for
 those that have none.
 
