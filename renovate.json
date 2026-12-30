@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "One pull request a month for each branch, with everything but major versions in it, and a separate one at once for a known vulnerability. Every revision has a branch of its own, and this file on main is for all of them. Nothing is merged by itself.",
+  "description": "One pull request a month for each branch, with everything but major versions in it, and one at once for all known vulnerabilities. Every revision has a branch of its own, and this file on main is for all of them. Nothing is merged by itself.",
   "extends": [
     "config:recommended",
     "group:allNonMajor",
@@ -14,7 +14,12 @@
     "/^rev-.+$/"
   ],
   "minimumReleaseAge": "7 days",
+  "prHourlyLimit": 0,
   "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "groupName": "security updates",
+    "groupSlug": "security"
+  },
   "postUpdateOptions": [
     "gomodTidy"
   ],
