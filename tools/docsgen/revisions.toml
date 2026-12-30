@@ -6,8 +6,8 @@
 #
 # Which content a revision's pages are made from is not said here: it is the
 # Content commit in that revision's section of REFERENCES.md.
-order = ["225", "244", "245.2", "254", "274", "289"]
-latest = "289"
+order = ["225", "244", "245.2", "254", "274", "289", "291"]
+latest = "291"
 
 [revisions.225]
 branch = "rev-225"
@@ -39,3 +39,7 @@ unpack_revision = 274
 [revisions.289]
 branch = "rev-289"
 unpack_revision = 289
+
+[revisions.291]
+branch = "rev-291"
+unpack_revision = 291

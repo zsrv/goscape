@@ -275,6 +275,29 @@ Notes:
    `tools/javaref/followup/README.md` on goscape-client's `rev-289` branch says
    what not to take from it.
 
+## rev-291 — Go branch `rev-291`
+
+| Repo | Role | URL | Branch | Pinned commit |
+|---|---|---|---|---|
+| Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `291` | `4da090dee43e92c4b64ee9f36f864456228381b6` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `291` | `53addb8621847fc68172a150aa5b2266c1f78f04` |
+| Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `291` | `5f3450abc438eecf1f6ad4ffb1afbf20ce07365f` |
+| Client-TS | second client reference, and the source of goscape-client's icon references | https://github.com/LostCityRS/Client-TS | `291` | `635441bd2e2463356b00b080e3d579faccd97941` |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+
+(Commits captured 2026-12-29. Go branch `rev-291` is cut from `rev-289`.)
+
+Notes:
+
+1. Work list = `git -C Engine-TS diff d27dc320..4da090de`: 27 files in two
+   commits. docs/PORTING.md on `rev-291`, "rev-291 audit trail", has the
+   correspondence table and how it was checked.
+2. **No packet changed** between 289 and 291, on either side.
+3. The 291 Client-Java is a cleaned-up deobfuscation: names are back and the
+   parameters that did nothing are gone, so its diff against 289 is noise. The
+   `@ObfuscatedName` of a class, field or method is the same in both and says
+   what became of it.
+
 ## Future revisions
 
 When porting revision *N*:

@@ -35,7 +35,7 @@ jobs:
       - name: Build every revision's site
         run: |
           set -e
-          for rev in 225 244 245.2 254 274 289; do
+          for rev in 225 244 245.2 254 274 289 291; do
             echo "::group::rev-$rev"
             python tools/build.py assemble --revision "$rev"
             zensical build -f ".build/rev-$rev/mkdocs.yml"

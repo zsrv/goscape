@@ -7,7 +7,7 @@ docs worktree). They are independent — pick whichever you are working on.
 ## Engine: toolchain
 
 The engine requires **Go 1.27 or newer** (`go.mod` declares `go 1.27`; the
-release images pin `1.27.0`). No other toolchain is needed to build or test the
+release images pin a patch release, `GO_VERSION` in the `Makefile`). No other toolchain is needed to build or test the
 server — the binary is statically linkable and its dependencies are pure Go.
 
 Builds set `CGO_ENABLED=0` so the result is a static binary with no libc
@@ -130,7 +130,7 @@ one of these changes — for example when a Content pin moves or a new revision 
 added:
 
 ```bash
-python -m tools.docsgen --revision 289      # one revision
+python -m tools.docsgen --revision 291      # one revision
 python -m tools.docsgen --revision all      # every revision + the comparison table
 ```
 
@@ -158,8 +158,8 @@ injecting `REFERENCES.md`/`PORTING-LESSONS.md` as the pins and lessons pages, an
 rendering `mkdocs.yml` from the template), and then zensical renders it:
 
 ```bash
-python tools/build.py assemble --revision 289
-zensical build -f .build/rev-289/mkdocs.yml
+python tools/build.py assemble --revision 291
+zensical build -f .build/rev-291/mkdocs.yml
 ```
 
 The build fails on a broken link or anchor (`strict` in `mkdocs.yml.tmpl`) and on a
