@@ -104,7 +104,7 @@ func TestCrashSavePlayers_SkipsPanickingPlayerContinues(t *testing.T) {
 // autosave RPCs to flush (via waitForSaveFlush), not race ahead of them.
 // The fake's PlayerAutosave blocks on a gate the test controls; crashSaveAll
 // must not return before the gate is released, and must return promptly
-// (not merely after playerSaveFlushTimeout) once it is.
+// (not merely after crashSaveFlushTimeout) once it is.
 func TestCrashSaveAll_WaitsForSaveFlush(t *testing.T) {
 	s := newTestServer(t)
 	fake := newFakeLoginClient()

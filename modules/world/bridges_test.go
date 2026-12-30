@@ -255,7 +255,9 @@ func TestRecordingBridgesCapturesSubmitSessionLogs(t *testing.T) {
 
 func TestLoginGRPCBridgeMod_NotifyPlayerBan_FiresRPC(t *testing.T) {
 	fake := newFakeLoginClient()
-	bridge := &loginGRPCBridgeMod{client: fake, parentCtx: context.Background(), log: discardLogger()}
+	s := newTestServer(t)
+	s.loginClient = fake
+	bridge := defaultLoginBridgeMod(s)
 
 	until := time.Unix(1747569600, 0)
 	bridge.NotifyPlayerBan("alice", "evilbob", until)
@@ -278,7 +280,9 @@ func TestLoginGRPCBridgeMod_NotifyPlayerBan_FiresRPC(t *testing.T) {
 
 func TestLoginGRPCBridgeMod_NotifyPlayerMute_FiresRPC(t *testing.T) {
 	fake := newFakeLoginClient()
-	bridge := &loginGRPCBridgeMod{client: fake, parentCtx: context.Background(), log: discardLogger()}
+	s := newTestServer(t)
+	s.loginClient = fake
+	bridge := defaultLoginBridgeMod(s)
 
 	until := time.Unix(1747569600, 0)
 	bridge.NotifyPlayerMute("alice", "evilbob", until)
@@ -309,10 +313,10 @@ type gatedLoginClient struct {
 	hit  chan struct{}
 }
 
-func (g *gatedLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) {
+func (g *gatedLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) error {
 	<-g.gate
-	g.fakeLoginClient.PlayerBan(ctx, req)
-	close(g.hit)
+	defer close(g.hit)
+	return g.fakeLoginClient.PlayerBan(ctx, req)
 }
 
 func TestLoginGRPCBridgeMod_FireAndForget_DoesNotBlock(t *testing.T) {
@@ -322,7 +326,9 @@ func TestLoginGRPCBridgeMod_FireAndForget_DoesNotBlock(t *testing.T) {
 		gate:            gate,
 		hit:             make(chan struct{}),
 	}
-	bridge := &loginGRPCBridgeMod{client: gated, parentCtx: context.Background(), log: discardLogger()}
+	s := newTestServer(t)
+	s.loginClient = gated
+	bridge := defaultLoginBridgeMod(s)
 
 	done := make(chan struct{})
 	go func() {
@@ -348,14 +354,14 @@ func TestLoginGRPCBridgeMod_FireAndForget_DoesNotBlock(t *testing.T) {
 }
 
 func TestDefaultLoginBridgeMod_NonNilClient_ReturnsGRPCBridge(t *testing.T) {
-	got := defaultLoginBridgeMod(newFakeLoginClient(), context.Background(), discardLogger())
+	got := defaultLoginBridgeMod(&Server{loginClient: newFakeLoginClient()})
 	if _, ok := got.(*loginGRPCBridgeMod); !ok {
 		t.Fatalf("defaultLoginBridgeMod: got %T, want *loginGRPCBridgeMod", got)
 	}
 }
 
 func TestDefaultLoginBridgeMod_NilClient_ReturnsNoop(t *testing.T) {
-	got := defaultLoginBridgeMod(nil, context.Background(), discardLogger())
+	got := defaultLoginBridgeMod(&Server{})
 	if _, ok := got.(noopBridges); !ok {
 		t.Fatalf("defaultLoginBridgeMod: got %T, want noopBridges", got)
 	}

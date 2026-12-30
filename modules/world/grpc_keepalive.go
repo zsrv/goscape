@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/keepalive"
 )
 
@@ -22,4 +23,14 @@ func clientKeepaliveParams() keepalive.ClientParameters {
 
 func worldClientKeepalive() grpc.DialOption {
 	return grpc.WithKeepaliveParams(clientKeepaliveParams())
+}
+
+// worldClientReconnect is how the bridge clients come back to a service that
+// was away: gRPC on its own waits up to two minutes between two attempts, and
+// until then no player can log in and no save arrives although the service has
+// long been back.
+func worldClientReconnect() grpc.DialOption {
+	b := backoff.DefaultConfig
+	b.MaxDelay = 5 * time.Second
+	return grpc.WithConnectParams(grpc.ConnectParams{Backoff: b, MinConnectTimeout: bridgeCallTimeout})
 }

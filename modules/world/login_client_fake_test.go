@@ -119,18 +119,20 @@ func (f *fakeLoginClient) PlayerForceLogout(ctx context.Context, req *loginpb.Pl
 	}
 }
 
-func (f *fakeLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) {
+func (f *fakeLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) error {
 	select {
 	case f.playerBanReqs <- req:
 	default:
 	}
+	return nil
 }
 
-func (f *fakeLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) {
+func (f *fakeLoginClient) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) error {
 	select {
 	case f.playerMuteReqs <- req:
 	default:
 	}
+	return nil
 }
 
 func (f *fakeLoginClient) ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error {

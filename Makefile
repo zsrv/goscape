@@ -93,7 +93,7 @@ help: ## Display this help
 .PHONY: validate-example-configs
 .PHONY: clean clean-protos
 .PHONY: dev-k3d-goscape dev-k3d-down
-.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-routes helm-test-feed helm-test-playerdata
+.PHONY: helm-test helm-lint helm-test-account helm-test-networkpolicy helm-test-internal-grpc helm-test-admin-pprof helm-test-production helm-test-website helm-test-developer helm-test-routes helm-test-feed helm-test-playerdata helm-test-stopping
 
 #############
 # Variables #
@@ -206,6 +206,7 @@ helm-test: ## render the chart for each example values file (cluster-free smoke)
 	$(MAKE) helm-test-routes
 	$(MAKE) helm-test-feed
 	$(MAKE) helm-test-playerdata
+	$(MAKE) helm-test-stopping
 
 # The profiler shows what the process holds in memory, so it is opt-in: a
 # default render must not turn it on, the value must reach the config when it
@@ -559,6 +560,18 @@ helm-test-playerdata: ## render the player data API variants, including the guar
 	if $$T | grep -q 'playerdata'; then echo "    FAIL: the default render mentions the player data API"; exit 1; fi; \
 	echo "  guard: developer portal"; \
 	if $$T --set goscape.playerdata.enabled=true >/dev/null 2>&1; then echo "    FAIL: no developer portal"; exit 1; fi
+
+helm-test-stopping: ## a pod gets the time its players' saves may take, and two worlds never overlap
+	@set -e; \
+	for mode in single-binary management world; do \
+		out=$$(helm template goscape-test $(HELM_CHART_DIR) -f $(HELM_CHART_DIR)/$$mode-values.yaml \
+			$$([ $$mode = world ] && echo "--set goscape.loginServerAddress=mgmt:2004 --set goscape.friendsServerAddress=mgmt:2005") \
+			--set goscape.shutdownSaveTimeout=2m --set goscape.terminationGracePeriodSeconds=150); \
+		echo "$$out" | grep -q '^      terminationGracePeriodSeconds: 150$$' || { echo "$$mode: no grace period"; exit 1; }; \
+		echo "$$out" | grep -q 'shutdown_save_timeout: 2m$$' || { echo "$$mode: no save timeout"; exit 1; }; \
+		if [ $$mode = world ]; then echo "$$out" | grep -q '^    type: Recreate$$' || { echo "a new world may start beside the old one"; exit 1; }; fi; \
+	done
+	@echo "ok: stopping"
 
 #############
 # Releasing #
