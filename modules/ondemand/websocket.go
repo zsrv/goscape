@@ -50,6 +50,13 @@ import (
 // closes the connection with 1009 and none of it reaches the world (see
 // wsMessageConn). perMessageDeflate: false — no compression is negotiated.
 //
+// # Subprotocol
+//
+// The web clients ask for one, "binary" (ClientStream.ts), and a browser ends a
+// connection whose answer does not name one that it asked for. TS names none
+// itself and leaves it to the ws library, which answers with the first that was
+// asked for, whatever it is (websocket-server.js completeUpgrade).
+//
 // # What a WS connection may do
 //
 // TS dispatches each message by connection state — `if (client.state === 0)
@@ -92,6 +99,7 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 		InsecureSkipVerify: true,
 		// perMessageDeflate: false.
 		CompressionMode: websocket.CompressionDisabled,
+		Subprotocols:    firstSubprotocol(r),
 	})
 	if err != nil {
 		a.log.Debug("websocket upgrade failed", "err", err, "sourceIPs", a.clientIP(r))
@@ -109,6 +117,16 @@ func (a *OnDemand) WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	// HandleConn takes ownership of netConn (including closing it) and
 	// blocks for the lifetime of the connection.
 	a.worldConn.HandleConn(netConn)
+}
+
+// firstSubprotocol is what the ws library answers a handshake with: the first
+// subprotocol the client asks for, or none if it asks for none.
+func firstSubprotocol(r *http.Request) []string {
+	first, _, _ := strings.Cut(r.Header.Get("Sec-WebSocket-Protocol"), ",")
+	if first = strings.TrimSpace(first); first == "" {
+		return nil
+	}
+	return []string{first}
 }
 
 // originAllowed is TS verifyClient's test: with nothing configured any
