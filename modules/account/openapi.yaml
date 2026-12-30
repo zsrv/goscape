@@ -78,10 +78,10 @@ info:
     This document is served by the portal itself at `/api/v1/openapi.yaml`.
   contact:
     name: goscape
-    url: https://github.com/zsrv/goscape/issues
+    url: https://github.com/goscape/goscape/issues
   license:
     name: MIT
-    url: https://github.com/zsrv/goscape/blob/main/LICENSE
+    url: https://github.com/goscape/goscape/blob/main/LICENSE
 servers:
   - url: http://localhost:8081
     description: The module's default listener. Replace it with the portal's public address (`account.public_url`).
