@@ -47,7 +47,8 @@ Every reply that names a player does it with both an id and a name:
 
 **Software that remembers players should store the `id`.** It is a random
 UUID that is the player's for good and is never given to anybody else. A name
-is what the player is called now, and may change.
+is what the player is called now, and [may change](accounts.md#renaming-a-character);
+some time later somebody else can have it.
 
 The id says nothing about the player. In particular it is not the number the
 server keeps for the account (`account.id`), which would tell how many

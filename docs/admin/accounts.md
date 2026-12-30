@@ -31,6 +31,8 @@ up to `account.character_limit` of them.
   game website, and in [other software](single-sign-on.md) that shares the login.
   The owner picks which, under *Settings*. No other name can be picked, so nobody
   can call themselves what somebody else is called in the game.
+- **A character can be [renamed](#renaming-a-character)** and stays the same
+  character.
 
 ## Enabling it
 
@@ -406,6 +408,34 @@ Two records have no end of their own, so they are given one:
 
 Accounts are kept until their owner deletes them.
 
+## Renaming a character
+
+An owner gives a character another name under *Settings*, with the current
+password (and the second factor where there is one), and logs in to the game with
+the new name from then on. The character keeps everything: progress, hiscores, its
+place on friends' and ignore lists, the apps that may see it, and its id in the
+APIs. The owner is told by mail.
+
+| Setting | Default | |
+|---|---|---|
+| `account.rename.every` | `672h` (28 days) | How long after a character was renamed its owner can rename it again: at least 24 hours. `0`: owners cannot rename their characters. |
+| `account.rename.hold` | `2160h` (90 days) | How long nobody else can have the old name: at least 24 hours. The character itself can have it back. |
+
+- **Nobody renames a character that is in the game.** The game knows its players by
+  name.
+- **An owner cannot rename** a staff character, or one that is banned or muted at
+  the moment. A ban or a mute is the character's and not the name's: it stays.
+- **An administrator can** at any time, on the account's admin page, without the
+  waits. "Nobody can have the old name again" is for a name that should not have
+  been there. The page also lists what each character was called before.
+- **Save files are not renamed.** They keep the name the character was created
+  with. If somebody else is given that name later, their file is called by their
+  public id. Wherever a file is not called by its character's name, the column
+  `save_name` of the `account` table says what it is called.
+- [Software that shares the login](single-sign-on.md) is told the new name when the
+  person next logs in there, and the [event feed](event-feed.md) has an event of its
+  own for it.
+
 ## Deleting an account
 
 An owner can ask for their account to be deleted, under *Settings*, with the
@@ -463,8 +493,8 @@ looks like one network to the guessing limit.
   `email_change_cancel`, `account.password_change`, `account.password_reset`,
   `account.game_logout`, `account.session_end` / `session_end_others` /
   `session_end_all`, `account.display_name`, `account.mail_step_enable`,
-  `account.delete_request` / `delete_cancel` / `delete`, `oidc.connect` /
-  `disconnect`, `app.connect` / `disconnect`.
+  `account.delete_request` / `delete_cancel` / `delete`, `character.rename`,
+  `oidc.connect` / `disconnect`, `app.connect` / `disconnect`.
 - **Events.** With event export on, every auth event (login, refused login,
   ban or mute) carries `portal_account_id` beside the character's
   `account_id` — the person, where the character is one of theirs — so a
@@ -494,6 +524,8 @@ looks like one network to the guessing limit.
 | `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on, with an app. |
 | `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
 | `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
+| `account.rename.every` | `672h` | How long after a character was renamed its owner can rename it again; `0` keeps it to administrators. |
+| `account.rename.hold` | `2160h` | How long nobody else can have a name that a character gave up. |
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |

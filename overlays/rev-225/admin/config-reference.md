@@ -415,6 +415,17 @@ world:
   # CLI: --world.tcp-keepalive-period (default: 30s)
   tcp_keepalive_period: 30s
 
+  # --- Stopping ---
+  # CLI: --world.shutdown-save-timeout (default: 1m)
+  # How long a world that is told to stop waits for the login service to
+  # accept its players' saves, and the bans and mutes it still has. It only
+  # takes that long while the login service is away, for example because both
+  # are being upgraded; after it, what was not accepted is lost: the players
+  # go back to their last autosave, up to 15 minutes. Whatever stops the
+  # process must wait longer than this and shutdown_delay together (docker
+  # stop waits for 10 seconds, Kubernetes for 30, unless told otherwise).
+  shutdown_save_timeout: 1m
+
   # --- Cache / content ---
   # Cache root; gamemap loads map-pack files from <path>/maps/.
   # CLI: --world.cache-path (default: ./data/pack)
@@ -620,6 +631,20 @@ account:
     # How long after the request the account is deleted: at least 24h, or 0 to
     # offer no deletion. CLI: --account.deletion-wait (default: 720h, 30 days)
     wait: 720h
+  # Renaming characters. The owner of a character does it under Settings, while
+  # it is not in the game; the character keeps everything it has, and its owner
+  # logs in to the game with the new name. Staff characters, and characters that
+  # are banned or muted, can be renamed by an admin only, who can do it at any
+  # time.
+  rename:
+    # How long after a character was renamed its owner can rename it again: at
+    # least 24h, or 0 if owners cannot rename their characters.
+    # CLI: --account.rename-every (default: 672h, 28 days)
+    every: 672h
+    # How long nobody else can have the name it had: at least 24h. The
+    # character can have it back. CLI: --account.rename-hold (default: 2160h,
+    # 90 days)
+    hold: 2160h
   # Two-factor login for the portal: a code as well as the password, from an
   # authenticator app (TOTP) or mailed to the account's address (needs smtp).
   # Any account can turn on either under Settings; these keys are not needed for
