@@ -21,10 +21,13 @@ import (
 // logged. Three ends are ordinary: the server closed the socket itself (a
 // logout, a kick, a refused login, shutdown), the peer sent nothing for the
 // read timeout, and the peer went away, which a browser may do without closing
-// its WebSocket. Anything else is an error of the connection.
+// its WebSocket. Anything else is an error of the connection. A WebSocket has
+// the errors of a context for the first two.
 func connEndLevel(err error) slog.Level {
-	if errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, io.EOF) {
-		return slog.LevelDebug
+	for _, ordinary := range []error{net.ErrClosed, os.ErrDeadlineExceeded, io.EOF, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, ordinary) {
+			return slog.LevelDebug
+		}
 	}
 	return slog.LevelError
 }
