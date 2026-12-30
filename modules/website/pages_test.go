@@ -24,7 +24,7 @@ func TestPages(t *testing.T) {
 	first := addPlayer(t, db, "zezima", 0, 2_000_000)
 	addPlayer(t, db, "second_one", 0, 1_000)
 	addPlayer(t, db, "mod_ash", 2, 9_000_000)
-	exec(t, db, `INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, 'main', 1, 1)`, first)
+	exec(t, db, `INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, 'main', 10, 1)`, first)
 
 	_, srv := newTestSite(t, cfg, db)
 	c := browser(t)
@@ -114,7 +114,7 @@ func TestPlayersOnline(t *testing.T) {
 	for i, w := range []struct {
 		profile  string
 		node, in int
-	}{{"main", 1, 1}, {"main", 1, 1}, {"main", 2, 1}, {"main", 2, 0}, {"other", 1, 1}} {
+	}{{"main", 10, 1}, {"main", 10, 1}, {"main", 11, 1}, {"main", 11, 0}, {"other", 10, 1}} {
 		id := addPlayer(t, db, fmt.Sprintf("p%d", i), 0, 1)
 		exec(t, db, `INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, ?, ?, ?)`, id, w.profile, w.node, w.in)
 	}

@@ -17,7 +17,11 @@ const onlineReload = 10 * time.Second
 
 const onlineTimeout = 5 * time.Second
 
-// worldCount is the players on one world.
+// firstNode is the node id of World 1: the game counts its worlds from 10
+// (world.node_id), and the client shows friends the number less 9.
+const firstNode = 10
+
+// worldCount is the players on one world, by the number the game shows.
 type worldCount struct {
 	World   int
 	Players int
@@ -38,7 +42,7 @@ type online struct {
 	worlds   []worldCount
 }
 
-// counts is the players per world, by world id. ok is false when the
+// counts is the players per world, by its number. ok is false when the
 // database could not say; it is then left alone for as long as a number
 // would have been kept.
 func (o *online) counts(ctx context.Context) (worlds []worldCount, ok bool) {
@@ -74,6 +78,7 @@ func (o *online) query(ctx context.Context) ([]worldCount, error) {
 		if err := rows.Scan(&w.World, &w.Players); err != nil {
 			return nil, fmt.Errorf("website: players online: %w", err)
 		}
+		w.World -= firstNode - 1
 		out = append(out, w)
 	}
 	if err := rows.Err(); err != nil {
