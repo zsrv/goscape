@@ -19,6 +19,7 @@ const day = 24 * time.Hour
 // An owner renames a character, and what the portal has about it goes along.
 func TestRename(t *testing.T) {
 	p, s, srv, client, id, raw := authedPortal(t)
+	p.cfg.Rename.ByOwner = true
 	ctx := t.Context()
 	now := time.Now().UTC().Truncate(time.Second)
 	p.now = func() time.Time { return now }
@@ -179,13 +180,33 @@ func TestRename(t *testing.T) {
 	if body := post(ids["zezima"], "zezima", "hunter22!"); !strings.Contains(body, "Alice B is called Zezima from now on") {
 		t.Errorf("back again: %s", body)
 	}
+}
 
-	p.cfg.Rename.Every = 0
-	if body := get("/settings/password"); strings.Contains(body, "/settings/rename") || strings.Contains(get("/dashboard"), "#rename") {
-		t.Error("the pages offer it where it is off")
+// Unless the operator turns it on, an owner is not offered it, and the form
+// that they would send changes nothing.
+func TestRename_NotByOwnersByDefault(t *testing.T) {
+	_, s, srv, client, id, raw := authedPortal(t)
+	ch, err := s.CreateCharacter(t.Context(), id, "zezima", 5)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if resp := postForm(t, client, srv.URL+"/settings/rename", url.Values{"csrf": {csrfToken(raw)}}); resp.StatusCode != http.StatusNotFound {
-		t.Errorf("where it is off: %d", resp.StatusCode)
+	for _, path := range []string{"/settings/password", "/dashboard"} {
+		resp, err := client.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body := strings.ToLower(readBody(t, resp)); resp.StatusCode != http.StatusOK || strings.Contains(body, "renam") {
+			t.Errorf("%s speaks of it: %d %s", path, resp.StatusCode, body)
+		}
+	}
+	resp := postForm(t, client, srv.URL+"/settings/rename", url.Values{"csrf": {csrfToken(raw)},
+		"character": {strconv.FormatInt(ch.ID, 10)}, "name": {"alice"}, "current": {"hunter22!"}})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("the form: %d", resp.StatusCode)
+	}
+	if chars, err := s.CharactersByAccount(t.Context(), id); err != nil || len(chars) != 1 || chars[0].Username != "zezima" {
+		t.Errorf("afterwards: %+v, %v", chars, err)
 	}
 }
 
@@ -202,6 +223,7 @@ func atoi(t *testing.T, s string) int64 {
 // used up by a name that is taken.
 func TestRename_SecondFactor(t *testing.T) {
 	p, s, srv, client, id, raw := authedPortal(t)
+	p.cfg.Rename.ByOwner = true
 	ch, err := s.CreateCharacter(t.Context(), id, "zezima", 5)
 	if err != nil {
 		t.Fatal(err)
@@ -226,10 +248,13 @@ func TestRename_SecondFactor(t *testing.T) {
 	}
 }
 
-// An admin is not held to what holds for owners, and can take a name out of
-// use.
+// An admin can where owners cannot, is not held to what holds for owners, and
+// can take a name out of use.
 func TestRename_ByAnAdmin(t *testing.T) {
 	p, s, srv, client, raw := adminPortal(t)
+	if p.cfg.Rename.ByOwner {
+		t.Fatal("owners can rename by default")
+	}
 	ctx := t.Context()
 	target := seedVerifiedAccountWithCharacter(t, s, "player@example.com", "rude")
 	seedVerifiedAccountWithCharacter(t, s, "other@example.com", "bob")
@@ -390,7 +415,7 @@ func TestRenameConfig(t *testing.T) {
 	for _, c := range []struct {
 		every, hold time.Duration
 		ok          bool
-	}{{28 * day, 90 * day, true}, {0, day, true}, {day, day, true}, {time.Hour, day, false}, {-day, day, false}, {day, time.Hour, false}, {0, 0, false}} {
+	}{{28 * day, 90 * day, true}, {0, day, false}, {day, day, true}, {time.Hour, day, false}, {-day, day, false}, {day, time.Hour, false}, {0, 0, false}} {
 		if err := (RenameConfig{Every: c.every, Hold: c.hold}).validate(); (err == nil) != c.ok {
 			t.Errorf("%+v: %v", c, err)
 		}
