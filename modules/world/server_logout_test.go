@@ -142,7 +142,7 @@ func TestSaveAllOnShutdown_SavesEveryOnlinePlayer(t *testing.T) {
 		}
 	}
 	// saveWg must be fully drained (no leaked Add) once the RPCs complete.
-	s.waitForSaveFlush() // returns promptly if drained; bounded otherwise
+	s.waitForSaveFlush(5 * time.Second) // returns promptly if drained; bounded otherwise
 }
 
 // TestRemovePlayerInternal_ResetsAppearanceInv pins TS Player.ts:453

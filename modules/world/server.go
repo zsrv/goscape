@@ -112,7 +112,8 @@ type Server struct {
 	odWg     sync.WaitGroup
 
 	// saveWg tracks in-flight player-save RPC goroutines (PlayerLogout /
-	// PlayerAutosave, which carry the Save() blob). Shutdown waits on it
+	// PlayerAutosave, which carry the Save() blob), and those of bans and
+	// mutes. Shutdown waits on it
 	// before cancelling bridgesCtx so a save fired moments before stop —
 	// e.g. a player who logged out just before the operator killed the
 	// server — actually reaches the login server instead of being aborted
@@ -128,6 +129,9 @@ type Server struct {
 	// written by the tick and by the save goroutines.
 	logoutRequests   map[string]int
 	logoutRequestsMu sync.Mutex
+	// logoutsCtx is what their delivery hangs on: see logoutsContext.
+	logoutsCtx    context.Context
+	logoutsCancel context.CancelFunc
 
 	// players bundles the rev-254 World player containers (TS
 	// World.ts:145-148 @2e3bcf43, upstream a8186b95): the protocol slot
@@ -349,10 +353,9 @@ type Server struct {
 	bridgesCtx    context.Context
 	bridgesCancel context.CancelFunc
 
-	// logoutSaveRetryDelay is the pause between sendPlayerLogoutWithRetry
-	// attempts (arch-28.5). Set to 2*time.Second in NewServer; tests shrink
-	// it to keep retry tests fast.
-	logoutSaveRetryDelay time.Duration
+	// loginRetryDelay is untilAccepted's first pause between two attempts.
+	// Set to 2*time.Second in NewServer; tests shrink it.
+	loginRetryDelay time.Duration
 
 	// bridgeRetryDelay is the pause between retryBridgeRegistration
 	// attempts (arch-29.3). Set to 5*time.Second in NewServer; tests shrink
@@ -580,7 +583,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.bridgesCtx, s.bridgesCancel = context.WithCancel(context.Background())
 	// arch-28.5: default retry pause for sendPlayerLogoutWithRetry; tests
 	// override to keep retry loops fast.
-	s.logoutSaveRetryDelay = 2 * time.Second
+	s.loginRetryDelay = 2 * time.Second
 	// arch-29.3: default retry pause for retryBridgeRegistration; tests
 	// override to keep retry loops fast.
 	s.bridgeRetryDelay = 5 * time.Second
@@ -607,7 +610,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	// Friends} in cmd/goscape/app/modules.go), not by the time NewServer
 	// (called from world.New, which runs during world's module initFn,
 	// before any service reaches Running) returns.
-	s.loginBridgeMod = defaultLoginBridgeMod(loginClient, s.bridgesCtx, logger.With("component", compLogin))
+	s.loginBridgeMod = defaultLoginBridgeMod(s)
 	s.loggerBridge = NewSlogLoggerBridge(logger, s.cfg.NodeID, s.cfg.NodeProfile)
 	s.feedReports = newFeedReports(loginClient, int32(cfg.NodeID), cfg.NodeProfile, logger.With("component", compLogin))
 	s.experienceReports = newExperienceReports(loginClient, int32(cfg.NodeID), cfg.NodeProfile, logger.With("component", compLogin))
@@ -1127,10 +1130,13 @@ func (s *Server) Shutdown() {
 	// them to flush, THEN cancel bridgesCtx — cancelling earlier would abort
 	// the saves and lose recent progress.
 	s.log.Debug("waiting for player saves to flush")
-	s.waitForSaveFlush()
+	s.waitForSaveFlush(s.cfg.ShutdownSaveTimeout)
 	if s.bridgesCancel != nil {
 		s.bridgesCancel()
 	}
+	// What was still under way gives up now, and says in the log whose save
+	// is lost.
+	s.saveWg.Wait()
 	// arch-29.3 fix wave: join the registration retriers (retryBridgeRegistration)
 	// so Shutdown never returns with live goroutines.
 	s.bridgeWg.Wait()
@@ -1139,20 +1145,11 @@ func (s *Server) Shutdown() {
 
 var errWorldFull = errors.New("world full")
 
-// logoutSaveAttempts bounds sendPlayerLogoutWithRetry's retry loop
-// (arch-28.5): TS's login "server" is an in-process worker whose message
-// queue survives with the process, so a momentary outage never lost a
-// save; the gRPC split introduced a loss window (last-autosave rollback,
-// up to ~15 min) that a couple of retries close for restart-blip outages.
-// Retries abort early once bridgesCtx is cancelled (shutdown's
-// waitForSaveFlush stays bounded).
-const logoutSaveAttempts = 3
-
-// playerSaveFlushTimeout bounds how long Shutdown waits for in-flight save
-// RPCs to flush before cancelling bridgesCtx — long enough for one bridge
-// call (bridgeCallTimeout) plus margin, but bounded so a hung login server
-// cannot wedge shutdown indefinitely.
-const playerSaveFlushTimeout = bridgeCallTimeout + 2*time.Second
+// crashSaveFlushTimeout is how long a world that is crashing waits for its
+// saves (crashSaveAll): long enough for the one attempt that a crash save gets
+// (bridgeCallTimeout) plus margin. A world that stops in good order waits for
+// shutdown_save_timeout instead.
+const crashSaveFlushTimeout = bridgeCallTimeout + 2*time.Second
 
 // PlayerSaveRate is the autosave cadence in ticks. 1500 ticks at ~600ms
 // ≈ 15 minutes. Mirrors TS World.PLAYER_SAVERATE.

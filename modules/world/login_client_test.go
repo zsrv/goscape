@@ -1,12 +1,9 @@
 package world
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
 	"net"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -404,24 +401,12 @@ func TestGRPCLoginClient_PlayerBan_PassesRequest(t *testing.T) {
 	}
 }
 
-func TestGRPCLoginClient_PlayerBan_LogsErrorOnFailure(t *testing.T) {
-	var logBuf bytes.Buffer
-	log := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+func TestGRPCLoginClient_PlayerBan_ReturnsTheError(t *testing.T) {
+	down := errors.New("rpc down")
+	c := &grpcLoginClient{client: &mockLoginPBClient{playerBanErr: down}, log: discardLogger()}
 
-	mock := &mockLoginPBClient{playerBanErr: errors.New("rpc down")}
-	c := &grpcLoginClient{client: mock, log: log}
-
-	c.PlayerBan(context.Background(), &loginpb.PlayerBanRequest{Username: "evilbob"})
-
-	got := logBuf.String()
-	if !strings.Contains(got, "PlayerBan RPC failed") {
-		t.Errorf("log output missing message; got: %s", got)
-	}
-	if !strings.Contains(got, "evilbob") {
-		t.Errorf("log output missing username; got: %s", got)
-	}
-	if !strings.Contains(got, "rpc down") {
-		t.Errorf("log output missing error; got: %s", got)
+	if err := c.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{Username: "evilbob"}); !errors.Is(err, down) {
+		t.Errorf("PlayerBan = %v, want the error, so that the caller can try again", err)
 	}
 }
 
@@ -447,24 +432,12 @@ func TestGRPCLoginClient_PlayerMute_PassesRequest(t *testing.T) {
 	}
 }
 
-func TestGRPCLoginClient_PlayerMute_LogsErrorOnFailure(t *testing.T) {
-	var logBuf bytes.Buffer
-	log := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+func TestGRPCLoginClient_PlayerMute_ReturnsTheError(t *testing.T) {
+	down := errors.New("rpc down")
+	c := &grpcLoginClient{client: &mockLoginPBClient{playerMuteErr: down}, log: discardLogger()}
 
-	mock := &mockLoginPBClient{playerMuteErr: errors.New("rpc down")}
-	c := &grpcLoginClient{client: mock, log: log}
-
-	c.PlayerMute(context.Background(), &loginpb.PlayerMuteRequest{Username: "evilbob"})
-
-	got := logBuf.String()
-	if !strings.Contains(got, "PlayerMute RPC failed") {
-		t.Errorf("log output missing message; got: %s", got)
-	}
-	if !strings.Contains(got, "evilbob") {
-		t.Errorf("log output missing username; got: %s", got)
-	}
-	if !strings.Contains(got, "rpc down") {
-		t.Errorf("log output missing error; got: %s", got)
+	if err := c.PlayerMute(t.Context(), &loginpb.PlayerMuteRequest{Username: "evilbob"}); !errors.Is(err, down) {
+		t.Errorf("PlayerMute = %v, want the error, so that the caller can try again", err)
 	}
 }
 

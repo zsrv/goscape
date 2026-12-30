@@ -88,12 +88,15 @@ type Config struct {
 	// (same pattern as RSAPrivateKeyPath): lets an embedder that runs from a
 	// cwd other than the goscape repo root (e.g. a singleplayer binary)
 	// point at an absolute path instead.
-	WordEncPath                 string        `yaml:"wordenc_path"`
-	LoginServerAddress          string        `yaml:"login_server_address"`
-	FriendsServerAddress        string        `yaml:"friends_server_address"`
-	TCPServerWriteTimeout       time.Duration `yaml:"tcp_server_write_timeout"`
-	TCPKeepAlivePeriod          time.Duration `yaml:"tcp_keepalive_period"`
-	TCPServerReadTimeout        time.Duration `yaml:"tcp_server_read_timeout"`
+	WordEncPath           string        `yaml:"wordenc_path"`
+	LoginServerAddress    string        `yaml:"login_server_address"`
+	FriendsServerAddress  string        `yaml:"friends_server_address"`
+	TCPServerWriteTimeout time.Duration `yaml:"tcp_server_write_timeout"`
+	TCPKeepAlivePeriod    time.Duration `yaml:"tcp_keepalive_period"`
+	TCPServerReadTimeout  time.Duration `yaml:"tcp_server_read_timeout"`
+	// ShutdownSaveTimeout is how long a world that is told to stop waits for
+	// the login service to accept its players' saves.
+	ShutdownSaveTimeout         time.Duration `yaml:"shutdown_save_timeout"`
 	NodeID                      int           `yaml:"node_id"`
 	NodeMaxConnected            int           `yaml:"node_max_connected"`
 	NodeXPRate                  int           `yaml:"node_xp_rate"`
@@ -143,6 +146,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.TCPServerWriteTimeout, "world.tcp-write-timeout", 2*time.Second, "Per-write deadline for the client's outbound socket writer and the drain budget on close. Socket writes never run on the tick goroutine (SEC1 M-2).")
 	f.DurationVar(&c.TCPKeepAlivePeriod, "world.tcp-keepalive-period", 30*time.Second,
 		"TCP keepalive idle period before first probe; set to 0 to disable")
+	f.DurationVar(&c.ShutdownSaveTimeout, "world.shutdown-save-timeout", time.Minute, "How long a world that is told to stop waits for the login service to accept its players' saves, and the bans and mutes it still has. It only takes that long while the login service is away; after it, what was not accepted is lost.")
 
 	f.IntVar(&c.NodeID, "world.node-id", 10, "World ID, offset by 9")
 	f.BoolVar(&c.NodeMembers, "world.node-members", true, "Whether members content is available on this world")
@@ -194,6 +198,9 @@ func (c *Config) Validate() error {
 		}
 		if c.ContentWatch && c.ContentPath == "" {
 			return fmt.Errorf("world.content-path must be non-empty when world.content-watch=true")
+		}
+		if c.ShutdownSaveTimeout <= 0 {
+			return fmt.Errorf("world.shutdown-save-timeout must be more than 0, got %v", c.ShutdownSaveTimeout)
 		}
 		if c.RSAPrivateKeyPath != "" {
 			if _, err := protocol.LoadRSAKeyPEM(c.RSAPrivateKeyPath); err != nil {
