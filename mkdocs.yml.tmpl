@@ -17,8 +17,31 @@ theme:
     - navigation.tabs
     - navigation.top
     - search.highlight
+  # The button in the header goes from one of these to the next. A reader who
+  # has not used it gets the first one: what their system is set to.
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: lucide/sun-moon
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: lucide/sun
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: lucide/moon
+        name: Switch to the system's setting
+
+extra_css:
+  - stylesheets/extra.css
 
 extra:
+  # What a reader has chosen (light or dark, a tab of an example) is remembered
+  # for the whole site. Without this it would be for one revision only.
+  scope: /goscape/
   revision: "$revision"
   revision_branch: "$revision_branch"
   version:

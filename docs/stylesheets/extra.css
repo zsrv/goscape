@@ -1,0 +1,7 @@
+/* The icons of the items have no background of their own, and some are nearly
+   black: in dark mode they get one that dark and light items both stand out on. */
+[data-md-color-scheme="slate"] .md-typeset img[src*="/icons/"],
+[data-md-color-scheme="slate"] .md-typeset img[src^="icons/"] {
+  background-color: #62656e;
+  border-radius: 4px;
+}
