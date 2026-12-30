@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/charname"
+	"github.com/zsrv/goscape/pkg/gamedb"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
@@ -82,7 +84,7 @@ func (s *Store) LinkIdentity(ctx context.Context, accountID int64, provider, pro
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO portal_identity (account_id, provider, provider_user_id, provider_username, linked_at)
 		 VALUES (?, ?, ?, ?, ?)`), accountID, provider, providerUserID, providerUsername, time.Now().UTC())
-	if isUniqueViolation(err) {
+	if gamedb.IsUniqueViolation(err) {
 		// Disambiguate which constraint fired.
 		if existing, lookErr := s.IdentityByProviderUser(ctx, provider, providerUserID); lookErr == nil && existing.AccountID != accountID {
 			return ErrIdentityTaken
@@ -244,7 +246,7 @@ func (s *Store) CreateCharacter(ctx context.Context, accountID int64, name strin
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO account (username, password, registration_ip) VALUES (?, ?, 'portal')`),
 		name, SentinelGamePassword); err != nil {
-		if isUniqueViolation(err) {
+		if gamedb.IsUniqueViolation(err) {
 			return Character{}, ErrNameTaken
 		}
 		return Character{}, fmt.Errorf("account: insert game account: %w", err)
@@ -256,10 +258,15 @@ func (s *Store) CreateCharacter(ctx context.Context, accountID int64, name strin
 	}
 
 	now := time.Now().UTC()
+	if err := charname.Created(ctx, s.db, tx, gameID, now); errors.Is(err, charname.ErrTaken) {
+		return Character{}, ErrNameTaken // held for a character that had it
+	} else if err != nil {
+		return Character{}, err
+	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO portal_character (account_id, username, game_account_id, created_at)
 		 VALUES (?, ?, ?, ?)`), accountID, name, gameID, now); err != nil {
-		if isUniqueViolation(err) {
+		if gamedb.IsUniqueViolation(err) {
 			return Character{}, ErrNameTaken
 		}
 		return Character{}, fmt.Errorf("account: insert character: %w", err)

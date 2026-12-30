@@ -11,6 +11,7 @@ import (
 	"path"
 	"time"
 
+	"github.com/zsrv/goscape/pkg/charname"
 	"github.com/zsrv/goscape/pkg/experience"
 	"github.com/zsrv/goscape/pkg/feed"
 	"github.com/zsrv/goscape/pkg/gamedb"
@@ -66,7 +67,7 @@ func (n deletionNotices) send(ctx context.Context, db *gamedb.DB, now time.Time)
 // deleteSaves deletes the save files of deleted characters under savePath, of
 // every profile, and returns how many files went.
 func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, error) {
-	rows, err := db.QueryContext(ctx, `SELECT username FROM account WHERE deleted_at IS NOT NULL`)
+	rows, err := db.QueryContext(ctx, `SELECT `+charname.SaveName+` FROM account a WHERE a.deleted_at IS NOT NULL`)
 	if err != nil {
 		return 0, fmt.Errorf("deleted characters: %w", err)
 	}

@@ -55,9 +55,20 @@
 {{end}}</table>
 
 <h2>Characters</h2>
-<table><tr><th>Name</th><th>Game account</th><th>Created</th></tr>
-{{range .Data.Characters}}<tr><td>{{.Username}}</td><td>{{.GameAccountID}}</td><td>{{.CreatedAt.Format "2006-01-02"}}</td></tr>{{end}}
+<table><tr><th>Name</th><th>Game account</th><th>Created</th><th>Was called</th></tr>
+{{range .Data.Characters}}<tr><td>{{.Username}}</td><td>{{.GameAccountID}}</td><td>{{.CreatedAt.Format "2006-01-02"}}</td>
+<td>{{range $i, $f := .Former}}{{if $i}}, {{end}}{{.Name}} until {{.GivenUpAt.Format "2006-01-02"}} ({{if .HeldUntil.Valid}}held until {{.HeldUntil.Time.Format "2006-01-02"}}{{else}}blocked{{end}}){{end}}</td></tr>{{end}}
 </table>
+{{if .Data.Characters}}
+<p class="muted">Rename a character that is not in the game. Its owner is told by mail, and logs in to the game with the new name.</p>
+<form method="post" action="/admin/accounts/{{.Data.Acct.ID}}/rename">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Character <select name="character">{{range .Data.Characters}}<option value="{{.ID}}">{{.Username}}</option>{{end}}</select></label>
+  <label>New name <input type="text" name="name" required maxlength="12"></label>
+  <label><input type="checkbox" name="block" value="on"> Nobody can have the old name again</label>
+  <button type="submit">Rename</button>
+</form>
+{{end}}
 
 <h2>Recent audit</h2>
 <table><tr><th>When</th><th>Actor</th><th>Action</th><th>Details</th></tr>
