@@ -14,8 +14,8 @@ docs-site tooling. The server lives on the revision branches:
 | Branch | Target |
 |---|---|
 | `rev-225` | this branch's revision — the original port |
-| `rev-274` | newest revision |
-| `rev-254`, `rev-245.2`, `rev-244` | the other revisions, all maintained |
+| `rev-291` | newest revision; default target for fixes |
+| `rev-289`, `rev-274`, `rev-254`, `rev-245.2`, `rev-244` | the other revisions, all maintained |
 
 Branch from the revision you are fixing. If a bug affects several revisions, fix
 it on the newest affected branch first; backports follow, and it is fine to leave
