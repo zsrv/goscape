@@ -101,8 +101,8 @@ It must be 0; `all.sh` prints it with each scenario's summary.
 servers LOGGED for scripts that failed (`errlog.py`): the report Engine-TS
 prints with `console.error` against the "report" attribute of goscape's record.
 
-At d27dc320, default seed (37 scenarios): 36 are identical, with 51
-connections and 51,972 packets over 5,377 ticks, no pointer-guard refusal;
+At 4da090de, default seed (38 scenarios): 37 are identical, with 52
+connections and 53,802 packets over 5,582 ticks, no pointer-guard refusal;
 `linger-overlap` differs as described next.
 
 One scenario is EXPECTED to differ on this branch:
@@ -115,7 +115,7 @@ per-tick packet accounting fix (audit finding U08) is on this branch: a user
 packet whose handler refuses it counts as a CLIENT event (limit 20 a tick),
 not as a user event (limit 5). The per-burst result is listed below.
 
-What Engine-TS at d27dc320 does with each burst of `limits` (ticks counted
+What Engine-TS at 4da090de does with each burst of `limits` (ticks counted
 from the tick after the burst was sent; `n@t` = n `::getcoord` answers on that
 tick):
 
@@ -144,7 +144,7 @@ tools/serverdiff/scriptless.sh            # after setup.sh: "$SERVERDIFF_WORK.sc
 SERVERDIFF_WORK=$SERVERDIFF_WORK.scriptless tools/serverdiff/both.sh login-new
 ```
 
-At d27dc320, default seed: `login-new` (176 packets), `relog` (243) and `walk`
+At 4da090de, default seed: `login-new` (176 packets), `relog` (243) and `walk`
 (240) are identical, STREAM and TICKS. (`relog` cannot log out there — the
 logout button is a script — so it is a login, cheats and further logins that
 are refused with reply 5.) They differed before "fix(world,rsbuf): a login
@@ -242,6 +242,7 @@ keeps both (200 and 209).
 | `wild` | two players in level-27 wilderness; one kills the other (OPPLAYER2) as they run; the respawn, the loot, logging out too soon |
 | `tutorial` | a new account's first minutes, played as the client plays them: the guide's question and pages, TUT_FLASH answered with TUT_CLICKSIDE, a door, the survival expert, a tree |
 | `witch` | an NPC's script that takes a player (p_finduid), suspends ON the player and is resumed by the player: the witch of Witch's House throws a trespasser out |
+| `slayer` | the skill that 291 brought: an assignment from the Slayer Master in Burthorpe and his shop; a rat killed for a task of one rat, for its experience and the end of the task; a fight with an abyssal demon, which teleports itself (`npc_telejump`) and the player when it is hit |
 | `debugproc` | debugprocs with a STAT parameter given names that are no stat (`~minstat nosuchstat`, `~stat_drain nosuchstat 1 50`, ...): the parameter is no int argument and the later ints move down |
 | `ontile` | six rats spawned on the player's tile and attacked from there: the step off the target's tile, in a random direction |
 | `useon` | an item used on a player (OPPLAYERU), a spell cast on one outside the wilderness (OPPLAYERT), items used on a loc (OPLOCU) and on a ground obj (OPOBJU) |
@@ -297,8 +298,8 @@ packets and the four keep-alives of a scene rebuild included.
 A question about the script runtime that no script of the content asks can be
 put to both servers with a script written for it: `probe/build.sh` turns a
 work directory into one whose script pack was compiled — by the REFERENCE's own
-compiler — from a private copy of the content with `probe/*.rs2` and `probe/*.loc`
-added, and points goscape at the same pack.
+compiler — from a private copy of the content with the files `probe/*.rs2`, `probe/*.loc`
+and `probe/*.npc` added, and points goscape at the same pack.
 
 ```bash
 export SERVERDIFF_WORK=<a work directory used for nothing else>
@@ -318,19 +319,26 @@ log. The compiler refuses a command with nothing bound, so
 `probe/probebuild.ts` keeps the packer's process alive until it is done (node 26
 ends it early otherwise).
 
-At d27dc320, default seed: identical, STREAM and TICKS (1126 packets), and the
+At 4da090de, default seed: identical, STREAM and TICKS (1130 packets), and the
 31 logged reports.
 
-`probe-multiloc` and `probe-bigbank` play `zz_rev289.rs2` and `zz_rev289.loc`:
-what revision 289 brought and no config of its content uses yet. The first
-clicks every option of a loc that has another's options by the value of a
-varbit — values with a loc, without one and past the last, and an option that
-is hidden; the second fills each of the bank's 288 slots, whose count takes two
-bytes, and changes slots on both sides of 128, where a slot's number starts to
-take two. Both are identical (923 and 735 packets). For the loc
-`probe/build.sh` gives both servers the client's config file of the probe pack
-as well, where a loc's options are; what a client is sent, and its checksum,
-stay the reference's.
+Four more play `zz_rev291.rs2`, `.loc` and `.npc`: what revisions 289 and 291
+brought and hardly any config of the content uses yet. All are identical.
+
+- `probe-multiloc` (1138 packets) clicks every option of two locs that have
+  another's options, one by the value of a varbit and one by that of a varp:
+  values with a loc, without one and past the last, and an option that is
+  hidden.
+- `probe-multinpc` (1127) does the same with two npcs.
+- `probe-telejump` (776 and 685): what two players see of an npc that
+  `npc_tele` moves and of one that `npc_telejump` does.
+- `probe-bigbank` (735) fills each of the bank's 288 slots, whose count takes
+  two bytes, and changes slots on both sides of 128, where a slot's number
+  starts to take two.
+
+For the locs and npcs `probe/build.sh` gives both servers the client's config
+file of the probe pack as well, where their options are; what a client is sent,
+and its checksum, stay the reference's.
 
 ## Carrying this to another revision
 
@@ -341,13 +349,13 @@ and `world.Config.TickClock`.
 Revision-specific, in the order you will meet them:
 
 1. **`setup.sh`, the block marked `REVISION-SPECIFIC: how the pin is
-   configured`.** At d27dc320 Engine-TS reads `data/config/world.json`
+   configured`.** At 4da090de Engine-TS reads `data/config/world.json`
    (`src/util/WorldConfig.ts`). Earlier pins read a `.env`
    (`src/util/Environment.ts`): write the same settings there — login and
    friend servers in-process (`EASY_STARTUP`), login/friend enabled with the
    ports from `env.sh`, auto-registration (no website registration), no live
    reload / build on startup, the absolute content directory, the game port.
-   The second marked block checks the map streams: d27dc320 keeps them in the
+   The second marked block checks the map streams: 4da090de keeps them in the
    store `data/pack/server/maps`, earlier pins in a directory of that name
    (handled; goscape then loads them in file-name order, and those pins load
    them in `readdir` order — static npc ids are only comparable if the two

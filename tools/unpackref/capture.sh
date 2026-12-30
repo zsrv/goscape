@@ -3,16 +3,16 @@
 # packed, one tool at a time on a fresh copy of the content, and keeps what each
 # of them wrote. pkg/unpack's reference tests hold goscape's tools to it.
 #
-#   GOSCAPE_REF289_DIR=<engine> tools/unpackref/capture.sh [family ...]
+#   GOSCAPE_REF291_DIR=<engine> tools/unpackref/capture.sh [family ...]
 #
 # <engine> is an Engine-TS checkout at the pin this branch ports, node_modules
 # installed and its content packed (data/pack), with the content checkout it was
 # packed from beside it as ../content. Neither checkout is written to. The result
 # goes to <engine>/../unpack-ref, which must not exist yet for a family that is
-# captured, and the manifests go to pkg/unpack/testdata/ref289.
+# captured, and the manifests go to pkg/unpack/testdata/ref291.
 set -euo pipefail
 
-engine="$(realpath "${GOSCAPE_REF289_DIR:?set it to the engine directory of a reference build}")"
+engine="$(realpath "${GOSCAPE_REF291_DIR:?set it to the engine directory of a reference build}")"
 root="$(dirname "$engine")"
 repo="$(git rev-parse --show-toplevel)"
 out="$root/unpack-ref"
@@ -101,4 +101,4 @@ done
 rmdir "$work" 2>/dev/null || true
 
 cd "$repo"
-go run ./tools/unpackref -ref "$root" -out pkg/unpack/testdata/ref289 "${families[@]}"
+go run ./tools/unpackref -ref "$root" -out pkg/unpack/testdata/ref291 "${families[@]}"

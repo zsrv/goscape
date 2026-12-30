@@ -1,5 +1,14 @@
-// A loc whose look and options are another's, by the value of a varbit. No loc
-// of the content at Content a922d422 has a multiloc. Played by probe-multiloc.
+// Locs whose look and options are another's, by the value of a varbit or, new in
+// 291, of a varp: here the one that the varbit is in. Played by probe-multiloc.
+[zz_multi_varp]
+name=Probe
+model=furniture_bankbooth
+op2=Own
+multivar=castlewars_saradomin
+multiloc=0,zz_multi_b
+multiloc=1,zz_multi_a
+multiloc=4,zz_multi_c
+
 [zz_multi]
 name=Probe
 model=furniture_bankbooth

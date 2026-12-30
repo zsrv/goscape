@@ -1,0 +1,38 @@
+// Npcs whose look and options are another's, by the value of a varbit or of a
+// varp: new in 291. Played by probe-multinpc.
+[zz_npc_varbit]
+name=Probe
+model1=man_jaw_medium
+wanderrange=0
+op1=Own
+op5=Hidden
+multivar=castlewars_saradomin_maindoor
+multinpc=0,zz_npc_a
+multinpc=1,zz_npc_b
+multinpc=3,zz_npc_c
+
+[zz_npc_varp]
+name=Probe
+model1=man_jaw_medium
+wanderrange=0
+op3=Own
+multivar=castlewars_saradomin
+multinpc=0,zz_npc_b
+multinpc=1,zz_npc_a
+multinpc=4,zz_npc_c
+
+[zz_npc_a]
+name=Probe with options 1 and 4
+model1=man_jaw_medium
+op1=First
+op4=Fourth
+
+[zz_npc_b]
+name=Probe with option 2 and a hidden one
+model1=man_jaw_medium
+op2=Second
+op3=hidden
+
+[zz_npc_c]
+name=Probe without options
+model1=man_jaw_medium

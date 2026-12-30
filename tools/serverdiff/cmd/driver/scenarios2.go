@@ -22,6 +22,7 @@ func init() {
 	scenarios["debugproc"] = scenarioDebugproc
 	scenarios["ontile"] = scenarioOnTile
 	scenarios["useon"] = scenarioUseOn
+	scenarios["slayer"] = scenarioSlayer
 }
 
 // Every ANTICHEAT_* packet the client has, each where the client puts it
@@ -559,6 +560,83 @@ func scenarioWild(h *harness) {
 	h.idle(6)
 	a.act(func() { a.ifButton("logout:try_logout") }) // too soon after combat
 	h.idle(4)
+}
+
+// Slayer, new in 291: an assignment from the Slayer Master in Burthorpe, his
+// shop, a rat killed for a task of one rat (its experience, the task's end),
+// and a fight with an abyssal demon, which teleports itself (npc_telejump) and
+// whoever fights it when it is hit.
+func scenarioSlayer(h *harness) {
+	h.idle(2)
+	a := h.enterReal("A", "diffslayer", 22, 22)
+	for _, stat := range []string{"attack", "strength", "defence", "hitpoints"} {
+		h.cheatTick(a, "setstat "+stat+" 80")
+	}
+	talk := func(pages int) {
+		for range pages {
+			a.act(func() { a.send("RESUME_PAUSEBUTTON", p2(0)) })
+			h.idle(2)
+		}
+	}
+	h.cheatTick(a, "tele 0,45,55,51,17")
+	h.idle(3)
+	master := a.npcOfType("slayer_master_1")
+	a.act(func() { a.clickNpc(1, master.nid) })
+	h.idle(4)
+	talk(1)
+	a.act(func() { a.ifButton("multi3:com_1") }) // "Who are you?"
+	h.idle(2)
+	talk(2)
+	a.act(func() { a.ifButton("multi2:com_1") }) // "What's a slayer?"
+	h.idle(2)
+	talk(4)
+	a.act(func() { a.ifButton("multi2:com_1") }) // "Wow, can you teach me?"
+	h.idle(2)
+	talk(8)
+	a.act(func() { a.ifButton("multi2:com_1") }) // "Got any tips for me?"
+	h.idle(2)
+	talk(3)
+	h.logf("# the gem is in slot %d", a.slotOf("inventory:inv", "slayer_gem"))
+	a.act(func() { a.clickNpc(4, master.nid) }) // his shop
+	h.idle(4)
+	a.act(func() { a.send("CLOSE_MODAL", nil) })
+	h.idle(2)
+
+	h.cheatTick(a, "setvar slayer_target 3") // ^slayer_rat
+	h.cheatTick(a, "setvar slayer_count 1")
+	h.cheatTick(a, "tele 0,50,50,22,22")
+	h.idle(3)
+	rat := a.reachableNpcOfType("rat")
+	h.logf("# target rat nid %d at %d,%d", rat.nid, rat.x, rat.z)
+	for tick := 0; ; tick++ {
+		if _, ok := a.npc(rat.nid); !ok {
+			break
+		}
+		if tick == 200 {
+			panic("the rat was not killed in 200 ticks")
+		}
+		if tick%12 == 0 {
+			a.act(func() { a.clickNpc(2, rat.nid) })
+		}
+		h.idle(1)
+	}
+	h.idle(3)
+
+	h.cheatTick(a, "setstat slayer 90")
+	h.cheatTick(a, "npcadd slayer_abyssal")
+	h.idle(2)
+	demon := a.npcOfType("slayer_abyssal")
+	for tick := range 90 {
+		if _, ok := a.npc(demon.nid); !ok {
+			h.logf("# the demon is gone after %d ticks", tick)
+			break
+		}
+		if tick%6 == 0 {
+			a.act(func() { a.clickNpc(2, demon.nid) })
+		}
+		h.idle(1)
+	}
+	h.idle(6)
 }
 
 // The first minutes of a new account, played as a client plays them: the

@@ -1,0 +1,128 @@
+// Scripts for what revisions 289 and 291 brought and hardly any content uses yet
+// (tools/serverdiff/README.md, "Probing with scripts of your own").
+
+// --- locs that change with a varbit or a varp: scenario probe-multiloc
+[debugproc,zzmulti]
+%castlewars_saradomin_maindoor = 0;
+loc_add(movecoord(coord, 1, 0, 0), zz_multi, 0, centrepiece_straight, 500);
+loc_add(movecoord(coord, -1, 0, 0), zz_multi_varp, 0, centrepiece_straight, 500);
+mes("the locs are there");
+
+[debugproc,zzmultistate](int $state)
+%castlewars_saradomin_maindoor = $state;
+mes("state <tostring(%castlewars_saradomin_maindoor)>");
+
+[oploc1,zz_multi]
+mes("oploc1 <loc_name>");
+
+[oploc2,zz_multi]
+mes("oploc2 <loc_name>");
+
+[oploc3,zz_multi]
+mes("oploc3 <loc_name>");
+
+[oploc4,zz_multi]
+mes("oploc4 <loc_name>");
+
+[oploc5,zz_multi]
+mes("oploc5 <loc_name>");
+
+[oploc1,zz_multi_varp]
+mes("oploc1 <loc_name>");
+
+[oploc2,zz_multi_varp]
+mes("oploc2 <loc_name>");
+
+[oploc3,zz_multi_varp]
+mes("oploc3 <loc_name>");
+
+[oploc4,zz_multi_varp]
+mes("oploc4 <loc_name>");
+
+[oploc5,zz_multi_varp]
+mes("oploc5 <loc_name>");
+
+// --- npcs that do: scenario probe-multinpc
+[debugproc,zzmultinpc]
+%castlewars_saradomin_maindoor = 0;
+npc_add(movecoord(coord, 1, 0, 0), zz_npc_varbit, 1000);
+npc_add(movecoord(coord, -1, 0, 0), zz_npc_varp, 1000);
+mes("the npcs are there");
+
+[opnpc1,zz_npc_varbit]
+mes("opnpc1 <npc_name>");
+
+[opnpc2,zz_npc_varbit]
+mes("opnpc2 <npc_name>");
+
+[opnpc3,zz_npc_varbit]
+mes("opnpc3 <npc_name>");
+
+[opnpc4,zz_npc_varbit]
+mes("opnpc4 <npc_name>");
+
+[opnpc5,zz_npc_varbit]
+mes("opnpc5 <npc_name>");
+
+[opnpc1,zz_npc_varp]
+mes("opnpc1 <npc_name>");
+
+[opnpc2,zz_npc_varp]
+mes("opnpc2 <npc_name>");
+
+[opnpc3,zz_npc_varp]
+mes("opnpc3 <npc_name>");
+
+[opnpc4,zz_npc_varp]
+mes("opnpc4 <npc_name>");
+
+[opnpc5,zz_npc_varp]
+mes("opnpc5 <npc_name>");
+
+// --- npc_telejump beside npc_tele: scenario probe-telejump. The first two are on
+// the npc's level, the third is not; the last is a place that the map has not
+// got, where nothing moves.
+[debugproc,zzjumpnpc]
+npc_add(movecoord(coord, 2, 0, 0), zz_npc_varbit, 1000);
+
+[debugproc,zztele](int $x, int $z)
+if (npc_find(coord, zz_npc_varbit, 20, 0) = false) {
+    mes("no npc");
+    return;
+}
+npc_tele(movecoord(npc_coord, $x, 0, $z));
+
+[debugproc,zztelejump](int $x, int $z)
+if (npc_find(coord, zz_npc_varbit, 20, 0) = false) {
+    mes("no npc");
+    return;
+}
+npc_telejump(movecoord(npc_coord, $x, 0, $z));
+
+[debugproc,zztelejumpup]
+if (npc_find(coord, zz_npc_varbit, 20, 0) = false) {
+    mes("no npc");
+    return;
+}
+npc_telejump(movecoord(npc_coord, 0, 1, 0));
+
+[debugproc,zztelejumpnowhere]
+if (npc_find(coord, zz_npc_varbit, 20, 0) = false) {
+    mes("no npc");
+    return;
+}
+npc_telejump(0_1_1_1_1);
+
+// --- an inventory with every slot taken: scenario probe-bigbank
+[debugproc,zzbigbank]
+if_close;
+if (p_finduid(uid) = false) {
+    mes("busy");
+    return;
+}
+def_int $slot = 0;
+while ($slot < inv_size(bank)) {
+    inv_setslot(bank, $slot, coins, calc($slot + 1));
+    $slot = calc($slot + 1);
+}
+@openbank;
