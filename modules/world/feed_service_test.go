@@ -50,7 +50,7 @@ func TestWorldService_SendsWhatIsReported(t *testing.T) {
 	// The reference's cache, or the test is skipped: a world does not start
 	// without one.
 	cfg := bootConfig(t, brokenScriptPack(t, func(dat []byte) []byte { return dat }))
-	cfg.Enable, cfg.Listener = true, bufconn.Listen(1024)
+	cfg.Enable, cfg.Listener, cfg.ShutdownSaveTimeout = true, bufconn.Listen(1024), time.Minute
 	cfg.NodeID, cfg.NodeProfile = 7, "beta"
 	cfg.LoginServerEnabled, cfg.LoginServerAddress = true, "passthrough:///login"
 	cfg.LoginServerDialer = func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }
