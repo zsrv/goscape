@@ -31,8 +31,8 @@ up to `account.character_limit` of them.
   game website, and in [other software](single-sign-on.md) that shares the login.
   The owner picks which, under *Settings*. No other name can be picked, so nobody
   can call themselves what somebody else is called in the game.
-- **A character can be [renamed](#renaming-a-character)** and stays the same
-  character.
+- **A character can be [renamed](#renaming-a-character)**, by an administrator
+  unless you let owners do it too, and stays the same character.
 
 ## Enabling it
 
@@ -410,24 +410,30 @@ Accounts are kept until their owner deletes them.
 
 ## Renaming a character
 
-An owner gives a character another name under *Settings*, with the current
-password (and the second factor where there is one), and logs in to the game with
-the new name from then on. The character keeps everything: progress, hiscores, its
-place on friends' and ignore lists, the apps that may see it, and its id in the
-APIs. The owner is told by mail.
+An administrator can give a character another name, on the account's admin page.
+Its owner is told by mail, and logs in to the game with the new name from then on.
+The character keeps everything: progress, hiscores, its place on friends' and
+ignore lists, the apps that may see it, and its id in the APIs.
+
+Owners cannot do it themselves unless you turn that on: in the game of these
+revisions players could not change their names. With `account.rename.by_owner:
+true` they can, under *Settings*, with the current password (and the second factor
+where there is one).
 
 | Setting | Default | |
 |---|---|---|
-| `account.rename.every` | `672h` (28 days) | How long after a character was renamed its owner can rename it again: at least 24 hours. `0`: owners cannot rename their characters. |
+| `account.rename.by_owner` | `false` | Whether owners can rename their characters. Administrators always can. |
+| `account.rename.every` | `672h` (28 days) | How long after a character was renamed its owner can rename it again: at least 24 hours. |
 | `account.rename.hold` | `2160h` (90 days) | How long nobody else can have the old name: at least 24 hours. The character itself can have it back. |
 
 - **Nobody renames a character that is in the game.** The game knows its players by
   name.
-- **An owner cannot rename** a staff character, or one that is banned or muted at
-  the moment. A ban or a mute is the character's and not the name's: it stays.
-- **An administrator can** at any time, on the account's admin page, without the
-  waits. "Nobody can have the old name again" is for a name that should not have
-  been there. The page also lists what each character was called before.
+- **An owner who can rename** still cannot do it to a staff character, or to one
+  that is banned or muted at the moment. A ban or a mute is the character's and not
+  the name's: it stays.
+- **An administrator does not have to wait**, and can rename those too. "Nobody can
+  have the old name again" is for a name that should not have been there. The admin
+  page also lists what each character was called before.
 - **Save files are not renamed.** They keep the name the character was created
   with. If somebody else is given that name later, their file is called by their
   public id. Wherever a file is not called by its character's name, the column
@@ -524,7 +530,8 @@ looks like one network to the guessing limit.
 | `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on, with an app. |
 | `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
 | `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
-| `account.rename.every` | `672h` | How long after a character was renamed its owner can rename it again; `0` keeps it to administrators. |
+| `account.rename.by_owner` | `false` | Whether owners can rename their characters; administrators always can. |
+| `account.rename.every` | `672h` | How long after a character was renamed its owner can rename it again, where owners can. |
 | `account.rename.hold` | `2160h` | How long nobody else can have a name that a character gave up. |
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
