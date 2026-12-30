@@ -16,7 +16,7 @@
 
 {{if .Data.CodeByMail}}
 <h2>A code for this page</h2>
-<p class="muted">Changing your address and deleting your account take a code as well as your password. We mail it to {{.Account.Email}}.</p>
+<p class="muted">Changing your address{{if .Data.Rename}}, renaming a character{{end}} and deleting your account take a code as well as your password. We mail it to {{.Account.Email}}.</p>
 <form method="post" action="/settings/code">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <button type="submit">Mail me a code</button>
@@ -33,6 +33,22 @@
   <button type="submit">Use this name</button>
 </form>
 {{else}}<p>You have no characters yet. <a href="/characters/new">Create one</a> first.</p>{{end}}
+
+{{with .Data.Rename}}
+<h2 id="rename">Rename a character</h2>
+<p class="muted">The character keeps everything it has, and its place on your friends' lists. You log in to the game with the new name. Nobody else can have the old one for {{.Hold}}. The same character can be renamed again after {{.Every}}.</p>
+{{if .Can}}
+<form class="stack" method="post" action="/settings/rename">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <label>Character <select name="character">{{range .Can}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+  <label>New name <input type="text" name="name" required maxlength="12" autocomplete="off"></label>
+  <label>Current password <input type="password" name="current" required maxlength="20" autocomplete="current-password"></label>
+  {{if $.Data.TwoFactor}}<label>{{template "code-label" $}} <input type="text" name="code" required autocomplete="one-time-code" maxlength="32"></label>{{end}}
+  <button type="submit">Rename</button>
+</form>
+{{end}}
+{{range .Cannot}}<p><strong>{{.Name}}</strong> cannot be renamed now: {{.Why}}.</p>{{end}}
+{{end}}
 
 {{if .Data.Feed}}
 <h2>Your characters in the event feed</h2>

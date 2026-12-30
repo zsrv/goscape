@@ -539,7 +539,7 @@ func TestDeletionConfig(t *testing.T) {
 		c := DeletionConfig{Wait: tc.wait}
 		if err := c.validate(); (err == nil) != tc.ok {
 			t.Errorf("%v: %v, want ok=%v", tc.wait, err, tc.ok)
-		} else if got := c.waitInWords(); tc.ok && got != tc.words {
+		} else if got := inWords(c.Wait); tc.ok && got != tc.words {
 			t.Errorf("%v: %q, want %q", tc.wait, got, tc.words)
 		}
 	}

@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
@@ -112,7 +113,7 @@ func TestOpenAPI_ResponsesMatchTheSchemas(t *testing.T) {
 		t.Errorf("codes: %v\ndocumented: %v", inCode, inDoc)
 	}
 	types := doc.At(t, "components", "schemas", "Event", "properties", "type")["x-extensible-enum"].([]any)
-	if len(types) != len(events.Types) || types[0] != events.Types[0] || types[1] != events.Types[1] {
+	if fmt.Sprint(types) != fmt.Sprint(events.Types) {
 		t.Errorf("types: %v, documented: %v", events.Types, types)
 	}
 }
@@ -142,14 +143,14 @@ func TestOpenAPI_StatesTheDefaults(t *testing.T) {
 	cfg := defaultConfig()
 	text := strings.Join(strings.Fields(string(openAPISpec)), " ")
 	if cfg.StreamsPerApp != 3 || events.Keep != 7*24*time.Hour || events.MinLevel != 15 || beatEvery != 15*time.Second || maxPlayers != 100 ||
-		apiaccess.TestPerMinute != 60 || apiaccess.TokenTTL != time.Hour || madeUpEvery != 5*time.Second || (leaverGoes-leaverLevels)*madeUpEvery != 150*time.Second ||
+		apiaccess.TestPerMinute != 60 || apiaccess.TokenTTL != time.Hour || madeUpEvery != 5*time.Second || (leaverGoes-leaverLevels)*madeUpEvery != 150*time.Second || (leaverRenamed-leaverLevels)*madeUpEvery != 75*time.Second ||
 		batchMost != 100 || webhook.Within != 15*time.Second || apiaccess.WebhookGivesUp != 72*time.Hour || apiaccess.OldSecretFor != 24*time.Hour || apiaccess.TestWebhookFor != 24*time.Hour ||
 		!slices.Equal(waits, []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute, time.Hour}) {
 		t.Error("a figure has changed: change openapi.yaml, and then this test")
 	}
 	for _, s := range []string{
 		"You may have 3 streams open at once", "Events are kept for 7 days", "Only levels from 15 on", "About every 15 seconds without an event", "up to 100. A name",
-		"and allows 60 requests a minute", "which is after an hour", "There is an event every 5 seconds", "deleted 150 seconds later",
+		"and allows 60 requests a minute", "which is after an hour", "There is an event every 5 seconds", "`Renamed` and the number 75 seconds later", "deleted 75 seconds after that",
 		"with up to 100 events at a time", "there are up to 100 of them", "from 200 to 299 within 15 seconds", "after 5 seconds, 30 seconds, 2, 10 and 30 minutes, and from then on every hour",
 		"After 3 days without success", "For 24 hours each delivery is signed with both", "is turned off a day after",
 	} {

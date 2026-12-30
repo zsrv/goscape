@@ -103,6 +103,7 @@ type dashboardData struct {
 	GameLogins        gameLoginsData
 	DeletionDue       string   // when the account is deleted, "" when nobody asked
 	DisplayName       string   // the name the account goes by, "" when none is picked
+	CanRename         bool     // owners can rename their characters
 	StaffHeld         []string // staff characters that need two-factor login to log in to the game
 }
 
@@ -140,6 +141,7 @@ func (p *portal) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		GameLogins:        p.gameLogins(r.Context(), acct.ID),
 		DeletionDue:       p.deletionDue(r.Context(), acct.ID),
 		DisplayName:       name,
+		CanRename:         p.cfg.Rename.Every > 0,
 		StaffHeld:         p.staffWithoutTwoFactor(r.Context(), acct.ID),
 	})
 }
