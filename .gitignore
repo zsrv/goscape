@@ -38,3 +38,6 @@ Thumbs.db
 .build/
 site/
 __pycache__/
+
+# Settings for compose/, see compose/.env.example
+compose/.env

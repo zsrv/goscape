@@ -1,0 +1,96 @@
+# The server's config for compose.yaml. Every key is explained in
+# examples/full-config-reference.yaml, on any revision's branch.
+#
+# What begins with a dollar sign comes from compose.yaml, and that has it from
+# .env.
+target: all
+
+# Where compose.yaml asks whether the server is ready.
+admin:
+  listen: 127.0.0.1:8083
+
+database:
+  backend: postgres
+  postgres:
+    dsn: postgres://goscape:goscape@database:5432/goscape?sslmode=disable
+
+world:
+  enable: true
+  tcp_listen_address: 0.0.0.0
+  cache_path: /usr/share/goscape/pack
+  node_production: ${GOSCAPE_PRODUCTION:-true}
+  node_debug: false
+  friends_server_enabled: true
+
+ondemand:
+  enable: true
+  http_listen_address: 0.0.0.0
+  cache_path: /usr/share/goscape/pack
+  node_debug: false
+  websocket:
+    # The browser client's server, which is on the same Docker network.
+    trusted_proxies: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+
+login:
+  enable: true
+  save_path: /var/lib/goscape/players
+  # "account": people log in with their account from the portal.
+  auth_mode: ${GOSCAPE_AUTH_MODE:-account}
+  auto_register: ${GOSCAPE_AUTO_REGISTER:-false}
+  account_grpc_address: 127.0.0.1:2006
+
+friends:
+  enable: true
+
+account:
+  enable: true
+  http_listen_address: 0.0.0.0
+  public_url: http://localhost:8081
+  admin_token: ${GOSCAPE_ACCOUNT_TOKEN}
+  friends_server_addresses: [127.0.0.1:2005]
+  website:
+    origins: [http://localhost:8084, http://localhost:8085]
+  smtp:
+    host: mailbox
+    port: 1025
+    from: goscape@localhost
+
+website:
+  enable: true
+  http_listen_address: 0.0.0.0
+  public_url: http://localhost:8084
+  play_url: http://localhost:8088/
+  news_dir: /etc/goscape/news
+  portal: &portal
+    url: http://localhost:8081
+    internal_url: http://127.0.0.1:8081
+
+hiscore:
+  enable: true
+  http_listen_address: 0.0.0.0
+  # A minute by default, which is long when you wait for what you have just done.
+  cache_max_age: 1s
+  cors_origins: ["*"]
+
+feed:
+  enable: true
+  http_listen_address: 0.0.0.0
+
+playerdata:
+  enable: true
+  http_listen_address: 0.0.0.0
+
+developer:
+  enable: true
+  http_listen_address: 0.0.0.0
+  public_url: http://localhost:8085
+  portal: *portal
+  apis:
+    hiscores:
+      url: http://localhost:8082
+    feed:
+      url: http://localhost:8086
+      # An administrator decides by default.
+      approval: automatic
+    playerdata:
+      url: http://localhost:8087

@@ -1,0 +1,47 @@
+name: compose
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: ['main']
+    paths: ['compose/**', '.github/workflows/compose.yml']
+  pull_request:
+    branches: ['main']
+    paths: ['compose/**', '.github/workflows/compose.yml']
+  # New images come out without anything changing here.
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+jobs:
+  # goscape does not start with a key in its config that it does not know, and
+  # compose/goscape.yaml is one for all revisions.
+  up:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: ['225', '244', '245.2', '254', '274', '289', '291']
+    env:
+      REVISION: ${{ matrix.revision }}
+    defaults:
+      run:
+        working-directory: compose
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start everything, and wait until it is ready
+        run: docker compose up -d --wait --wait-timeout 180 --quiet-pull
+      - name: Every address in the README answers
+        run: |
+          grep -oE '<http://localhost:[^>]+>' README.md | tr -d '<>' | while read -r url; do
+            echo "$url"; curl -fsS -o /dev/null --max-time 10 --retry 5 --retry-connrefused "$url"
+          done
+      - name: What the services said
+        if: failure()
+        run: docker compose logs --tail 100

@@ -1,0 +1,80 @@
+# The whole of goscape on your own machine: the game, a client in the browser,
+# the sites, the APIs, a database and a mailbox. See README.md.
+#
+#   docker compose up
+#
+# It is for trying things out. Every port is open to this machine alone, and the
+# passwords are in this file for everybody to read.
+name: goscape
+
+services:
+  goscape:
+    image: ${GOSCAPE_IMAGE:-ghcr.io/goscape/goscape:rev${REVISION:-291}}
+    command: ["--config.file=/etc/goscape/goscape.yaml", "--config.expand-env=true"]
+    environment:
+      # Set in .env: see .env.example.
+      GOSCAPE_AUTH_MODE: ${OPEN_LOGIN:+local}
+      GOSCAPE_AUTO_REGISTER: ${OPEN_LOGIN:+true}
+      GOSCAPE_PRODUCTION: ${DEVELOPER_COMMANDS:+false}
+      # For `docker compose exec goscape goscape-cli account ...`, which reads it.
+      GOSCAPE_ACCOUNT_TOKEN: for-trying-things-out
+    ports:
+      - 127.0.0.1:43594:43594 # the game, for a client that is not in the browser
+      - 127.0.0.1:8080:8080 # the game's files, for the same
+      - 127.0.0.1:8081:8081 # the account portal
+      - 127.0.0.1:8082:8082 # the hiscores API
+      - 127.0.0.1:8084:8084 # the website
+      - 127.0.0.1:8085:8085 # the developer portal
+      - 127.0.0.1:8086:8086 # the event feed
+      - 127.0.0.1:8087:8087 # the player data API
+    volumes:
+      - ./goscape.yaml:/etc/goscape/goscape.yaml:ro,z
+      - ./news:/etc/goscape/news:ro,z
+      - saves:/var/lib/goscape
+    depends_on:
+      database:
+        condition: service_healthy
+        # If the database is replaced, the server stops before it and not after:
+        # it hands in the players' saves when it stops.
+        restart: true
+    healthcheck:
+      test: ["CMD", "/busybox/wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/readyz"]
+      interval: 5s
+      start_period: 60s
+      start_interval: 1s
+    # A world that stops hands in its players' saves first.
+    stop_grace_period: 90s
+
+  client:
+    image: ${CLIENT_IMAGE:-ghcr.io/goscape/goscape-client-web:rev${REVISION:-291}}
+    ports:
+      - 127.0.0.1:8088:8080
+    depends_on:
+      goscape:
+        condition: service_healthy
+
+  database:
+    image: docker.io/postgres:18-alpine
+    environment:
+      POSTGRES_USER: goscape
+      POSTGRES_PASSWORD: goscape
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "goscape"]
+      interval: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  # Whatever goscape mails, to whomever, ends up here.
+  mailbox:
+    image: docker.io/axllent/mailpit:v1.35
+    ports:
+      - 127.0.0.1:8025:8025
+
+# One of each for every revision, so that changing it does not mix them.
+volumes:
+  saves:
+    name: goscape-saves-rev${REVISION:-291}
+  database:
+    name: goscape-database-rev${REVISION:-291}
