@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 )
 
@@ -73,17 +76,26 @@ func openSQLite(cfg SQLiteConfig, logger *slog.Logger) (*DB, error) {
 }
 
 // openPostgres opens a pooled connection to a Postgres central database.
-// sql.Open never dials — connectivity errors (bad host, auth failure,
+// OpenDB never dials — connectivity errors (bad host, auth failure,
 // missing database) surface on first use (Migrate or the first query),
 // which the database module turns into a fail-fast boot error.
 func openPostgres(cfg PostgresConfig, logger *slog.Logger) (*DB, error) {
-	db, err := sql.Open("pgx", cfg.DSN)
+	conf, err := pgx.ParseConfig(cfg.DSN)
 	if err != nil {
 		return nil, fmt.Errorf("gamedb: open postgres: %w", err)
 	}
+	db := stdlib.OpenDB(*conf, stdlib.OptionAfterConnect(timesInUTC))
 	db.SetMaxOpenConns(cfg.MaxOpenConns)
 	logger.Debug("opened central database", "backend", BackendPostgres)
 	return &DB{DB: db, dialect: dialectPostgres}, nil
+}
+
+// timesInUTC makes a connection give times out in UTC, as SQLite does. pgx has
+// them in the time zone of the machine otherwise, and then a page that shows a
+// time, and says that it is UTC, is wrong.
+func timesInUTC(_ context.Context, conn *pgx.Conn) error {
+	conn.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
+	return nil
 }
 
 // sqliteDSNWithPragmas appends the per-connection pragmas every pooled
