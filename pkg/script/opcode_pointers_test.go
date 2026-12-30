@@ -60,10 +60,11 @@ func TestPointers_ZeroValue(t *testing.T) {
 // 274 pin-advance 1d25566c adds P_TEMPRUN, P_TRANSMOGRIFY, PLAYERMEMBER,
 // STAT_TOTAL, SESSION_LOG and WEALTH_EVENT rows (+6) = 248. FINDHERO gains
 // require/require2 and OBJ_FIND gains conditional, both in place.
+// 291 pin 4da090de adds NPC_TELEJUMP: 249.
 func TestScriptOpcodePointers_LengthParity(t *testing.T) {
-	const wantLen = 248
+	const wantLen = 249
 	if got := len(ScriptOpcodePointers); got != wantLen {
-		t.Fatalf("len(ScriptOpcodePointers) = %d, want %d (re-verify against TS ScriptOpcodePointers.ts at pin 1d25566c)", got, wantLen)
+		t.Fatalf("len(ScriptOpcodePointers) = %d, want %d (re-verify against TS ScriptOpcodePointers.ts at pin 4da090de)", got, wantLen)
 	}
 }
 

@@ -2,15 +2,15 @@ package server
 
 import "testing"
 
-// TestServerProt289Table pins every server opcode/size against the 289 TS
-// contract (Engine-TS@d27dc320 ServerGameProt.ts + ServerGameZoneProt.ts).
+// TestServerProt291Table pins every server opcode/size against the 291 TS
+// contract (Engine-TS@4da090de ServerGameProt.ts + ServerGameZoneProt.ts).
 //
 // The four DATA_* packets were removed at 244 (maps move to engine
 // OnDemand in Bundle 3); their vars and senders are deleted.
 // FRIENDLIST_LOADED and SET_PLAYER_OP are new at 254.
 // MINIMAP_TOGGLE is new at 274; ENABLE_TRACKING/FINISH_TRACKING were
 // deleted at 274 (rows absent from ServerGameProt.ts @dee467c8).
-func TestServerProt289Table(t *testing.T) {
+func TestServerProt291Table(t *testing.T) {
 	cases := []struct {
 		name   string
 		op     Op
@@ -86,7 +86,7 @@ func TestServerProt289Table(t *testing.T) {
 		{"UPDATE_ZONE_PARTIAL_FOLLOWS", OpUpdateZonePartialFollows, 155, 2},
 		{"UPDATE_ZONE_FULL_FOLLOWS", OpUpdateZoneFullFollows, 144, 2},
 		{"UPDATE_ZONE_PARTIAL_ENCLOSED", OpUpdateZonePartialEnclosed, 112, -2},
-		// zone nested (ServerGameZoneProt.ts 289)
+		// zone nested (ServerGameZoneProt.ts 291)
 		{"LOC_MERGE", OpLocMerge, 83, 14},
 		{"LOC_ANIM", OpLocAnim, 106, 4},
 		{"OBJ_DEL", OpObjDel, 71, 3},
@@ -98,15 +98,15 @@ func TestServerProt289Table(t *testing.T) {
 		{"MAP_ANIM", OpMapAnim, 233, 6},
 		{"OBJ_ADD", OpObjAdd, 60, 5},
 
-		// TS ServerGameProt.ts (289): UPDATE_PID=120/3
+		// TS ServerGameProt.ts (291): UPDATE_PID=120/3
 		{"UPDATE_PID", OpUpdatePid, 120, 3},
-		// TS ServerGameProt.ts (289): LAST_LOGIN_INFO=253/10
+		// TS ServerGameProt.ts (291): LAST_LOGIN_INFO=253/10
 		{"LAST_LOGIN_INFO", OpLastLoginInfo, 253, 10},
-		// TS ServerGameProt.ts (289): REBUILD_NORMAL=219/4
+		// TS ServerGameProt.ts (291): REBUILD_NORMAL=219/4
 		{"REBUILD_NORMAL", OpRebuildNormal, 219, 4},
-		// TS ServerGameProt.ts (289): MIDI_SONG=187/2
+		// TS ServerGameProt.ts (291): MIDI_SONG=187/2
 		{"MIDI_SONG", OpMidiSong, 187, 2},
-		// TS ServerGameProt.ts (289): MIDI_JINGLE=29/4
+		// TS ServerGameProt.ts (291): MIDI_JINGLE=29/4
 		{"MIDI_JINGLE", OpMidiJingle, 29, 4},
 	}
 	for _, tc := range cases {
@@ -153,7 +153,7 @@ func TestSubSpec3AOpcodes(t *testing.T) {
 		opcode byte
 		size   int
 	}{
-		{OpRebuildNormal, 219, 4}, // TS ServerGameProt.ts (289): REBUILD_NORMAL=219/4
+		{OpRebuildNormal, 219, 4}, // TS ServerGameProt.ts (291): REBUILD_NORMAL=219/4
 		{OpUpdateInvFull, 107, -2},
 		{OpUpdateInvPartial, 76, -2},
 	}

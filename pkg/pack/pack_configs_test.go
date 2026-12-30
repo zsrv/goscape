@@ -683,7 +683,7 @@ func TestPackConfigsModelFlagsPlumbing_SharedBackingArray(t *testing.T) {
 		t.Fatalf("NewPackFile npc: %v", err)
 	}
 	// Empty configs: no writes happen yet (T6 wires the actual flag writes).
-	_, _, err = packNpcConfigs(map[string][]ConfigLine{}, npcPack, localFlags)
+	_, _, err = packNpcConfigs(map[string][]ConfigLine{}, npcPack, nil, nil, localFlags)
 	if err != nil {
 		t.Fatalf("packNpcConfigs stub: %v", err)
 	}
@@ -839,24 +839,24 @@ func TestPackConfigsConfigJagCacheWrite(t *testing.T) {
 	}
 }
 
-// TestClientConfigCRCConstants_Rev289 pins the BUILD_VERIFY CRC magic
-// numbers to their rev-289 values (TS tools/pack/config/codecs/*.ts
-// @d27dc320).
-func TestClientConfigCRCConstants_Rev289(t *testing.T) {
+// TestClientConfigCRCConstants_Rev291 pins the BUILD_VERIFY CRC magic
+// numbers to their rev-291 values (TS tools/pack/config/codecs/*.ts
+// @4da090de).
+func TestClientConfigCRCConstants_Rev291(t *testing.T) {
 	tests := []struct {
 		name string
 		got  int32
 		want int32
 	}{
-		{"seq", clientConfigCRCSeq, -2029399626},
-		{"loc", clientConfigCRCLoc, -795412965},
+		{"seq", clientConfigCRCSeq, 917635080},
+		{"loc", clientConfigCRCLoc, -2138603040},
 		{"flo", clientConfigCRCFlo, 960212554},
-		{"spotanim", clientConfigCRCSpotAnim, 1145838588},
-		{"npc", clientConfigCRCNpc, 424938091},
-		{"obj", clientConfigCRCObj, 1565507783},
+		{"spotanim", clientConfigCRCSpotAnim, -1877311792},
+		{"npc", clientConfigCRCNpc, 840076973},
+		{"obj", clientConfigCRCObj, -1058901751},
 		{"idk", clientConfigCRCIdk, -359342366},
-		{"varp", clientConfigCRCVarp, 266133304},
-		{"varbit", clientConfigCRCVarbit, -1746090972},
+		{"varp", clientConfigCRCVarp, 922686970},
+		{"varbit", clientConfigCRCVarbit, 1971565050},
 	}
 	for _, tc := range tests {
 		if tc.got != tc.want {

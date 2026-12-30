@@ -260,6 +260,16 @@ func (n *Npc) Teleport(x, z, level int) {
 	}
 }
 
+// TeleJump teleports and makes the move an instant one, on the same level too:
+// whoever sees the NPC has it appear there. TS PathingEntity.teleJump
+// (PathingEntity.ts:281-285), as Player.TeleJump: the two writes are made even
+// if the destination was refused.
+func (n *Npc) TeleJump(x, z, level int) {
+	n.Teleport(x, z, level)
+	n.moveSpeed = MoveSpeedInstant
+	n.jump = true
+}
+
 // PlaySpotAnim schedules a spotanim on the NPC for this tick at the given
 // height with the given client-side delay. Delegates to n.SpotAnim which
 // sets the spotanimID/Height/Delay fields and OR-merges NpcMaskSpotAnim.

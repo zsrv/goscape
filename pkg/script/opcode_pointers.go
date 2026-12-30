@@ -669,6 +669,10 @@ var ScriptOpcodePointers = map[Opcode]Pointers{
 		Require:  []string{"active_npc"},
 		Require2: []string{"active_npc2"},
 	},
+	OpNpcTeleJump: {
+		Require:  []string{"active_npc"},
+		Require2: []string{"active_npc2"},
+	},
 	OpNpcType: {
 		Require:  []string{"active_npc"},
 		Require2: []string{"active_npc2"},

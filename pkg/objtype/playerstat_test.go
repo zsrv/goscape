@@ -124,7 +124,7 @@ func TestPlayerStatMap_AllNamesResolveToValidIndices(t *testing.T) {
 		"HERBLORE":    PlayerStatHerblore,
 		"AGILITY":     PlayerStatAgility,
 		"THIEVING":    PlayerStatThieving,
-		"STAT18":      PlayerStat18,
+		"SLAYER":      PlayerStatSlayer,
 		"STAT19":      PlayerStat19,
 		"RUNECRAFT":   PlayerStatRunecraft,
 	}
@@ -144,10 +144,10 @@ func TestPlayerStatMap_AllNamesResolveToValidIndices(t *testing.T) {
 }
 
 func TestPlayerStatEnabled_MatchesTSPattern(t *testing.T) {
-	// TS PlayerStat.ts:53. False only at STAT18, STAT19.
+	// TS PlayerStat.ts:51 @4da090de. False only at STAT19.
 	want := [PlayerStatCount]bool{
 		true, true, true, true, true, true, true, true, true, true,
-		true, true, true, true, true, true, true, true, false, false, true,
+		true, true, true, true, true, true, true, true, true, false, true,
 	}
 	if PlayerStatEnabled != want {
 		t.Errorf("PlayerStatEnabled = %v, want %v", PlayerStatEnabled, want)
@@ -156,7 +156,7 @@ func TestPlayerStatEnabled_MatchesTSPattern(t *testing.T) {
 
 func TestPlayerStatFree_MatchesTS(t *testing.T) {
 	// TS PlayerStat.ts:55. False at Fletching (9), Herblore (15),
-	// Agility (16), Thieving (17), STAT18 (18), STAT19 (19); true elsewhere.
+	// Agility (16), Thieving (17), Slayer (18), STAT19 (19); true elsewhere.
 	want := [PlayerStatCount]bool{
 		true, true, true, true, true, true, true, true, true, false,
 		true, true, true, true, true, false, false, false, false, false, true,

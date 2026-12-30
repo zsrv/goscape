@@ -17,6 +17,7 @@ var npcStringKeys = map[string]struct{}{
 	"name": {},
 	"desc": {},
 	"op1":  {}, "op2": {}, "op3": {}, "op4": {}, "op5": {},
+	"multivar": {}, "multinpc": {}, // since 291; the packer resolves them (multi.go)
 }
 
 // npcNumberKeys is the set of keys parsed as signed/unsigned integers via
@@ -324,7 +325,7 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 // (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
-func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
+func packNpcConfigs(configs map[string][]ConfigLine, npcPack, varbitPack, varpPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
 	server = NewPackedData(npcPack.Max)
 	client = NewPackedData(npcPack.Max)
 
@@ -343,6 +344,7 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 				params   []ParamValue
 				patrol   []npcPatrolEntry
 				vislevel bool
+				multi    = newMultiConfig()
 			)
 
 			for _, line := range cfg {
@@ -518,6 +520,14 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 				case key == "regenrate":
 					server.P1(214)
 					server.P2(uint16(line.Value.(int)))
+				case key == "multivar":
+					if err := multi.setVar(line.Value.(string), varbitPack, varpPack); err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", debugname, err)
+					}
+				case key == "multinpc":
+					if err := multi.add(key, line.Value.(string), npcPack); err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", debugname, err)
+					}
 				}
 			}
 
@@ -578,6 +588,8 @@ func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFla
 				client.P1(95)
 				client.P2(1)
 			}
+
+			multi.write(client, 106) // since 291
 
 			// Patrol trailer (TS L472-481): SERVER opcode 212 + p1(len)
 			// + per-entry p4(packedCoord) p1(delay).

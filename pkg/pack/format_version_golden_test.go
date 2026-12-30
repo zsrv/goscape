@@ -18,7 +18,7 @@ import (
 // opcodes moved, the per-family byte tests correctly failed and were updated,
 // and nothing connected that to "the cached outputs are now wrong". This
 // closes the loop — CI names the constant instead of relying on memory.
-const packFormatGolden = "6faab6cc99bca6dd34411234fcf8eec49ef4f88ca702db02658fdeac72e7ff24"
+const packFormatGolden = "4a89fd93f658948f679d343dfacb0cf76303c321a819a8c831eec424d5f23ad8"
 
 // TestPackFormatVersionGolden hashes the encoded output of one deterministic
 // config per family. Any change to a packed byte moves the hash.
@@ -33,7 +33,7 @@ const packFormatGolden = "6faab6cc99bca6dd34411234fcf8eec49ef4f88ca702db02658fde
 //
 // Coverage is deliberately narrow — one small config per family, exercising
 // the opcode-emission path rather than breadth of content. Breadth is what the
-// per-family tests and the byte-parity gate against Server289-ref are for;
+// per-family tests and the byte-parity gate against Server291-ref are for;
 // this test only has to notice that SOMETHING moved.
 func TestPackFormatVersionGolden(t *testing.T) {
 	h := sha256.New()
@@ -82,9 +82,11 @@ func TestPackFormatVersionGolden(t *testing.T) {
 				{Key: "wanderrange", Value: 5},
 				{Key: "maxrange", Value: 10},
 				{Key: "category", Value: 3},
+				{Key: "multivar", Value: "g_varp"}, // since rev-291
+				{Key: "multinpc", Value: "1,g_npc"},
 			},
 		}
-		server, client, err := packNpcConfigs(cfgs, npcPack, nil)
+		server, client, err := packNpcConfigs(cfgs, npcPack, newTestPF("varbit", nil), newTestPF("varp", map[int]string{6: "g_varp"}), nil)
 		if err != nil {
 			t.Fatalf("npc: %v", err)
 		}
@@ -115,7 +117,7 @@ func TestPackFormatVersionGolden(t *testing.T) {
 			},
 		}
 		server, client, err := packLocConfigs(cfgs, locOneSlotPack("g_loc"), newTestPF("model", nil),
-			newTestPF("varbit", map[int]string{5: "g_varbit"}), nil)
+			newTestPF("varbit", map[int]string{5: "g_varbit"}), newTestPF("varp", nil), nil)
 		if err != nil {
 			t.Fatalf("loc: %v", err)
 		}

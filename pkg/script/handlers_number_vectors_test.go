@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	//go:embed testdata/ts289_numberops_vectors.txt
+	//go:embed testdata/ts291_numberops_vectors.txt
 	numberOpsVectors string
 )
 

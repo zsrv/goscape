@@ -1,16 +1,16 @@
 package world
 
-// login_revision_test.go pins the login revision gate at 289.
+// login_revision_test.go pins the login revision gate at 291.
 //
-// TS contracts verified against dee467c8 and unchanged at d27dc320:
+// TS contracts verified against dee467c8 and unchanged at 4da090de:
 //
 //	World.ts:2136-2138 — the op-16/18 revision is g1; 0xff escapes to a g2
 //	extended read (no revision from 256 on fits in one byte). The Java
-//	client transmits p1(255) + p2(289), sizing the payload with the extra
+//	client transmits p1(255) + p2(291), sizing the payload with the extra
 //	two bytes.
 //	World.ts:2140-2144 — rev !== Environment.engine.revision → send([6])
 //	("RuneScape has been updated!") + close. WorldConfig.ts:92 sets the
-//	engine revision to 289.
+//	engine revision to 291.
 
 import (
 	"errors"
@@ -59,12 +59,12 @@ func buildRawLoginRequest(revBytes []byte, checksums [9]uint32) []byte {
 	return b.Bytes()
 }
 
-// TestHandleLogin_RevisionGate289 pins the revision gate at the
+// TestHandleLogin_RevisionGate291 pins the revision gate at the
 // handleLogin level. The CRC table is seeded to match the request and the
 // RSA block is valid, so a request that passes the revision gate runs all
 // the way to the "login server not configured" reply (OpTryAgain, byte 1) —
 // wire-distinguishable from the revision reject (OpClientOutOfDate, byte 6).
-func TestHandleLogin_RevisionGate289(t *testing.T) {
+func TestHandleLogin_RevisionGate291(t *testing.T) {
 	prev := cache.CRC()
 	sentinel := [9]uint32{11, 22, 33, 44, 55, 66, 77, 88, 99}
 	cache.SetCRCForTest(&cache.CRCSnapshot{Table: sentinel[:]})
@@ -75,9 +75,9 @@ func TestHandleLogin_RevisionGate289(t *testing.T) {
 		revBytes  []byte
 		wantReply byte
 	}{
-		// 0xff escape + u2 289 → passes the gate (TS World.ts:2136-2140).
-		{"escaped_289_passes_gate", []byte{0xff, 0x01, 0x21}, loginresp.OpTryAgain.Opcode},
-		// The previous revision's client → decodes to 274, fails equality.
+		// 0xff escape + u2 291 → passes the gate (TS World.ts:2136-2140).
+		{"escaped_291_passes_gate", []byte{0xff, 0x01, 0x23}, loginresp.OpTryAgain.Opcode},
+		// An earlier revision's client → decodes to 274, fails equality.
 		{"escaped_274_rejected", []byte{0xff, 0x01, 0x12}, loginresp.OpClientOutOfDate.Opcode},
 		// Hypothetical single-byte 254 client → survives the read but fails
 		// the equality check → [6] + close (World.ts:2140-2143).

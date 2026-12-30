@@ -55,8 +55,9 @@ type LocType struct {
 	ForceDecor        bool     // code 73
 	BreakRouteFinding bool     // code 74, new in 245.2 (TS LocType.ts:194-195)
 	RaiseObject       int      // code 75, new in 254; default -1 (TS LocType.ts:104,205-206 @43e02957)
-	MultiVarBit       int      // code 77, new in 289; default -1 (TS LocType.ts:105 @d27dc320)
-	MultiLoc          []int    // code 77, indexed by the varbit's value; -1 = no loc for that value
+	MultiVarBit       int      // code 77, new in 289; default -1 (TS LocType.ts:104 @4da090de)
+	MultiVarp         int      // code 77, new in 291: instead of a varbit; default -1
+	MultiLoc          []int    // code 77, indexed by the value of either; -1 = no loc for that value
 
 	// Server-side fields
 	Category int      // code 61
@@ -169,19 +170,9 @@ func (lt *LocType) Decode(code uint8, dat *packet2.Packet) error {
 	case 75:
 		lt.RaiseObject = int(dat.G1()) // TS LocType.ts:205-206, new in 254
 	case 77:
-		// New in 289 (TS LocType.ts:207-217 @d27dc320): the loc a player
-		// sees follows a varbit. The count byte is the last index, so
-		// there is one entry more than it says.
-		lt.MultiVarBit = int(dat.G2())
-		count := int(dat.G1())
-		lt.MultiLoc = make([]int, count+1)
-		for i := range lt.MultiLoc {
-			id := int(dat.G2())
-			if id == 65535 {
-				id = -1
-			}
-			lt.MultiLoc[i] = id
-		}
+		// New in 289, with the varp since 291 (TS LocType.ts:207-226
+		// @4da090de): the loc a player sees follows a variable of theirs.
+		lt.MultiVarBit, lt.MultiVarp, lt.MultiLoc = decodeMulti(dat)
 	case 249:
 		lt.Params = DecodeParams(dat)
 	case 250:
@@ -190,6 +181,25 @@ func (lt *LocType) Decode(code uint8, dat *packet2.Packet) error {
 		return fmt.Errorf("unrecognized loc config code %d", code)
 	}
 	return nil
+}
+
+// decodeMulti reads what a loc or an npc looks like by the value of a varbit or
+// a varp: the two of them, -1 for the one that it is not, and a type for each
+// value, -1 for none. The count byte is the last index, so there is one entry
+// more than it says.
+func decodeMulti(dat *packet2.Packet) (varbit, varp int, types []int) {
+	id := func() int {
+		if id := int(dat.G2()); id != 65535 {
+			return id
+		}
+		return -1
+	}
+	varbit, varp = id(), id()
+	types = make([]int, int(dat.G1())+1)
+	for i := range types {
+		types[i] = id()
+	}
+	return varbit, varp, types
 }
 
 // PostDecode mirrors TS LocType.postDecode (LocType.ts:216-228 @2e3bcf43).
@@ -237,6 +247,7 @@ func NewLocType(id int) *LocType {
 		MapScene:    -1,
 		RaiseObject: -1,
 		MultiVarBit: -1,
+		MultiVarp:   -1,
 		Category:    -1,
 		Params:      make(ParamMap),
 	}

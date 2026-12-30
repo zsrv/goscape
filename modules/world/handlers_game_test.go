@@ -1011,9 +1011,9 @@ func TestHandleClientCheat_AdvanceStat_ZerosThenAddsXP(t *testing.T) {
 // TestHandleClientCheat_MinMe_AllStatsSetTo1ExceptHitpoints pins TS
 // L432-440 verbatim: iterates indices 0..PlayerStatEnabled.length (21),
 // sets each to 1 except HITPOINTS which goes to 10. TS does NOT filter
-// by PlayerStatEnabled value — STAT18/19 ARE set even though they're
-// reserved/unused. Note: SetStat clamps to [1, 99], so the call still
-// goes through on disabled slots.
+// by PlayerStatEnabled value — STAT19 IS set even though it is not a
+// skill. Note: SetStat clamps to [1, 99], so the call still
+// goes through on a disabled slot.
 func TestHandleClientCheat_MinMe_AllStatsSetTo1ExceptHitpoints(t *testing.T) {
 	p, cc, _ := teleTestPlayer(t)
 	p.staffModLevel = 3

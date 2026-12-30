@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-//go:embed testdata/ts289_npcops_vectors.txt
+//go:embed testdata/ts291_npcops_vectors.txt
 var npcOpsVectors string
 
 func vecNpcs(fx *vecFixture, fn func(n *recNpc)) {
@@ -177,7 +177,7 @@ func TestNpcOps_ReferenceVectors(t *testing.T) {
 	preps["zoned"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindAllZone, 0, vecX<<14|vecZ) }
 	preps["findnext"] = func(fx *vecFixture, _ string) { vecRun(fx, OpNpcFindNext, 0) }
 	replayVectors(t, npcOpsVectors, &vecOptions{
-		rows:      5398,
+		rows:      5446,
 		preps:     preps,
 		translate: vecEntityTranslate,
 		setup:     vecEntitySetup,

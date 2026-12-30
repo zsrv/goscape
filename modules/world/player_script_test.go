@@ -459,8 +459,9 @@ func TestAddXPLevelUpNoMilestoneWithinBucket(t *testing.T) {
 }
 
 // TestAddXPLevelUpHitting1881EmitsP2PAndF2P pins both exact-equality
-// sentinels: total = 1881 implies freeTotal = 1485 by construction, so
-// BOTH "you beat p2p!" and "you beat f2p!" fire (TS Player.ts:1797-1802).
+// sentinels: "you beat p2p!" and "you beat f2p!" (TS Player.ts:1886-1891
+// @4da090de). The first is still for 1881 although Slayer, new in 291, makes
+// 1980 the most there is; here it is what is missing: 1 in it, 98 in thieving.
 // Milestone-250 does NOT fire here: prevMilestone = 1880/250 = 7,
 // currMilestone = 1881/250 = 7, no crossing.
 func TestAddXPLevelUpHitting1881EmitsP2PAndF2P(t *testing.T) {
@@ -468,7 +469,7 @@ func TestAddXPLevelUpHitting1881EmitsP2PAndF2P(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.client.server = s
 
-	// Set all 19 enabled stats to 99 except Attack at 98.
+	// Set all 20 enabled stats to 99 except Attack at 98, and two others.
 	for i := range objtype.PlayerStatCount {
 		if !objtype.PlayerStatEnabled[i] {
 			continue
@@ -481,6 +482,7 @@ func TestAddXPLevelUpHitting1881EmitsP2PAndF2P(t *testing.T) {
 			p.baseLevels[i] = 99
 		}
 	}
+	p.baseLevels[objtype.PlayerStatSlayer], p.baseLevels[objtype.PlayerStatThieving] = 1, 98
 	delta := objtype.GetExpByLevel(99) - objtype.GetExpByLevel(98)
 	p.AddXP(objtype.PlayerStatAttack, delta, false) // → Attack 99, total = 1881
 
@@ -503,8 +505,8 @@ func TestAddXPLevelUpHitting1881EmitsP2PAndF2P(t *testing.T) {
 
 // TestAddXPLevelUpHitting1485F2POnlyEmitsF2POnly pins the f2p sentinel
 // independent of p2p: freeTotal = 1485 but total ≠ 1881. Fixture: 15 f2p
-// stats sum to 1485 (14 others at 99 + Attack 98→99), 4 members-only
-// enabled stats at 1 → total = 1489.
+// stats sum to 1485 (14 others at 99 + Attack 98→99), 5 members-only
+// enabled stats at 1 → total = 1490.
 func TestAddXPLevelUpHitting1485F2POnlyEmitsF2POnly(t *testing.T) {
 	s := newTestServer(t)
 	p, _ := newTestPlayer(t)
@@ -522,10 +524,11 @@ func TestAddXPLevelUpHitting1485F2POnlyEmitsF2POnly(t *testing.T) {
 	} {
 		p.baseLevels[idx] = 99
 	}
-	// 4 members-only enabled stats at 1 — keep total clear of 1881.
+	// 5 members-only enabled stats at 1 — keep total clear of 1881.
 	for _, idx := range []int{
 		objtype.PlayerStatFletching, objtype.PlayerStatHerblore,
 		objtype.PlayerStatAgility, objtype.PlayerStatThieving,
+		objtype.PlayerStatSlayer,
 	} {
 		p.baseLevels[idx] = 1
 	}
@@ -533,7 +536,7 @@ func TestAddXPLevelUpHitting1485F2POnlyEmitsF2POnly(t *testing.T) {
 	p.baseLevels[objtype.PlayerStatAttack] = 98
 	p.levels[objtype.PlayerStatAttack] = 98
 	delta := objtype.GetExpByLevel(99) - objtype.GetExpByLevel(98)
-	p.AddXP(objtype.PlayerStatAttack, delta, false) // → Attack 99, freeTotal = 1485, total = 1489
+	p.AddXP(objtype.PlayerStatAttack, delta, false) // → Attack 99, freeTotal = 1485, total = 1490
 
 	if !containsSessionLogEvent(s.sessionLogs, "Reached total level 1485 - you beat f2p!") {
 		t.Errorf("missing f2p entry; logs = %+v", s.sessionLogs)
@@ -545,10 +548,10 @@ func TestAddXPLevelUpHitting1485F2POnlyEmitsF2POnly(t *testing.T) {
 
 // TestAddXPDisabledStatNotInTotal pins the PlayerStatEnabled gate inside
 // the total/freeTotal accumulation loop. Fixture: 3 enabled non-Attack
-// stats summing to 247 + Attack at 2 (enabled-only total = 249); disabled
-// stats[18] and stats[19] set to 99 each. AddXP → Attack 3 → enabled total
+// stats summing to 247 + Attack at 2 (enabled-only total = 249); the
+// disabled stats[19] set to 99. AddXP → Attack 3 → enabled total
 // = 250, milestone-1 crosses, "Reached total level 250" fires.
-// An incorrect impl summing disabled stats would compute 447 → 448 (both
+// An incorrect impl summing disabled stats would compute 348 → 349 (both
 // in bucket-1) and emit no milestone — this test would catch that.
 func TestAddXPDisabledStatNotInTotal(t *testing.T) {
 	s := newTestServer(t)
@@ -558,7 +561,6 @@ func TestAddXPDisabledStatNotInTotal(t *testing.T) {
 	p.baseLevels[objtype.PlayerStatDefence] = 99
 	p.baseLevels[objtype.PlayerStatStrength] = 99
 	p.baseLevels[objtype.PlayerStatHitpoints] = 49
-	p.baseLevels[objtype.PlayerStat18] = 99 // disabled
 	p.baseLevels[objtype.PlayerStat19] = 99 // disabled
 	p.stats[objtype.PlayerStatAttack] = 800
 	p.baseLevels[objtype.PlayerStatAttack] = 2

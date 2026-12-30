@@ -115,7 +115,7 @@ func TestExperience_ScriptAward(t *testing.T) {
 		},
 		// 18 skills at 1, hitpoints at 10, woodcutting now at 2.
 		&eventspb.LevelUpEvent{
-			Skill: "woodcutting", FromLevel: 1, ToLevel: 2, TotalLevel: 29, CombatLevel: 3, PlayedTicks: 6000, Coord: coord,
+			Skill: "woodcutting", FromLevel: 1, ToLevel: 2, TotalLevel: 30, CombatLevel: 3, PlayedTicks: 6000, Coord: coord,
 		})
 }
 
@@ -200,7 +200,7 @@ func TestExperience_Commands(t *testing.T) {
 				Skill: "attack", Gained: int64(at(40)), Total: at(40), Level: 40, Rate: 1, Script: "::setstat", ByCommand: true, Coord: coord,
 			},
 			&eventspb.LevelUpEvent{
-				Skill: "attack", FromLevel: 1, ToLevel: 40, TotalLevel: 67, CombatLevel: int32(p.combatLevelAt(attack, 40)),
+				Skill: "attack", FromLevel: 1, ToLevel: 40, TotalLevel: 68, CombatLevel: int32(p.combatLevelAt(attack, 40)),
 				PlayedTicks: 6000, ByCommand: true, Coord: coord,
 			},
 			&eventspb.ExperienceEvent{
@@ -218,7 +218,7 @@ func TestExperience_Commands(t *testing.T) {
 				Skill: "attack", Gained: int64(at(50) - at(40)), Total: at(50), Level: 50, Rate: 1, Script: "::advancestat", ByCommand: true, Coord: coord,
 			},
 			&eventspb.LevelUpEvent{
-				Skill: "attack", FromLevel: 40, ToLevel: 50, TotalLevel: 77, CombatLevel: int32(p.combatLevelAt(attack, 50)),
+				Skill: "attack", FromLevel: 40, ToLevel: 50, TotalLevel: 78, CombatLevel: int32(p.combatLevelAt(attack, 50)),
 				PlayedTicks: 6000, ByCommand: true, Coord: coord,
 			})
 	})

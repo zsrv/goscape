@@ -921,6 +921,11 @@ func (r *recNpc) Teleport(a0 int, a1 int, a2 int) {
 	r.mockNpc.Teleport(a0, a1, a2)
 }
 
+func (r *recNpc) TeleJump(a0 int, a1 int, a2 int) {
+	r.rec.call(r.label, "TeleJump", false, a0, a1, a2)
+	r.mockNpc.TeleJump(a0, a1, a2)
+}
+
 func (r *recNpc) QueueWaypoint(a0 int, a1 int) {
 	r.rec.call(r.label, "QueueWaypoint", false, a0, a1)
 	r.mockNpc.QueueWaypoint(a0, a1)

@@ -8,7 +8,7 @@ import (
 // Zone-nested opcode constants. Written by the zone subsystem (sub-spec 4b-3)
 // as a single byte before each encoder's payload when composing the shared
 // buffer delivered via UpdateZonePartialEnclosed (opcode 112, -2).
-// Values mirror ServerGameZoneProt.ts at Engine-TS rev 289 (d27dc320).
+// Values mirror ServerGameZoneProt.ts at Engine-TS rev 291 (4da090de).
 // Must stay in sync with Op* vars in pkg/io/protocol/game/server — pinned by
 // TestZoneOpConsistency in zone_encoders_test.go, which compares against
 // those vars DIRECTLY. (Its predecessor compared against its own literal

@@ -126,7 +126,7 @@ func checkHitType(v int, op string) error {
 // only a hunt with find_newmode=queue20 can (Npc.ts:971-973) — and 0 is
 // accepted and does nothing: npc_queue(0) queues trigger 116, under which no
 // script can be looked up, and npc_walktrigger(0) stores -1, "no walktrigger"
-// (RUN: testdata/ts289_aiqueue.txt). The reference content uses ids 1..14 only.
+// (RUN: testdata/ts291_aiqueue.txt). The reference content uses ids 1..14 only.
 // To be revisited.
 func checkQueue(v int, op string) error {
 	if v < 0 || v > 19 {
@@ -599,6 +599,21 @@ func handleNpcTele(s *ScriptState) error {
 		return err
 	}
 	s.activeNpc().Teleport(x, z, level)
+	return nil
+}
+
+// handleNpcTeleJump (NPC_TELEJUMP, new in 291) teleports the active NPC as
+// NPC_TELE does, and has it appear there at once. TS NpcOps.ts:465-469
+// @4da090de.
+func handleNpcTeleJump(s *ScriptState) error {
+	level, x, z, err := checkCoord(s.PopInt(), "NPC_TELEJUMP")
+	if err != nil {
+		return err
+	}
+	if err := requireActiveNpc(s, "NPC_TELEJUMP"); err != nil {
+		return err
+	}
+	s.activeNpc().TeleJump(x, z, level)
 	return nil
 }
 

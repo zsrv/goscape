@@ -724,8 +724,8 @@ func TestLocTypeDecodeNewArms(t *testing.T) {
 				if lt.RaiseObject != 1 {
 					t.Errorf("RaiseObject: got %d, want 1 (TS LocType.ts:205-206)", lt.RaiseObject)
 				}
-				if lt.MultiVarBit != -1 || lt.MultiLoc != nil {
-					t.Errorf("multiloc default: got varbit %d, locs %v, want -1 and none (TS LocType.ts:105-106)", lt.MultiVarBit, lt.MultiLoc)
+				if lt.MultiVarBit != -1 || lt.MultiVarp != -1 || lt.MultiLoc != nil {
+					t.Errorf("multiloc default: got varbit %d, varp %d, locs %v, want -1 twice and none (TS LocType.ts:104-106)", lt.MultiVarBit, lt.MultiVarp, lt.MultiLoc)
 				}
 			},
 		},
@@ -733,10 +733,10 @@ func TestLocTypeDecodeNewArms(t *testing.T) {
 			// TS LocType.ts:207-217 (d27dc320), new in 289: g2 varbit, g1
 			// last index, then index+1 loc ids, 65535 meaning none.
 			name:    "code77_multiloc",
-			payload: []byte{77, 0x01, 0x02, 2, 0x10, 0x00, 0xFF, 0xFF, 0x00, 0x05},
+			payload: []byte{77, 0x01, 0x02, 0xFF, 0xFF, 2, 0x10, 0x00, 0xFF, 0xFF, 0x00, 0x05},
 			assert: func(t *testing.T, lt *LocType) {
-				if lt.MultiVarBit != 0x0102 || !slices.Equal(lt.MultiLoc, []int{0x1000, -1, 5}) {
-					t.Errorf("got varbit %#x, locs %v, want 0x102 and [4096 -1 5]", lt.MultiVarBit, lt.MultiLoc)
+				if lt.MultiVarBit != 0x0102 || lt.MultiVarp != -1 || !slices.Equal(lt.MultiLoc, []int{0x1000, -1, 5}) {
+					t.Errorf("got varbit %#x, varp %d, locs %v, want 0x102, -1 and [4096 -1 5]", lt.MultiVarBit, lt.MultiVarp, lt.MultiLoc)
 				}
 			},
 		},

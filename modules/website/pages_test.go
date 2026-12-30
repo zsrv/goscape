@@ -43,7 +43,7 @@ func TestPages(t *testing.T) {
 		{"/hiscores", 200, []string{"Zezima", "2,000,000", "Second One", "Woodcutting"}, []string{"Mod Ash", "Next"}},
 		{"/hiscores/attack", 200, []string{"Attack hiscores", "Zezima"}, nil},
 		{"/hiscores/overall", 200, []string{"Zezima"}, nil},
-		{"/hiscores/stat18", 404, []string{"no such skill"}, nil},
+		{"/hiscores/stat19", 404, []string{"no such skill"}, nil},
 		{"/hiscores?page=2", 200, []string{"ends on an earlier page"}, nil},
 		{"/hiscores?page=401", 404, []string{"end at rank 10,000"}, nil},
 		{"/hiscores?page=0", 404, nil, nil},

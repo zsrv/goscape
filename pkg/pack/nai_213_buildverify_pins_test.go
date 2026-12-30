@@ -37,6 +37,8 @@ import (
 // Rev-289 (d27dc320): title 410306098 → -564448443, interface 2135735991 →
 // 123011849, media 1861649167 → -1710005394, wordenc 1386621111 → 455063218,
 // sounds -759577225 → -1491954823; textures unchanged.
+// Rev-291 (4da090de): interface → 1498235731, media → 151503439, sounds →
+// 349434299; the others unchanged.
 func TestBuildVerifyMagicNumbers_AppearExactlyOnce(t *testing.T) {
 	raw, err := os.ReadFile("build_verify.go")
 	if err != nil {
@@ -45,12 +47,12 @@ func TestBuildVerifyMagicNumbers_AppearExactlyOnce(t *testing.T) {
 	src := string(raw)
 
 	for _, literal := range []string{
-		"-564448443",  // title
-		"123011849",   // interface
-		"-1710005394", // media
-		"915347346",   // textures
-		"455063218",   // wordenc
-		"-1491954823", // sounds
+		"-564448443", // title
+		"1498235731", // interface
+		"151503439",  // media
+		"915347346",  // textures
+		"455063218",  // wordenc
+		"349434299",  // sounds
 	} {
 		if count := strings.Count(src, literal); count != 1 {
 			t.Errorf("%q in build_verify.go: count=%d, want 1", literal, count)

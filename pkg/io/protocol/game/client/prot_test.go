@@ -2,16 +2,16 @@ package client
 
 import "testing"
 
-// TestClientProt289 pins the full 289 client opcode table against the TS
-// ClientGameProt.ts contract at the 289 pin (d27dc320). All 82 entries must
-// be present with correct opcode, name, size, and category. 289 renumbers
+// TestClientProt291 pins the full 291 client opcode table against the TS
+// ClientGameProt.ts contract at the 291 pin (4da090de). All 82 entries must
+// be present with correct opcode, name, size, and category. 291 renumbers
 // every client->server opcode but MAP_BUILD_COMPLETE; packets and sizes are
 // those of 274.
 // Categories: the TS ctor is (id, length) only — categories come from the
 // model files (CLIENT_EVENT for the EVENT_* split packets per
 // model/EventMouseClick.ts etc.); MAP_BUILD_COMPLETE has no TS model
 // (ClientEvent by precedent).
-func TestClientProt289(t *testing.T) {
+func TestClientProt291(t *testing.T) {
 	type row struct {
 		opcode   uint8
 		name     string
@@ -118,7 +118,7 @@ func TestClientProt289(t *testing.T) {
 		{OpcMoveGameClick, "MOVE_GAMECLICK", -1, u},
 	}
 
-	// Pin the exact 289 wire opcode for every row (constants alone would let
+	// Pin the exact 291 wire opcode for every row (constants alone would let
 	// a const+table double-swap pass).
 	wantOpcode := map[string]uint8{
 		"NO_TIMEOUT": 181,
@@ -224,7 +224,7 @@ func TestClientProt289(t *testing.T) {
 		if wire, ok := wantOpcode[w.name]; !ok {
 			t.Errorf("%s: missing wire-opcode pin", w.name)
 		} else if wire != w.opcode {
-			t.Errorf("%s: opcode constant = %d, want wire value %d (TS 289 pin)", w.name, w.opcode, wire)
+			t.Errorf("%s: opcode constant = %d, want wire value %d (TS 291 pin)", w.name, w.opcode, wire)
 		}
 		op := Ops[w.opcode]
 		if op.Name != w.name {
@@ -246,10 +246,10 @@ func TestClientProt289(t *testing.T) {
 		}
 	}
 	if count != 82 {
-		t.Errorf("Ops non-empty count = %d, want 82 (stale entries or missing 289 entries)", count)
+		t.Errorf("Ops non-empty count = %d, want 82 (stale entries or missing 291 entries)", count)
 	}
 
-	// Names removed/renamed before 289 must not appear anywhere in the table.
+	// Names removed/renamed before 291 must not appear anywhere in the table.
 	oldNames := map[string]bool{
 		"REBUILD_GETMAPS": true, // removed at 244
 		"IDK_SAVEDESIGN":  true, // renamed at 244 (IF_PLAYERDESIGN)
@@ -258,7 +258,7 @@ func TestClientProt289(t *testing.T) {
 	}
 	for i := range Ops {
 		if oldNames[Ops[i].Name] {
-			t.Errorf("Ops[%d].Name = %q: pre-289 name must not appear in 289 table", i, Ops[i].Name)
+			t.Errorf("Ops[%d].Name = %q: pre-291 name must not appear in 291 table", i, Ops[i].Name)
 		}
 	}
 }

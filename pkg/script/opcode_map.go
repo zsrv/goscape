@@ -276,6 +276,7 @@ var ScriptOpcodeMap = map[string]Opcode{
 	"NPC_STATHEAL":           OpNpcStatHeal,
 	"NPC_STATSUB":            OpNpcStatSub,
 	"NPC_TELE":               OpNpcTele,
+	"NPC_TELEJUMP":           OpNpcTeleJump,
 	"NPC_TYPE":               OpNpcType,
 	"NPC_UID":                OpNpcUID,
 	"SPOTANIM_NPC":           OpSpotAnimNpc,

@@ -2623,6 +2623,59 @@ starts at rev-274's `9208aa8c`. Most of what upstream calls "289" was on its
   `multiloc` or shows an obj's team, so both have been seen working only with
   the probes and the unit tests.
 
+## rev-291 audit trail (2026-12-29)
+
+Work list: `git diff d27dc320 4da090de` of Engine-TS (branch `289` against
+branch `291`; 27 files, two commits), Content `a922d422` against `53addb862`.
+Compiler `@lostcityrs/runescript` 0.9.8, as on rev-289. The branch starts at
+rev-289. No packet has a new number, size or layout.
+
+### Correspondence table (TS surface → Go)
+
+| Engine-TS | goscape |
+|---|---|
+| `cache/config/LocType.ts` (code 77: a varp beside the varbit) | `pkg/objtype/loctype.go` `MultiVarBit`, `MultiVarp`, `decodeMulti` |
+| `cache/config/NpcType.ts` (code 106, new) | `pkg/objtype/npctype.go` `MultiVarBit`, `MultiVarp`, `MultiNpc` |
+| `network/game/client/handler/OpLocHandler.ts`, `OpNpcHandler.ts` | `modules/world/handler_oploc.go`, `handler_opnpc.go`: the option must be one of the loc or npc the player is shown (`Player.shownInstead`, one for both); the interaction is with the one in the world |
+| `engine/script/ScriptOpcode.ts`, `ScriptOpcodePointers.ts`, `handlers/NpcOps.ts` (`NPC_TELEJUMP`) | `pkg/script`: opcode 2543, the npc commands after it move up by one; `modules/world/npc_script.go` `Npc.TeleJump` |
+| `engine/entity/PlayerStat.ts` (stat 18 is Slayer, and enabled) | `pkg/objtype/playerstat.go`, `pkg/pack/clientinterface/names.go` |
+| `tools/pack/config/codecs/{loc,npc}.ts` (`multivar` is a varbit or a varp; `multinpc`) | `pkg/pack/multi.go`, one for both; `loc.go`, `npc.go` |
+| `tools/pack/config/codecs/{obj,seq,spotanim,varbit,varp}.ts`, `media/Client.ts`, `sprite/Images.ts`, `interface/Interfaces.ts` | the checksums in `pkg/pack/build_verify.go` and beside the packers |
+| `tools/unpack/config/{Loc,Npc}Config.ts`, `Unpack.ts`, `graphics/UnpackModels.ts` | `pkg/unpack/config/{loc,npc,common,driver}.go`, `pkg/unpack/graphics/models.go` |
+| `data/raw/maps.crc` | the same file |
+| `public/client/{client,ondemandworker}.js`, `util/WorldConfig.ts`, `README.md` | the web client, the setup screen's text, prose: nothing to port |
+
+### Ledger
+
+- **Two of upstream's oddities at 289 are gone there and here:** a loc's
+  `multivar` comes back from the unpacker as `multivar`, and one without a
+  `multiloc` packs nothing.
+- **As upstream has it, odd or not:** a name that is a varbit and a varp is
+  packed as both, and the varbit counts. A `multiloc` or `multinpc` without a
+  `multivar` is packed with neither, so nothing is ever shown for it. "You
+  beat p2p!" is still written into a player's log at a total level of 1881,
+  though Slayer makes 1980 the most there is.
+- **No new deviation.**
+
+### Verification
+
+- **Pack**: all 56 files byte for byte those of Engine-TS's own packer, and the
+  2,168 map parts of its store; all sixteen unpack families.
+- **Script commands**: the vectors of `pkg/script/testdata/ts291gen`, made anew
+  by the pin's own handlers, `NPC_TELEJUMP` among them; none different.
+- **Whole servers side by side** (`tools/serverdiff`): 37 of 38 scenarios
+  identical (52 connections, 53,802 packets, 5,582 ticks), the other being
+  `linger-overlap` (`C01-D2`); three of four in a world without scripts, the
+  other being `newpair` (`RSBUF-D1`). New: `slayer`, and with configs of our
+  own `probe-multinpc`, `probe-telejump` and a varp in `probe-multiloc`, all
+  identical.
+- **Script compiler** (`tools/compilerdiff`): the 9,944 vectors, the reference
+  rerun over every source on the new content; none different.
+- **Still upstream's gap as well as ours**: of the content's own configs with
+  `multiloc` or `multinpc` only one, a loc (`loc_5182`), stands in the world,
+  and no script writes the varp it goes by. Both features have been seen
+  working only with the probes and the unit tests.
+
 ## Recent audit history (full log in `docs/PORTING-CLOSED.md`)
 
 - Arc 21 — Phase 2 closure (NAI-162 13th-flag CLOSED).

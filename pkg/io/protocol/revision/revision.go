@@ -27,5 +27,5 @@ package revision
 // wire carries it as the 0xff escape marker + u2 (World.ts:2136-2138) —
 // see pkg/io/protocol/login/req.
 //
-// rev-289: TS WorldConfig.ts:92 (d27dc320) sets engine.revision to 289.
-const Expected = 289
+// rev-291: TS WorldConfig.ts:93 (4da090de) sets engine.revision to 291.
+const Expected = 291

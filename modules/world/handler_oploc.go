@@ -21,8 +21,9 @@ import (
 //  6. !locType.op || op[op-1] === null || op[op-1] === 'hidden' →
 //     UnsetMapFlag. TS:38-43 ("" is the Go encoding of TS null). Since 289
 //     the ops looked at are those of the loc the player sees, which for a
-//     multiloc depends on a varbit (TS OpLocHandler.ts:37-44 @d27dc320).
-//     The interaction itself is with the loc that is in the world.
+//     multiloc depends on a varbit or, since 291, a varp of theirs (TS
+//     OpLocHandler.ts:37-49 @4da090de). The interaction itself is with the
+//     loc that is in the world.
 //
 // On success: clearPendingAction → SetInteraction(Engine, loc, op, -1) →
 // opcalled=true → targetSubject snapshot. TS:45-49.
@@ -87,22 +88,17 @@ func handleOpLoc(p *Player, payload []byte, op int) (bool, error) {
 		return false, nil
 	}
 
-	// TS OpLocHandler.ts:37-44 @d27dc320: a multiloc shows the player the loc
-	// their varbit selects; without one for that value, itself.
-	if locType.MultiVarBit != -1 {
-		state := int(p.GetVarBit(locType.MultiVarBit))
-		if state >= 0 && state < len(locType.MultiLoc) && locType.MultiLoc[state] != -1 {
-			id := locType.MultiLoc[state]
-			if id >= len(s.locTypes.Configs) || s.locTypes.Configs[id] == nil {
-				emitOpLocGate(s, p, "loctype_nil", op, x, z, locId)
-				sendUnsetMapFlag(p)
-				return false, nil
-			}
-			locType = s.locTypes.Configs[id]
+	// TS OpLocHandler.ts:37-49 @4da090de.
+	if id := p.shownInstead(locType.MultiVarBit, locType.MultiVarp, locType.MultiLoc); id != -1 {
+		if id >= len(s.locTypes.Configs) || s.locTypes.Configs[id] == nil {
+			emitOpLocGate(s, p, "loctype_nil", op, x, z, locId)
+			sendUnsetMapFlag(p)
+			return false, nil
 		}
+		locType = s.locTypes.Configs[id]
 	}
 
-	// Gate 6: op slot check. TS OpLocHandler.ts:46-50 @d27dc320:
+	// Gate 6: op slot check. TS OpLocHandler.ts:51-55 @4da090de:
 	// `!locType.op || locType.op[message.op - 1] === null ||
 	//  locType.op[message.op - 1] === 'hidden'` — the explicit 'hidden'
 	// rejection is BACK (244 accepted it as truthy).
@@ -138,6 +134,23 @@ func handleOpLoc(p *Player, payload []byte, op int) (bool, error) {
 		)
 	}
 	return true, nil
+}
+
+// shownInstead returns the type that the player is shown in place of a loc or
+// an npc whose look goes by a varbit or a varp of theirs, -1 if it is the
+// thing's own: because there are no others, or none for the value.
+func (p *Player) shownInstead(varbit, varp int, types []int) int {
+	state := -1
+	switch {
+	case varbit != -1:
+		state = int(p.GetVarBit(varbit))
+	case varp != -1:
+		state = int(p.Varp(varp))
+	}
+	if state < 0 || state >= len(types) {
+		return -1
+	}
+	return types[state]
 }
 
 func handleOpLoc1(p *Player, payload []byte) (bool, error) { return handleOpLoc(p, payload, 1) }

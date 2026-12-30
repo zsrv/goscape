@@ -1117,6 +1117,10 @@ type ActiveNpc interface {
 	// See (n *Npc).Teleport doc comment in modules/world/npc_script.go
 	Teleport(x, z, level int)
 
+	// TeleJump is Teleport and an instant move with it, on the same level
+	// too. TS PathingEntity.teleJump, called by NPC_TELEJUMP.
+	TeleJump(x, z, level int)
+
 	// QueueWaypoint clears any existing path and sets a single destination
 	// (level-implicit by current NPC level). Mirrors TS Npc.queueWaypoint
 	// at Engine-TS/.../Npc.ts. Used by NPC_WALK (opcode 2543).

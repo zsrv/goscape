@@ -35,7 +35,8 @@ import (
 //	2 — Engine-TS fba2f4a3: the member order and sheets of the media archive,
 //	    optimised scripts, new model flags in the version list.
 //	3 — rev-289 (Engine-TS d27dc320): multivar/multiloc on locs, team on objs.
-const FormatVersion = 3
+//	4 — rev-291 (Engine-TS 4da090de): multivar/multinpc on npcs, varps for both.
+const FormatVersion = 4
 
 // formatStampName is the stamp file, placed under a .stamps/ directory to
 // mirror TS's data/pack/.stamps/*.txt layout (FsCache.ts:165 @1d25566c) so the

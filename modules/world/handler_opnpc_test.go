@@ -43,6 +43,43 @@ func p2Payload(slot int) []byte {
 	return []byte{byte(slot >> 8), byte(slot)}
 }
 
+// TestHandleOpNpcMultiNpc: the ops looked at are those of the npc the player is
+// shown (TS OpNpcHandler.ts:39-57 @4da090de). The interaction stays with the
+// npc that is in the world.
+func TestHandleOpNpcMultiNpc(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state int32
+		own   []string
+		want  bool
+	}{
+		{"the npc shown has the op", 0, nil, true},
+		{"the npc shown does not, although the npc itself does", 1, []string{"Talk"}, false},
+		{"none for the value: the npc's own", 2, []string{"Talk"}, true},
+		{"none for the value and no op", 2, nil, false},
+		{"past the last value: the npc's own", 4, []string{"Talk"}, true},
+		{"a type that is not there", 3, []string{"Talk"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, p, npc := makeOpNpcFixture(t)
+			s.varpTypes = &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{{}}}
+			p.varps = []int32{tc.state}
+			npc.typ.Op, npc.typ.MultiVarBit, npc.typ.MultiVarp, npc.typ.MultiNpc = tc.own, -1, 0, []int{1, 2, -1, 3}
+			s.npcTypes = &objtype.NPCTypeConfigs{Configs: []*objtype.NpcType{npc.typ,
+				{ID: 1, MultiVarBit: -1, MultiVarp: -1, Op: []string{"Attack", "", "", "", ""}},
+				{ID: 2, MultiVarBit: -1, MultiVarp: -1, Op: []string{"", "Talk", "", "", ""}},
+			}}
+			handled, err := handleOpNpc1(p, p2Payload(1))
+			if err != nil || handled != tc.want {
+				t.Fatalf("handled %v, %v, want %v", handled, err, tc.want)
+			}
+			if tc.want != (p.target == entity(npc)) {
+				t.Errorf("target %v", p.target)
+			}
+		})
+	}
+}
+
 // TestHandleOpNpc1SetsInteraction verifies a valid request sets interaction state.
 func TestHandleOpNpc1SetsInteraction(t *testing.T) {
 	_, p, npc := makeOpNpcFixture(t)

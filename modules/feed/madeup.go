@@ -79,7 +79,12 @@ func (m *madeUp) event(n, last int64) events.Event {
 
 // up is which of ups the event with that number is. The step goes through all
 // of them before one comes again, and one player's do not follow each other.
-func (m *madeUp) up(n int64) int { return int(n * 7919 % int64(len(m.ups))) }
+// Each round begins one further on than the last, or it would be the same ones
+// that a leaver's events stand in for: there are 2280, which 60 divides.
+func (m *madeUp) up(n int64) int {
+	size := int64(len(m.ups))
+	return int((n*7919 + n/size) % size)
+}
 
 func leaverID(n int64) string { return fmt.Sprintf("00000000-0000-4000-9000-%012d", n) }
 

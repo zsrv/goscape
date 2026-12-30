@@ -13,7 +13,7 @@ const (
 	CategoryRestrictedEvent = 2 // limit 2/tick
 )
 
-// 289 wire opcodes. TS ClientGameProt.ts (289 pin d27dc320) — the TS ctor is
+// 291 wire opcodes. TS ClientGameProt.ts (291 pin 4da090de) — the TS ctor is
 // (id, length) only; categories come from the model files (ClientGameMessage
 // subclasses under network/game/client/model/). EVENT_TRACKING was DELETED at
 // 274 (no replacement; the four discrete event packets survive, renumbered) —

@@ -494,6 +494,7 @@ var handlers = map[Opcode]func(*ScriptState) error{
 	OpNpcGetMode:           handleNpcGetMode,
 	OpNpcSetMode:           handleNpcSetMode,
 	OpNpcTele:              handleNpcTele,
+	OpNpcTeleJump:          handleNpcTeleJump,
 	OpNpcWalk:              handleNpcWalk,
 	OpNpcWalkTrigger:       handleNpcWalkTrigger,
 

@@ -16,23 +16,23 @@ import (
 )
 
 // TestScriptError_ReferenceReport plays the scripts ScriptRunner.execute of
-// Engine-TS fba2f4a3 was RUN on (pkg/script/testdata/ts289gen/runner.mts)
+// Engine-TS fba2f4a3 was RUN on (pkg/script/testdata/ts291gen/runner.mts)
 // through the server: what reaches the player's socket is one MESSAGE_GAME per
 // line the reference's wrappedMessageGame makes of the report — the same
 // breaks, in font p12 — or "Something went wrong." on a node without debug or
 // in production, and what is logged is what the reference prints.
 //
-// Needs the reference cache for the font (GOSCAPE_REF289_DIR).
+// Needs the reference cache for the font (GOSCAPE_REF291_DIR).
 func TestScriptError_ReferenceReport(t *testing.T) {
-	cache := ref289Cache()
+	cache := ref291Cache()
 	if cache == "" {
-		t.Skip("GOSCAPE_REF289_DIR not set")
+		t.Skip("GOSCAPE_REF291_DIR not set")
 	}
 	fonts, err := fonttype.Load(cache)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../../pkg/script/testdata/ts289_runner_errors.txt")
+	data, err := os.ReadFile("../../pkg/script/testdata/ts291_runner_errors.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

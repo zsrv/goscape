@@ -286,6 +286,37 @@ func TestHandleOpLocRejectsHiddenOpSlot(t *testing.T) {
 	}
 }
 
+// TestShownInstead: what a player is shown in place of a loc or an npc goes by
+// their varbit; by their varp if there is no varbit (TS OpLocHandler.ts:37-49,
+// OpNpcHandler.ts:39-51 @4da090de).
+func TestShownInstead(t *testing.T) {
+	s, p, _, _ := makeOpLocFixture(t)
+	s.varpTypes = &objtype.VarpTypeConfigs{Configs: []*objtype.VarPlayerType{{}, {}}}
+	s.varbitTypes = &objtype.VarBitTypeConfigs{Configs: []*objtype.VarBitType{{Basevar: 0, Startbit: 4, Endbit: 7}}}
+	types := []int{40, -1, 42}
+	for _, tc := range []struct {
+		name         string
+		varp0, varp1 int32
+		varbit, varp int
+		types        []int
+		want         int
+	}{
+		{"by the varbit", 2 << 4, 0, 0, -1, types, 42},
+		{"by the varp", 0, 2, -1, 1, types, 42},
+		{"the varbit comes first", 0, 2, 0, 1, types, 40},
+		{"none for the value", 0, 1, -1, 1, types, -1},
+		{"a value past the last", 0, 3, -1, 1, types, -1},
+		{"a value below the first", 0, -1, -1, 1, types, -1},
+		{"no variable", 0, 0, -1, -1, types, -1},
+		{"no others", 0, 0, 0, -1, nil, -1},
+	} {
+		p.varps = []int32{tc.varp0, tc.varp1}
+		if got := p.shownInstead(tc.varbit, tc.varp, tc.types); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestHandleOpLocMultiLoc: for a loc with a multivarbit the ops looked at are
 // those of the loc the player's varbit selects (TS OpLocHandler.ts:37-44
 // @d27dc320) — what the client drew. The interaction stays with the loc that
@@ -307,8 +338,8 @@ func TestHandleOpLocMultiLoc(t *testing.T) {
 			s.varbitTypes = &objtype.VarBitTypeConfigs{Configs: []*objtype.VarBitType{{Basevar: 0, Startbit: 4, Endbit: 7}}}
 			p.varps = []int32{tc.state << 4}
 			s.locTypes.Configs = append(s.locTypes.Configs,
-				&objtype.LocType{ID: 43, MultiVarBit: -1, Op: []string{"Open", "", "", "", ""}},
-				&objtype.LocType{ID: 44, MultiVarBit: -1})
+				&objtype.LocType{ID: 43, MultiVarBit: -1, MultiVarp: -1, Op: []string{"Open", "", "", "", ""}},
+				&objtype.LocType{ID: 44, MultiVarBit: -1, MultiVarp: -1})
 			s.locTypes.Configs[42].Op = nil
 			s.locTypes.Configs[42].MultiVarBit = 0
 			s.locTypes.Configs[42].MultiLoc = []int{43, 44, -1}

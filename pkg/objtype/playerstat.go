@@ -24,8 +24,8 @@ const (
 	PlayerStatHerblore    = 15
 	PlayerStatAgility     = 16
 	PlayerStatThieving    = 17
-	PlayerStat18          = 18 // unused in RS2-225 era; kept for index parity with TS
-	PlayerStat19          = 19 // unused in RS2-225 era; kept for index parity with TS
+	PlayerStatSlayer      = 18 // new in 291
+	PlayerStat19          = 19 // not a skill yet; kept for index parity with TS
 	PlayerStatRunecraft   = 20
 
 	PlayerStatCount = 21
@@ -53,19 +53,19 @@ var PlayerStatMap = map[string]int{
 	"HERBLORE":    PlayerStatHerblore,
 	"AGILITY":     PlayerStatAgility,
 	"THIEVING":    PlayerStatThieving,
-	"STAT18":      PlayerStat18,
+	"SLAYER":      PlayerStatSlayer,
 	"STAT19":      PlayerStat19,
 	"RUNECRAFT":   PlayerStatRunecraft,
 }
 
-// PlayerStatEnabled mirrors TS PlayerStat.ts:53. False entries (STAT18,
-// STAT19) mark unused 2004-era reserved slots. The array is exported as
+// PlayerStatEnabled mirrors TS PlayerStat.ts:51 @4da090de. The one that is
+// false, STAT19, is a slot without a skill. The array is exported as
 // a sentinel mainly for its length (PlayerStatEnabled.length = 21 in
 // TS) — values are advisory only; ::minme iterates all 21 indices
 // without filtering on this array (TS ClientCheatHandler.ts:432-440).
 var PlayerStatEnabled = [PlayerStatCount]bool{
 	true, true, true, true, true, true, true, true, true, true,
-	true, true, true, true, true, true, true, true, false, false, true,
+	true, true, true, true, true, true, true, true, true, false, true,
 }
 
 // PlayerStatFree mirrors TS PlayerStat.ts:55 — true for free-to-play
@@ -88,7 +88,7 @@ var PlayerStatNames = [PlayerStatCount]string{
 	"attack", "defence", "strength", "hitpoints", "ranged",
 	"prayer", "magic", "cooking", "woodcutting", "fletching",
 	"fishing", "firemaking", "crafting", "smithing", "mining",
-	"herblore", "agility", "thieving", "stat18", "stat19", "runecraft",
+	"herblore", "agility", "thieving", "slayer", "stat19", "runecraft",
 }
 
 // levelExperience holds the XP threshold to reach level (i+2) at index i.

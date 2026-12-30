@@ -6,11 +6,11 @@ import (
 )
 
 var (
-	//go:embed testdata/ts289_locconfigops_vectors.txt
+	//go:embed testdata/ts291_locconfigops_vectors.txt
 	locConfigOpsVectors string
-	//go:embed testdata/ts289_npcconfigops_vectors.txt
+	//go:embed testdata/ts291_npcconfigops_vectors.txt
 	npcConfigOpsVectors string
-	//go:embed testdata/ts289_objconfigops_vectors.txt
+	//go:embed testdata/ts291_objconfigops_vectors.txt
 	objConfigOpsVectors string
 )
 

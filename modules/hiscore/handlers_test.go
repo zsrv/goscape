@@ -61,8 +61,8 @@ func TestSkillsEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(body.Skills) != 19 {
-		t.Fatalf("got %d skills, want 19", len(body.Skills))
+	if len(body.Skills) != 20 {
+		t.Fatalf("got %d skills, want 20", len(body.Skills))
 	}
 	if body.Skills[0].Name != "attack" || body.Skills[0].Type != 1 {
 		t.Errorf("first skill = %+v, want {Type:1 Name:attack}", body.Skills[0])
@@ -166,8 +166,8 @@ func TestPlayerEndpoint(t *testing.T) {
 	if *body.Overall.XP != 13_034_431 {
 		t.Errorf("overall xp = %d, want 13034431 (whole XP, x10 divided out)", *body.Overall.XP)
 	}
-	if len(body.Skills) != 19 {
-		t.Fatalf("got %d skill entries, want all 19 enabled stats", len(body.Skills))
+	if len(body.Skills) != 20 {
+		t.Fatalf("got %d skill entries, want all 20 enabled stats", len(body.Skills))
 	}
 
 	var attack, defence *skillEntry
@@ -540,7 +540,7 @@ func TestLeaderboardEndpoint_CursorWalkExactMultiple(t *testing.T) {
 // was never one or is that of a stat the game has turned off.
 func TestLeaderboardEndpoint_UnknownSkill(t *testing.T) {
 	a, _ := newTestAPI(t)
-	for _, skill := range []string{"nonsense", "stat18", "Attack"} {
+	for _, skill := range []string{"nonsense", "stat19", "Attack"} {
 		rec := doGET(t, a, "/v1/leaderboards/"+skill)
 		var body problem.Details
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {

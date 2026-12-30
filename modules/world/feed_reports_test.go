@@ -257,8 +257,8 @@ func TestLevelUpsAreReported(t *testing.T) {
 	}
 	req := login.got[0]
 	e := req.Events[0]
-	// 17 skills at 1, hitpoints at 10 and this one.
-	want := &loginpb.FeedLevelUp{Skill: "woodcutting", FromLevel: 1, ToLevel: 6, TotalLevel: 33}
+	// 18 skills at 1, hitpoints at 10 and this one.
+	want := &loginpb.FeedLevelUp{Skill: "woodcutting", FromLevel: 1, ToLevel: 6, TotalLevel: 34}
 	if req.NodeId != 7 || req.Profile != "beta" || e.EventId == "" || e.AccountId != 991 || time.Since(e.At.AsTime()).Abs() > time.Minute || !proto.Equal(e.GetLevelUp(), want) {
 		t.Errorf("reported %v, want %v", req, want)
 	}

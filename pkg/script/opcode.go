@@ -304,12 +304,13 @@ const (
 	OpNpcStatHeal          Opcode = 2540
 	OpNpcStatSub           Opcode = 2541
 	OpNpcTele              Opcode = 2542
-	OpNpcType              Opcode = 2543
-	OpNpcUID               Opcode = 2544
-	OpNpcWalk              Opcode = 2545
-	OpNpcWalkTrigger       Opcode = 2546
-	OpProjAnimNpc          Opcode = 2547
-	OpSpotAnimNpc          Opcode = 2548
+	OpNpcTeleJump          Opcode = 2543 // new in 291: the rest of the block moved up by one
+	OpNpcType              Opcode = 2544
+	OpNpcUID               Opcode = 2545
+	OpNpcWalk              Opcode = 2546
+	OpNpcWalkTrigger       Opcode = 2547
+	OpProjAnimNpc          Opcode = 2548
+	OpSpotAnimNpc          Opcode = 2549
 )
 
 // Loc ops (3000–3499)
@@ -1019,6 +1020,8 @@ func (o Opcode) String() string {
 		return "NPC_STATSUB"
 	case OpNpcTele:
 		return "NPC_TELE"
+	case OpNpcTeleJump:
+		return "NPC_TELEJUMP"
 	case OpNpcType:
 		return "NPC_TYPE"
 	case OpNpcUID:

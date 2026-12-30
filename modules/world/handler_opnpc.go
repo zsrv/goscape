@@ -42,7 +42,10 @@ func resolveListenerInv(s *Server, listener InventoryListener) *inventory.Invent
 //  3. !npc || npc.delayed → UnsetMapFlag. TS:22-31.
 //  4. !hasNpc(player.slot, npc.nid) → UnsetMapFlag. TS:33-37.
 //  5. !npcType.op || op[op-1] === null || op[op-1] === 'hidden' →
-//     UnsetMapFlag. TS:39-44 ("" is the Go encoding of TS null).
+//     UnsetMapFlag. TS:39-44 ("" is the Go encoding of TS null). Since 291
+//     the ops looked at are those of the npc the player sees, which can
+//     depend on a varbit or a varp of theirs (TS OpNpcHandler.ts:39-51
+//     @4da090de). The interaction itself is with the npc that is there.
 //
 // On success: clearPendingAction → setInteraction(ENGINE, npc, op, -1)
 // → opcalled=true. TS:46-50.
@@ -84,11 +87,23 @@ func handleOpNpc(p *Player, payload []byte, op int) (bool, error) {
 		return false, nil
 	}
 
-	// Gate 5: op check. TS OpNpcHandler.ts:39-44 @2e3bcf43:
+	npcType := npc.typ
+	if npcType != nil {
+		// A type that is not there has no ops: as good as none (TS
+		// NpcType.get would throw).
+		if id := p.shownInstead(npcType.MultiVarBit, npcType.MultiVarp, npcType.MultiNpc); id != -1 {
+			npcType = nil
+			if s.npcTypes != nil && id < len(s.npcTypes.Configs) {
+				npcType = s.npcTypes.Configs[id]
+			}
+		}
+	}
+
+	// Gate 5: op check. TS OpNpcHandler.ts:53-57 @4da090de:
 	// `!npcType.op || npcType.op[message.op - 1] === null ||
 	//  npcType.op[message.op - 1] === 'hidden'` — the explicit 'hidden'
 	// rejection is BACK (244 accepted it as truthy).
-	if npc.typ == nil || len(npc.typ.Op) < op || npc.typ.Op[op-1] == "" || npc.typ.Op[op-1] == "hidden" {
+	if npcType == nil || len(npcType.Op) < op || npcType.Op[op-1] == "" || npcType.Op[op-1] == "hidden" {
 		sendUnsetMapFlag(p)
 		return false, nil
 	}

@@ -75,16 +75,26 @@ import (
 //	idkCRC       -359342366 →  -359342366 UNCHANGED
 //	varpCRC       703279713 →   266133304
 //	varbitCRC    -234977015 → -1746090972
+//
+// 289 → 291 changes (updated at 4da090de; flo and idk are unchanged):
+//
+//	seqCRC      -2029399626 →   917635080
+//	locCRC       -795412965 → -2138603040
+//	spotanimCRC  1145838588 → -1877311792
+//	npcCRC        424938091 →   840076973
+//	objCRC       1565507783 → -1058901751
+//	varpCRC       266133304 →   922686970
+//	varbitCRC   -1746090972 →  1971565050
 const (
-	clientConfigCRCSeq      int32 = -2029399626
-	clientConfigCRCLoc      int32 = -795412965
+	clientConfigCRCSeq      int32 = 917635080
+	clientConfigCRCLoc      int32 = -2138603040
 	clientConfigCRCFlo      int32 = 960212554
-	clientConfigCRCSpotAnim int32 = 1145838588
-	clientConfigCRCNpc      int32 = 424938091
-	clientConfigCRCObj      int32 = 1565507783
+	clientConfigCRCSpotAnim int32 = -1877311792
+	clientConfigCRCNpc      int32 = 840076973
+	clientConfigCRCObj      int32 = -1058901751
 	clientConfigCRCIdk      int32 = -359342366
-	clientConfigCRCVarp     int32 = 266133304
-	clientConfigCRCVarbit   int32 = -1746090972
+	clientConfigCRCVarp     int32 = 922686970
+	clientConfigCRCVarbit   int32 = 1971565050
 )
 
 // PackConfigsForRegistry runs the per-config packing pipeline,
@@ -470,10 +480,13 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	if _, err := reg.EnsureTexture(); err != nil {
 		return err
 	}
-	if _, err := reg.EnsureVarbit(); err != nil { // multivar, new at rev-289
+	if _, err := reg.EnsureVarbit(); err != nil { // multivar
 		return err
 	}
-	if err := packAndSaveLoc(srcDir, serverOut, reg.Loc, reg.Model, reg.Category, reg.Seq, reg.Texture, reg.Varbit, lk, paramTypes, constants, clientJag, modelFlags); err != nil {
+	if _, err := reg.EnsureVarp(); err != nil { // multivar
+		return err
+	}
+	if err := packAndSaveLoc(srcDir, serverOut, reg.Loc, reg.Model, reg.Category, reg.Seq, reg.Texture, reg.Varbit, reg.Varp, lk, paramTypes, constants, clientJag, modelFlags); err != nil {
 		return err
 	}
 
@@ -520,7 +533,13 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	if _, err := reg.EnsureHunt(); err != nil {
 		return err
 	}
-	if err := packAndSaveNpc(srcDir, serverOut, reg.Npc, reg.Model, reg.Category, reg.Seq, reg.Hunt, lk, paramTypes, constants, clientJag, modelFlags); err != nil {
+	if _, err := reg.EnsureVarbit(); err != nil { // multivar
+		return err
+	}
+	if _, err := reg.EnsureVarp(); err != nil { // multivar
+		return err
+	}
+	if err := packAndSaveNpc(srcDir, serverOut, reg.Npc, reg.Model, reg.Category, reg.Seq, reg.Hunt, reg.Varbit, reg.Varp, lk, paramTypes, constants, clientJag, modelFlags); err != nil {
 		return err
 	}
 
@@ -884,13 +903,13 @@ func packAndSaveStruct(srcDir, serverOut string, pf *PackFile, paramTypes *objty
 // TS PackShared.ts:477 (rebuildClient=true ungates shouldBuild).
 //
 // TS source: tools/pack/config/LocConfig.ts:172-432.
-func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, seqPack, texturePack, varbitPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
+func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, seqPack, texturePack, varbitPack, varpPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseLocConfigFor(categoryPack, seqPack, texturePack, lk, paramTypes)
 	cfgs, err := readAndValidate(srcDir, ".loc", nil, parse, c, locPack, true)
 	if err != nil {
 		return err
 	}
-	server, client, err := packLocConfigs(cfgs, locPack, modelPack, varbitPack, modelFlags)
+	server, client, err := packLocConfigs(cfgs, locPack, modelPack, varbitPack, varpPack, modelFlags)
 	if err != nil {
 		return err
 	}
@@ -904,13 +923,13 @@ func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, 
 // PackConfigs invocation regardless of source freshness.
 //
 // TS source: tools/pack/config/NpcConfig.ts:265-509.
-func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, seqPack, huntPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
+func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, seqPack, huntPack, varbitPack, varpPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack, lk, paramTypes)
 	cfgs, err := readAndValidate(srcDir, ".npc", nil, parse, c, npcPack, true)
 	if err != nil {
 		return err
 	}
-	server, client, err := packNpcConfigs(cfgs, npcPack, modelFlags)
+	server, client, err := packNpcConfigs(cfgs, npcPack, varbitPack, varpPack, modelFlags)
 	if err != nil {
 		return err
 	}

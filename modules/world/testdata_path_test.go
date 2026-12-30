@@ -9,8 +9,8 @@ import (
 	packmaps "github.com/zsrv/goscape/pkg/pack/maps"
 )
 
-// ref289Cache is the rev-274 reference cache (Engine-TS + the pinned Content,
-// bun-packed via the Server289-ref worktrees, byte-parity-verified at plan
+// ref291Cache is the rev-274 reference cache (Engine-TS + the pinned Content,
+// bun-packed via the Server291-ref worktrees, byte-parity-verified at plan
 // Task T20). ALL modules/world tests that read a packed cache resolve it here.
 //
 // Re-pinned from the rev-254 reference at plan Task T21: the rev-274
@@ -31,42 +31,42 @@ import (
 // removes the cross-revision hazard; the pinned worktree is the same
 // byte-parity baseline the pack gates use.
 //
-// Resolved from GOSCAPE_REF289_DIR (pointing at .../engine, pack derived as
+// Resolved from GOSCAPE_REF291_DIR (pointing at .../engine, pack derived as
 // data/pack); returns "" when the env var is unset.
-func ref289Cache() string {
-	if ref := os.Getenv("GOSCAPE_REF289_DIR"); ref != "" {
+func ref291Cache() string {
+	if ref := os.Getenv("GOSCAPE_REF291_DIR"); ref != "" {
 		return filepath.Join(ref, "data", "pack")
 	}
 	return ""
 }
 
-// ref289Content is the rev-274 Content worktree (the source maps/ tree the
+// ref291Content is the rev-274 Content worktree (the source maps/ tree the
 // reference toolchain packs). The 274 reference engine keeps its server-side
 // maps in one file, data/pack/server/maps (src/io/BlobStore.ts), which goscape
 // neither writes nor reads, so there is no loose maps directory. Map-dependent collision/pathing tests
 // therefore source LOOSE maps from this Content tree via goscape's own
 // pkg/pack/maps packer (see packTestServerMapsLoose). The non-map cache data
-// (loc.dat, script.dat, …) still resolves from ref289Cache, which has it.
+// (loc.dat, script.dat, …) still resolves from ref291Cache, which has it.
 //
-// Resolved from GOSCAPE_REF289_DIR (content derived as a sibling of
+// Resolved from GOSCAPE_REF291_DIR (content derived as a sibling of
 // .../engine); returns "" when the env var is unset.
-func ref289Content() string {
-	if ref := os.Getenv("GOSCAPE_REF289_DIR"); ref != "" {
+func ref291Content() string {
+	if ref := os.Getenv("GOSCAPE_REF291_DIR"); ref != "" {
 		return filepath.Join(ref, "..", "content")
 	}
 	return ""
 }
 
-// ref289CacheDir returns the reference cache-pack dir, skipping the test when
-// GOSCAPE_REF289_DIR is unset or the reference checkout is not present.
-func ref289CacheDir(t *testing.T) string {
+// ref291CacheDir returns the reference cache-pack dir, skipping the test when
+// GOSCAPE_REF291_DIR is unset or the reference checkout is not present.
+func ref291CacheDir(t *testing.T) string {
 	t.Helper()
-	cache := ref289Cache()
+	cache := ref291Cache()
 	if cache == "" {
-		t.Skip("Server289-ref cache unavailable: GOSCAPE_REF289_DIR not set")
+		t.Skip("Server291-ref cache unavailable: GOSCAPE_REF291_DIR not set")
 	}
 	if _, err := os.Stat(cache); err != nil {
-		t.Skipf("Server289-ref cache unavailable: %v", err)
+		t.Skipf("Server291-ref cache unavailable: %v", err)
 	}
 	return cache
 }
@@ -102,12 +102,12 @@ func TestMain(m *testing.M) {
 // Skips the test when the Content worktree is absent.
 func packTestServerMapsLoose(t *testing.T) string {
 	t.Helper()
-	content := ref289Content()
+	content := ref291Content()
 	if content == "" {
-		t.Skip("Server289-ref content unavailable: GOSCAPE_REF289_DIR not set")
+		t.Skip("Server291-ref content unavailable: GOSCAPE_REF291_DIR not set")
 	}
 	if _, err := os.Stat(filepath.Join(content, "maps")); err != nil {
-		t.Skipf("Server289-ref content maps unavailable: %v", err)
+		t.Skipf("Server291-ref content maps unavailable: %v", err)
 	}
 	looseMapsOnce.Do(func() {
 		out, err := os.MkdirTemp("", "goscape-loosemaps-")

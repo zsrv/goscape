@@ -119,15 +119,15 @@ func BuildVerify(data []uint8, length int, expected int32) error {
 // before. The superseded pre-save values are recorded in the history comment
 // on TestBuildVerifyMagicNumbers_AppearExactlyOnce.
 //
-// The values are those of Engine-TS d27dc320 (rev-289), whose content is
-// a922d422.
+// The values are those of Engine-TS 4da090de (rev-291), whose content is
+// 53addb86.
 const (
-	TitleCRCMagic     int32 = -564448443  // archive (0, 1) — TS sprite/Images.ts packTitle
-	InterfaceCRCMagic int32 = 123011849   // archive (0, 3) — TS interface/Interfaces.ts
-	MediaCRCMagic     int32 = -1710005394 // archive (0, 4) — TS sprite/Images.ts packMedia
-	TextureCRCMagic   int32 = 915347346   // archive (0, 6) — TS sprite/Images.ts packTextures
-	WordencCRCMagic   int32 = 455063218   // archive (0, 7) — TS media/Client.ts packWordenc
-	SoundCRCMagic     int32 = -1491954823 // archive (0, 8) — TS media/Client.ts packSounds
+	TitleCRCMagic     int32 = -564448443 // archive (0, 1) — TS sprite/Images.ts packTitle
+	InterfaceCRCMagic int32 = 1498235731 // archive (0, 3) — TS interface/Interfaces.ts
+	MediaCRCMagic     int32 = 151503439  // archive (0, 4) — TS sprite/Images.ts packMedia
+	TextureCRCMagic   int32 = 915347346  // archive (0, 6) — TS sprite/Images.ts packTextures
+	WordencCRCMagic   int32 = 455063218  // archive (0, 7) — TS media/Client.ts packWordenc
+	SoundCRCMagic     int32 = 349434299  // archive (0, 8) — TS media/Client.ts packSounds
 )
 
 // VerifyChecksum is the TS checksum gate:

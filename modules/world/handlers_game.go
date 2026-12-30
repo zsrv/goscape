@@ -1029,9 +1029,9 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 		case "minme":
 			// TS L432-440 — set every stat to 1 except HITPOINTS=10.
 			// TS iterates indices [0, PlayerStatEnabled.length); it does
-			// NOT filter on PlayerStatEnabled value. STAT18/STAT19 are
-			// reserved/unused so the call has no in-game effect, but
-			// TS-fidelity requires the SetStat invocation.
+			// NOT filter on PlayerStatEnabled value. STAT19 is not a
+			// skill, so the call has no in-game effect, but TS-fidelity
+			// requires the SetStat invocation.
 			for i := range objtype.PlayerStatCount {
 				level := 1
 				if i == objtype.PlayerStatHitpoints {

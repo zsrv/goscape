@@ -144,6 +144,8 @@ func nameToStat(name string) int {
 		return 16
 	case "thieving":
 		return 17
+	case "slayer": // since 291
+		return 18
 	case "runecraft":
 		return 20
 	}

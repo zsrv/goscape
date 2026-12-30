@@ -102,7 +102,7 @@ func TestExperience_BadParameters(t *testing.T) {
 	w := newWorld(t, testDB(t), nil)
 	for query, says := range map[string]string{
 		"?interval=hour": "Hour or Day", "?interval=Week": "Hour or Day",
-		"?skill=overall": "skill must be one of attack,", "?skill=stat18": "skill must be", "?skill=Mining": "skill must be",
+		"?skill=overall": "skill must be one of attack,", "?skill=stat19": "skill must be", "?skill=Mining": "skill must be",
 		"?from=yesterday": "from must be a time", "?to=2026-12-28": "to must be a time", "?from=2026-12-27T11:00:00+02:00": "%2B",
 		"?limit=0": "from 1 to 1000", "?limit=1001": "from 1 to 1000", "?limit=x": "from 1 to 1000",
 		"?cursor=%21": "nextCursor", "?cursor=eA": "nextCursor", "?cursor=MSB4": "nextCursor", // "x" and "1 x"

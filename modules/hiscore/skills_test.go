@@ -8,8 +8,8 @@ import (
 
 func TestSkills_MatchesEnabledStats(t *testing.T) {
 	got := Skills()
-	if len(got) != 19 {
-		t.Fatalf("Skills(): got %d entries, want 19 enabled stats", len(got))
+	if len(got) != 20 {
+		t.Fatalf("Skills(): got %d entries, want 20 enabled stats", len(got))
 	}
 	for _, s := range got {
 		stat := s.Type - 1
@@ -43,7 +43,8 @@ func TestSkillByName(t *testing.T) {
 		{"overall", 0, true},
 		{"attack", objtype.PlayerStatAttack + 1, true},
 		{"runecraft", objtype.PlayerStatRunecraft + 1, true},
-		{"stat18", 0, false}, // disabled reserved slot
+		{"slayer", objtype.PlayerStatSlayer + 1, true},
+		{"stat18", 0, false}, // slayer has the slot
 		{"stat19", 0, false}, // disabled reserved slot
 		{"Attack", 0, false}, // case-sensitive: callers normalize
 		{"nonsense", 0, false},

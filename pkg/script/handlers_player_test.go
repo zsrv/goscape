@@ -76,6 +76,7 @@ func (m *mockActiveNpc) SetHuntMode(_ int)                                     {
 func (m *mockActiveNpc) SetWalkTrigger(_ int)                                  {}
 func (m *mockActiveNpc) SetWalkTriggerArg(_ int)                               {}
 func (m *mockActiveNpc) Teleport(_, _, _ int)                                  {}
+func (m *mockActiveNpc) TeleJump(_, _, _ int)                                  {}
 func (m *mockActiveNpc) QueueWaypoint(_, _ int)                                {}
 func (m *mockActiveNpc) TargetOp() int                                         { return 0 }
 func (m *mockActiveNpc) ClearInteraction()                                     {}

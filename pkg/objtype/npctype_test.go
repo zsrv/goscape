@@ -3,6 +3,7 @@ package objtype
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	packet2 "github.com/zsrv/goscape/pkg/io/packet"
@@ -269,6 +270,23 @@ func TestNpcTypeDecodeCode102HeadIcon(t *testing.T) {
 	}
 	if typ.HeadIcon != 7 {
 		t.Errorf("HeadIcon after 0x00 0x07: got %d, want 7", typ.HeadIcon)
+	}
+}
+
+// TestNpcTypeDecodeCode106Multi pins what an npc looks like by the value of a
+// variable, new in 291 (TS NpcType.ts:218-236 @4da090de): p2(varbit),
+// p2(varp), 65535 for the one that it is not, p1(the last value), and an npc
+// for each value, 65535 for none.
+func TestNpcTypeDecodeCode106Multi(t *testing.T) {
+	typ := NewNpcType(0)
+	if typ.MultiVarBit != -1 || typ.MultiVarp != -1 || typ.MultiNpc != nil {
+		t.Errorf("default: varbit %d, varp %d, npcs %v, want -1 twice and none", typ.MultiVarBit, typ.MultiVarp, typ.MultiNpc)
+	}
+	if err := typ.Decode(106, packet2.NewPacket([]byte{0xFF, 0xFF, 0x01, 0x02, 2, 0x00, 0x07, 0xFF, 0xFF, 0x10, 0x00})); err != nil {
+		t.Fatal(err)
+	}
+	if typ.MultiVarBit != -1 || typ.MultiVarp != 0x0102 || !slices.Equal(typ.MultiNpc, []int{7, -1, 0x1000}) {
+		t.Errorf("got varbit %d, varp %#x, npcs %v, want -1, 0x102 and [7 -1 4096]", typ.MultiVarBit, typ.MultiVarp, typ.MultiNpc)
 	}
 }
 

@@ -766,7 +766,6 @@
   "events": [
    "changeStat 0",
    "log Levelled up attack from 1 to 50",
-   "log Reached total level 750",
    "buildAppearance"
   ]
  },
@@ -782,7 +781,6 @@
   "events": [
    "changeStat 0",
    "log Levelled up attack from 1 to 99",
-   "log Reached total level 750",
    "buildAppearance"
   ]
  },
@@ -798,7 +796,6 @@
   "events": [
    "changeStat 0",
    "log Levelled up attack from 1 to 99",
-   "log Reached total level 750",
    "buildAppearance"
   ]
  },
@@ -1019,7 +1016,6 @@
   "events": [
    "changeStat 3",
    "log Levelled up hitpoints from 1 to 50",
-   "log Reached total level 750",
    "buildAppearance"
   ]
  },
@@ -1035,7 +1031,6 @@
   "events": [
    "changeStat 3",
    "log Levelled up hitpoints from 1 to 99",
-   "log Reached total level 750",
    "buildAppearance"
   ]
  },
@@ -1051,7 +1046,6 @@
   "events": [
    "changeStat 3",
    "log Levelled up hitpoints from 1 to 99",
-   "log Reached total level 750",
    "buildAppearance"
   ]
  },
@@ -1258,8 +1252,7 @@
   "combat": 51,
   "events": [
    "changeStat 7",
-   "log Levelled up cooking from 1 to 50",
-   "log Reached total level 750"
+   "log Levelled up cooking from 1 to 50"
   ]
  },
  {
@@ -1273,8 +1266,7 @@
   "combat": 51,
   "events": [
    "changeStat 7",
-   "log Levelled up cooking from 1 to 99",
-   "log Reached total level 750"
+   "log Levelled up cooking from 1 to 99"
   ]
  },
  {
@@ -1288,8 +1280,7 @@
   "combat": 51,
   "events": [
    "changeStat 7",
-   "log Levelled up cooking from 1 to 99",
-   "log Reached total level 750"
+   "log Levelled up cooking from 1 to 99"
   ]
  },
  {

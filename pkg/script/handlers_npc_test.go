@@ -14,7 +14,7 @@ import (
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
-//go:embed testdata/ts289_aiqueue.txt
+//go:embed testdata/ts291_aiqueue.txt
 var aiQueueVectors string
 
 // --- S7f: validator unit tests -----------------------------------------
@@ -313,6 +313,7 @@ type mockNpc struct {
 	walkTriggerCalls    []int
 	walkTriggerArgCalls []int
 	teleportCalls       []struct{ x, z, level int }
+	teleJumpCalls       []struct{ x, z, level int }
 	queueWaypointCalls  []struct{ x, z int }
 	targetOpField       int
 
@@ -503,6 +504,10 @@ func (m *mockNpc) SetWalkTrigger(queueID int) {
 
 func (m *mockNpc) SetWalkTriggerArg(arg int) {
 	m.walkTriggerArgCalls = append(m.walkTriggerArgCalls, arg)
+}
+
+func (m *mockNpc) TeleJump(x, z, level int) {
+	m.teleJumpCalls = append(m.teleJumpCalls, struct{ x, z, level int }{x, z, level})
 }
 
 func (m *mockNpc) Teleport(x, z, level int) {
@@ -2717,6 +2722,29 @@ func TestNpcTele_DispatchRoutes(t *testing.T) {
 	}
 }
 
+// NPC_TELEJUMP is NPC_TELE with another method of the npc's.
+func TestNpcTeleJump(t *testing.T) {
+	packed := (1 << 28) | (3200 << 14) | 3201
+	npc := &mockNpc{}
+	if state := runNpcOp(t, npc, nil, OpNpcTeleJump, []int{packed}); state.Execution != Finished {
+		t.Errorf("execution: %v", state.Execution)
+	}
+	if len(npc.teleportCalls) != 0 || len(npc.teleJumpCalls) != 1 || npc.teleJumpCalls[0] != (struct{ x, z, level int }{3200, 3201, 1}) {
+		t.Errorf("teleported %v, jumped %v", npc.teleportCalls, npc.teleJumpCalls)
+	}
+
+	s := &ScriptState{ActiveNpc: npc, IntStack: make([]int, StackCapacity), StringStack: make([]string, StackCapacity)}
+	s.PushInt(-1)
+	if err := handleNpcTeleJump(s); err == nil || len(npc.teleJumpCalls) != 1 {
+		t.Errorf("no coord: %v, %v", err, npc.teleJumpCalls)
+	}
+	s.ActiveNpc = nil
+	s.PushInt(packed)
+	if err := handleNpcTeleJump(s); err == nil || !strings.Contains(err.Error(), "Attempt to access null active_npc") {
+		t.Errorf("no npc: %v", err)
+	}
+}
+
 // --- NAI-35-T3: NPC_HUNTALL handler tests ------------------------------
 
 // newNpcHuntAllState pushes (coord, distance, huntvis) — popInts(3) order
@@ -3487,7 +3515,7 @@ func TestNpcWalkTrigger_PopOrderAndTransform(t *testing.T) {
 }
 
 // TestNpcQueueRange_Reference plays the ends of the range against what the
-// pin's handlers did (testdata/ts289_aiqueue.txt): the message, and the
+// pin's handlers did (testdata/ts291_aiqueue.txt): the message, and the
 // trigger queued or the walktrigger stored. modules/world's test of the same
 // name goes on to the npc's turn. It replaces TestHandleNpcQueueRejectsZero,
 // TestHandleNpcQueueAcceptsTwenty, TestHandleNpcWalkTriggerAcceptsTwenty,

@@ -162,7 +162,10 @@ type NpcType struct {
 	Ambient     int8
 	Contrast    int8
 	HeadIcon    int
-	TurnSpeed   int // code 103, new in 254; default 32 (TS NpcType.ts:97,202-203 @43e02957)
+	TurnSpeed   int   // code 103, new in 254; default 32 (TS NpcType.ts:97,202-203 @43e02957)
+	MultiVarBit int   // code 106, new in 291; default -1 (TS NpcType.ts:97-99 @4da090de)
+	MultiVarp   int   // code 106: instead of a varbit; default -1
+	MultiNpc    []int // code 106, indexed by the value of either; -1 = no npc for that value
 
 	// server-side
 	RegenRate   int
@@ -314,6 +317,10 @@ func (t *NpcType) Decode(code uint8, dat *packet2.Packet) error {
 	case 103:
 		// TS NpcType.ts:202-203, new in 254
 		t.TurnSpeed = int(dat.G2())
+	case 106:
+		// New in 291 (TS NpcType.ts:218-236 @4da090de): the npc a player
+		// sees follows a variable of theirs.
+		t.MultiVarBit, t.MultiVarp, t.MultiNpc = decodeMulti(dat)
 	case 202:
 		t.HuntRange = dat.G1()
 	case 203:
@@ -359,22 +366,24 @@ func (t *NpcType) Decode(code uint8, dat *packet2.Packet) error {
 
 func NewNpcType(id int) *NpcType {
 	return &NpcType{
-		ID:        id,
-		Size:      1,
-		ReadyAnim: -1,
-		WalkAnim:  -1,
-		WalkAnimB: -1,
-		WalkAnimR: -1,
-		WalkAnimL: -1,
-		ResizeX:   -1,
-		ResizeY:   -1,
-		ResizeZ:   -1,
-		Minimap:   true,
-		VisLevel:  -1,
-		ResizeH:   128,
-		ResizeV:   128,
-		HeadIcon:  -1,
-		TurnSpeed: 32,
+		ID:          id,
+		Size:        1,
+		ReadyAnim:   -1,
+		WalkAnim:    -1,
+		WalkAnimB:   -1,
+		WalkAnimR:   -1,
+		WalkAnimL:   -1,
+		ResizeX:     -1,
+		ResizeY:     -1,
+		ResizeZ:     -1,
+		Minimap:     true,
+		VisLevel:    -1,
+		ResizeH:     128,
+		ResizeV:     128,
+		HeadIcon:    -1,
+		TurnSpeed:   32,
+		MultiVarBit: -1,
+		MultiVarp:   -1,
 
 		// server-side
 		RegenRate:    100,

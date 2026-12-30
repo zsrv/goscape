@@ -862,6 +862,25 @@ func TestNpcTeleport_SameZoneNoRefresh(t *testing.T) {
 	}
 }
 
+// TestNpcTeleJump: NPC_TELEJUMP is NPC_TELE and an instant move, also on the
+// same level and also when the destination is refused (TS
+// PathingEntity.ts:281-285 @4da090de).
+func TestNpcTeleJump(t *testing.T) {
+	s := newTestServer(t)
+	n := &Npc{nid: 0, typeId: 0, x: 3200, z: 3200, level: 0, startX: 3200, startZ: 3200, startLevel: 0}
+	if err := s.addNpc(n, -1, true); err != nil {
+		t.Fatalf("addNpc: %v", err)
+	}
+	n.Teleport(3202, 3200, 0)
+	if n.jump || n.moveSpeed == MoveSpeedInstant {
+		t.Errorf("Teleport on the same level: jump %v, speed %v", n.jump, n.moveSpeed)
+	}
+	n.TeleJump(3201, 3203, 0)
+	if n.x != 3201 || n.z != 3203 || !n.tele || !n.jump || n.moveSpeed != MoveSpeedInstant {
+		t.Errorf("TeleJump: at %d,%d, tele %v, jump %v, speed %v", n.x, n.z, n.tele, n.jump, n.moveSpeed)
+	}
+}
+
 func TestNpcTeleport_NilServerNoOp(t *testing.T) {
 	n := &Npc{nid: 0, typeId: 0, x: 5000, z: 5000, level: 0}
 	// n.server intentionally nil — refreshNpcZone has a nil-guard at zone_refresh.go:34.
