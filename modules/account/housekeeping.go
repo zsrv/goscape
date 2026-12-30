@@ -46,6 +46,9 @@ func (s *Store) DeleteExpired(ctx context.Context, cfg Config, now time.Time) (m
 		// a day is as long as one is still known when it turns up again.
 		{"player_consent_code", `expires_at <= ?`, []any{now.Add(-24 * time.Hour)}},
 		{"player_consent", `last_used_at <= ?`, []any{now.Add(-apiaccess.ConsentLapses)}},
+		// The names a character had are kept with it. Once it is deleted
+		// they are kept for as long as nobody else can have them.
+		{"former_name", `held_until <= ? AND account_id IN (SELECT id FROM account WHERE deleted_at IS NOT NULL)`, []any{now}},
 		{"portal_email_change", `expires_at <= ?`, []any{now}},
 		{"portal_login_approval", `expires_at <= ?`, []any{now}},
 		{"portal_login_throttle", `last_failure_at <= ? AND (locked_until IS NULL OR locked_until <= ?)`,

@@ -195,6 +195,8 @@ func short(list []events.Event) (out string) {
 		switch {
 		case e.LevelUp != nil:
 			out += fmt.Sprintf("%s=%d ", *e.Player.Name, e.LevelUp.Level)
+		case e.Type == events.TypePlayerRenamed:
+			out += *e.Player.Name + "! "
 		default:
 			out += "- "
 		}

@@ -214,6 +214,7 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("POST /settings/email", p.authed(p.handleSettingsEmail))
 	mux.HandleFunc("POST /settings/email/cancel", p.authed(p.handleSettingsEmailCancel))
 	mux.HandleFunc("POST /settings/name", p.authed(p.handleSettingsName))
+	mux.HandleFunc("POST /settings/rename", p.authed(p.handleSettingsRename))
 	mux.HandleFunc("POST /settings/feed", p.authed(p.handleSettingsFeed))
 	mux.HandleFunc("POST /settings/sessions/end", p.authed(p.handleSessionEnd))
 	mux.HandleFunc("POST /settings/sessions/end-others", p.authed(p.handleSessionEndOthers))
@@ -306,6 +307,7 @@ func (p *portal) routes() http.Handler {
 			p.tellOwner(r, target, "Two-factor login was turned off for your account.")
 			return "", p.store.DeleteAccountSessions(r.Context(), target.ID)
 		})))
+	mux.HandleFunc("POST /admin/accounts/{id}/rename", p.admin(p.adminAction("character.rename", p.adminRename)))
 	// For an owner who cannot log in to do it: the same wait, the same mails.
 	mux.HandleFunc("POST /admin/accounts/{id}/delete", p.admin(p.adminAction("account.delete_request",
 		func(r *http.Request, target *PortalAccount) (string, error) {
