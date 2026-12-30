@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/unpack/internal/model"
 )
@@ -157,6 +158,7 @@ func unpackLocModels(cfg *ConfigIdx, id int, warnf func(string, ...any)) LocMode
 			dat.G1() // skip bool (gbool)
 		case code == 77:
 			dat.G2() // skip varbit
+			dat.G2() // skip varp
 			for range int(dat.G1()) + 1 {
 				dat.G2() // skip multiloc
 			}
@@ -172,6 +174,23 @@ func unpackLocModels(cfg *ConfigIdx, id int, warnf func(string, ...any)) LocMode
 	return LocModels{Models: models}
 }
 
+// unpackMulti reads what a loc or an npc looks like by the value of a variable
+// of the player's: the varbit, the varp, the last value, and a type for each
+// value, 65535 for none. kind is `loc` or `npc`.
+func unpackMulti(dat *packet.Packet, kind string, types, varbitPack, varpPack *pack.PackFile) (def []string) {
+	if varbit, varp := int(dat.G2()), int(dat.G2()); varbit != 65535 {
+		def = append(def, "multivar="+cmp.Or(getByID(varbitPack, varbit), fmt.Sprintf("varbit_%d", varbit)))
+	} else if varp != 65535 {
+		def = append(def, "multivar="+cmp.Or(getByID(varpPack, varp), fmt.Sprintf("varp_%d", varp)))
+	}
+	for value := range int(dat.G1()) + 1 {
+		if id := int(dat.G2()); id != 65535 {
+			def = append(def, fmt.Sprintf("multi%s=%d,%s", kind, value, cmp.Or(getByID(types, id), fmt.Sprintf("%s_%d", kind, id))))
+		}
+	}
+	return def
+}
+
 // unpackLoc is the core implementation of LocConfig unpacking.
 // Returns a non-nil error when an unknown opcode is encountered.
 // Called by Env.UnpackLoc; also directly by tests.
@@ -185,7 +204,7 @@ func unpackLoc(
 	id int,
 	locPack, texturePack *pack.PackFile,
 	seqPack *pack.PackFile,
-	varbitPack *pack.PackFile,
+	varbitPack, varpPack *pack.PackFile,
 	modelPack *pack.PackFile,
 	models *model.Store,
 	warnf func(string, ...any),
@@ -417,16 +436,8 @@ func unpackLoc(
 			}
 
 		case code == 77:
-			// TS lines 348-362: the varbit, the last value, and a loc for each
-			// value, 65535 for none. The key is not the one the packer reads
-			// (`multivar`, codecs/loc.ts:188), in TS either.
-			varbitID := int(dat.G2())
-			def = append(def, "multivarbit="+cmp.Or(getByID(varbitPack, varbitID), fmt.Sprintf("varbit_%d", varbitID)))
-			for value := range int(dat.G1()) + 1 {
-				if locID := int(dat.G2()); locID != 65535 {
-					def = append(def, fmt.Sprintf("multiloc=%d,%s", value, cmp.Or(getByID(locPack, locID), fmt.Sprintf("loc_%d", locID))))
-				}
-			}
+			// TS LocConfig.ts:332-350 @4da090de.
+			def = append(def, unpackMulti(dat, "loc", locPack, varbitPack, varpPack)...)
 
 		default:
 			// TS line 293-294: printFatalError(`unknown loc code ${code}, last code ${lastCode}`)

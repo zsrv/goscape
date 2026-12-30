@@ -1,5 +1,5 @@
-# What Engine-TS's unpack tool of the family "interface" does: Engine-TS d27dc3205 on the
-# client cache it packed from Content a922d4220, starting from that content.
+# What Engine-TS's unpack tool of the family "interface" does: Engine-TS 4da090dee on the
+# client cache it packed from Content 53addb862, starting from that content.
 # Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
 #
 # ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
@@ -95,6 +95,8 @@ WROTE scripts/interfaces/inter_210.if
 WROTE scripts/interfaces/inter_211.if
 WROTE scripts/interfaces/inter_213.if
 WROTE scripts/interfaces/inter_214.if
+WROTE scripts/interfaces/inter_218.if
+WROTE scripts/interfaces/inter_221.if
 WROTE scripts/interfaces/messagescroll_handwriting.if
 WROTE scripts/interfaces/misc_both_manage.if
 WROTE scripts/interfaces/misc_shipjourney.if
@@ -118,6 +120,7 @@ WROTE scripts/levelup/interfaces/levelup_mining.if
 WROTE scripts/levelup/interfaces/levelup_prayer.if
 WROTE scripts/levelup/interfaces/levelup_ranged.if
 WROTE scripts/levelup/interfaces/levelup_runecraft.if
+WROTE scripts/levelup/interfaces/levelup_slayer.if
 WROTE scripts/levelup/interfaces/levelup_smithing.if
 WROTE scripts/levelup/interfaces/levelup_strength.if
 WROTE scripts/levelup/interfaces/levelup_thieving.if
@@ -203,6 +206,7 @@ WROTE scripts/shop/interfaces/shop_template.if
 WROTE scripts/shop/interfaces/shop_template_side.if
 WROTE scripts/skill_combat/interfaces/magic/combat_staff_2.if
 WROTE scripts/skill_combat/interfaces/magic/staff_spells.if
+WROTE scripts/skill_combat/interfaces/magic/staff_spells2.if
 WROTE scripts/skill_combat/interfaces/melee/combat_axe.if
 WROTE scripts/skill_combat/interfaces/melee/combat_blunt.if
 WROTE scripts/skill_combat/interfaces/melee/combat_claw.if

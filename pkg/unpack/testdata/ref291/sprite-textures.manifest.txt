@@ -1,5 +1,5 @@
-# What Engine-TS's unpack tool of the family "versionlist-model" does: Engine-TS d27dc3205 on the
-# client cache it packed from Content a922d4220, starting from that content.
+# What Engine-TS's unpack tool of the family "sprite-textures" does: Engine-TS 4da090dee on the
+# client cache it packed from Content 53addb862, starting from that content.
 # Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
 #
 # ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
@@ -7,8 +7,4 @@
 # those that got the bytes they had included (CACHE:...: in the cache
 # directory); a renamed file is not one of them. STDOUT-NORM: the sha256 of what
 # it printed, without the date and level the logger puts in front of a line.
-CACHE-ADDED model_index b698b2cb70bb365587033ee105ebf530cf95d53f8d2e5297a8da9bc4455e2085
-CACHE-ADDED model_index.txt 6602d6c2c9a10c7254eaba249d501138edab2af2810e965e4a4c681a1de66c77
-WROTE CACHE:model_index
-WROTE CACHE:model_index.txt
 STDOUT-NORM e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

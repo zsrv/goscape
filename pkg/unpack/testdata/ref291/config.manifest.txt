@@ -1,0 +1,28 @@
+# What Engine-TS's unpack tool of the family "config" does: Engine-TS 4da090dee on the
+# client cache it packed from Content 53addb862, starting from that content.
+# Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
+#
+# ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
+# the new bytes (CACHE-...: in the cache directory). WROTE: the files written,
+# those that got the bytes they had included (CACHE:...: in the cache
+# directory); a renamed file is not one of them. STDOUT-NORM: the sha256 of what
+# it printed, without the date and level the logger puts in front of a line.
+ADDED scripts/_unpack/291/all.flo b1b134a1d822ff114aed3b68923a4757f45dcd79c04f6758e89b95f64829a8eb
+ADDED scripts/_unpack/291/all.idk d38e603955c5f616c8415ac1c86ef6c6b3ebd50959f59924e3a038248a7a8fa1
+MODIFIED scripts/_unpack/291/all.loc 48e01fdbc72b5ee6dc1e9c5b73bca9855e145b1b0350faa55afe2a8dd1c516b4
+MODIFIED scripts/_unpack/291/all.npc f2ae4a6717dfe17e9a654e53b97eb0ba58c5f20a53aa5981466351079ed9f743
+MODIFIED scripts/_unpack/291/all.obj c27af6febe237e45218d645dc4959077a41efedc798d7aeee9e4847b778083f0
+MODIFIED scripts/_unpack/291/all.seq 68c4b9845d3ee301aaee39644b90f56c19536b0f6d5de79af2d995abf43aa29b
+MODIFIED scripts/_unpack/291/all.spotanim c328bd2e3821e21caefccd5a1797c76dde87addb64012e9a0999ffeee38ac3d6
+MODIFIED scripts/_unpack/291/all.varbit d5bee95b9216345f9de3f0c41e1e4d9b914e8c681cfdd992c7980e1c794b1856
+MODIFIED scripts/_unpack/291/all.varp 8534134f82e3821c063cbc0f567ad7d1875236a8c808d85368d9f52a84facd3c
+WROTE scripts/_unpack/291/all.flo
+WROTE scripts/_unpack/291/all.idk
+WROTE scripts/_unpack/291/all.loc
+WROTE scripts/_unpack/291/all.npc
+WROTE scripts/_unpack/291/all.obj
+WROTE scripts/_unpack/291/all.seq
+WROTE scripts/_unpack/291/all.spotanim
+WROTE scripts/_unpack/291/all.varbit
+WROTE scripts/_unpack/291/all.varp
+STDOUT-NORM 9487e1d73680965fb561d57e663ae3e2a5a335a02c1814e1574e1bfec1130c60

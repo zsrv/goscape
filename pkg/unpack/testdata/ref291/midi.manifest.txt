@@ -1,5 +1,5 @@
-# What Engine-TS's unpack tool of the family "midi" does: Engine-TS d27dc3205 on the
-# client cache it packed from Content a922d4220, starting from that content.
+# What Engine-TS's unpack tool of the family "midi" does: Engine-TS 4da090dee on the
+# client cache it packed from Content 53addb862, starting from that content.
 # Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
 #
 # ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
@@ -68,6 +68,10 @@ WROTE jingles/midi_315.mid
 WROTE jingles/midi_350.mid
 WROTE jingles/midi_360.mid
 WROTE jingles/midi_365.mid
+WROTE jingles/midi_367.mid
+WROTE jingles/midi_368.mid
+WROTE jingles/midi_371.mid
+WROTE jingles/midi_374.mid
 WROTE jingles/mission over.mid
 WROTE jingles/new chapter.mid
 WROTE jingles/perfectly tuned.mid
@@ -246,6 +250,11 @@ WROTE songs/medieval.mid
 WROTE songs/mellow.mid
 WROTE songs/melodrama.mid
 WROTE songs/meridian.mid
+WROTE songs/midi_366.mid
+WROTE songs/midi_369.mid
+WROTE songs/midi_370.mid
+WROTE songs/midi_372.mid
+WROTE songs/midi_373.mid
 WROTE songs/miles away.mid
 WROTE songs/miracle dance.mid
 WROTE songs/miscellania.mid

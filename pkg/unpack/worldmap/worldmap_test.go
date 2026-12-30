@@ -424,14 +424,14 @@ func TestUnpack_MultipleLabels(t *testing.T) {
 }
 
 // TestWorldmapParity is the env-gated parity test against the TS reference run.
-// It requires GOSCAPE_REF289_DIR. Run with:
+// It requires GOSCAPE_REF291_DIR. Run with:
 //
-//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
+//	GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/worldmap/ -run TestWorldmapParity -v -count=1 -timeout 900s
 //
 // This is a stdout-only tool (no content or cache writes). cacheDir contains
-// worldmap.jag; packDir = GOSCAPE_REF289_DIR/data/pack (read-only);
+// worldmap.jag; packDir = GOSCAPE_REF291_DIR/data/pack (read-only);
 // srcDir = content scratch for TexturePack reads (pack/texture.pack).
 func TestWorldmapParity(t *testing.T) {
 	refRoot := unpacktest.RefDir(t)
@@ -440,7 +440,7 @@ func TestWorldmapParity(t *testing.T) {
 	cacheDir := unpacktest.CacheDir(t)
 	marker := unpacktest.Marker(t)
 
-	// packDir: Server289-ref engine data/pack (read-only).
+	// packDir: Server291-ref engine data/pack (read-only).
 	packDir := filepath.Join(refRoot, "engine", "data", "pack")
 
 	var out bytes.Buffer

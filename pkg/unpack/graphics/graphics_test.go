@@ -322,15 +322,10 @@ func TestModels_RegisterCondition(t *testing.T) {
 	}
 }
 
-// TestModels_InclusiveLoopBound verifies the rev-274 inclusive loop bound
-// (`for id := 0; id <= len(models); id++`).  With 2 model_index flags and 2
-// present model files, the loop must ALSO process id == 2 (one past the last
-// flag), where the cache read is out of range and models[id] is undefined, so it
-// emits the printDebug "Missing unreferenced model model_2" line.
-//
-// Under the pre-274 bound (`id < modelCount`) the loop stopped at id=1 and this
-// extra iteration never happened — so this is a real behavioural assertion.
-func TestModels_InclusiveLoopBound(t *testing.T) {
+// TestModels_LoopBound: a model for each model_index flag and none after
+// them. From 274 to 289 the tool went one further and registered a model that
+// is not there (TS UnpackModels.ts:38 @4da090de).
+func TestModels_LoopBound(t *testing.T) {
 	cacheDir := t.TempDir()
 	srcDir := t.TempDir()
 
@@ -356,17 +351,11 @@ func TestModels_InclusiveLoopBound(t *testing.T) {
 		}
 	}
 
-	// id=2 (== len(models)) must emit the unreferenced-debug line and NOT a warning.
-	if !strings.Contains(out.String(), "Missing unreferenced model model_2") {
-		t.Errorf("expected inclusive-bound debug 'Missing unreferenced model model_2', stdout: %q", out.String())
+	if strings.Contains(out.String(), "model_2") {
+		t.Errorf("model_2 is past the last flag; stdout: %q", out.String())
 	}
-	if strings.Contains(out.String(), "Missing model model_2") {
-		t.Errorf("id==len(models) must take the printDebug branch, not printWarning; stdout: %q", out.String())
-	}
-
-	// id=3 must NOT be processed (loop stops at id == len(models)).
-	if strings.Contains(out.String(), "model_3") {
-		t.Errorf("loop must stop at id == len(models); model_3 should not appear; stdout: %q", out.String())
+	if raw, err := os.ReadFile(filepath.Join(srcDir, "pack", "model.pack")); err != nil || strings.Contains(string(raw), "model_2") {
+		t.Errorf("model.pack: %q, %v", raw, err)
 	}
 }
 

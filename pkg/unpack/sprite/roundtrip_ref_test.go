@@ -13,7 +13,7 @@ import (
 	"github.com/zsrv/goscape/pkg/unpack/unpacktest"
 )
 
-// TestSpriteUnpackRoundTrip_Ref289 is the gate behind the one-line .opt
+// TestSpriteUnpackRoundTrip_Ref291 is the gate behind the one-line .opt
 // sidecar (TS Pix.ts:70-75 @1d25566c) that needs no run of upstream's tools.
 // It unpacks the title, media and textures archives of the pinned reference
 // cache into an EMPTY tree and checks the two things that make the output
@@ -26,9 +26,9 @@ import (
 //     (PixPack's reader of those sidecars) reproduces the three archives byte
 //     for byte, and under build.verify, which has a checksum for each.
 //
-// Requires GOSCAPE_REF289_DIR (the engine directory of a Server289-ref
+// Requires GOSCAPE_REF291_DIR (the engine directory of a Server291-ref
 // checkout); nothing is written there.
-func TestSpriteUnpackRoundTrip_Ref289(t *testing.T) {
+func TestSpriteUnpackRoundTrip_Ref291(t *testing.T) {
 	engineDir := unpacktest.EngineDir(t)
 	contentDir := filepath.Join(engineDir, "..", "content")
 	refPack := filepath.Join(engineDir, "data", "pack")

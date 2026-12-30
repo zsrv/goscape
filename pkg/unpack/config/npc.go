@@ -23,6 +23,7 @@ func unpackNpc(
 	modelRenameOffset int,
 	npcPack, texturePack *pack.PackFile,
 	seqPack *pack.PackFile,
+	varbitPack, varpPack *pack.PackFile,
 	modelPack *pack.PackFile,
 	models *model.Store,
 	srcDir string,
@@ -214,6 +215,10 @@ func unpackNpc(
 			// TS lines 163-165 @2e3bcf43: turnspeed = g2
 			turnspeed := dat.G2()
 			def = append(def, fmt.Sprintf("turnspeed=%d", turnspeed))
+
+		case code == 106:
+			// New in 291: TS NpcConfig.ts:171-188 @4da090de.
+			def = append(def, unpackMulti(dat, "npc", npcPack, varbitPack, varpPack)...)
 
 		default:
 			// TS line 153-154: printWarning(`unknown npc code ${code}`)

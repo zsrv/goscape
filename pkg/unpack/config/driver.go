@@ -43,8 +43,8 @@ type Options struct {
 	DisplaySrcDir string
 
 	// Revision is embedded in the output path scripts/_unpack/<Revision>/all.<type>.
-	// TS hardcodes "289" at the call site (Unpack.ts:365 @d27dc320). goscape
-	// drives it from the -revision CLI flag (default 289), so this is data, not a
+	// TS hardcodes "291" at the call site (Unpack.ts:365 @4da090de). goscape
+	// drives it from the -revision CLI flag (default 291), so this is data, not a
 	// constant.
 	Revision string
 

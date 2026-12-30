@@ -8,15 +8,15 @@ import (
 )
 
 // TestConfigParity is the env-gated full config-family parity test.
-// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
-// Server289-ref checkout. Run with:
+// It requires GOSCAPE_REF291_DIR to point at the engine directory of a
+// Server291-ref checkout. Run with:
 //
-//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
+//	GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/config/ -run TestConfigParity -v -count=1 -timeout 600s
 //
 // The test runs Unpack against a temp scratch copy of the reference content tree
-// and asserts the result against testdata/ref289/config.manifest.txt.
+// and asserts the result against testdata/ref291/config.manifest.txt.
 //
 // DisplaySrcDir is set to "../content" so that the "Unpacking rev … into
 // …/scripts" stdout line matches the TS reference run, which has its content
@@ -35,7 +35,7 @@ func TestConfigParity(t *testing.T) {
 	err := Unpack(Options{
 		CacheDir:      cacheDir,
 		SrcDir:        scratch,
-		Revision:      "289",
+		Revision:      "291",
 		Out:           &out,
 		DisplaySrcDir: "../content",
 	})

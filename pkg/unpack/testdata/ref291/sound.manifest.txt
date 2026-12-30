@@ -1,5 +1,5 @@
-# What Engine-TS's unpack tool of the family "sound" does: Engine-TS d27dc3205 on the
-# client cache it packed from Content a922d4220, starting from that content.
+# What Engine-TS's unpack tool of the family "sound" does: Engine-TS 4da090dee on the
+# client cache it packed from Content 53addb862, starting from that content.
 # Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
 #
 # ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
@@ -171,6 +171,7 @@ WROTE synth/magic/vulnerability/vulnerability_all.synth
 WROTE synth/magic/weaken/weaken_all.synth
 WROTE synth/magic/zamorak_flame.synth
 WROTE synth/magic/zap/zap.synth
+WROTE synth/magic_dart_fire.synth
 WROTE synth/npc/abberantspectre/goo_hit.synth
 WROTE synth/npc/abberantspectre/spectre_attack.synth
 WROTE synth/npc/abberantspectre/spectre_death.synth
@@ -942,6 +943,47 @@ WROTE synth/skills/thieving/stunned.synth
 WROTE synth/skills/woodcutting/woodchop.synth
 WROTE synth/skills/woodcutting/woodchop_4.synth
 WROTE synth/skills/woodcutting/woodchop_quick.synth
+WROTE synth/sound_1000.synth
+WROTE synth/sound_1001.synth
+WROTE synth/sound_1002.synth
+WROTE synth/sound_1003.synth
+WROTE synth/sound_1004.synth
+WROTE synth/sound_1005.synth
+WROTE synth/sound_1006.synth
+WROTE synth/sound_1007.synth
+WROTE synth/sound_1008.synth
+WROTE synth/sound_1009.synth
+WROTE synth/sound_1010.synth
+WROTE synth/sound_1011.synth
+WROTE synth/sound_1012.synth
+WROTE synth/sound_1013.synth
+WROTE synth/sound_1014.synth
+WROTE synth/sound_1015.synth
+WROTE synth/sound_1016.synth
+WROTE synth/sound_1017.synth
+WROTE synth/sound_1018.synth
+WROTE synth/sound_1019.synth
+WROTE synth/sound_1020.synth
+WROTE synth/sound_1021.synth
+WROTE synth/sound_1022.synth
+WROTE synth/sound_1023.synth
+WROTE synth/sound_1024.synth
+WROTE synth/sound_1025.synth
+WROTE synth/sound_1026.synth
+WROTE synth/sound_1027.synth
+WROTE synth/sound_1028.synth
+WROTE synth/sound_1029.synth
+WROTE synth/sound_1030.synth
+WROTE synth/sound_1031.synth
+WROTE synth/sound_1032.synth
+WROTE synth/sound_1033.synth
+WROTE synth/sound_1034.synth
+WROTE synth/sound_1035.synth
+WROTE synth/sound_1036.synth
+WROTE synth/sound_1037.synth
+WROTE synth/sound_1038.synth
+WROTE synth/sound_1039.synth
+WROTE synth/sound_1040.synth
 WROTE synth/sound_175.synth
 WROTE synth/sound_298.synth
 WROTE synth/sound_402.synth
@@ -969,6 +1011,30 @@ WROTE synth/sound_893.synth
 WROTE synth/sound_936.synth
 WROTE synth/sound_939.synth
 WROTE synth/sound_945.synth
+WROTE synth/sound_975.synth
+WROTE synth/sound_976.synth
+WROTE synth/sound_977.synth
+WROTE synth/sound_978.synth
+WROTE synth/sound_980.synth
+WROTE synth/sound_981.synth
+WROTE synth/sound_982.synth
+WROTE synth/sound_983.synth
+WROTE synth/sound_984.synth
+WROTE synth/sound_985.synth
+WROTE synth/sound_986.synth
+WROTE synth/sound_987.synth
+WROTE synth/sound_988.synth
+WROTE synth/sound_989.synth
+WROTE synth/sound_990.synth
+WROTE synth/sound_991.synth
+WROTE synth/sound_992.synth
+WROTE synth/sound_993.synth
+WROTE synth/sound_994.synth
+WROTE synth/sound_995.synth
+WROTE synth/sound_996.synth
+WROTE synth/sound_997.synth
+WROTE synth/sound_998.synth
+WROTE synth/sound_999.synth
 WROTE synth/steel2.synth
 WROTE synth/steel2_mail.synth
 WROTE synth/sword_hit2.synth

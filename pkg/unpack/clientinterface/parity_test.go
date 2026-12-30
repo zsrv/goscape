@@ -8,15 +8,15 @@ import (
 )
 
 // TestInterfaceParity is the env-gated full interface-family parity test.
-// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
-// Server289-ref checkout. Run with:
+// It requires GOSCAPE_REF291_DIR to point at the engine directory of a
+// Server291-ref checkout. Run with:
 //
-//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
+//	GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/clientinterface/ -run TestInterfaceParity -v -count=1 -timeout 900s
 //
 // The test runs Unpack against a temp scratch copy of the reference content
-// tree and asserts the result against testdata/ref289/interface.manifest.txt.
+// tree and asserts the result against testdata/ref291/interface.manifest.txt.
 //
 // STDOUT-NORM is sha256 of the empty string: the interface family prints
 // nothing.

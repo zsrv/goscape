@@ -36,13 +36,13 @@ func RefDir(t *testing.T) string {
 }
 
 // EngineDir returns the engine directory of the reference build,
-// GOSCAPE_REF289_DIR, skipping the test when the variable is unset. Its
+// GOSCAPE_REF291_DIR, skipping the test when the variable is unset. Its
 // content tree is beside it.
 func EngineDir(t *testing.T) string {
 	t.Helper()
-	env := os.Getenv("GOSCAPE_REF289_DIR")
+	env := os.Getenv("GOSCAPE_REF291_DIR")
 	if env == "" {
-		t.Skip("GOSCAPE_REF289_DIR not set; set it to the engine directory of a reference build")
+		t.Skip("GOSCAPE_REF291_DIR not set; set it to the engine directory of a reference build")
 	}
 	return filepath.Clean(env)
 }
@@ -234,13 +234,13 @@ type Result struct {
 	CachePostDir string   // the cache dir
 }
 
-// AssertManifest compares r against testdata/ref289/<family>.manifest.txt.
+// AssertManifest compares r against testdata/ref291/<family>.manifest.txt.
 // It resolves the manifest path relative to this package's source location.
 // All mismatches are reported with t.Errorf (not just the first).
 func AssertManifest(t *testing.T, refRoot, family string, r Result) {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
-	manifestPath := filepath.Join(filepath.Dir(thisFile), "..", "testdata", "ref289", family+".manifest.txt")
+	manifestPath := filepath.Join(filepath.Dir(thisFile), "..", "testdata", "ref291", family+".manifest.txt")
 	mismatches := assertManifestFile(t, manifestPath, refRoot, family, r)
 	for _, m := range mismatches {
 		t.Errorf("manifest mismatch: %s", m)

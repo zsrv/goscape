@@ -8,15 +8,15 @@ import (
 )
 
 // TestMidiParity is the env-gated full midi-family parity test.
-// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
-// Server289-ref checkout. Run with:
+// It requires GOSCAPE_REF291_DIR to point at the engine directory of a
+// Server291-ref checkout. Run with:
 //
-//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
+//	GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/midi/ -run TestMidiParity -v -count=1 -timeout 900s
 //
 // The test runs Unpack against a temp scratch copy of the reference content tree
-// and asserts the result against testdata/ref289/midi.manifest.txt.
+// and asserts the result against testdata/ref291/midi.manifest.txt.
 func TestMidiParity(t *testing.T) {
 	refRoot := unpacktest.RefDir(t)
 	contentDir := unpacktest.ContentDir(t)

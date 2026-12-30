@@ -29,7 +29,7 @@ func TestUnpackNpc_Opcode2_Name(t *testing.T) {
 	body := append([]byte{2}, []byte("Hans\x0a")...)
 	body = append(body, 0)
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "hans"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "hans"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[hans]", "name=Hans"}
 	assertLines(t, want, got)
 }
@@ -39,7 +39,7 @@ func TestUnpackNpc_Opcode3_Desc(t *testing.T) {
 	body := append([]byte{3}, []byte("A goblin.\x0a")...)
 	body = append(body, 0)
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "goblin"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "goblin"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[goblin]", "desc=A goblin."}
 	assertLines(t, want, got)
 }
@@ -48,7 +48,7 @@ func TestUnpackNpc_Opcode3_Desc(t *testing.T) {
 func TestUnpackNpc_Opcode12_Size(t *testing.T) {
 	body := []byte{12, 0xFF, 0} // -1 as signed byte
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "size=-1"}
 	assertLines(t, want, got)
 }
@@ -58,7 +58,7 @@ func TestUnpackNpc_Opcode12_Size(t *testing.T) {
 func TestUnpackNpc_Opcode13_ReadyAnimFallback_OddSpace(t *testing.T) {
 	body := []byte{13, 0x00, 42, 0} // readyanimId=42, not in SeqPack
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "readyanim=seq_ 42"}
 	assertLines(t, want, got)
 }
@@ -68,7 +68,7 @@ func TestUnpackNpc_Opcode13_ReadyAnimFallback_OddSpace(t *testing.T) {
 func TestUnpackNpc_Opcode14_WalkAnimFallback_OddSpace(t *testing.T) {
 	body := []byte{14, 0x00, 99, 0} // walkanimId=99, not in SeqPack
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "walkanim=seq_ 99"}
 	assertLines(t, want, got)
 }
@@ -85,7 +85,7 @@ func TestUnpackNpc_Opcode17_WalkAnim_FallbackNoSpace(t *testing.T) {
 		0,
 	}
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "walkanim=seq_10,seq_11,seq_12,seq_13"}
 	assertLines(t, want, got)
 }
@@ -101,7 +101,7 @@ func TestUnpackNpc_Opcode17_WalkAnim_RegistryHit(t *testing.T) {
 		0,
 	}
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, seqPack, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, seqPack, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "walkanim=walk_f,walk_b,walk_l,walk_r"}
 	assertLines(t, want, got)
 }
@@ -110,7 +110,7 @@ func TestUnpackNpc_Opcode17_WalkAnim_RegistryHit(t *testing.T) {
 func TestUnpackNpc_Opcode95_Vislevel0_Hide(t *testing.T) {
 	body := []byte{95, 0x00, 0x00, 0} // vislevel=0
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "vislevel=hide"}
 	assertLines(t, want, got)
 }
@@ -119,7 +119,7 @@ func TestUnpackNpc_Opcode95_Vislevel0_Hide(t *testing.T) {
 func TestUnpackNpc_Opcode95_Vislevel_Nonzero(t *testing.T) {
 	body := []byte{95, 0x00, 0x05, 0} // vislevel=5
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "vislevel=5"}
 	assertLines(t, want, got)
 }
@@ -135,7 +135,7 @@ func TestUnpackNpc_RenameModel_CollisionSuffix_i2(t *testing.T) {
 
 	body := []byte{1, 1, 0x00, 0x01, 0} // count=1, modelId=1
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "goblin"), nil, nil, modelPack, nil, srcDir, nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "goblin"), nil, nil, nil, nil, modelPack, nil, srcDir, nil, nil)
 	want := []string{"[goblin]", "model1=npc_goblini2"}
 	assertLines(t, want, got)
 }
@@ -147,7 +147,7 @@ func TestUnpackNpc_Opcode60_HeadModels(t *testing.T) {
 
 	body := []byte{60, 1, 0x00, 0x14, 0} // count=1, modelId=20
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "hans"), nil, nil, modelPack, nil, srcDir, nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "hans"), nil, nil, nil, nil, modelPack, nil, srcDir, nil, nil)
 	want := []string{"[hans]", "head1=npc_hans_head"}
 	assertLines(t, want, got)
 
@@ -161,7 +161,7 @@ func TestUnpackNpc_Opcode60_HeadModels(t *testing.T) {
 func TestUnpackNpc_Opcode93_Minimap(t *testing.T) {
 	body := []byte{93, 0}
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "minimap=no"}
 	assertLines(t, want, got)
 }
@@ -170,7 +170,7 @@ func TestUnpackNpc_Opcode93_Minimap(t *testing.T) {
 func TestUnpackNpc_Opcode99_AlwaysOnTop(t *testing.T) {
 	body := []byte{99, 0}
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "alwaysontop=yes"}
 	assertLines(t, want, got)
 }
@@ -179,7 +179,7 @@ func TestUnpackNpc_Opcode99_AlwaysOnTop(t *testing.T) {
 func TestUnpackNpc_Opcode102_Headicon(t *testing.T) {
 	body := []byte{102, 0x00, 0x07, 0} // headicon=7
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[npc]", "headicon=7"}
 	assertLines(t, want, got)
 }
@@ -194,7 +194,7 @@ func TestUnpackNpc_Recol_DenseThreshold100(t *testing.T) {
 		0,
 	}
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "npc"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	foundS, foundD := false, false
 	for _, line := range got {
 		if len(line) >= 8 && line[:8] == "recol1s=" {
@@ -214,7 +214,7 @@ func TestUnpackNpc_UnknownOpcode(t *testing.T) {
 	body := []byte{77, 0}
 	cfg := buildNpcCfgIdx(body)
 	var warns []string
-	unpackNpc(cfg, 0, nil, 0, nil, nil, nil, nil, nil, "", captureWarnings(&warns), nil)
+	unpackNpc(cfg, 0, nil, 0, nil, nil, nil, nil, nil, nil, nil, "", captureWarnings(&warns), nil)
 	if len(warns) == 0 || warns[0] != "unknown npc code 77" {
 		t.Errorf("want [\"unknown npc code 77\"], got %v", warns)
 	}
@@ -222,13 +222,30 @@ func TestUnpackNpc_UnknownOpcode(t *testing.T) {
 
 // --- rev-254 additions (TS @2e3bcf43) ---
 
+// TestUnpackNpc_Opcode106_Multinpc: as code 77 of a loc.
+//
+// TS source: NpcConfig.ts:171-188 @4da090de.
+func TestUnpackNpc_Opcode106_Multinpc(t *testing.T) {
+	npcs := makePackFile(3, "imp_dead")
+	varbits, varps := makePackFile(9, "imp_state"), makePackFile(8, "imp_varp")
+	for _, tc := range []struct {
+		body []byte
+		want []string
+	}{
+		{[]byte{106, 0, 9, 0xff, 0xff, 2, 0, 3, 0xff, 0xff, 0, 4, 0}, []string{"[]", "multivar=imp_state", "multinpc=0,imp_dead", "multinpc=2,npc_4"}},
+		{[]byte{106, 0xff, 0xff, 0, 8, 0, 0, 3, 0}, []string{"[]", "multivar=imp_varp", "multinpc=0,imp_dead"}},
+	} {
+		assertLines(t, tc.want, unpackNpc(buildNpcCfgIdx(tc.body), 0, nil, 0, npcs, nil, nil, varbits, varps, nil, nil, "", nil, nil))
+	}
+}
+
 // TestUnpackNpc_Opcode103_Turnspeed pins turnspeed= from g2.
 //
 // TS source: NpcConfig.ts:163-165 @2e3bcf43.
 func TestUnpackNpc_Opcode103_Turnspeed(t *testing.T) {
 	body := []byte{103, 0x01, 0x00, 0} // turnspeed=256
 	cfg := buildNpcCfgIdx(body)
-	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "imp"), nil, nil, nil, nil, "", nil, nil)
+	got := unpackNpc(cfg, 0, nil, 0, makePackFile(0, "imp"), nil, nil, nil, nil, nil, nil, "", nil, nil)
 	want := []string{"[imp]", "turnspeed=256"}
 	assertLines(t, want, got)
 }
@@ -292,5 +309,5 @@ func TestUnpackNpc_RenameGuard(t *testing.T) {
 // unpackNpcWith is a test shorthand threading compare/modelRenameOffset into
 // the full unpackNpc parameter list.
 func unpackNpcWith(cfg *ConfigIdx, id int, compare *ConfigIdx, offset int, npcPack, modelPack *pack.PackFile, srcDir string) []string {
-	return unpackNpc(cfg, id, compare, offset, npcPack, nil, nil, modelPack, nil, srcDir, nil, nil)
+	return unpackNpc(cfg, id, compare, offset, npcPack, nil, nil, nil, nil, modelPack, nil, srcDir, nil, nil)
 }

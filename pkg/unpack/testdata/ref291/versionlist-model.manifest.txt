@@ -1,0 +1,14 @@
+# What Engine-TS's unpack tool of the family "versionlist-model" does: Engine-TS 4da090dee on the
+# client cache it packed from Content 53addb862, starting from that content.
+# Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
+#
+# ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of
+# the new bytes (CACHE-...: in the cache directory). WROTE: the files written,
+# those that got the bytes they had included (CACHE:...: in the cache
+# directory); a renamed file is not one of them. STDOUT-NORM: the sha256 of what
+# it printed, without the date and level the logger puts in front of a line.
+CACHE-ADDED model_index dc14b32f2fd03480fd5cd7c33115185a2cf277e4b290d755fd441434f1912c0a
+CACHE-ADDED model_index.txt c480cb2e51caf8e27ccfb59ea66e51bc86ea8e3f03d7f59e838e6e23362cf317
+WROTE CACHE:model_index
+WROTE CACHE:model_index.txt
+STDOUT-NORM e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

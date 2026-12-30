@@ -18,11 +18,9 @@
 //
 // # Loop bound
 //
-// rev-274 (TS UnpackModels.ts @dee467c8) iterates id from 0 to models.length
-// INCLUSIVE (`for (let id = 0; id <= models.length; id++)`).  The earlier
-// `id < modelCount` bound was dropped, so the loop now also processes the index
-// one past the last model_index flag; at that index the cache read is out of
-// range (returns nil) and models[id] is undefined → the printDebug branch.
+// One round for each model_index flag (TS UnpackModels.ts:38 @4da090de). From
+// 274 to 289 there was one more, past the last flag, which registered a model
+// that is not there.
 //
 // # Existing-file lookup
 //
@@ -149,12 +147,8 @@ func Models(opts Options) error {
 		return fmt.Errorf("graphics/models: ensure model pack: %w", err)
 	}
 
-	// TS line 38 @dee467c8: main loop — `for (let id = 0; id <= models.length; id++)`.
-	// rev-274 dropped the `id < modelCount` bound and made the upper bound
-	// INCLUSIVE (`<= models.length`), so the loop also processes id == len(models)
-	// — one past the last model_index flag. At that index cache.Read returns nil
-	// (out of range) and models[id] is undefined → the printDebug branch.
-	for id := 0; id <= len(models); id++ {
+	// TS line 38 @4da090de: main loop, a model for each model_index flag.
+	for id := range models {
 		// TS lines 39-41: register if not already present.
 		if modelPack.GetByID(id) == "" {
 			modelPack.Register(id, fmt.Sprintf("model_%d", id))

@@ -149,7 +149,7 @@ func (e *Env) UnpackIdk(cfg *ConfigIdx, id int, compare *ConfigIdx, modelRenameO
 //
 // TS source: tools/unpack/config/NpcConfig.ts:41-198 @2e3bcf43.
 func (e *Env) UnpackNpc(cfg *ConfigIdx, id int, compare *ConfigIdx, modelRenameOffset int) []string {
-	return unpackNpc(cfg, id, compare, modelRenameOffset, e.Npc, e.Texture, e.Seq, e.Model, e.Models, e.SrcDir, e.warnf, e.errorf)
+	return unpackNpc(cfg, id, compare, modelRenameOffset, e.Npc, e.Texture, e.Seq, e.Varbit, e.Varp, e.Model, e.Models, e.SrcDir, e.warnf, e.errorf)
 }
 
 // UnpackObj mirrors tools/unpack/config/ObjConfig.ts:unpackObjConfig.
@@ -171,14 +171,14 @@ func (e *Env) UnpackSpotAnim(cfg *ConfigIdx, id int, compare *ConfigIdx, modelRe
 // UnpackLoc mirrors tools/unpack/config/LocConfig.ts:unpackLocConfig.
 // Returns an error when an unknown opcode is encountered (TS printFatalError).
 //
-// TS source: tools/unpack/config/LocConfig.ts:174-409 @d27dc320.
+// TS source: tools/unpack/config/LocConfig.ts:175-414 @4da090de.
 func (e *Env) UnpackLoc(cfg *ConfigIdx, id int) ([]string, error) {
-	return unpackLoc(cfg, id, e.Loc, e.Texture, e.Seq, e.Varbit, e.Model, e.Models, e.warnf)
+	return unpackLoc(cfg, id, e.Loc, e.Texture, e.Seq, e.Varbit, e.Varp, e.Model, e.Models, e.warnf)
 }
 
 // UnpackLocModels mirrors tools/unpack/config/LocConfig.ts:unpackLocModels.
 //
-// TS source: tools/unpack/config/LocConfig.ts:35-146 @d27dc320.
+// TS source: tools/unpack/config/LocConfig.ts:36-147 @4da090de.
 func (e *Env) UnpackLocModels(cfg *ConfigIdx, id int) LocModels {
 	return unpackLocModels(cfg, id, e.warnf)
 }
