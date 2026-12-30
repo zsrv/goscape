@@ -11,6 +11,7 @@ It is not the server's telemetry. It has no connection to Kafka or to the `telem
 | Event | Says | When |
 | --- | --- | --- |
 | `LevelUp` | Which player, which skill, the level before and after, the total level, and the world's profile | Within a second or two of it happening. Levels below 15 are left out, as on the hiscores. |
+| `PlayerRenamed` | The id of a player who was [renamed](<https://zsrv.github.io/goscape/rev-254/admin/accounts/index.md#renaming-a-character>), and the new name. Not what the old one was. | Within a second or two |
 | `PlayerDeleted` | The id of a player who is gone for good, without a name | At some moment in the three days after the deletion |
 
 A player is named by the same id and name as in the [Hiscores API](<https://zsrv.github.io/goscape/rev-254/admin/hiscores-api/index.md#how-players-are-named>). An event never says where somebody is, what script or command was behind it, or which characters belong to one person. The last is why a deletion is told late: characters that are deleted together would otherwise show up together.

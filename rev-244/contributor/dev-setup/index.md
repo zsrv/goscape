@@ -4,7 +4,7 @@ This page covers two workflows: building and testing the **engine** (a `rev-N` b
 
 ## Engine: toolchain
 
-The engine requires **Go 1.27 or newer** (`go.mod` declares `go 1.27`; the release images pin `1.27.0`). No other toolchain is needed to build or test the server — the binary is statically linkable and its dependencies are pure Go.
+The engine requires **Go 1.27 or newer** (`go.mod` declares `go 1.27`; the release images pin a patch release, `GO_VERSION` in the `Makefile`). No other toolchain is needed to build or test the server — the binary is statically linkable and its dependencies are pure Go.
 
 Builds set `CGO_ENABLED=0` so the result is a static binary with no libc dependency:
 
@@ -80,22 +80,28 @@ export PATH="$PWD/.venv/bin:$PATH"
 
 ### Regenerating the generated pages (when a pin changes)
 
-The per-revision **overlay** pages (item/NPC/location/varp lists, the commands reference, music, places, and the revision-comparison table) are generated from each revision's Content tree and packed cache by `tools/docsgen`. You only need to re-run it when those inputs change — for example when a Content pin moves or a new revision is added:
+The per-revision **overlay** pages (item/NPC/location/varp lists, the commands reference, music, places, and the revision-comparison table) are generated from each revision's content by `tools/docsgen`, together with copies of the configuration reference and of `docs/RUNESCRIPT.md` from its branch. Re-run it when one of these changes — for example when a Content pin moves or a new revision is added:
 
 ```bash
-python -m tools.docsgen --revision 289      # one revision
+python -m tools.docsgen --revision 291      # one revision
 python -m tools.docsgen --revision all      # every revision + the comparison table
 ```
 
-`docsgen` reads its per-revision inputs (branch, content directory, cache directory) from `tools/docsgen/revisions.toml`. Its unpack/config/command steps need the referenced Content and cache checkouts on disk, so a docs-only contributor without those reference trees typically edits the hand-written pages (under `docs/`) and leaves the generated overlays alone.
+It needs Go and three repositories, `goscape`, `goscape-client` and Lost City's `Content`, and reads them with git:
+
+- the **content** at the commit that the revision's section of `REFERENCES.md` names. A page is therefore always made from the pinned content, whatever is checked out;
+- the **game cache** packed from that content by the revision's own `goscape-cli`;
+- the **item icons** drawn from that cache by the revision's branch of `goscape-client`.
+
+If the Content repository does not have a pinned commit, `docsgen` says so and stops: `git fetch` there first. `tools/docsgen/paths.py` says where it looks for the three and which variables name another place. All revisions take about a minute. Somebody who changes only the hand-written pages (under `docs/`) does not need any of this.
 
 ### Building and previewing the site
 
 The build is a two-step loop: `tools/build.py assemble` stages a self-contained docs tree for one revision (copying `docs/`, applying that revision's overlay, injecting `REFERENCES.md`/`PORTING-LESSONS.md` as the pins and lessons pages, and rendering `mkdocs.yml` from the template), and then zensical renders it:
 
 ```bash
-python tools/build.py assemble --revision 289
-zensical build -f .build/rev-289/mkdocs.yml
+python tools/build.py assemble --revision 291
+zensical build -f .build/rev-291/mkdocs.yml
 ```
 
 The build fails on a broken link or anchor (`strict` in `mkdocs.yml.tmpl`) and on a page that uses a variable nobody has defined, so a clean build is the bar a docs change has to clear. CI on `main` builds every revision.

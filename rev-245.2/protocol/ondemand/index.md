@@ -39,7 +39,7 @@ Notes:
 - The eight archive routes each serve `cache.Read(0, N)` from the module's read-only cache, and only for the CRC the archive has: the client asks for `/title<crc>`, and any other number returns **404**, as a missing file does.
 - `/maps/{name}` only accepts names matching `^[ml]\d+_\d+$` (the `m{x}_{z}` / `l{x}_{z}` cache-key convention); anything else is 404, which also blocks path traversal out of the maps directory.
 - The `/rs2.cgi` handler renders a JS/WebSocket client bootstrap by default, or the Java-applet bootstrap when `plugin=1` **and** debug mode is on. It fills in node id, low-memory, members, and (for the applet) a port offset of `world port − 43594`.
-- With `ondemand.node_debug` on, revisions 254, 274 and 289 also serve the world map at `/worldmap.jag`.
+- With `ondemand.node_debug` on, revisions 254 to 291 also serve the world map at `/worldmap.jag`.
 - The `/ondemand.zip` and `/build` routes that 244 to 254 once had were dropped upstream and are **not** served on any revision. A client loads its models, animations, songs and maps over the TCP channel below; a goscape-client from before it had one cannot start against these servers.
 
 ### `/crc`

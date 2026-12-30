@@ -10,6 +10,7 @@ A portal account is a person: an email address, a password, and optionally two-f
 - **Bans, mutes and staff level belong to the character**, not to the account. A ban earned on one character does not touch the owner's other characters, and a staff character's rights do not carry over to the same person's ordinary characters. A staff character does need its account to have [two-factor login](<#staff-characters-need-two-factor-login>).
 - **The account-wide control is disabling the account** (the portal's admin page, or `goscape-cli account disable`). No character of a disabled account can log in, and those that are in the game are logged out ([when the portal is told where the friends service is](<#changing-the-password-or-disabling-the-account-logs-characters-out>)).
 - **It goes by the name of one of its characters** outside the game: on the game website, and in [other software](<https://zsrv.github.io/goscape/rev-245.2/admin/single-sign-on/index.md>) that shares the login. The owner picks which, under *Settings*. No other name can be picked, so nobody can call themselves what somebody else is called in the game.
+- **A character can be [renamed](<#renaming-a-character>)**, by an administrator unless you let owners do it too, and stays the same character.
 
 ## Enabling it
 
@@ -250,6 +251,24 @@ Two records have no end of their own, so they are given one:
 
 Accounts are kept until their owner deletes them.
 
+## Renaming a character
+
+An administrator can give a character another name, on the account's admin page. Its owner is told by mail, and logs in to the game with the new name from then on. The character keeps everything: progress, hiscores, its place on friends' and ignore lists, the apps that may see it, and its id in the APIs.
+
+Owners cannot do it themselves unless you turn that on: in the game of these revisions players could not change their names. With `account.rename.by_owner: true` they can, under *Settings*, with the current password (and the second factor where there is one).
+
+| Setting | Default |  |
+| --- | --- | --- |
+| `account.rename.by_owner` | `false` | Whether owners can rename their characters. Administrators always can. |
+| `account.rename.every` | `672h` (28 days) | How long after a character was renamed its owner can rename it again: at least 24 hours. |
+| `account.rename.hold` | `2160h` (90 days) | How long nobody else can have the old name: at least 24 hours. The character itself can have it back. |
+
+- **Nobody renames a character that is in the game.** The game knows its players by name.
+- **An owner who can rename** still cannot do it to a staff character, or to one that is banned or muted at the moment. A ban or a mute is the character's and not the name's: it stays.
+- **An administrator does not have to wait**, and can rename those too. "Nobody can have the old name again" is for a name that should not have been there. The admin page also lists what each character was called before.
+- **Save files are not renamed.** They keep the name the character was created with. If somebody else is given that name later, their file is called by their public id. Wherever a file is not called by its character's name, the column `save_name` of the `account` table says what it is called.
+- [Software that shares the login](<https://zsrv.github.io/goscape/rev-245.2/admin/single-sign-on/index.md>) is told the new name when the person next logs in there, and the [event feed](<https://zsrv.github.io/goscape/rev-245.2/admin/event-feed/index.md>) has an event of its own for it.
+
 ## Deleting an account
 
 An owner can ask for their account to be deleted, under *Settings*, with the current password (and the second factor where there is one). Then `account.deletion.wait` begins, 30 days by default. During it the account works as before, its pages say when the end is, and the owner can take the request back with one button. Setting a new password by mailed link takes it back too: that is what the mail tells an owner to do who did not ask. The owner is mailed at once, three days before the end, and when it has happened. An admin can start and stop the same thing on the account's admin page, for an owner who cannot log in.
@@ -280,7 +299,7 @@ Every limit on this page that speaks of an address or a network needs the real o
 
 ## What it records
 
-- **The audit log** (the portal's admin pages) has a row for each of the above: `login.throttled`, `game_login.unconfirmed`, `game_login.approve` / `refuse` / `forget`, `account.email_change_request` / `email_change` / `email_change_cancel`, `account.password_change`, `account.password_reset`, `account.game_logout`, `account.session_end` / `session_end_others` / `session_end_all`, `account.display_name`, `account.mail_step_enable`, `account.delete_request` / `delete_cancel` / `delete`, `oidc.connect` / `disconnect`, `app.connect` / `disconnect`.
+- **The audit log** (the portal's admin pages) has a row for each of the above: `login.throttled`, `game_login.unconfirmed`, `game_login.approve` / `refuse` / `forget`, `account.email_change_request` / `email_change` / `email_change_cancel`, `account.password_change`, `account.password_reset`, `account.game_logout`, `account.session_end` / `session_end_others` / `session_end_all`, `account.display_name`, `account.mail_step_enable`, `account.delete_request` / `delete_cancel` / `delete`, `character.rename`, `oidc.connect` / `disconnect`, `app.connect` / `disconnect`.
 - **Events.** With event export on, every auth event (login, refused login, ban or mute) carries `portal_account_id` beside the character's `account_id` — the person, where the character is one of theirs — so a consumer can group a person's characters. It is `0` under `auth_mode: local`. A login also says how many days old the portal account is, whether its address is at a provider of throwaway mailboxes, and how many days old the linked Discord account is. The address itself and the Discord account's id are not sent. A refused login's reason says when it was the guessing limit (`REASON_RATE_LIMITED`), an unapproved place (`REASON_ADDRESS_UNCONFIRMED`) or a staff character without two-factor login (`REASON_STAFF_NEEDS_TWO_FACTOR`).
 
 ## Settings at a glance
@@ -299,6 +318,9 @@ Every limit on this page that speaks of an address or a network needs the real o
 | `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on, with an app. |
 | `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
 | `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
+| `account.rename.by_owner` | `false` | Whether owners can rename their characters; administrators always can. |
+| `account.rename.every` | `672h` | How long after a character was renamed its owner can rename it again, where owners can. |
+| `account.rename.hold` | `2160h` | How long nobody else can have a name that a character gave up. |
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |

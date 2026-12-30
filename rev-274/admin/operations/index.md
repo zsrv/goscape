@@ -9,7 +9,7 @@ A goscape server keeps its durable state in **two independent places**. A comple
 | State | What it holds | Where it lives | Written by |
 | --- | --- | --- | --- |
 | Central database | Accounts, bcrypt password hashes, staff levels, membership, ban/mute timers, sessions, hiscores, friend and ignore lists, private/public chat logs, login history | SQLite file `data/goscape.db` (default), or a PostgreSQL database | `login` and `friends` |
-| Player save files | One binary `.sav` per account per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default) | `login` only |
+| Player save files | One binary `.sav` per account per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](<https://zsrv.github.io/goscape/rev-274/admin/accounts/index.md#renaming-a-character>) | `login` only |
 
 The database path is set by `database.sqlite.dsn` (default `data/goscape.db`) or, for the PostgreSQL backend, `database.postgres.dsn`. The save directory is set by `login.save_path` (default `data/players`). See [Configuration](<https://zsrv.github.io/goscape/rev-274/admin/configuration/index.md#choosing-a-database-backend>) and the [Config reference](<https://zsrv.github.io/goscape/rev-274/admin/config-reference/index.md>) for these keys.
 
@@ -217,7 +217,11 @@ See [Configuration](<https://zsrv.github.io/goscape/rev-274/admin/configuration/
 
 ### Stopping the server cleanly
 
-Send the process `SIGINT` (Ctrl-C) or `SIGTERM`. A single signal handler at the top of the process asks every module to stop in reverse dependency order — each module waits for its dependents to stop first — no module installs its own handler. As the world module stops, its tick loop runs a **final save-all**: every still-online player is saved and logged out, and shutdown waits (with a bounded timeout) for those save requests to flush to the login service before exiting. A clean signal-based stop therefore preserves player progress made since the last autosave.
+Send the process `SIGINT` (Ctrl-C) or `SIGTERM`. A single signal handler at the top of the process asks every module to stop in reverse dependency order — each module waits for its dependents to stop first — no module installs its own handler. As the world module stops, its tick loop runs a **final save-all**: every still-online player is saved and logged out, and the world waits until the login service has accepted the saves. A clean signal-based stop therefore preserves player progress made since the last autosave.
+
+If the login service is away at that moment, for example because both are being upgraded, the world goes on trying for up to `world.shutdown_save_timeout`, one minute by default. What has not been accepted by then is lost, and those players go back to their last autosave, up to 15 minutes. **Whatever stops the process has to wait longer** than this and `shutdown_delay` together: `docker stop` waits for 10 seconds unless it is told otherwise (`-t 90`), and Kubernetes for 30 (the Helm chart sets 90).
+
+While a world runs there is no such limit: the save of a player who has left, a ban and a mute are kept and tried again until the login service has them.
 
 > [!NOTE]
 >

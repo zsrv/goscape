@@ -25,7 +25,7 @@ Every reply that names a player does it with both an id and a name:
 { "id": "6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41", "name": "Zezima" }
 ```
 
-**Software that remembers players should store the `id`.** It is a random UUID that is the player's for good and is never given to anybody else. A name is what the player is called now, and may change.
+**Software that remembers players should store the `id`.** It is a random UUID that is the player's for good and is never given to anybody else. A name is what the player is called now, and [may change](<https://zsrv.github.io/goscape/rev-254/admin/accounts/index.md#renaming-a-character>); some time later somebody else can have it.
 
 The id says nothing about the player. In particular it is not the number the server keeps for the account (`account.id`), which would tell how many accounts there are and which came first; the API never gives that number away. The database makes the id: existing characters are given one when the schema is upgraded, new ones when they are created. It is the column `public_id` of the `account` table, should you need to look somebody up by hand.
 

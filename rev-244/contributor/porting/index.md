@@ -54,7 +54,7 @@ Translating the diff is the port. The audit is a second, separate pass over the 
 
 A revision is not fully ported until it appears on this site. The docs build is data-driven from one file, so the sequence is short (run it from the docs worktree root, with the venv on `PATH` — see [Dev environment](<https://zsrv.github.io/goscape/rev-244/contributor/dev-setup/index.md>)):
 
-1. **Add the revision to `tools/docsgen/revisions.toml`.** Append the revision to the `order` list (and update `latest` if it is now the newest), then add a `[revisions.<N>]` table giving its `branch`, `unpack_revision`, `content_dir`, and `cache_dir` — the same Content tree and packed cache the engine port was built against. (These are the inputs both `docsgen` and `build.py` read.)
+1. **Add the revision to `tools/docsgen/revisions.toml`.** Append the revision to the `order` list (and update `latest` if it is now the newest), then add a `[revisions.<N>]` table giving its `branch` and `unpack_revision`. (Both `docsgen` and `build.py` read this file.) The content comes from the revision's section of `REFERENCES.md`, so that has to be there by now.
 2. **Regenerate the overlay pages with docsgen:**
 
 ```bash
@@ -62,7 +62,7 @@ python -m tools.docsgen --revision <N>     # generates overlays/rev-<N>/…
 python -m tools.docsgen --revision all     # or refresh every rev + comparison table
 ```
 
-This unpacks the revision's cache/content and writes its item, NPC, location, varp, commands, music, and places pages under `overlays/rev-<N>/`, plus the navigation fragment `build.py` needs.
+This packs the pinned content, unpacks it again and writes the revision's item, NPC, location, varp, commands, music, and places pages under `overlays/rev-<N>/`, plus the navigation fragment `build.py` needs.
 
 1. **Add the mike version and rebuild the site.** `tools/build.py all` assembles every revision (injecting the updated `REFERENCES.md` and `PORTING-LESSONS.md` as the pins and lessons pages automatically), deploys each as a mike version, and sets the newest as the `latest` default:
 

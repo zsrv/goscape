@@ -32,8 +32,8 @@ Implement or debug a client, proxy, or packet capture. These pages document the 
 
 goscape keeps a separate port for each game revision, and this site publishes the documentation for every one of them together. The **version selector in the header** switches between them:
 
-- Each revision is published as its own version, from `rev-225` (the oldest) through `rev-289` (the newest).
-- `latest` is an alias for the newest revision, **rev-289** — a fresh visit lands there.
+- Each revision is published as its own version, from `rev-225` (the oldest) through `rev-291` (the newest).
+- `latest` is an alias for the newest revision, **rev-291** — a fresh visit lands there.
 - When you are reading an older revision, a banner at the top of the page says so and links you to the latest one. The revision this particular build documents is **254**.
 
 Revisions differ in more than a version number: the game data, and sometimes the wire protocol, change between them (the [Protocol](<https://zsrv.github.io/goscape/rev-254/protocol/index.md>) guide flags where). Make sure the revision shown in the header matches the server or client you are working with.

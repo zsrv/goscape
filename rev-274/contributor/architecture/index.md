@@ -1,6 +1,6 @@
 # Architecture
 
-This page is for someone about to **modify engine code**. It goes a level deeper than the operator-facing tour in the [Administrator's Guide](<https://zsrv.github.io/goscape/rev-274/admin/index.md>), which already covers the module set, the `--target` flag, the dependency graph, network surfaces, and data layout — read that first for the runtime picture; this page does not repeat it. Everything below describes the `rev-289` layout; the same patterns hold across revision branches even where individual packages differ.
+This page is for someone about to **modify engine code**. It goes a level deeper than the operator-facing tour in the [Administrator's Guide](<https://zsrv.github.io/goscape/rev-274/admin/index.md>), which already covers the module set, the `--target` flag, the dependency graph, network surfaces, and data layout — read that first for the runtime picture; this page does not repeat it. Everything below describes the `rev-291` layout; the same patterns hold across revision branches even where individual packages differ.
 
 ## Service lifecycle (dskit)
 
