@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/test/bufconn"
 )
@@ -31,6 +32,7 @@ func TestValidateSkipsPortCheckWhenListenerInjected(t *testing.T) {
 		Listener:  bufconn.Listen(64 * 1024),
 		CachePath: "data/pack",
 		// TCPListenPort deliberately 0.
+		ShutdownSaveTimeout: time.Minute,
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)

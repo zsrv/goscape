@@ -89,6 +89,7 @@ func NewFriendsClient(addr string, log *slog.Logger, opts ...grpc.DialOption) (F
 	dialOpts := append([]grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		worldClientKeepalive(),
+		worldClientReconnect(),
 	}, opts...)
 	conn, err := grpc.NewClient(addr, dialOpts...)
 	if err != nil {

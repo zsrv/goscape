@@ -216,24 +216,21 @@ func (s *Server) RelayReload() {
 // (docs/superpowers/audits/2026-05-28-ts-parity-audit-fresh.md, COMMENT-LIE).
 //
 // NAI-S5B-D-CLEARLOGINS-NO-GOSCAPE-QUEUE — permanent (architectural
-// divergence from TS), pairing with the ClearLogouts tag below.
+// divergence from TS).
 func (s *Server) ClearLogins() {
 	s.enqueueRelayAction(func() {
 		s.log.Info("RELAY_CLEARLOGINS received (no-op: goscape has no login-request queue)")
 	})
 }
 
-// ClearLogouts is a tagged no-op. Goscape has no logout-request queue
-// analogous to TS's World.logoutRequests.clear() at World.ts:2040 —
-// logouts are signaled via the loggingOut flag and drained by
-// processLogouts. Clearing the flag from a non-tick goroutine would
-// be unsafe.
-//
-// NAI-S5B-D-CLEARLOGOUTS-NO-GOSCAPE-QUEUE — permanent (architectural
-// divergence from TS).
+// ClearLogouts is TS `this.logoutRequests.clear()` (World.ts:2063-2064): the
+// world stops trying to hand over the saves of players who have left, and
+// they can log in again, with the save the login service has. For an operator
+// whose login service will never accept one of them.
 func (s *Server) ClearLogouts() {
 	s.enqueueRelayAction(func() {
-		s.log.Info("RELAY_CLEARLOGOUTS received (no-op: goscape has no logout-request queue)")
+		s.log.Warn("RELAY_CLEARLOGOUTS: giving up the saves that the login service has not accepted",
+			"players", s.clearLogoutRequests())
 	})
 }
 
