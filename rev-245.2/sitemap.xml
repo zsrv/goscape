@@ -7,43 +7,64 @@
         <loc>https://zsrv.github.io/goscape/rev-245.2/admin/</loc>
       </url>
       <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/quickstart/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/configuration/</loc>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/accounts/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/admin/config-reference/</loc>
       </url>
       <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/configuration/</loc>
+      </url>
+      <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/admin/deployment/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/helm-values/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/operations/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/accounts/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/website/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/admin/developer-portal/</loc>
       </url>
       <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/single-sign-on/</loc>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/event-feed/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/helm-values/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/admin/hiscores-api/</loc>
       </url>
       <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/event-feed/</loc>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/operations/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/admin/player-data/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/quickstart/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/single-sign-on/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/admin/website/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/architecture/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/branches/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/dev-setup/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/porting-lessons/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/porting/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/references-pins/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/player/</loc>
@@ -71,18 +92,6 @@
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/player/items/page-006/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/page-001/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/page-002/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/page-003/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/player/locs/</loc>
@@ -115,58 +124,25 @@
         <loc>https://zsrv.github.io/goscape/rev-245.2/player/music/</loc>
       </url>
       <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/page-001/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/page-002/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/player/npcs/page-003/</loc>
+      </url>
+      <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/player/places/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/player/revision-comparison/</loc>
       </url>
       <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/language/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/writing-scripts/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/examples/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/toolchain/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/deploying/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/varps/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/branches/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/references-pins/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/porting-lessons/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/dev-setup/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/architecture/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/contributor/porting/</loc>
-      </url>
-      <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/protocol/</loc>
-      </url>
-      <url>
-        <loc>https://zsrv.github.io/goscape/rev-245.2/protocol/login/</loc>
       </url>
       <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/protocol/framing/</loc>
@@ -175,6 +151,30 @@
         <loc>https://zsrv.github.io/goscape/rev-245.2/protocol/isaac/</loc>
       </url>
       <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/protocol/login/</loc>
+      </url>
+      <url>
         <loc>https://zsrv.github.io/goscape/rev-245.2/protocol/ondemand/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/deploying/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/examples/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/language/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/toolchain/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/varps/</loc>
+      </url>
+      <url>
+        <loc>https://zsrv.github.io/goscape/rev-245.2/runescript/writing-scripts/</loc>
       </url>
 </urlset>

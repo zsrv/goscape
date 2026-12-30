@@ -1,0 +1,237 @@
+# Music tracks
+
+## jingles (48)
+
+- advance agility
+- advance attack
+- advance attack2
+- advance cooking
+- advance cooking2
+- advance crafting
+- advance crafting2
+- advance defense
+- advance defense2
+- advance firemarking
+- advance firemarking2
+- advance fishing
+- advance fishing2
+- advance fletching
+- advance fletching2
+- advance herblaw
+- advance herblaw2
+- advance hitpoints
+- advance hitpoints2
+- advance magic
+- advance magic2
+- advance mining
+- advance mining2
+- advance prayer
+- advance prayer2
+- advance ranged
+- advance ranged2
+- advance runecraft
+- advance runecraft2
+- advance smithing
+- advance smithing2
+- advance strength
+- advance strength2
+- advance thieving
+- advance thieving2
+- advance woodcutting
+- advance woodcutting2
+- death
+- death2
+- dice lose
+- dice win
+- duel start
+- duel win2
+- quest complete 1
+- quest complete 2
+- quest complete 3
+- sailing journey
+- treasure hunt win
+
+## songs (182)
+
+- adventure
+- al kharid
+- alone
+- ambience 2
+- ambience 3
+- ambience 4
+- ambient jungle
+- arabian
+- arabian2
+- arabian3
+- arabique
+- army of darkness
+- arrival
+- attack1
+- attack2
+- attack3
+- attack4
+- attack5
+- attack6
+- attention
+- autumn voyage
+- background2
+- ballad of enchantment
+- baroque
+- beyond
+- big chords
+- book of spells
+- camelot
+- cave background1
+- cavern
+- cellar song1
+- chain of command
+- chompy hunt
+- church music 1
+- church music 2
+- close quarters
+- crystal cave
+- crystal sword
+- cursed
+- dangerous
+- dark2
+- deep wildy
+- desert voyage
+- doorways
+- dream1
+- duel arena
+- dunjun
+- egypt
+- emotion
+- emperor
+- escape
+- expanse
+- expecting
+- expedition
+- fade test
+- faerie
+- fanfare
+- fanfare2
+- fanfare3
+- fishing
+- flute salad
+- forbidden
+- forever
+- game intro 1
+- gaol
+- garden
+- gnome
+- gnome king
+- gnome theme
+- gnome village
+- gnome village2
+- gnomeball
+- greatness
+- grumpy
+- harmony
+- harmony2
+- heart and mind
+- high seas
+- horizon
+- iban
+- ice melody
+- in the manor
+- inspiration
+- intrepid
+- jollyr
+- jungle island
+- jungly1
+- jungly2
+- jungly3
+- knightly
+- landlubber
+- lasting
+- legion
+- lightness
+- lightwalk
+- lonesome
+- long ago
+- long way home
+- lullaby
+- mage arena
+- magic dance
+- magical journey
+- march2
+- medieval
+- mellow
+- miles away
+- miracle dance
+- monarch waltz
+- moody
+- neverland
+- newbie melody
+- nightfall
+- nomad
+- null
+- oriental
+- overture
+- parade
+- quest
+- regal2
+- reggae
+- reggae2
+- riverside
+- royale
+- rune essence
+- sad meadow
+- scape cave
+- scape main
+- scape sad1
+- scape soft
+- scape wild1
+- sea shanty
+- sea shanty2
+- serenade
+- serene
+- shine
+- shining
+- silence
+- soundscape
+- spirit
+- splendour
+- spooky2
+- spookyjungle
+- starlight
+- start
+- still night
+- talking forest
+- the desert
+- the shadow
+- the tower
+- theme
+- tomorrow
+- trawler
+- trawler minor
+- tree spirits
+- tribal
+- tribal background
+- tribal2
+- trinity
+- troubled
+- undercurrent
+- underground
+- understanding
+- unknown land
+- upass1
+- upcoming
+- venture
+- venture2
+- vision
+- voodoo cult
+- voyage
+- wander
+- waterfall
+- wilderness2
+- wilderness3
+- wilderness4
+- witching
+- wolf mountain
+- wonder
+- wonderous
+- workshop
+- yesteryear
+- zealot

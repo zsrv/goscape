@@ -1,0 +1,62 @@
+# goscape
+
+> A Go rewrite of the LostCityRS RuneScape server engine
+
+Every game revision has its own documentation, and this is revision 225. Opcodes, packets, and item and NPC ids differ between revisions. The lists of every item, NPC and location are not in this index; they are pages of the site, under player/items/, player/npcs/ and player/locs/.
+
+## Start here
+
+- [Home](<https://zsrv.github.io/goscape/rev-225/index.md>)
+
+## Administrator's Guide
+
+- [Accounts and the portal](<https://zsrv.github.io/goscape/rev-225/admin/accounts/index.md>)
+- [Config reference](<https://zsrv.github.io/goscape/rev-225/admin/config-reference/index.md>)
+- [Configuration](<https://zsrv.github.io/goscape/rev-225/admin/configuration/index.md>)
+- [Deployment scenarios](<https://zsrv.github.io/goscape/rev-225/admin/deployment/index.md>)
+- [The developer portal](<https://zsrv.github.io/goscape/rev-225/admin/developer-portal/index.md>)
+- [The event feed](<https://zsrv.github.io/goscape/rev-225/admin/event-feed/index.md>)
+- [Helm values examples](<https://zsrv.github.io/goscape/rev-225/admin/helm-values/index.md>)
+- [Hiscores API](<https://zsrv.github.io/goscape/rev-225/admin/hiscores-api/index.md>)
+- [Administrator's Guide](<https://zsrv.github.io/goscape/rev-225/admin/index.md>)
+- [Operations runbook](<https://zsrv.github.io/goscape/rev-225/admin/operations/index.md>)
+- [Player data](<https://zsrv.github.io/goscape/rev-225/admin/player-data/index.md>)
+- [Quick start](<https://zsrv.github.io/goscape/rev-225/admin/quickstart/index.md>)
+- [Logging in to other software](<https://zsrv.github.io/goscape/rev-225/admin/single-sign-on/index.md>)
+- [The game's website](<https://zsrv.github.io/goscape/rev-225/admin/website/index.md>)
+
+## Player's Guide
+
+- [Player's Guide](<https://zsrv.github.io/goscape/rev-225/player/index.md>)
+- [Commands](<https://zsrv.github.io/goscape/rev-225/player/commands/index.md>)
+- [Music tracks](<https://zsrv.github.io/goscape/rev-225/player/music/index.md>)
+- [Places](<https://zsrv.github.io/goscape/rev-225/player/places/index.md>)
+- [Revision comparison](<https://zsrv.github.io/goscape/rev-225/player/revision-comparison/index.md>)
+
+## RuneScript
+
+- [Deploying scripts](<https://zsrv.github.io/goscape/rev-225/runescript/deploying/index.md>)
+- [Examples](<https://zsrv.github.io/goscape/rev-225/runescript/examples/index.md>)
+- [RuneScript](<https://zsrv.github.io/goscape/rev-225/runescript/index.md>)
+- [Language reference](<https://zsrv.github.io/goscape/rev-225/runescript/language/index.md>)
+- [Toolchain](<https://zsrv.github.io/goscape/rev-225/runescript/toolchain/index.md>)
+- [Varps & varbits](<https://zsrv.github.io/goscape/rev-225/runescript/varps/index.md>)
+- [Writing scripts](<https://zsrv.github.io/goscape/rev-225/runescript/writing-scripts/index.md>)
+
+## Contributor's Guide
+
+- [Architecture](<https://zsrv.github.io/goscape/rev-225/contributor/architecture/index.md>)
+- [Branch model](<https://zsrv.github.io/goscape/rev-225/contributor/branches/index.md>)
+- [Dev environment](<https://zsrv.github.io/goscape/rev-225/contributor/dev-setup/index.md>)
+- [Contributor's Guide](<https://zsrv.github.io/goscape/rev-225/contributor/index.md>)
+- [Porting lessons](<https://zsrv.github.io/goscape/rev-225/contributor/porting-lessons/index.md>)
+- [Porting a new revision](<https://zsrv.github.io/goscape/rev-225/contributor/porting/index.md>)
+- [References & pins](<https://zsrv.github.io/goscape/rev-225/contributor/references-pins/index.md>)
+
+## Protocol
+
+- [Packet framing](<https://zsrv.github.io/goscape/rev-225/protocol/framing/index.md>)
+- [Protocol](<https://zsrv.github.io/goscape/rev-225/protocol/index.md>)
+- [ISAAC](<https://zsrv.github.io/goscape/rev-225/protocol/isaac/index.md>)
+- [Login handshake](<https://zsrv.github.io/goscape/rev-225/protocol/login/index.md>)
+- [OnDemand](<https://zsrv.github.io/goscape/rev-225/protocol/ondemand/index.md>)
