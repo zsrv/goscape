@@ -1,6 +1,7 @@
 package world
 
 import (
+	"context"
 	"log/slog"
 	"net"
 	"net/http"
@@ -53,31 +54,57 @@ func TestConnEndLevel(t *testing.T) {
 	}
 }
 
-// TestConnEndLevel_BrowserGone cuts a WebSocket without the closing message,
-// as a browser does that is killed or loses its network. For TCP that is a
-// plain end of the stream, and it is no more of an error here.
-func TestConnEndLevel_BrowserGone(t *testing.T) {
-	ended := make(chan error, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := websocket.Accept(w, r, nil)
-		if err != nil {
-			ended <- err
-			return
-		}
-		_, err = websocket.NetConn(r.Context(), c, websocket.MessageBinary).Read(make([]byte, 1))
-		ended <- err
-	}))
-	defer srv.Close()
-	peer, _, err := websocket.Dial(t.Context(), srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	peer.CloseNow()
-	err = <-ended
-	if err == nil {
-		t.Fatal("the read succeeded")
-	}
-	if got := connEndLevel(err); got != slog.LevelDebug {
-		t.Errorf("connEndLevel(%v) = %v, want %v", err, got, slog.LevelDebug)
+// TestConnEndLevel_Browser ends WebSocket connections, whose errors are not
+// those of a TCP connection: a read that is stopped by its deadline or by the
+// server closing the connection says that its context was canceled. A browser
+// that is killed or loses its network cuts the connection without the closing
+// message.
+func TestConnEndLevel_Browser(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  func(server net.Conn, peer *websocket.Conn)
+	}{
+		{"the browser is gone", func(_ net.Conn, peer *websocket.Conn) { peer.CloseNow() }},
+		{"the browser was idle", func(server net.Conn, _ *websocket.Conn) { server.SetReadDeadline(time.Now().Add(-time.Second)) }},
+		{"the server closed it", func(server net.Conn, _ *websocket.Conn) { server.Close() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conns := make(chan net.Conn, 1)
+			ended := make(chan error, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				c, err := websocket.Accept(w, r, nil)
+				if err != nil {
+					t.Error(err)
+					close(conns)
+					return
+				}
+				// Not the request's context, which ends with the request: so
+				// does modules/ondemand.
+				conn := websocket.NetConn(context.Background(), c, websocket.MessageBinary)
+				conns <- conn
+				_, err = conn.Read(make([]byte, 1))
+				ended <- err
+			}))
+			defer srv.Close()
+			peer, _, err := websocket.Dial(t.Context(), srv.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer peer.CloseNow()
+			server, ok := <-conns
+			if !ok {
+				t.FailNow()
+			}
+			defer server.Close()
+
+			tc.end(server, peer)
+			err = <-ended
+			if err == nil {
+				t.Fatal("the read succeeded")
+			}
+			if got := connEndLevel(err); got != slog.LevelDebug {
+				t.Errorf("connEndLevel(%v) = %v, want %v", err, got, slog.LevelDebug)
+			}
+		})
 	}
 }
