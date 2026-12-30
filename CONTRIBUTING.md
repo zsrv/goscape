@@ -57,9 +57,10 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 All they need from outside this repository are the fonts and scripts that the
 site brings with it, which the first build fetches. Regenerating the per-revision
-overlays (`docsgen`) additionally needs the pinned content trees and client
-worktrees; `tools/docsgen/paths.py` explains where it looks for them and how to
-point it elsewhere with `GOSCAPE_SRC_ROOT`. Publishing to `gh-pages` with `mike`
+overlays (`docsgen`) additionally needs Go and three repositories: goscape,
+goscape-client and Lost City's Content. It reads them with git, the content at
+the commit `REFERENCES.md` names; `tools/docsgen/paths.py` explains where it looks
+for them and how to point it elsewhere. Publishing to `gh-pages` with `mike`
 stays a maintainer step for that reason.
 
 Documentation describing one revision's behaviour belongs in that revision's

@@ -1,3 +1,5 @@
+import struct
+import zlib
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,16 @@ cost=6
 name=Fur
 cost=10
 """
+
+
+def png(pixels: bytes, level: int = 9) -> bytes:
+    """A PNG as far as icons._picture looks: one row of grey pixels."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(
+            ">I", zlib.crc32(kind + data))
+    header = struct.pack(">IIBBBBB", len(pixels), 1, 8, 0, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(b"\0" + pixels, level)) + chunk(b"IEND", b""))
 
 
 def test_obj_row_icon_cell():
@@ -57,6 +69,27 @@ def test_icon_mapping_maps_by_index(tmp_path):
     assert (dest / "knife.png").read_bytes() == b"PNG0"
     assert (dest / "bronze_dagger.png").read_bytes() == b"PNG1"
     assert not (dest / "obj_2.png").exists()
+
+
+def test_an_icon_that_shows_the_same_is_left_alone(tmp_path):
+    rendered, dest = tmp_path / "rendered", tmp_path / "dest"
+    rendered.mkdir()
+    dest.mkdir()
+    before = png(bytes(64), level=0)
+    (dest / "same.png").write_bytes(before)
+    (dest / "changed.png").write_bytes(png(bytes(64)))
+    (dest / "renamed_since.png").write_bytes(png(bytes(64)))
+    (rendered / "0.png").write_bytes(png(bytes(64)))
+    (rendered / "1.png").write_bytes(png(b"\1" * 64))
+    assert (rendered / "0.png").read_bytes() != before
+
+    icons.map_records(
+        [{"_debugname": "same", "_index": 0}, {"_debugname": "changed", "_index": 1}],
+        total=2, icons_dir=rendered, dest_dir=dest)
+
+    assert (dest / "same.png").read_bytes() == before
+    assert (dest / "changed.png").read_bytes() == (rendered / "1.png").read_bytes()
+    assert not (dest / "renamed_since.png").exists()
 
 
 def test_patch_debugnames_by_explicit_id(tmp_path):
@@ -104,14 +137,14 @@ def test_parse_summary_missing_line():
 
 
 def test_icondump_args_cache_dir():
-    args = icons._icondump_args(Path("/bin/icondump"), Path("/out"), cache_dir="/cache")
+    args = icons._icondump_args(Path("/bin/icondump"), Path("/out"), cache_dir=Path("/cache"))
     assert args == ["/bin/icondump", "-cache", "/cache", "-out", "/out"]
 
 
 def test_icondump_args_jag_dir():
     # rev-225: no client cache exists (jag-era pack pipeline); icondump
     # takes the raw jag archive dir instead of -cache.
-    args = icons._icondump_args(Path("/bin/icondump"), Path("/out"), jag_dir="/jags")
+    args = icons._icondump_args(Path("/bin/icondump"), Path("/out"), jag_dir=Path("/jags"))
     assert args == ["/bin/icondump", "-jag-dir", "/jags", "-out", "/out"]
 
 
@@ -120,7 +153,7 @@ def test_icondump_args_requires_exactly_one():
         icons._icondump_args(Path("/bin/icondump"), Path("/out"))
     with pytest.raises(SystemExit):
         icons._icondump_args(Path("/bin/icondump"), Path("/out"),
-                             cache_dir="/c", jag_dir="/j")
+                             cache_dir=Path("/c"), jag_dir=Path("/j"))
 
 
 def test_map_by_debugname_unmatched_record_gets_no_icon_and_is_counted(tmp_path):

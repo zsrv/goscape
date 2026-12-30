@@ -4,11 +4,10 @@ Two inputs feed this step:
 
   * icondump (goscape-client `cmd/icondump`, one branch per revision) renders
     every item-inventory icon in a rev's game cache to a 32x32 PNG, id-keyed
-    (`<out>/<id>.png`). Built fresh per run from that revision's persistent
-    sibling client worktree — nothing here mutates it. Every revision but
-    225 loads a classic on-disk cache; 225 predates that cache format
-    (jag-era pack pipeline) and loads raw jag archives instead — see
-    `_icondump_args`.
+    (`<out>/<id>.png`). Built fresh per run from that revision's client
+    branch. Every revision but 225 loads a classic on-disk cache; 225
+    predates that cache format (jag-era pack pipeline) and loads raw jag
+    archives instead — see `_icondump_args`.
   * `<content_dir>/pack/obj.pack` — the git-tracked `id=debugname` registry
     in the revision's content tree, the source of truth for real symbolic
     obj debugnames (goscape's pack pipeline emits data/symbols/obj.sym as a
@@ -21,10 +20,11 @@ Two inputs feed this step:
     straight from the content tree instead, where the header IS already the
     real debugname but carries no obj id — see `map_records_by_debugname`.
 """
-import os
 import re
-import shutil
+import struct
 import subprocess
+import zlib
+from collections.abc import Mapping
 from pathlib import Path
 
 FLOOR = 0.95
@@ -38,43 +38,6 @@ NAME_MATCH_FLOOR = 0.90
 _SUMMARY_RE = re.compile(r"rendered=(\d+) skipped=(\d+) total=(\d+)")
 
 
-def _go_env(tmp: str) -> dict:
-    return os.environ | {
-        "CGO_ENABLED": "0",
-        "GOPATH": f"{tmp}/go",
-        "GOCACHE": f"{tmp}/go-cache",
-    }
-
-
-def assert_branch(client_worktree: Path, expected_branch: str) -> None:
-    """SystemExit if client_worktree isn't currently on expected_branch.
-
-    client_branch is declarative for now — icondump is built directly from
-    a persistent sibling checkout (like the server rev worktrees), not a
-    docsgen-managed worktree, so this is the only guard against silently
-    rendering icons from the wrong revision's client if that checkout ever
-    gets repointed.
-    """
-    result = subprocess.run(
-        ["git", "-C", str(client_worktree), "branch", "--show-current"],
-        capture_output=True, text=True, check=True,
-    )
-    actual = result.stdout.strip()
-    if actual != expected_branch:
-        raise SystemExit(
-            f"icons: {client_worktree} is on branch {actual!r}, expected "
-            f"{expected_branch!r} (revisions.toml icons.client_branch)"
-        )
-
-
-def build_icondump(client_worktree: Path, out: Path, tmp: str) -> Path:
-    subprocess.run(
-        ["go", "build", "-o", str(out), "./cmd/icondump"],
-        cwd=client_worktree, env=_go_env(tmp), check=True,
-    )
-    return out
-
-
 def parse_summary(text: str) -> tuple[int, int, int]:
     m = _SUMMARY_RE.search(text)
     if not m:
@@ -83,26 +46,24 @@ def parse_summary(text: str) -> tuple[int, int, int]:
 
 
 def _icondump_args(icondump_bin: Path, out_dir: Path, *,
-                   cache_dir: str | None = None, jag_dir: str | None = None) -> list[str]:
+                   cache_dir: Path | None = None, jag_dir: Path | None = None) -> list[str]:
     """Build the icondump argv. Every revision but rev-225 loads a classic
     on-disk cache (`-cache <dir>`); rev-225 predates that cache format
     entirely (its era shipped raw jag archives) so its icondump build takes
     `-jag-dir <dir>` instead — same tool contract otherwise (summary line,
     index.tsv, `<id>.png` outputs). Exactly one of cache_dir/jag_dir must be
-    given; this is a config error (revisions.toml), not a runtime one, so it
-    raises the same SystemExit style as the rest of this module.
+    given.
     """
     if bool(cache_dir) == bool(jag_dir):
         raise SystemExit(
-            "icons: exactly one of icons.cache_dir/icons.jag_dir must be "
-            "configured (revisions.toml)"
+            "icons: icondump takes either a cache or a jag directory"
         )
     flag, value = ("-jag-dir", jag_dir) if jag_dir else ("-cache", cache_dir)
-    return [str(icondump_bin), flag, value, "-out", str(out_dir)]
+    return [str(icondump_bin), flag, str(value), "-out", str(out_dir)]
 
 
 def render_icons(icondump_bin: Path, out_dir: Path, *,
-                 cache_dir: str | None = None, jag_dir: str | None = None) -> tuple[int, int, int]:
+                 cache_dir: Path | None = None, jag_dir: Path | None = None) -> tuple[int, int, int]:
     """Run icondump once (single-shot per process — see its doc comment) and
     apply the rendered/total floor. Returns (rendered, skipped, total).
     """
@@ -163,12 +124,43 @@ def patch_debugnames(all_obj_path: Path, names: dict[int, str]) -> None:
     all_obj_path.write_text("\n".join(lines) + "\n")
 
 
+def _picture(png: bytes) -> tuple[list[tuple[bytes, bytes]], bytes]:
+    """What a PNG shows, without how well its pixels are compressed."""
+    chunks, pixels, at = [], b"", 8
+    while at < len(png):
+        size, kind = struct.unpack(">I4s", png[at:at + 8])
+        data = png[at + 8:at + 8 + size]
+        at += 12 + size
+        if kind == b"IDAT":
+            pixels += data
+        else:
+            chunks.append((kind, data))
+    return chunks, zlib.decompress(pixels)
+
+
+def _place_icons(rendered: Mapping[str, Path], dest_dir: Path) -> None:
+    """Make dest_dir hold exactly the rendered icons, `<debugname>.png` each.
+
+    A file that already shows the same picture is left as it is. Go's PNG writer
+    compresses a little differently from one Go release to the next, and that
+    alone would otherwise change every icon of the site.
+    """
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for old in dest_dir.glob("*.png"):
+        if old.stem not in rendered:
+            old.unlink()
+    for name, src in rendered.items():
+        dst, new = dest_dir / f"{name}.png", src.read_bytes()
+        if not dst.exists() or _picture(dst.read_bytes()) != _picture(new):
+            dst.write_bytes(new)
+
+
 def map_records(records: list[dict], total: int, icons_dir: Path, dest_dir: Path,
                 spot_checks: dict[int, str] | None = None) -> set[str]:
     """Verify the id-density mapping between icondump's summary and the
     unpacked obj records (both 0..total-1, 1:1 by obj id), spot-check a few
-    known ids, then copy every rendered icon to dest_dir keyed by its
-    record's debugname. Returns the set of copied debugnames for
+    known ids, then put every rendered icon in dest_dir keyed by its
+    record's debugname. Returns the set of those debugnames for
     families._obj_row's icon-cell lookup.
     """
     if len(records) != total:
@@ -182,16 +174,12 @@ def map_records(records: list[dict], total: int, icons_dir: Path, dest_dir: Path
                 f"icons: record _index {index} has debugname {actual!r}, "
                 f"expected {expected!r}"
             )
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    debugnames: set[str] = set()
-    for rec in records:
-        src = icons_dir / f"{rec['_index']}.png"
-        if not src.is_file():
-            continue
-        debugname = rec["_debugname"]
-        shutil.copyfile(src, dest_dir / f"{debugname}.png")
-        debugnames.add(debugname)
-    return debugnames
+    rendered = {
+        rec["_debugname"]: src for rec in records
+        if (src := icons_dir / f"{rec['_index']}.png").is_file()
+    }
+    _place_icons(rendered, dest_dir)
+    return set(rendered)
 
 
 def map_records_by_debugname(records: list[dict], names: dict[int, str], icons_dir: Path,
@@ -223,8 +211,7 @@ def map_records_by_debugname(records: list[dict], names: dict[int, str], icons_d
                 f"icons: obj.pack debugname {name!r} has id {actual!r}, "
                 f"expected {expected_id!r}"
             )
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    debugnames: set[str] = set()
+    rendered: dict[str, Path] = {}
     matched = 0
     for rec in records:
         name = rec["_debugname"]
@@ -234,8 +221,7 @@ def map_records_by_debugname(records: list[dict], names: dict[int, str], icons_d
         src = icons_dir / f"{oid}.png"
         if not src.is_file():
             continue
-        shutil.copyfile(src, dest_dir / f"{name}.png")
-        debugnames.add(name)
+        rendered[name] = src
         matched += 1
     total = len(records)
     if total == 0 or matched / total < floor:
@@ -243,4 +229,5 @@ def map_records_by_debugname(records: list[dict], names: dict[int, str], icons_d
             f"icons: matched {matched}/{total} content-tree records to "
             f"rendered icons — floor is {floor:.0%}"
         )
-    return debugnames, matched, total
+    _place_icons(rendered, dest_dir)
+    return set(rendered), matched, total

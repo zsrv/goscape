@@ -72,7 +72,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 export PATH="$PWD/.venv/bin:$PATH"
 
 # regenerate the per-revision generated pages — only when a pin changes.
-# Needs each revision's content/cache checkouts, wired in tools/docsgen/revisions.toml.
+# Needs Go, and goscape, goscape-client and Content (see tools/docsgen/paths.py).
 python -m tools.docsgen
 
 # assemble + publish every revision as a mike version, newest set as `latest`

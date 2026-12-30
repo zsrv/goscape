@@ -147,9 +147,9 @@ worktree root, with the venv on `PATH` — see [Dev environment](dev-setup.md)):
 
 1. **Add the revision to `tools/docsgen/revisions.toml`.** Append the revision to
    the `order` list (and update `latest` if it is now the newest), then add a
-   `[revisions.<N>]` table giving its `branch`, `unpack_revision`, `content_dir`,
-   and `cache_dir` — the same Content tree and packed cache the engine port was
-   built against. (These are the inputs both `docsgen` and `build.py` read.)
+   `[revisions.<N>]` table giving its `branch` and `unpack_revision`. (Both
+   `docsgen` and `build.py` read this file.) The content comes from the revision's
+   section of `REFERENCES.md`, so that has to be there by now.
 
 2. **Regenerate the overlay pages with docsgen:**
 
@@ -158,7 +158,7 @@ worktree root, with the venv on `PATH` — see [Dev environment](dev-setup.md)):
    python -m tools.docsgen --revision all     # or refresh every rev + comparison table
    ```
 
-   This unpacks the revision's cache/content and writes its item, NPC, location,
+   This packs the pinned content, unpacks it again and writes the revision's item, NPC, location,
    varp, commands, music, and places pages under `overlays/rev-<N>/`, plus the
    navigation fragment `build.py` needs.
 
