@@ -11,6 +11,8 @@ documentation below and the tooling for the documentation site.
 Because `main` holds no Go code, the module resolves per revision rather than
 from the default branch — `go install github.com/zsrv/goscape/cmd/goscape@rev-291`
 (or any other `rev-N`), not `@latest`.
+The module path still names the account this repository was in before it moved to
+the `goscape` organization; GitHub sends Go on to where it is now.
 
 How to contribute, including which branch to target and the porting rules that
 govern engine changes: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security policy,

@@ -76,7 +76,7 @@ client you are working with.
 
 The button beside a page's title copies the page as Markdown. An assistant that
 can fetch pages by itself finds them listed, for this revision, in
-<https://zsrv.github.io/goscape/{{ revision_branch }}/llms.txt>.
+<https://goscape.github.io/goscape/{{ revision_branch }}/llms.txt>.
 
 ## How this site is built
 
