@@ -3,8 +3,12 @@ package world
 import (
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 // TestConnEndLevel reads from real loopback connections that end in each way
@@ -46,5 +50,34 @@ func TestConnEndLevel(t *testing.T) {
 				t.Errorf("connEndLevel(%v) = %v, want %v", err, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestConnEndLevel_BrowserGone cuts a WebSocket without the closing message,
+// as a browser does that is killed or loses its network. For TCP that is a
+// plain end of the stream, and it is no more of an error here.
+func TestConnEndLevel_BrowserGone(t *testing.T) {
+	ended := make(chan error, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			ended <- err
+			return
+		}
+		_, err = websocket.NetConn(r.Context(), c, websocket.MessageBinary).Read(make([]byte, 1))
+		ended <- err
+	}))
+	defer srv.Close()
+	peer, _, err := websocket.Dial(t.Context(), srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer.CloseNow()
+	err = <-ended
+	if err == nil {
+		t.Fatal("the read succeeded")
+	}
+	if got := connEndLevel(err); got != slog.LevelDebug {
+		t.Errorf("connEndLevel(%v) = %v, want %v", err, got, slog.LevelDebug)
 	}
 }
