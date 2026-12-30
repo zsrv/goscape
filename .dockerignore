@@ -1,5 +1,5 @@
 # .dockerignore
-.git
+**/.git
 .gitignore
 .env
 .env.local
@@ -8,11 +8,21 @@ docs/
 tests/
 .github/
 .vscode/
+.idea/
+.claude/
+.worktrees/
 *.log
 tmp/
 vendor/
+dist/
 .DS_Store
 .cache
+
+# What `make all` and `go build` leave in the checkout
+/goscape
+/goscape-cli
+cmd/goscape/goscape
+cmd/goscape-cli/goscape-cli
 
 # Regenerated cache / runtime state (cache is repacked during image build)
 data/pack

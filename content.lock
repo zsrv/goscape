@@ -1,0 +1,7 @@
+# The game content this branch is made for: scripts, configs, maps, music.
+# `make content` fetches it, and the images are built from it. Bump it with the
+# pin of the same revision in main:REFERENCES.md; packing checks the content
+# against the checksums this branch expects, so a wrong pin fails the build.
+repo   = LostCityRS/Content
+branch = 254
+commit = a490bb8bce03315bb46f5aaadb9ab17fef638ac1
