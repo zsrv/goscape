@@ -608,10 +608,8 @@ include crosscompile.mk
 
 ifeq ($(UNAME_S),Linux)
 LINT_FLAGS=--timeout=15m --build-tags=linux
-GOFLAGS=-tags=linux
 else
 LINT_FLAGS=--timeout=15m
-GOFLAGS=""
 endif
 lint: ## run linters
 	go version
