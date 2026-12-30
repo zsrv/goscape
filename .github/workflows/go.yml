@@ -64,16 +64,6 @@ jobs:
       - name: Database-backed packages on PostgreSQL
         run: go test ./pkg/gamedb/... ./modules/login/... ./modules/friends/... ./modules/account/... ./modules/hiscore/... ./modules/feed/... ./modules/playerdata/... ./modules/website/... ./modules/developer/... ./pkg/apiaccess/... ./pkg/feed/... ./pkg/experience/... ./pkg/charname/...
 
-  # The chart is only ever rendered, never installed, by these targets, so
-  # they need no cluster: lint each example values file, then render every
-  # deployment mode and check the guard rails (see the Makefile's helm-test*).
-  helm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Lint and render the Helm chart
-        run: make helm-lint helm-test
-
   # The image as a release publishes it, built from the pinned content and
   # started: see tools/image-check.sh.
   image:

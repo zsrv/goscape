@@ -68,7 +68,6 @@ Run whatever your change touches:
 | any Go code | `gofmt -l .` (must be empty), `go vet ./...`, `go test ./...` |
 | concurrency | `CGO_ENABLED=1 go test -race ./<packages>` |
 | `proto/` | `make check-generated-files` — commits the regenerated `.pb.go` |
-| `production/helm/` | `make helm-lint` and `make helm-test` |
 | `examples/*.yaml` | `go run ./cmd/goscape --config.file <file> --config.verify=true` |
 
 CI runs the Go build, tests, `gofmt`, `go vet`, and race tests on every `rev-*`
