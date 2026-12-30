@@ -77,7 +77,8 @@ type Config struct {
 	Retention RetentionConfig `yaml:"retention"`
 	// Deletion says whether owners can delete their account. See deletion.go.
 	Deletion DeletionConfig `yaml:"deletion"`
-	// Rename says whether owners can rename their characters. See rename.go.
+	// Rename says whether owners, too, can rename their characters. See
+	// rename.go.
 	Rename RenameConfig `yaml:"rename"`
 	// Website names the game website that shares the portal's login. See
 	// site.go.
@@ -217,7 +218,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.Retention.AuditLog, "account.retention-audit-log", 365*24*time.Hour, "How long a row of the audit log is kept. 0: for good.")
 	f.DurationVar(&c.Retention.KnownNetworks, "account.retention-known-networks", 180*24*time.Hour, "How long a network an account has logged in from is remembered after the last login from it. 0: for good.")
 	f.DurationVar(&c.Deletion.Wait, "account.deletion-wait", 30*24*time.Hour, "How long after its owner asked for it an account is deleted; until then the owner can take it back. 0: accounts cannot be deleted.")
-	f.DurationVar(&c.Rename.Every, "account.rename-every", 28*24*time.Hour, "How long after a character was renamed its owner can rename it again. 0: owners cannot rename their characters.")
+	f.BoolVar(&c.Rename.ByOwner, "account.rename-by-owner", false, "Let owners rename their characters. Administrators always can.")
+	f.DurationVar(&c.Rename.Every, "account.rename-every", 28*24*time.Hour, "How long after a character was renamed its owner can rename it again, where owners can.")
 	f.DurationVar(&c.Rename.Hold, "account.rename-hold", 90*24*time.Hour, "How long nobody else can have the name that a renamed character had.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
