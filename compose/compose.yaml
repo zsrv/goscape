@@ -54,7 +54,7 @@ services:
         condition: service_healthy
 
   database:
-    image: docker.io/postgres:18-alpine
+    image: docker.io/postgres:19-alpine
     environment:
       POSTGRES_USER: goscape
       POSTGRES_PASSWORD: goscape
