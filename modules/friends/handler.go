@@ -534,6 +534,15 @@ func (h *handler) RelayQueueScript(_ context.Context, req *friendspb.RelayQueueS
 	return &emptypb.Empty{}, nil
 }
 
+// ListWorlds names the worlds that a relay reaches.
+func (h *handler) ListWorlds(context.Context, *friendspb.ListWorldsRequest) (*friendspb.ListWorldsResponse, error) {
+	resp := &friendspb.ListWorldsResponse{}
+	for _, w := range h.worldSubs.list() {
+		resp.Worlds = append(resp.Worlds, &friendspb.ListWorldsResponse_World{WorldId: w.worldId, Profile: w.profile})
+	}
+	return resp, nil
+}
+
 // SubscribeWorldEvents streams server -> world admin events for one
 // (profile, world) pair. One subscriber per (profile, worldId);
 // re-subscribe terminates the prior. Slice 5a opens the stream; slice 5b
