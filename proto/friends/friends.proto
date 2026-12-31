@@ -49,6 +49,11 @@ service FriendsService {
   rpc RelayClearLogouts(RelayClearLogoutsRequest) returns (google.protobuf.Empty);
   rpc RelayQueueScript(RelayQueueScriptRequest) returns (google.protobuf.Empty);
 
+  // goscape extension: the worlds that are subscribed to SubscribeWorldEvents,
+  // which are those that a relay reaches. A relay says nothing about one that
+  // it does not.
+  rpc ListWorlds(ListWorldsRequest) returns (ListWorldsResponse);
+
   // Server -> world push for cross-world admin events. One subscriber per
   // world (owned by world.Server); the world-side dispatcher applies
   // world-state effects on inbound events. rev-244: profile-scoped
@@ -246,6 +251,16 @@ message RelayQueueScriptRequest {
   uint64 username37 = 3;
   // rev-244: per-message profile (multi-profile server, FriendServer.ts:546-722).
   string profile = 4;
+}
+
+message ListWorldsRequest {}
+
+message ListWorldsResponse {
+  message World {
+    int32 world_id = 1;
+    string profile = 2;
+  }
+  repeated World worlds = 1;
 }
 
 message SubscribeWorldEventsRequest {

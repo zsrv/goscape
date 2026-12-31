@@ -2,6 +2,8 @@ package friends
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1331,6 +1333,39 @@ func newTestHandlerWithWorldSubs(t *testing.T) (*handler, *subscriptions, *world
 		log:       log,
 	}
 	return h, subs, worldSubs
+}
+
+// A relay to a world that is not subscribed is dropped without a word, so
+// whoever wants an answer asks for the list first.
+func TestHandler_ListWorlds(t *testing.T) {
+	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
+	list := func() string {
+		t.Helper()
+		resp, err := h.ListWorlds(t.Context(), &friendspb.ListWorldsRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, w := range resp.Worlds {
+			out = append(out, fmt.Sprintf("%s/%d", w.Profile, w.WorldId))
+		}
+		return strings.Join(out, " ")
+	}
+	if got := list(); got != "" {
+		t.Errorf("worlds = %q before there are any", got)
+	}
+	subs := map[int32]*worldSubscriber{}
+	for _, id := range []int32{11, 9, 10} {
+		subs[id] = newWorldSubscriber("main", id)
+		worldSubs.register(subs[id])
+	}
+	if got := list(); got != "main/9 main/10 main/11" {
+		t.Errorf("worlds = %q", got)
+	}
+	worldSubs.deregister(subs[10])
+	if got := list(); got != "main/9 main/11" {
+		t.Errorf("worlds = %q after one left", got)
+	}
 }
 
 // mustRecvWorldEvent reads one event from sub.ch with a short timeout
