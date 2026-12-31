@@ -109,6 +109,10 @@ func TestRelayRPCsNeedTheInternalToken(t *testing.T) {
 			_, err := stranger.RelayQueueScript(ctx, &friendspb.RelayQueueScriptRequest{TargetWorldId: 1, Profile: "main"})
 			return err
 		},
+		"ListWorlds": func() error {
+			_, err := stranger.ListWorlds(ctx, &friendspb.ListWorldsRequest{})
+			return err
+		},
 		"WorldConnect": func() error {
 			_, err := stranger.WorldConnect(ctx, &friendspb.WorldConnectRequest{WorldId: 2, Profile: "main"})
 			return err
