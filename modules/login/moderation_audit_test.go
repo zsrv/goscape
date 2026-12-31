@@ -167,23 +167,3 @@ func TestPlayerBan_SurvivesAnAuditFailure(t *testing.T) {
 		t.Fatalf("the audit failure was not logged:\n%s", logs.String())
 	}
 }
-
-func TestModerationKindAction(t *testing.T) {
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		kind  moderationKind
-		until time.Time
-		want  string
-	}{
-		{moderationBan, now.Add(time.Second), "character.ban"},
-		{moderationBan, now, "character.unban"},
-		{moderationBan, now.Add(-time.Hour), "character.unban"},
-		{moderationMute, now.Add(time.Second), "character.mute"},
-		{moderationMute, now, "character.unmute"},
-		{moderationMute, time.Time{}, "character.unmute"},
-	} {
-		if got := tc.kind.action(tc.until, now); got != tc.want {
-			t.Errorf("kind %d until %v: action = %q, want %q", tc.kind, tc.until, got, tc.want)
-		}
-	}
-}

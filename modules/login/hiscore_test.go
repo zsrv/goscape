@@ -144,8 +144,8 @@ func TestUpdateHiscores_BannedGate(t *testing.T) {
 
 	// Active ban (24h in the future) → skipped.
 	id := int(insertTestAccount(t, db, "banned", "pw"))
-	if err := setAccountBanned(t.Context(), db, "banned", time.Now().UTC().Add(24*time.Hour)); err != nil {
-		t.Fatalf("setAccountBanned: %v", err)
+	if err := banUntil(t, db, "banned", time.Now().UTC().Add(24*time.Hour)); err != nil {
+		t.Fatalf("ban: %v", err)
 	}
 	acct, _ := accountByUsername(t.Context(), db, "banned", "main")
 	if err := updateHiscores(t.Context(), db, acct, makeSaveWithStats(0, xps), "main"); err != nil {
@@ -157,8 +157,8 @@ func TestUpdateHiscores_BannedGate(t *testing.T) {
 
 	// Expired ban (24h in the past) → exported normally.
 	id2 := int(insertTestAccount(t, db, "exbanned", "pw"))
-	if err := setAccountBanned(t.Context(), db, "exbanned", time.Now().UTC().Add(-24*time.Hour)); err != nil {
-		t.Fatalf("setAccountBanned: %v", err)
+	if err := banUntil(t, db, "exbanned", time.Now().UTC().Add(-24*time.Hour)); err != nil {
+		t.Fatalf("ban: %v", err)
 	}
 	acct2, _ := accountByUsername(t.Context(), db, "exbanned", "main")
 	if err := updateHiscores(t.Context(), db, acct2, makeSaveWithStats(0, xps), "main"); err != nil {
@@ -212,4 +212,10 @@ func TestUpdateHiscores_SkipWhenEqualPreservesDate(t *testing.T) {
 	if lvl, _, date, _ := queryHiscoreRow(t, db, "hiscore", id, objtype.PlayerStatAttack+1); lvl != 40 || date.UTC().Equal(sentinel) {
 		t.Errorf("changed re-export did not update: level=%d date=%v", lvl, date)
 	}
+}
+
+func banUntil(t *testing.T, db *gamedb.DB, username string, until time.Time) error {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(), db.Rebind(`UPDATE account SET banned_until = ? WHERE username = ?`), until, username)
+	return err
 }
