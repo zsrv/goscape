@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"github.com/zsrv/goscape/pkg/feed"
+	"github.com/zsrv/goscape/pkg/moderation"
 )
 
 // ErrIdentityBurned is a third-party identity that vouched for an account
@@ -148,7 +149,8 @@ func (s *Store) ClaimDeletionReminders(ctx context.Context, now, until time.Time
 //   - a hash of each identity that vouched for the account;
 //   - the audit log's entries about the account, without their details, which
 //     is where addresses are; and the entries about its characters, which are
-//     the bans and mutes. Both go with the log's own retention.
+//     the bans and mutes, without the reasons that staff wrote down. Both go
+//     with the log's own retention.
 //
 // Everything else the portal has hangs on the portal_account row and goes
 // with it. The save files are the login service's to delete: it goes by
@@ -195,6 +197,10 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64, now time.Tim
 		if _, err := exec("characters",
 			`UPDATE account SET password = ?, registration_ip = '', staff_mod_level = 0, deleted_at = ? WHERE id IN `+mine,
 			SentinelGamePassword, now, accountID); err != nil {
+			return err
+		}
+		// Before their rows are gone, by which the entries are found.
+		if err := s.forgetReasons(ctx, tx, accountID); err != nil {
 			return err
 		}
 		// The event feed says that they are gone, each at a time of its own.
@@ -247,4 +253,35 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64, now time.Tim
 		return nil
 	})
 	return deleted && err == nil, err
+}
+
+// forgetReasons takes what staff wrote out of the audit log's entries about
+// the characters of an account.
+func (s *Store) forgetReasons(ctx context.Context, tx *sql.Tx, accountID int64) error {
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT id, details FROM portal_audit_log
+		WHERE target IN (SELECT 'character:' || username FROM portal_character WHERE account_id = ?)`), accountID)
+	if err != nil {
+		return fmt.Errorf("account: delete account: reasons: %w", err)
+	}
+	defer rows.Close()
+	without := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var details string
+		if err := rows.Scan(&id, &details); err != nil {
+			return fmt.Errorf("account: delete account: reasons: %w", err)
+		}
+		if d := moderation.WithoutReason(details); d != details {
+			without[id] = d
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("account: delete account: reasons: %w", err)
+	}
+	for id, details := range without {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE portal_audit_log SET details = ? WHERE id = ?`), details, id); err != nil {
+			return fmt.Errorf("account: delete account: reasons: %w", err)
+		}
+	}
+	return nil
 }

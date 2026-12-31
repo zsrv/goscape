@@ -467,6 +467,17 @@ func (p *portal) endStaff(ctx context.Context, accountID int64) {
 	}
 }
 
+// resetTwoFactor turns two-factor login off for an owner who has lost the
+// means to it.
+func (p *portal) resetTwoFactor(ctx context.Context, target *PortalAccount, tell func(what string)) error {
+	if err := p.store.DeleteTwoFactor(ctx, target.ID); err != nil {
+		return err
+	}
+	p.endStaff(ctx, target.ID)
+	tell("Two-factor login was turned off for your account.")
+	return p.store.DeleteAccountSessions(ctx, target.ID)
+}
+
 func (p *portal) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) {
 	if !p.secondFactorForm(w, r, true) {
 		return
