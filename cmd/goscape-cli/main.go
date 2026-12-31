@@ -36,6 +36,8 @@ var verbs = []verb{
 	{"smoke-pack", runSmokePack, "Run all PackAll stages best-effort against a content dir and report per-stage outcomes."},
 	{"worldmap", runWorldmap, "Build mapview/worldmap.jag from packed map output and Content assets."},
 	{"unpack", runUnpack, "Unpack a client cache into Content-tree sources (16 families)."},
+	{"items", runItems, "Write the items of a packed cache as JSON."},
+	{"packets", runPackets, "Write the packets of this revision's game protocol as JSON."},
 	{"rsa", runRSA, "Generate or inspect RSA login keys (gen | info)."},
 	{"account", runAccount, "Administer portal accounts (search | show | approve | disable | unlink | reset-password | ...)."},
 }
