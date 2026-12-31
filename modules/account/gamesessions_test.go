@@ -25,6 +25,8 @@ import (
 
 // fakeRelay records the kicks it is asked to relay.
 type fakeRelay struct {
+	gameRelay // for the calls that these tests do not make
+
 	mu   sync.Mutex
 	reqs []*friendspb.RelayKickRequest
 	err  error

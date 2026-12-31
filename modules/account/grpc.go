@@ -19,6 +19,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/grpcauth"
+	"github.com/zsrv/goscape/pkg/staffpb"
 )
 
 // grpcHandler implements accountpb.AccountServiceServer. Admin RPCs are
@@ -32,6 +33,7 @@ type grpcHandler struct {
 	guard *loginGuard   // every check of a password goes through it; see throttle.go
 	gate  *addressGate  // whether a game login may come from where it does; see gameaddress.go
 	games *gameSessions // logs an account's characters out of the game; nil-safe
+	staff *staffHandler // StaffService; nil: not served
 }
 
 // grpcOption adjusts the handler newGRPCServer builds.
@@ -69,7 +71,7 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOptio
 			MinTime:             15 * time.Second,
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken)),
+		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken, cfg.StaffToken)),
 	)
 	h := &grpcHandler{
 		cfg: cfg, store: store, log: log,
@@ -80,6 +82,9 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOptio
 		opt(h)
 	}
 	accountpb.RegisterAccountServiceServer(s, h)
+	if h.staff != nil {
+		staffpb.RegisterStaffServiceServer(s, h.staff)
+	}
 	reflection.Register(s)
 	return s
 }
@@ -92,6 +97,8 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOptio
 // NOT_SERVING enum for the process.
 var healthMethodPrefix = "/" + grpc_health_v1.Health_ServiceDesc.ServiceName + "/"
 
+var staffMethodPrefix = "/" + staffpb.StaffService_ServiceDesc.ServiceName + "/"
+
 // adminAuthInterceptor gates every RPC except VerifyGameLogin and the gRPC
 // health service behind `authorization: Bearer <token>` metadata. Empty
 // configured token = admin surface disabled (PermissionDenied), distinct from
@@ -103,10 +110,15 @@ var healthMethodPrefix = "/" + grpc_health_v1.Health_ServiceDesc.ServiceName + "
 // services share a secret (internal_grpc.token, pkg/grpcauth) the caller must
 // present that one. With no shared secret it stays open, as it always was.
 //
+// StaffService (staff_service.go) asks for a token of its own, and for no
+// other: what its token may do is less than an administrator's, on purpose. A
+// new service on this server is an administrator's until it says otherwise
+// here.
+//
 // This is a unary interceptor only, which is enough: the health service's one
 // streaming method, Watch, is deliberately unimplemented (see
 // pkg/dskit/grpcutil).
-func adminAuthInterceptor(token, internalToken string) grpc.UnaryServerInterceptor {
+func adminAuthInterceptor(adminToken, internalToken, staffToken string) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		if info.FullMethod == accountpb.AccountService_VerifyGameLogin_FullMethodName {
 			if err := grpcauth.Check(ctx, internalToken); err != nil {
@@ -117,13 +129,17 @@ func adminAuthInterceptor(token, internalToken string) grpc.UnaryServerIntercept
 		if strings.HasPrefix(info.FullMethod, healthMethodPrefix) {
 			return handler(ctx, req)
 		}
+		token, whose := adminToken, "admin"
+		if strings.HasPrefix(info.FullMethod, staffMethodPrefix) {
+			token, whose = staffToken, "staff"
+		}
 		if token == "" {
-			return nil, status.Error(codes.PermissionDenied, "admin RPCs disabled: account.admin_token not configured")
+			return nil, status.Errorf(codes.PermissionDenied, "%s RPCs disabled: account.%[1]s_token not configured", whose)
 		}
 		md, _ := metadata.FromIncomingContext(ctx)
 		vals := md.Get("authorization")
 		if len(vals) != 1 || subtle.ConstantTimeCompare([]byte(vals[0]), []byte("Bearer "+token)) != 1 {
-			return nil, status.Error(codes.Unauthenticated, "invalid admin token")
+			return nil, status.Errorf(codes.Unauthenticated, "invalid %s token", whose)
 		}
 		return handler(ctx, req)
 	}
