@@ -49,7 +49,9 @@ commit hash with the version in a comment (`owner/repo@<hash> # vX.Y.Z`);
 
 `cmd/goscape-cli/` is the offline tooling binary. Subcommands: `pack`
 (game cache), `compile` (RuneScript), `rsa` (login key gen/info), `worldmap`,
-`jag`. Run `goscape-cli <cmd> --help` for flags.
+`jag`, `items` and `packets` (what is in a cache and in the protocol, as JSON for
+other software; what they write is what that software reads, so add to it and
+change nothing). Run `goscape-cli <cmd> --help` for flags.
 
 ## Configuration
 
