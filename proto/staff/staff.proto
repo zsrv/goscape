@@ -1,0 +1,338 @@
+syntax = "proto3";
+package staff.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/zsrv/goscape/pkg/staffpb";
+
+// StaffService is what the staff of a server do about players, accounts and
+// worlds from outside the game: for a staff portal, or other software of the
+// operator's own. The account service has it (modules/account/staff_service.go).
+//
+// It is a separate service from AccountService, with a key of its own
+// (account.staff_token), because of what the key can do. Whoever has it can
+// ban a player and cannot take an account over, or make anybody an
+// administrator: no call answers with a link, a password or any other secret,
+// none changes a group, and what belongs to an administrator or has a staff
+// level cannot be changed at all. That is for the portal's own admin pages.
+//
+//   authorization: Bearer <account.staff_token>
+//
+// With no key set, every call is refused.
+//
+// A character is named by its number, the game's `account.id`, which is what
+// the operator's own records of events have. It stays the same when the
+// character is renamed. It must not be shown to players.
+//
+// What cannot be done is an error whose message is for people to read:
+// NOT_FOUND, INVALID_ARGUMENT, PERMISSION_DENIED (it is out of this service's
+// reach) and FAILED_PRECONDITION (not now, or not on this server).
+service StaffService {
+  // Finds characters by a part of their name, or by a name they had.
+  rpc SearchCharacters(SearchCharactersRequest) returns (SearchCharactersResponse);
+  rpc GetCharacter(GetCharacterRequest) returns (GetCharacterResponse);
+  // The characters that are banned or muted now.
+  rpc ListRestricted(ListRestrictedRequest) returns (ListRestrictedResponse);
+  // The characters that are in the game now.
+  rpc ListOnline(ListOnlineRequest) returns (ListOnlineResponse);
+
+  // Bans or mutes a character, changes until when, or ends it. A character
+  // that is in the game notices at once: a ban logs it out.
+  rpc RestrictCharacter(RestrictCharacterRequest) returns (RestrictCharacterResponse);
+  // Logs a character out of the game. It can log in again.
+  rpc KickCharacter(KickCharacterRequest) returns (KickCharacterResponse);
+  // Gives a character that is not in the game another name. The owner is
+  // told by mail.
+  rpc RenameCharacter(RenameCharacterRequest) returns (RenameCharacterResponse);
+
+  // Finds accounts by a part of their address, by the name of a character, or
+  // by the id of a linked identity.
+  rpc SearchAccounts(SearchAccountsRequest) returns (SearchAccountsResponse);
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
+  // Disabling an account ends its sessions and logs its characters out.
+  rpc SetAccountStatus(SetAccountStatusRequest) returns (google.protobuf.Empty);
+  // Turns two-factor login off, for an owner who has lost the means to it.
+  // It ends the account's sessions, and the owner is told by mail.
+  rpc ResetTwoFactor(ResetTwoFactorRequest) returns (google.protobuf.Empty);
+  // Mails the owner a link to set a new password with.
+  rpc SendPasswordReset(SendPasswordResetRequest) returns (google.protobuf.Empty);
+  // Mails the owner a link to confirm the address with.
+  rpc SendVerification(SendVerificationRequest) returns (google.protobuf.Empty);
+  // Has the account deleted after the server's waiting time, as when its owner
+  // asks for it, who is told by mail and can take it back.
+  rpc RequestAccountDeletion(RequestAccountDeletionRequest) returns (RequestAccountDeletionResponse);
+  rpc CancelAccountDeletion(CancelAccountDeletionRequest) returns (google.protobuf.Empty);
+
+  // The worlds that are connected, and those that still have players on
+  // record without being connected.
+  rpc ListWorlds(ListWorldsRequest) returns (ListWorldsResponse);
+  // Shows a message in the chat of everybody who is in the game.
+  rpc Broadcast(BroadcastRequest) returns (BroadcastResponse);
+  // Has worlds stop after a time, which players see counted down. One that is
+  // counting takes the new time; it cannot be stopped from counting.
+  rpc ScheduleShutdown(ScheduleShutdownRequest) returns (ScheduleShutdownResponse);
+}
+
+// By is who does something and why. The caller has made sure of who it is; it
+// goes into the audit log of the account portal.
+message By {
+  // What the staff member is called. Required.
+  string name = 1;
+  // Their own portal account, 0 when they have none. Nothing is done for one
+  // that is disabled.
+  int64 account_id = 2;
+  // Why, on one line. For the staff alone.
+  string reason = 3;
+}
+
+message Character {
+  int64 id = 1;
+  string name = 2;
+  // The id that other software knows it by.
+  string public_id = 3;
+  // 0 for a player.
+  int32 staff_level = 4;
+  bool members = 5;
+  // Set while it is banned or muted.
+  google.protobuf.Timestamp banned_until = 6;
+  google.protobuf.Timestamp muted_until = 7;
+  // Where it is in the game now, one for each profile.
+  repeated Presence online = 8;
+  // The account it belongs to, 0 when it has none (login.auth_mode: local).
+  int64 account_id = 9;
+  // Set when its account was deleted: the row that is left holds the name.
+  google.protobuf.Timestamp deleted_at = 10;
+}
+
+message Presence {
+  int32 world_id = 1;
+  string profile = 2;
+}
+
+message FormerName {
+  string name = 1;
+  google.protobuf.Timestamp given_up_at = 2;
+  // Until when nobody else can have it. Unset: nobody can again.
+  google.protobuf.Timestamp held_until = 3;
+}
+
+// AuditEntry is a line of the account portal's audit log.
+message AuditEntry {
+  google.protobuf.Timestamp at = 1;
+  string action = 2;
+  string target = 3;
+  string details = 4;
+  // The portal account of whoever did it, 0 when it is not on record.
+  int64 actor_account_id = 5;
+}
+
+message SearchCharactersRequest {
+  // At least 2 characters.
+  string query = 1;
+}
+message SearchCharactersResponse {
+  repeated Character characters = 1;
+  // There are more than were returned.
+  bool more = 2;
+}
+
+message GetCharacterRequest {
+  oneof character {
+    int64 id = 1;
+    // The name it has now, or one it had.
+    string name = 2;
+  }
+}
+message GetCharacterResponse {
+  Character character = 1;
+  repeated FormerName former_names = 2;
+  // What staff have done about it, the latest first.
+  repeated AuditEntry history = 3;
+}
+
+enum Restriction {
+  RESTRICTION_UNSPECIFIED = 0;
+  RESTRICTION_BAN = 1;
+  RESTRICTION_MUTE = 2;
+}
+
+message ListRestrictedRequest {
+  Restriction kind = 1;
+  // The next_page_token of the reply before, empty for the first page.
+  string page_token = 2;
+}
+message ListRestrictedResponse {
+  message Entry {
+    Character character = 1;
+    // The line that says who did it and why. Unset when there is none.
+    AuditEntry given = 2;
+  }
+  // By name.
+  repeated Entry characters = 1;
+  string next_page_token = 2;
+}
+
+message ListOnlineRequest {
+  string page_token = 1;
+}
+message ListOnlineResponse {
+  // By name.
+  repeated Character characters = 1;
+  string next_page_token = 2;
+  int32 total = 3;
+}
+
+message RestrictCharacterRequest {
+  int64 character_id = 1;
+  Restriction kind = 2;
+  // Until when. Unset: it ends now.
+  google.protobuf.Timestamp until = 3;
+  By by = 4;
+}
+message RestrictCharacterResponse {
+  Character character = 1;
+  // The worlds that were told, because the character was in the game there.
+  // None when it was not.
+  repeated Presence told = 2;
+}
+
+message KickCharacterRequest {
+  int64 character_id = 1;
+  By by = 2;
+}
+message KickCharacterResponse {
+  repeated Presence told = 1;
+}
+
+message RenameCharacterRequest {
+  int64 character_id = 1;
+  string name = 2;
+  // Nobody can have the old name again, this character included.
+  bool block_old_name = 3;
+  By by = 4;
+}
+message RenameCharacterResponse {
+  string old_name = 1;
+}
+
+message Account {
+  int64 id = 1;
+  string email = 2;
+  bool email_verified = 3;
+  // active | disabled
+  string status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // It is an administrator's or has a character with a staff level: this
+  // service does not change it.
+  bool protected = 6;
+}
+
+message SearchAccountsRequest {
+  // At least 2 characters.
+  string query = 1;
+}
+message SearchAccountsResponse {
+  repeated Account accounts = 1;
+}
+
+enum TwoFactor {
+  TWO_FACTOR_UNSPECIFIED = 0;
+  TWO_FACTOR_OFF = 1;
+  TWO_FACTOR_MAIL = 2;
+  TWO_FACTOR_APP = 3;
+}
+
+message Identity {
+  string provider = 1;
+  string user_id = 2;
+  string username = 3;
+  bool revoked = 4;
+}
+
+message GetAccountRequest {
+  int64 id = 1;
+}
+message GetAccountResponse {
+  Account account = 1;
+  TwoFactor two_factor = 2;
+  repeated string groups = 3;
+  repeated Identity identities = 4;
+  repeated Character characters = 5;
+  // Set when the account is to be deleted.
+  google.protobuf.Timestamp deletion_due = 6;
+  // What was done to it, the latest first.
+  repeated AuditEntry history = 7;
+}
+
+message SetAccountStatusRequest {
+  int64 account_id = 1;
+  // active | disabled
+  string status = 2;
+  By by = 3;
+}
+message ResetTwoFactorRequest {
+  int64 account_id = 1;
+  By by = 2;
+}
+message SendPasswordResetRequest {
+  int64 account_id = 1;
+  By by = 2;
+}
+message SendVerificationRequest {
+  int64 account_id = 1;
+  By by = 2;
+}
+message RequestAccountDeletionRequest {
+  int64 account_id = 1;
+  By by = 2;
+}
+message RequestAccountDeletionResponse {
+  google.protobuf.Timestamp due = 1;
+}
+message CancelAccountDeletionRequest {
+  int64 account_id = 1;
+  By by = 2;
+}
+
+message World {
+  int32 world_id = 1;
+  string profile = 2;
+  // It is up and can be told things.
+  bool connected = 3;
+  // By the login service's record. A world that went down without saying so
+  // keeps its players on it until it is back.
+  int32 players = 4;
+}
+
+message ListWorldsRequest {}
+message ListWorldsResponse {
+  repeated World worlds = 1;
+}
+
+message WorldId {
+  int32 world_id = 1;
+  string profile = 2;
+}
+
+message BroadcastRequest {
+  // Printable ASCII, 1 to 200 characters. The chat wraps it.
+  string message = 1;
+  // Which worlds; none is every one that is connected.
+  repeated WorldId worlds = 2;
+  By by = 3;
+}
+message BroadcastResponse {
+  repeated WorldId told = 1;
+}
+
+message ScheduleShutdownRequest {
+  // 0 to 3600.
+  int32 seconds = 1;
+  // Which worlds. At least one: every world is never meant by leaving it out.
+  repeated WorldId worlds = 2;
+  By by = 3;
+}
+message ScheduleShutdownResponse {
+  repeated WorldId told = 1;
+}

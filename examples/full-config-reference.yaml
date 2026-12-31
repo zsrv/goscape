@@ -570,6 +570,20 @@ account:
   # Bearer token guarding the admin gRPC surface. Empty disables every admin
   # RPC. YAML-only (secret); no CLI flag.
   admin_token: ""
+  # Bearer token of StaffService, on the same port: what staff software of your
+  # own uses to look players and accounts up and to act on them (ban, mute,
+  # kick, rename, disable an account, turn a lost two-factor login off, send a
+  # message to everybody, have a world stop). It can do less than admin_token,
+  # so that a staff portal need not hold that one: no answer has a password
+  # link or another secret in it, no group can be changed, and administrators'
+  # accounts and staff characters are out of its reach. The software says who
+  # did what and why, which goes into the audit log, so give the token to
+  # nothing that does not make sure of who its users are. At least 32
+  # characters, not the same as admin_token or internal_grpc.token (openssl
+  # rand -hex 32). Kicks, messages and stopping worlds need
+  # friends_server_addresses. Empty (the default) = every call is refused.
+  # YAML-only (secret); no CLI flag.
+  staff_token: ""
   # Character-creation gate: an account may create characters iff it is
   # active, email-verified, under the character limit, AND (member of
   # manually_approved OR one of the providers listed here vouches for it).
