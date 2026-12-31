@@ -20,10 +20,14 @@ import (
 	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
-// gameRelay is the one call of the friends service this module makes: the
-// relay that tells a world to log a player out. friendspb's client is one.
+// gameRelay is the calls of the friends service this module makes: the relays
+// that tell a world to do something. friendspb's client is one.
 type gameRelay interface {
 	RelayKick(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RelayMute(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RelayBroadcast(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RelayShutdown(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	ListWorlds(ctx context.Context, in *friendspb.ListWorldsRequest, opts ...grpc.CallOption) (*friendspb.ListWorldsResponse, error)
 }
 
 // gameLogin is one character of a portal account that is in the game.
@@ -95,6 +99,26 @@ func validateFriendsAddresses(addrs []string) error {
 			return fmt.Errorf("account: friends_server_addresses: %q is not host:port: %w", addr, err)
 		}
 	}
+	return nil
+}
+
+// setStatus activates or disables an account. A disabled one loses its
+// sessions, and its characters leave the game: it cannot log in, and one that
+// was in already must not stay.
+func setStatus(ctx context.Context, store *Store, games *gameSessions, log *slog.Logger, accountID int64, status string) error {
+	if err := store.SetAccountStatus(ctx, accountID, status); err != nil {
+		return err
+	}
+	if status != StatusDisabled {
+		return nil
+	}
+	// The status is what counts and is written. The portal drops the session
+	// of an account that is not active on its next request anyway, so that a
+	// failure here must not make the change look as if it had not been made.
+	if err := store.DeleteAccountSessions(ctx, accountID); err != nil {
+		log.Warn("session sweep after disable failed", slog.Int64("account_id", accountID), slog.Any("err", err))
+	}
+	games.end(accountID, "account disabled")
 	return nil
 }
 

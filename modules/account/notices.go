@@ -39,11 +39,16 @@ func (p *portal) notify(accountID int64, email, subject, body string) {
 // r, which may be an admin's.
 func (p *portal) tellOwner(r *http.Request, acct *PortalAccount, what string) {
 	if by := ctxAccount(r); by != nil && by.ID != acct.ID {
-		p.notify(acct.ID, acct.Email, noticeSubject, what+"\r\n\r\nAn administrator of this server did it.\r\n")
+		p.tellByStaff(acct, what)
 		return
 	}
 	p.notify(acct.ID, acct.Email, noticeSubject, fmt.Sprintf("%s\r\n\r\nFrom the address %s, with %s, on %s.\r\n\r\n%s",
 		what, p.clientIP(r), describeBrowser(r.UserAgent()), noticeTime(p.now()), p.noticeTail()))
+}
+
+// tellByStaff tells the owner about a change that staff of the server made.
+func (p *portal) tellByStaff(acct *PortalAccount, what string) {
+	p.notify(acct.ID, acct.Email, noticeSubject, what+"\r\n\r\nAn administrator of this server did it.\r\n")
 }
 
 // notifyNewPlace tells the owner about a login from a network the account has

@@ -269,7 +269,7 @@ func (p *portal) handleSettingsRename(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("%s to %s, ip=%s", old, name, p.clientIP(r))); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
-	p.tellRenamed(r, acct, old, name)
+	p.tellOwner(r, acct, renamedNotice(old, name))
 	p.renderSettings(w, r, "", fmt.Sprintf("%s is called %s from now on. Log in to the game with that name.", shownName(old), shownName(name)))
 }
 
@@ -292,8 +292,8 @@ func renameRefused(err error) string {
 	return ""
 }
 
-func (p *portal) tellRenamed(r *http.Request, acct *PortalAccount, old, name string) {
-	p.tellOwner(r, acct, fmt.Sprintf("Your character %s is called %s from now on. Log in to the game with that name.", shownName(old), shownName(name)))
+func renamedNotice(old, name string) string {
+	return fmt.Sprintf("Your character %s is called %s from now on. Log in to the game with that name.", shownName(old), shownName(name))
 }
 
 // adminRename is for what an owner cannot do or should have: a staff
@@ -304,26 +304,35 @@ func (p *portal) adminRename(r *http.Request, target *PortalAccount) (details st
 	if err != nil {
 		return "", errNotDone("pick a character")
 	}
-	name, err := NormalizeCharacterName(r.FormValue("name"))
+	_, details, err = p.renameByAdmin(r.Context(), target, id, r.FormValue("name"), r.FormValue("block") == "on",
+		func(what string) { p.tellOwner(r, target, what) })
+	return details, err
+}
+
+// renameByAdmin renames a character (its portal_character row) of an account,
+// tells the owner and says what to put on record. A reason why it cannot be
+// done is an errNotDone.
+func (p *portal) renameByAdmin(ctx context.Context, target *PortalAccount, characterID int64, newName string, block bool, tell func(what string)) (old, details string, err error) {
+	name, err := NormalizeCharacterName(newName)
 	if err != nil {
-		return "", errNotDone(err.Error())
+		return "", "", errNotDone(err.Error())
 	}
 	now := p.now()
-	c := renaming{AccountID: target.ID, CharacterID: id, Name: name, HeldUntil: now.Add(p.cfg.Rename.Hold)}
-	if r.FormValue("block") == "on" {
+	c := renaming{AccountID: target.ID, CharacterID: characterID, Name: name, HeldUntil: now.Add(p.cfg.Rename.Hold)}
+	if block {
 		c.HeldUntil = time.Time{}
 	}
-	old, err := p.store.RenameCharacter(r.Context(), c, now)
+	old, err = p.store.RenameCharacter(ctx, c, now)
 	if msg := renameRefused(err); msg != "" {
-		return "", errNotDone(msg)
+		return "", "", errNotDone(msg)
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	p.tellRenamed(r, target, old, name)
+	tell(renamedNotice(old, name))
 	details = old + " to " + name
-	if c.HeldUntil.IsZero() {
+	if block {
 		details += ", the old name blocked"
 	}
-	return details, nil
+	return old, details, nil
 }

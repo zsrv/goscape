@@ -82,7 +82,7 @@ Verify a config file without starting: `--config.verify=true`. Expand env vars i
 
 The `database:` section selects the central database backend (`sqlite` default or `postgres` via `database.backend`; postgres enables running login and friends on different hosts against one network central DB). Every DB-using module — `login`, `friends`, `account`, `hiscore`, `feed`, `playerdata`, `website`, `developer` — is an independent client of that one DB with its own pool; the invisible `database` module is only the migration anchor.
 
-The top-level `internal_grpc.token` is the shared secret goscape's own services present to each other over gRPC (`pkg/grpcauth`): `login` and `friends` ask every caller for it, `world` sends it to both, `login` sends it to `account`, `account` sends it to `friends` (the kick relay, `account.friends_server_addresses`), and `account` asks for it on `VerifyGameLogin` (its admin RPCs keep their own `account.admin_token`). Empty, the default, means no check — the pre-existing behaviour. It is one top-level value because it only works when every process holds the same one; `cmd/goscape/app/modules.go` copies it into each module's `Config.InternalToken` (`yaml:"-"`), so a module that gains an internal gRPC listener or dial must be added there. The gRPC health service is always exempt.
+The top-level `internal_grpc.token` is the shared secret goscape's own services present to each other over gRPC (`pkg/grpcauth`): `login` and `friends` ask every caller for it, `world` sends it to both, `login` sends it to `account`, `account` sends it to `friends` (the kick relay, `account.friends_server_addresses`), and `account` asks for it on `VerifyGameLogin` (its admin RPCs keep their own `account.admin_token`, `StaffService` its `account.staff_token`). Empty, the default, means no check — the pre-existing behaviour. It is one top-level value because it only works when every process holds the same one; `cmd/goscape/app/modules.go` copies it into each module's `Config.InternalToken` (`yaml:"-"`), so a module that gains an internal gRPC listener or dial must be added there. The gRPC health service is always exempt.
 
 `account`, `hiscore`, `feed`, `playerdata`, `website` and `developer` are goscape extensions with no Engine-TS counterpart (outside the TS fidelity ledger). All default to `enable: false`; all but `hiscore`, `feed` and `playerdata` additionally require `public_url` when enabled (`developer` also `portal.url`), and game login only routes through it when `login.auth_mode: account` (plus `login.account_grpc_address`) is set — the default `local` mode is unchanged.
 
@@ -132,7 +132,7 @@ friends        friends server                                          → commo
 login          gRPC login service                                      → common, database, telemetry
 world          TCP game server (world.Server)                          → common, login, friends, telemetry, packetcapture
 ondemand       HTTP OnDemand server (dskit server + OnDemand)          → common, world
-account        portal + AccountService gRPC                            → common, database
+account        portal, AccountService and StaffService gRPC            → common, database, telemetry
 hiscore        read-only hiscores JSON API (dskit server)              → common, database, telemetry
 feed           the public event feed, list and stream (dskit server)   → common, database, telemetry
 playerdata     a player's own data, for apps they agreed to (dskit)    → common, database, telemetry
@@ -142,7 +142,7 @@ all            composite "run everything" target                       → ondem
 ```
 
 `telemetry` and `packetcapture` are user-invisible: they are never a `--target`,
-they arrive as dependencies of `login`, `world`, `hiscore`, `feed` and `playerdata`, and each runs only
+they arrive as dependencies of `login`, `account`, `world`, `hiscore`, `feed` and `playerdata`, and each runs only
 when its own `enabled:` (not `enable:`) is true. Both default to off, and with them off
 `world` receives the no-op `pkg/tapper.Tapper` and no Kafka client is created.
 
@@ -198,6 +198,10 @@ inert (and nil-safe) unless `account.friends_server_addresses` is set. `modules/
 and the portal migrations are kept byte-identical on all six revision branches; where the branches'
 protocols differ (the kick request's `profile` field) the difference is handled inside the file rather
 than by forking it.
+
+What staff do from outside the game goes through `StaffService` (`proto/staff/staff.proto`, `modules/account/staff_service.go`), for a staff portal or other software of the operator's own, on the account service's gRPC port with a key of its own (`account.staff_token`, off by default). Its key can do less than `account.admin_token`, and that is the point of it. What must stay: a call that changes something has a `By by` (who, and why) and goes through `begin`; the character or account it is about comes from `character` or `account`, which refuse whatever is an administrator's or has a staff level; no reply holds a link, a password or another secret, and none changes a group. `TestStaffService_EveryMethod` holds each method to that by its shape, so a new one is covered as soon as it is in the proto. A character is `account.id` there, since staff software knows it from the event records; this is not one of our JSON APIs. The work itself is shared with the portal's admin pages (`setStatus`, `resetTwoFactor`, `renameByAdmin`, `scheduleDeletion`): change it there, not in one of the two.
+
+A ban or mute is carried out in one place, `pkg/moderation` (`Apply`: the character's row, the event, the audit row, in this order), for the login service, which a world tells what happened in the game, and for `StaffService`. What a character that is in the game notices is not in it: the world has to be told besides (`gameSessions.restrict` in `modules/account/worlds.go`, which goes by the character's row each time, because it runs again some seconds later for a login that was on its way). A relay of the friends service says nothing about a world that is not connected; whoever needs an answer asks `ListWorlds` first. A reason that staff wrote is in the audit log only, never in an event, and goes when the account is deleted (`forgetReasons`).
 
 Creating characters needs somebody to vouch for the account (`modules/account/gate.go`, `gate.providers`): its verified email address (`email`, one account a mailbox, no throwaway providers) or a linked Discord account (`discord`); either is enough, both are on by default, and Discord is never required while `email` is listed. `creationGate` is the only place that decides it.
 
