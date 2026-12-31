@@ -1,8 +1,6 @@
 package login
 
 import (
-	"context"
-	"log/slog"
 	"time"
 	"uuid"
 
@@ -124,49 +122,8 @@ func emitLoginFailed(accountID, portalAccountID int64, worldID int32, worldRevis
 	})
 }
 
-// emitRestriction publishes a ban or mute issued from the game, or the
-// lifting of one, once it has been stored. Nothing is published when username
-// names no account: then nothing was banned or muted.
-//
-// A ban or mute is account-wide and its request names no world or profile, so
-// the envelope carries world 0, an empty profile, and this binary's revision.
-// A failed lookup is logged and the event dropped; the restriction itself is
-// already in place.
-func (h *handler) emitRestriction(ctx context.Context, kind moderationKind, staff, username string, until, now time.Time) {
-	target, staffID, owner, found, err := moderationAccounts(ctx, h.db, staff, username)
-	if err != nil {
-		h.log.Warn("restriction event not sent", slog.String("username", username), slog.Any("err", err))
-		return
-	}
-	if !found {
-		return
-	}
-	evKind := eventspb.RestrictionEvent_KIND_MUTE
-	if kind == moderationBan {
-		evKind = eventspb.RestrictionEvent_KIND_BAN
-	}
-	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
-		SchemaVersion:   1,
-		EventId:         uuid.New().String(),
-		Ts:              timestamppb.New(now),
-		AccountId:       target,
-		PortalAccountId: owner,
-		WorldId:         0,
-		Revision:        revision.Expected,
-		Profile:         "",
-		Payload: &eventspb.AuthEnvelope_Restriction{
-			Restriction: &eventspb.RestrictionEvent{
-				Kind:           evKind,
-				Lifted:         !until.After(now),
-				UntilUnixMs:    until.UnixMilli(),
-				StaffAccountId: staffID,
-			},
-		},
-	})
-}
-
 // emitAccountDeleted says that a character is gone because its owner's account
-// was deleted. As with a restriction, no world or profile is behind it, so the
+// was deleted. As with a ban (pkg/moderation), no world or profile is behind it, so the
 // envelope carries world 0, an empty profile, and this binary's revision; the
 // owner is no longer on record.
 func emitAccountDeleted(accountID int64, deletedAt time.Time) {

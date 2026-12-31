@@ -23,6 +23,7 @@ import (
 	"github.com/zsrv/goscape/pkg/charname"
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/zsrv/goscape/pkg/moderation"
 )
 
 // handler implements loginpb.LoginServiceServer.
@@ -638,62 +639,39 @@ func (h *handler) nameNow(ctx context.Context, username string) (string, error) 
 	return now, err
 }
 
-// PlayerBan sets the banned_until timestamp for an account.
+// PlayerBan bans a character, or ends its ban.
 func (h *handler) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) (*loginpb.PlayerBanResponse, error) {
-	username, err := h.nameNow(ctx, req.Username)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "%v", err)
+	if err := h.moderate(ctx, moderation.Ban, req.Staff, req.Username, req.Until.AsTime()); err != nil {
+		return nil, err
 	}
-	if err := setAccountBanned(ctx, h.db, username, req.Until.AsTime()); err != nil {
-		return nil, status.Errorf(codes.Internal, "setAccountBanned: %v", err)
-	}
-	h.recordModeration(ctx, moderationBan, req.Staff, username, req.Until.AsTime())
 	return &loginpb.PlayerBanResponse{}, nil
 }
 
-// PlayerMute sets the muted_until timestamp for an account.
+// PlayerMute mutes a character, or ends its mute.
 func (h *handler) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) (*loginpb.PlayerMuteResponse, error) {
-	username, err := h.nameNow(ctx, req.Username)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "%v", err)
+	if err := h.moderate(ctx, moderation.Mute, req.Staff, req.Username, req.Until.AsTime()); err != nil {
+		return nil, err
 	}
-	if err := setAccountMuted(ctx, h.db, username, req.Until.AsTime()); err != nil {
-		return nil, status.Errorf(codes.Internal, "setAccountMuted: %v", err)
-	}
-	h.recordModeration(ctx, moderationMute, req.Staff, username, req.Until.AsTime())
 	return &loginpb.PlayerMuteResponse{}, nil
 }
 
-// recordModeration leaves a record of a ban or mute that came from the game:
-// a line in the log and a row in the audit log the portal's admin pages show.
+// moderate carries out a ban or mute that came from the game. One of nobody is
+// not an error, as it is none in TS LoginServer.ts.
 //
-// TS LoginServer.ts has `// todo: audit log` at both spots and reads `_staff`
-// off the message without using it; this is that record. It changes nothing a
-// player or a world can observe: the ban or mute has already been stored when
-// this runs, and a failure here is logged and otherwise ignored — a moderation
-// action must not be lost because its paper trail could not be written.
-func (h *handler) recordModeration(ctx context.Context, kind moderationKind, staff, username string, until time.Time) {
-	now := time.Now()
-	action := kind.action(until, now)
-	// The event first and on its own: it must not depend on the audit row,
-	// whose table belongs to the portal.
-	h.emitRestriction(ctx, kind, staff, username, until, now)
-	recorded, err := appendModerationAudit(ctx, h.db, action, staff, username, until)
+// TS has `// todo: audit log` at both spots and reads `_staff` off the message
+// without using it; what pkg/moderation writes is that record. It changes
+// nothing a player or a world can observe.
+func (h *handler) moderate(ctx context.Context, kind moderation.Kind, staff, username string, until time.Time) error {
+	username, err := h.nameNow(ctx, username)
 	if err != nil {
-		h.log.Error("moderation audit row not written",
-			slog.String("action", action), slog.String("staff", staff),
-			slog.String("username", username), slog.Time("until", until.UTC()), slog.Any("err", err))
-		return
+		return status.Errorf(codes.Internal, "%v", err)
 	}
-	if !recorded {
-		// No such account: the UPDATE matched nothing, so nothing happened.
-		h.log.Warn("moderation action named an unknown account",
-			slog.String("action", action), slog.String("staff", staff), slog.String("username", username))
-		return
+	if _, err := moderation.Apply(ctx, h.db, h.log, moderation.Order{
+		Kind: kind, Character: username, Until: until, Staff: staff, InGame: true,
+	}); err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
 	}
-	h.log.Info("moderation action",
-		slog.String("action", action), slog.String("staff", staff),
-		slog.String("username", username), slog.Time("until", until.UTC()))
+	return nil
 }
 
 // writeSave atomically and durably writes save bytes to

@@ -306,79 +306,12 @@ func clearLoggedInFlag(ctx context.Context, db *gamedb.DB, accountID int, profil
 // rate limiting moved to the world module's TTL caches — A4). The table
 // itself stays in goscape's migrations as schema history.
 
-func setAccountBanned(ctx context.Context, db *gamedb.DB, username string, until time.Time) error {
-	_, err := db.ExecContext(ctx,
-		db.Rebind(`UPDATE account SET banned_until = ? WHERE username = ?`),
-		until, username,
-	)
-	if err != nil {
-		return fmt.Errorf("setAccountBanned: %w", err)
-	}
-	return nil
-}
-
-func setAccountMuted(ctx context.Context, db *gamedb.DB, username string, until time.Time) error {
-	_, err := db.ExecContext(ctx,
-		db.Rebind(`UPDATE account SET muted_until = ? WHERE username = ?`),
-		until, username,
-	)
-	if err != nil {
-		return fmt.Errorf("setAccountMuted: %w", err)
-	}
-	return nil
-}
-
-// moderationKind is what an in-game moderation RPC did to an account.
-type moderationKind int
-
-const (
-	moderationBan moderationKind = iota
-	moderationMute
-)
-
-// action names the audit action for a moderation RPC. A ban or mute whose
-// end is not in the future lifts one, which is how staff undo them in game,
-// so it is recorded as what it is.
-func (k moderationKind) action(until, now time.Time) string {
-	lifted := !until.After(now)
-	switch {
-	case k == moderationBan && lifted:
-		return "character.unban"
-	case k == moderationBan:
-		return "character.ban"
-	case lifted:
-		return "character.unmute"
-	default:
-		return "character.mute"
-	}
-}
-
-// moderationAccounts resolves the two names of a ban or mute to game account
-// ids: the account restricted, and the staff member's character (0 when that
-// name belongs to no account). owner is the portal account that owns the
-// restricted character (0 when none does). found is false when username names
-// no account, in which case nothing was banned or muted.
-func moderationAccounts(ctx context.Context, db *gamedb.DB, staff, username string) (target, staffID, owner int64, found bool, err error) {
-	err = db.QueryRowContext(ctx, db.Rebind(
-		`SELECT id,
-		        COALESCE((SELECT id FROM account WHERE username = ?), 0),
-		        COALESCE((SELECT account_id FROM portal_character WHERE username = ?), 0)
-		 FROM account WHERE username = ?`), staff, username, username).Scan(&target, &staffID, &owner)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, 0, false, nil
-	}
-	if err != nil {
-		return 0, 0, 0, false, fmt.Errorf("moderationAccounts: %w", err)
-	}
-	return target, staffID, owner, true, nil
-}
-
 // portalOwner resolves a character name to the game account it is and the
 // portal account that owns it. found is false when no portal account owns a
 // character of that name.
 //
 // portal_character belongs to the account module's portal, but it lives in
-// the central database every deployment migrates (see appendModerationAudit),
+// the central database every deployment migrates (see pkg/moderation),
 // and the account service resolves a game login by this same column with the
 // name exactly as the world sent it.
 func portalOwner(ctx context.Context, db *gamedb.DB, username string) (gameID, portalID int64, found bool, err error) {
@@ -391,40 +324,4 @@ func portalOwner(ctx context.Context, db *gamedb.DB, username string) (gameID, p
 		return 0, 0, false, fmt.Errorf("portalOwner: %w", err)
 	}
 	return gameID, portalID, true, nil
-}
-
-// appendModerationAudit writes one row to portal_audit_log for a ban or mute
-// issued from the game, and reports whether it did: there is no row when
-// username names no account, because then nothing was banned or muted.
-//
-// The table belongs to the account module's portal, but it lives in the
-// central database every deployment migrates, portal enabled or not, so the
-// row is written either way and is there when the portal is turned on.
-//
-// The actor is the portal account that owns the staff character, when one
-// does; with login.auth_mode=local, or for the automated bans the world issues
-// itself, there is none and the column stays NULL. The staff name as the world
-// sent it is always in details.
-func appendModerationAudit(ctx context.Context, db *gamedb.DB, action, staff, username string, until time.Time) (bool, error) {
-	// One row when the target exists, carrying the staff character's portal
-	// account or NULL; no row when it does not.
-	var actor sql.NullInt64
-	err := db.QueryRowContext(ctx, db.Rebind(
-		`SELECT (SELECT account_id FROM portal_character WHERE username = ?)
-		 FROM account WHERE username = ?`), staff, username).Scan(&actor)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("appendModerationAudit: look up accounts: %w", err)
-	}
-	if _, err := db.ExecContext(ctx, db.Rebind(
-		`INSERT INTO portal_audit_log (actor_account_id, action, target, details, created_at)
-		 VALUES (?, ?, ?, ?, ?)`),
-		actor, action, "character:"+username,
-		fmt.Sprintf("in game, staff=%s until=%s", staff, until.UTC().Format(time.RFC3339)),
-		time.Now().UTC()); err != nil {
-		return false, fmt.Errorf("appendModerationAudit: %w", err)
-	}
-	return true, nil
 }

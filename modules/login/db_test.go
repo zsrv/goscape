@@ -389,58 +389,6 @@ func TestSetLoggedOut_ClearsRowRegardlessOfNodeId(t *testing.T) {
 	}
 }
 
-func TestSetAccountBanned(t *testing.T) {
-	db := createTestDB(t)
-	insertTestAccount(t, db, "banneduser", "pass")
-
-	until := time.Date(2027, 1, 15, 12, 0, 0, 0, time.UTC)
-	err := setAccountBanned(t.Context(), db, "banneduser", until)
-	if err != nil {
-		t.Fatalf("setAccountBanned: %v", err)
-	}
-
-	var bannedUntil sql.NullTime
-	err = db.QueryRowContext(t.Context(),
-		db.Rebind(`SELECT banned_until FROM account WHERE username = ?`),
-		"banneduser",
-	).Scan(&bannedUntil)
-	if err != nil {
-		t.Fatalf("query account: %v", err)
-	}
-	if !bannedUntil.Valid {
-		t.Fatal("banned_until should be set")
-	}
-	if !bannedUntil.Time.UTC().Equal(until) {
-		t.Errorf("banned_until: got %v, want %v", bannedUntil.Time, until)
-	}
-}
-
-func TestSetAccountMuted(t *testing.T) {
-	db := createTestDB(t)
-	insertTestAccount(t, db, "muteduser", "pass")
-
-	until := time.Date(2027, 3, 20, 8, 30, 0, 0, time.UTC)
-	err := setAccountMuted(t.Context(), db, "muteduser", until)
-	if err != nil {
-		t.Fatalf("setAccountMuted: %v", err)
-	}
-
-	var mutedUntil sql.NullTime
-	err = db.QueryRowContext(t.Context(),
-		db.Rebind(`SELECT muted_until FROM account WHERE username = ?`),
-		"muteduser",
-	).Scan(&mutedUntil)
-	if err != nil {
-		t.Fatalf("query account: %v", err)
-	}
-	if !mutedUntil.Valid {
-		t.Fatal("muted_until should be set")
-	}
-	if !mutedUntil.Time.UTC().Equal(until) {
-		t.Errorf("muted_until: got %v, want %v", mutedUntil.Time, until)
-	}
-}
-
 // TestSessionUUIDCheckRejectsNonUUID pins the schema-level CHECK
 // constraint on session.session_uuid (pkg/gamedb's unified schema).
 // A raw INSERT with a non-UUID-shaped value must be rejected.
