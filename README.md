@@ -139,6 +139,8 @@ add `OCI=docker`.
 - `smoke-pack` — run all PackAll stages best-effort and report per-stage outcomes
 - `worldmap` — build `mapview/worldmap.jag` from packed map output
 - `unpack` — unpack a client cache into Content-tree sources (16 families)
+- `items` — write the items of a packed cache as JSON
+- `packets` — write the packets of this revision's game protocol as JSON
 - `rsa` — generate or inspect RSA login keys (gen | info)
 - `account` — administer portal accounts (search | show | approve | disable |
   unlink | reset-password | …)
