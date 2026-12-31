@@ -39,6 +39,7 @@ const (
 	FriendsService_RelayClearLogins_FullMethodName     = "/friends.v1.FriendsService/RelayClearLogins"
 	FriendsService_RelayClearLogouts_FullMethodName    = "/friends.v1.FriendsService/RelayClearLogouts"
 	FriendsService_RelayQueueScript_FullMethodName     = "/friends.v1.FriendsService/RelayQueueScript"
+	FriendsService_ListWorlds_FullMethodName           = "/friends.v1.FriendsService/ListWorlds"
 	FriendsService_SubscribeWorldEvents_FullMethodName = "/friends.v1.FriendsService/SubscribeWorldEvents"
 )
 
@@ -83,6 +84,10 @@ type FriendsServiceClient interface {
 	RelayClearLogins(ctx context.Context, in *RelayClearLoginsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	RelayClearLogouts(ctx context.Context, in *RelayClearLogoutsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	RelayQueueScript(ctx context.Context, in *RelayQueueScriptRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// goscape extension: the worlds that are subscribed to SubscribeWorldEvents,
+	// which are those that a relay reaches. A relay says nothing about one that
+	// it does not.
+	ListWorlds(ctx context.Context, in *ListWorldsRequest, opts ...grpc.CallOption) (*ListWorldsResponse, error)
 	// Server -> world push for cross-world admin events. One subscriber per
 	// world (owned by world.Server); the world-side dispatcher applies
 	// world-state effects on inbound events. rev-244: profile-scoped
@@ -301,6 +306,16 @@ func (c *friendsServiceClient) RelayQueueScript(ctx context.Context, in *RelayQu
 	return out, nil
 }
 
+func (c *friendsServiceClient) ListWorlds(ctx context.Context, in *ListWorldsRequest, opts ...grpc.CallOption) (*ListWorldsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListWorldsResponse)
+	err := c.cc.Invoke(ctx, FriendsService_ListWorlds_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *friendsServiceClient) SubscribeWorldEvents(ctx context.Context, in *SubscribeWorldEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WorldEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &FriendsService_ServiceDesc.Streams[1], FriendsService_SubscribeWorldEvents_FullMethodName, cOpts...)
@@ -361,6 +376,10 @@ type FriendsServiceServer interface {
 	RelayClearLogins(context.Context, *RelayClearLoginsRequest) (*emptypb.Empty, error)
 	RelayClearLogouts(context.Context, *RelayClearLogoutsRequest) (*emptypb.Empty, error)
 	RelayQueueScript(context.Context, *RelayQueueScriptRequest) (*emptypb.Empty, error)
+	// goscape extension: the worlds that are subscribed to SubscribeWorldEvents,
+	// which are those that a relay reaches. A relay says nothing about one that
+	// it does not.
+	ListWorlds(context.Context, *ListWorldsRequest) (*ListWorldsResponse, error)
 	// Server -> world push for cross-world admin events. One subscriber per
 	// world (owned by world.Server); the world-side dispatcher applies
 	// world-state effects on inbound events. rev-244: profile-scoped
@@ -436,6 +455,9 @@ func (UnimplementedFriendsServiceServer) RelayClearLogouts(context.Context, *Rel
 }
 func (UnimplementedFriendsServiceServer) RelayQueueScript(context.Context, *RelayQueueScriptRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayQueueScript not implemented")
+}
+func (UnimplementedFriendsServiceServer) ListWorlds(context.Context, *ListWorldsRequest) (*ListWorldsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListWorlds not implemented")
 }
 func (UnimplementedFriendsServiceServer) SubscribeWorldEvents(*SubscribeWorldEventsRequest, grpc.ServerStreamingServer[WorldEvent]) error {
 	return status.Error(codes.Unimplemented, "method SubscribeWorldEvents not implemented")
@@ -796,6 +818,24 @@ func _FriendsService_RelayQueueScript_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FriendsService_ListWorlds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListWorldsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FriendsServiceServer).ListWorlds(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FriendsService_ListWorlds_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FriendsServiceServer).ListWorlds(ctx, req.(*ListWorldsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _FriendsService_SubscribeWorldEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(SubscribeWorldEventsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -885,6 +925,10 @@ var FriendsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RelayQueueScript",
 			Handler:    _FriendsService_RelayQueueScript_Handler,
+		},
+		{
+			MethodName: "ListWorlds",
+			Handler:    _FriendsService_ListWorlds_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
