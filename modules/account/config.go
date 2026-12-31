@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/pkg/clientip"
+	"github.com/zsrv/goscape/pkg/grpcauth"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
@@ -49,6 +50,11 @@ type Config struct {
 	// AdminToken guards the admin gRPC surface (bearer token in
 	// metadata). Empty disables every admin RPC. YAML-only (secret).
 	AdminToken string `yaml:"admin_token"`
+	// StaffToken guards StaffService (staff_service.go), which staff software uses to
+	// look players up and to act on them. It can do less than AdminToken: no
+	// account can be taken over with it, and none of an administrator's
+	// changed. Empty disables the service. YAML-only (secret).
+	StaffToken string `yaml:"staff_token"`
 	// InternalToken is the shared secret of the top-level internal_grpc
 	// section (pkg/grpcauth), copied here by the app root. When set,
 	// VerifyGameLogin asks its caller (the login server) for it. Empty =
@@ -226,7 +232,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
 
 	f.StringVar(&c.Session.CookieDomain, "account.session-cookie-domain", "", "Domain of the portal's session cookie: its own host or a parent of it. A parent domain lets the game website's server on a sibling host see the session. Empty: the portal's host alone.")
-	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, gate.providers, disposable_email, oidc, smtp
+	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, staff_token, gate.providers, disposable_email, oidc, smtp
 	// credentials, providers.discord.* — lists and secrets follow the
 	// ondemand.pub_pem precedent.
 	c.Gate.Providers = []string{gateEmail, gateDiscord}
@@ -275,6 +281,9 @@ func (c *Config) Validate() error {
 	if err := validateFriendsAddresses(c.FriendsServerAddresses); err != nil {
 		return err
 	}
+	if err := c.validateStaffToken(); err != nil {
+		return err
+	}
 	if err := c.LoginThrottle.validate(); err != nil {
 		return err
 	}
@@ -309,6 +318,24 @@ func (c *Config) Validate() error {
 		if !slices.Contains(knownProviders, p) {
 			return fmt.Errorf("account: gate.providers entry %q is not a known provider %v", p, knownProviders)
 		}
+	}
+	return nil
+}
+
+// validateStaffToken holds the token to the length of internal_grpc's, and
+// apart from the other two: whoever has it must not have theirs with it.
+func (c *Config) validateStaffToken() error {
+	switch {
+	case c.StaffToken == "":
+		return nil
+	case len(c.StaffToken) < grpcauth.MinTokenLength:
+		return fmt.Errorf("account: staff_token must be at least %d characters, got %d (generate one with: openssl rand -hex 32)", grpcauth.MinTokenLength, len(c.StaffToken))
+	case strings.ContainsFunc(c.StaffToken, func(r rune) bool { return r <= ' ' || r > '~' }):
+		return fmt.Errorf("account: staff_token may only contain printable ASCII characters without spaces")
+	case c.StaffToken == c.AdminToken:
+		return fmt.Errorf("account: staff_token must not be the same as admin_token")
+	case c.StaffToken == c.InternalToken:
+		return fmt.Errorf("account: staff_token must not be the same as internal_grpc.token")
 	}
 	return nil
 }

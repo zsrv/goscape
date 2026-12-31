@@ -65,6 +65,14 @@ reach port 2006 can test passwords against it directly, slowed only by the
 per-account limit on guessing (`account.login_throttle`). Neither token opens
 the other's RPCs.
 
+The same port serves `StaffService` for staff software of the operator's own,
+with a third token (`account.staff_token`; when empty, every call is refused).
+Whoever holds it can ban, mute, kick and rename players, disable their
+accounts, turn their two-factor login off, and stop worlds. It cannot take an
+account over or make anybody an administrator, and it cannot change an
+administrator's account or a staff character. It reads what the portal's admin
+pages show, players' email addresses included.
+
 Every module defaults to binding `127.0.0.1`. A single-host deployment running
 `--target all` is therefore closed by default, and it stays that way as long as
 you do not move those three gRPC listeners onto a public address. If you split

@@ -92,7 +92,7 @@ func (p *portal) handleAdminAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The account's own entries, and those about its characters: a ban or
-	// mute issued in game is recorded against the character (modules/login).
+	// mute issued in game is recorded against the character (pkg/moderation).
 	var shown []adminCharacter
 	auditTargets := []string{fmt.Sprintf("account:%d", acct.ID)}
 	for _, c := range chars {
