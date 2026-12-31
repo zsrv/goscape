@@ -1,7 +1,10 @@
 package friends
 
 import (
+	"cmp"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
@@ -88,6 +91,15 @@ func (s *worldSubscriptions) deregister(sub *worldSubscriber) {
 	if cur, ok := s.by[key]; ok && cur == sub {
 		delete(s.by, key)
 	}
+}
+
+// list returns the worlds that are subscribed, by profile and number.
+func (s *worldSubscriptions) list() []wsubKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.SortedFunc(maps.Keys(s.by), func(a, b wsubKey) int {
+		return cmp.Or(cmp.Compare(a.profile, b.profile), cmp.Compare(a.worldId, b.worldId))
+	})
 }
 
 // closeAll releases every live subscriber's SubscribeWorldEvents loop
