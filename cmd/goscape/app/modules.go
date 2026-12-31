@@ -610,7 +610,7 @@ func (g *App) setupModuleManager(logger *slog.Logger) error {
 		Friends:       {Common, Database},
 		Login:         {Common, Database, Telemetry},
 		World:         {Common, Login, Friends, Telemetry, PacketCapture},
-		Account:       {Common, Database},
+		Account:       {Common, Database, Telemetry},
 		Hiscore:       {Common, Database, Telemetry},
 		Feed:          {Common, Database, Telemetry},
 		PlayerData:    {Common, Database, Telemetry},

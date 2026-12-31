@@ -253,21 +253,8 @@ func (p *portal) routes() http.Handler {
 	mux.HandleFunc("POST /admin/accounts/{id}/status", p.admin(p.adminAction("account.status",
 		func(r *http.Request, target *PortalAccount) (string, error) {
 			status := r.FormValue("status")
-			if err := p.store.SetAccountStatus(r.Context(), target.ID, status); err != nil {
+			if err := setStatus(r.Context(), p.store, p.games, p.log, target.ID, status); err != nil {
 				return "", err
-			}
-			if status == StatusDisabled {
-				// Best-effort sweep, non-fatal: the status write already
-				// committed, so failing the action here would skip the
-				// audit row for a mutation that took effect. The portal
-				// middleware drops non-active accounts' sessions on their
-				// next request anyway (same rationale as the gRPC
-				// SetAccountStatus path).
-				if err := p.store.DeleteAccountSessions(r.Context(), target.ID); err != nil {
-					p.log.Warn("session sweep after disable failed", slog.Any("err", err))
-				}
-				// Its characters leave the game as well.
-				p.games.end(target.ID, "account disabled")
 			}
 			return status, nil
 		})))
@@ -300,12 +287,7 @@ func (p *portal) routes() http.Handler {
 	// recovery codes. The account's sessions end with it.
 	mux.HandleFunc("POST /admin/accounts/{id}/reset-2fa", p.admin(p.adminAction("account.2fa_reset",
 		func(r *http.Request, target *PortalAccount) (string, error) {
-			if err := p.store.DeleteTwoFactor(r.Context(), target.ID); err != nil {
-				return "", err
-			}
-			p.endStaff(r.Context(), target.ID)
-			p.tellOwner(r, target, "Two-factor login was turned off for your account.")
-			return "", p.store.DeleteAccountSessions(r.Context(), target.ID)
+			return "", p.resetTwoFactor(r.Context(), target, func(what string) { p.tellOwner(r, target, what) })
 		})))
 	mux.HandleFunc("POST /admin/accounts/{id}/rename", p.admin(p.adminAction("character.rename", p.adminRename)))
 	// For an owner who cannot log in to do it: the same wait, the same mails.

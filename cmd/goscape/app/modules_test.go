@@ -126,7 +126,7 @@ func TestSetupModuleManager_CommonIsInvisible(t *testing.T) {
 // declared in modules.go — Arc 11 sanctioned OnDemand:{Common,World};
 // Database (task 3, database module) is the migration anchor and sits
 // between Common and every DB-using module: Friends:{Common,Database},
-// Login:{Common,Database}, Account:{Common,Database},
+// Login:{Common,Database}, Account:{Common,Database,Telemetry},
 // Hiscore:{Common,Database,Telemetry}, Feed:{Common,Database,Telemetry},
 // PlayerData:{Common,Database,Telemetry}, Website:{Common,Database},
 // Developer:{Common,Database}. Telemetry is the emitter anchor — every
@@ -149,7 +149,7 @@ func TestSetupModuleManager_DAGTopology(t *testing.T) {
 		Friends:       {"common", Database},
 		Login:         {"common", Database, Telemetry},
 		World:         {"common", Login, Friends, Telemetry, PacketCapture},
-		Account:       {"common", Database},
+		Account:       {"common", Database, Telemetry},
 		Hiscore:       {"common", Database, Telemetry},
 		Feed:          {"common", Database, Telemetry},
 		PlayerData:    {"common", Database, Telemetry},
