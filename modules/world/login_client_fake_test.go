@@ -23,6 +23,7 @@ type fakeLoginClient struct {
 
 	autosaveReqs    chan *loginpb.PlayerAutosaveRequest
 	forceLogoutReqs chan *loginpb.PlayerForceLogoutRequest
+	forceLogoutErr  error // returned by PlayerForceLogout
 
 	// autosaveGate, when non-nil, blocks each PlayerAutosave call until
 	// the test closes it. Used to pin that a caller (waitForSaveFlush)
@@ -112,11 +113,14 @@ func (f *fakeLoginClient) PlayerAutosave(ctx context.Context, req *loginpb.Playe
 	}
 }
 
-func (f *fakeLoginClient) PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) {
+func (f *fakeLoginClient) PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) error {
 	select {
 	case f.forceLogoutReqs <- req:
 	default:
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.forceLogoutErr
 }
 
 func (f *fakeLoginClient) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) error {

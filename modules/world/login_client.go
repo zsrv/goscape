@@ -2,11 +2,15 @@ package world
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
@@ -20,7 +24,7 @@ type LoginClient interface {
 	PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginRequest) (*loginpb.PlayerLoginResponse, error)
 	PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutRequest) (*loginpb.PlayerLogoutResponse, error)
 	PlayerAutosave(ctx context.Context, req *loginpb.PlayerAutosaveRequest)
-	PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) // TS player_force_logout; see grpcLoginClient.PlayerForceLogout
+	PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) error
 	PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) error
 	PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) error
 	ReportFeedEvents(ctx context.Context, req *loginpb.ReportFeedEventsRequest) error
@@ -80,9 +84,22 @@ func (c *grpcLoginClient) WorldStartup(ctx context.Context, nodeID int32, profil
 	return err
 }
 
+// errLoginUnanswered is the error of a login that the login service may have
+// accepted: it was asked, and the answer never came. The character counts as
+// logged in there then, until the login is taken back (Server.takeLoginBack).
+var errLoginUnanswered = errors.New("the login service was asked and has not answered")
+
 // PlayerLogin runs the full auth flow on the login server and returns the response.
 func (c *grpcLoginClient) PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginRequest) (*loginpb.PlayerLoginResponse, error) {
-	return c.client.PlayerLogin(ctx, req)
+	var asked peer.Peer // stays empty if there was no connection to ask on
+	resp, err := c.client.PlayerLogin(ctx, req, grpc.Peer(&asked))
+	if err != nil && asked.Addr != nil {
+		switch status.Code(err) {
+		case codes.DeadlineExceeded, codes.Canceled, codes.Unavailable:
+			return nil, fmt.Errorf("%w: %w", errLoginUnanswered, err)
+		}
+	}
+	return resp, err
 }
 
 // PlayerLogout marks the player as logged out and persists their save file.
@@ -100,19 +117,12 @@ func (c *grpcLoginClient) PlayerAutosave(ctx context.Context, req *loginpb.Playe
 	}
 }
 
-// PlayerForceLogout clears the logged-in flag on the login server without
-// writing a save — TS `player_force_logout`. Called when the world turns away
-// a session the login server had already accepted (the F2P-world members-area
-// reject, handleLogin). It is NOT used for disconnects: the
-// disconnect-without-save path that once invoked it was removed for TS parity
-// (it discarded all progress since the last autosave).
-func (c *grpcLoginClient) PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) {
-	if _, err := c.client.PlayerForceLogout(ctx, req); err != nil {
-		c.log.Warn("PlayerForceLogout RPC failed",
-			slog.String("username", req.Username),
-			slog.Any("err", err),
-		)
-	}
+// PlayerForceLogout takes a login back: the character no longer counts as
+// logged in, and no save is written — TS `player_force_logout`. The caller sends
+// it again until the login service has accepted it (Server.untilAccepted).
+func (c *grpcLoginClient) PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) error {
+	_, err := c.client.PlayerForceLogout(ctx, req)
+	return err
 }
 
 // PlayerBan sets the banned_until timestamp on the login server. The caller sends
