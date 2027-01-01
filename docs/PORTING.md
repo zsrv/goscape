@@ -763,9 +763,9 @@ behavioral slice, because the compiler name→value map is all-or-nothing.
   goscape attributes it to `CLIENT_OUT`, the adjacent phase that consumes its
   rsbuf output, so goscape's CLIENT_OUT reads slightly higher than TS's
   (in-code note at `tick.go:256-260`). (b) `CYCLE` excludes the
-  pre-existing-hoisted `processShutdown`/`autosavePlayers` passes (L3/L4 tick
-  deviations: TS runs both at cycle END and measures them inside CYCLE,
-  goscape hoists both to top-of-body BEFORE the CYCLE stopwatch starts).
+  pre-existing-hoisted `processShutdown` pass (L3 tick deviation: TS runs it
+  at cycle END and measures it inside CYCLE, goscape hoists it to
+  top-of-body BEFORE the CYCLE stopwatch starts).
   (c) uint16-wrap faithful (TS `Uint16Array` truncation). (d) BANDWIDTH_IN
   counted at the on-tick decode drain — the same delta the lastResponse logic
   reads (TS NetworkPlayer.ts:78-83), keeping the counter tick-goroutine-owned.
