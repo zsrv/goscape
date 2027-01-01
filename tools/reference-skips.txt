@@ -1,15 +1,6 @@
 # The tests that tools/reference.sh may find skipped, "package test" each: they
 # need a PostgreSQL server, a cache of the original game, which nobody may pass
 # on, or something else that is not fetched.
-modules/world TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin
-pkg/gamedb TestPostgres_APIVersions
-pkg/gamedb TestPostgres_HasTable
-pkg/gamedb TestPostgres_MigrateAndCascade
-pkg/gamedb TestPostgres_OnConflictDoNothing
-pkg/gamedb TestPostgres_PublicCharacterID
-pkg/gamedb TestPostgres_SchemaCleanupActuallyDrops
-pkg/gamedb TestPostgres_TimesAreUTC
-pkg/gamedb TestPostgres_TimestampDefaultScansAsTime
 pkg/gamemap TestNAI97_LocWalkDump_Lumbridge
 pkg/gamemap TestNAI98_RealCacheReachProbe_NPC3
 pkg/gamemap TestNAI98_RealCacheReachProbe_NPC943
@@ -17,8 +8,6 @@ pkg/gamemap TestNAI99_FountainCoverage_Lumbridge
 pkg/gamemap TestNAI99_FountainFootprintDump_Lumbridge
 pkg/io/bzip2 TestLibbzip2Parity/empty
 pkg/io/gziputil TestCompressGz_Caches/original
-pkg/pathfinder/routefinder TestNAI94_HansCheb2_StraightLineMustReach
-pkg/pathfinder/routefinder TestNAI94_SurvivalExpert_BlockedPassage/EmptyFlagMap_MustReach
 pkg/unpack/checksum TestChecksumParity
 pkg/unpack/clientinterface TestInterfaceParity
 pkg/unpack/config TestCompareParity
