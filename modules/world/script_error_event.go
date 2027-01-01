@@ -25,6 +25,9 @@ import (
 // goscape extension: TS prints the error and tells the player, and keeps no
 // record of it. Nothing a player or a script can observe depends on this.
 func (s *Server) emitScriptError(state *script.ScriptState, err error, report string) {
+	if !telemetry.Enabled() {
+		return
+	}
 	ev := &eventspb.ScriptErrorEvent{
 		Subject:    eventspb.ScriptErrorEvent_SUBJECT_WORLD,
 		Script:     state.Script.Name,

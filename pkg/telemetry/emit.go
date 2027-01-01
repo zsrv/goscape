@@ -26,6 +26,10 @@ func Get() Emitter {
 	return *p
 }
 
+// Enabled reports whether anybody takes events. Ask before making one: a
+// world makes thousands in a second.
+func Enabled() bool { return current.Load() != nil }
+
 // Set installs a new Emitter. Called by the telemetry module on start.
 func Set(e Emitter) {
 	current.Store(&e)

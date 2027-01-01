@@ -1,14 +1,7 @@
 package world
 
 import (
-	"uuid"
-
-	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"github.com/zsrv/goscape/pkg/eventspb"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
 // updatePlayers runs during processClientsOut. Calls
@@ -28,22 +21,7 @@ func (p *Player) updatePlayers() {
 	payload := s.rsbuf.PlayerInfo.Encode(s.rsbuf, p.client.outPos, int32(p.slot), dx, dz, rebuild)
 	p.writeOut(gameserver.OpPlayerInfo, payload)
 
-	telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
-		SchemaVersion: 1,
-		EventId:       uuid.New().String(),
-		Ts:            timestamppb.Now(),
-		WorldId:       int32(s.cfg.NodeID),
-		AccountId:     p.accountID,
-		Revision:      revision.Expected,
-		Profile:       s.cfg.NodeProfile,
-		Payload: &eventspb.WorldEnvelope_TilePosition{
-			TilePosition: &eventspb.TilePositionEvent{
-				X:     int32(p.x),
-				Y:     int32(p.z),
-				Plane: int32(p.level),
-			},
-		},
-	})
+	s.emitPosition(p)
 }
 
 // infoDelta is the movement summary TS passes to rsbuf.playerInfo and
