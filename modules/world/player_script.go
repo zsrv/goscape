@@ -1538,9 +1538,8 @@ func (p *Player) OpenTutorial(com int) {
 // TS does NOT call clearComListeners(modalTutorial) here (contrast with
 // closeModal); we mirror that absence.
 //
-// Clears modalStateTut on the goscape-internal modalState bitmap
-// (goscape defensive; TS skips this check). Labelled per
-// defensive_gate_doc_comment_label.md.
+// modalState keeps its tutorial bit, as in TS: the next closeModal still
+// finds something open and tells the client to close its windows.
 func (p *Player) CloseTutorial() {
 	if p.modalTutorial == -1 {
 		return
@@ -1549,7 +1548,6 @@ func (p *Player) CloseTutorial() {
 		p.runIfCloseTrigger(p.client.server, p.modalTutorial)
 	}
 	p.modalTutorial = -1
-	p.modalState &^= modalStateTut
 	payload := []byte{0xff, 0xff} // -1 as int16 BE
 	p.writeOut(gameserver.OpTutOpen, payload)
 }
