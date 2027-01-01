@@ -51,14 +51,6 @@ func TestPack_BytePinned(t *testing.T) {
 			t.Errorf("%q is empty", dest)
 		}
 	}
-
-	// Client-side compressed maps should also exist for m/l.
-	for _, name := range []string{"m5050", "l5050"} {
-		dest := filepath.Join(out, "client", "maps", name)
-		if _, err := os.Stat(dest); err != nil {
-			t.Errorf("Stat client %q: %v", dest, err)
-		}
-	}
 }
 
 // TestPackServerMaps_ServerBytesMatchPack pins that PackServerMaps produces

@@ -9,11 +9,6 @@ import (
 	"github.com/zsrv/goscape/pkg/util/pemtoken"
 )
 
-// TODO: asset request path rewriting middleware, cache middleware
-// TODO: make a cache module similar to tempo but in-memory only?
-// TODO: OR embed all files in binary
-// TODO: OR use cache but watch files on disk for changes and invalidate cache on change
-
 type Config struct {
 	Server server.Config `yaml:",inline"`
 	Enable bool          `yaml:"enable"`
@@ -95,14 +90,7 @@ type WebSocketConfig struct {
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.Server.HTTPListenAddress, "ondemand.http-listen-address", "127.0.0.1", "HTTP OnDemand server listen address.")
 	f.StringVar(&c.Server.HTTPListenNetwork, "ondemand.http-listen-network", server.DefaultNetwork, "HTTP OnDemand server listen network, default tcp")
-	//f.StringVar(&c.Config.HTTPTLSConfig.TLSCertPath, "ondemand.http-tls-cert-path", "", "HTTP OnDemand server cert path.")
-	//f.StringVar(&c.Config.HTTPTLSConfig.TLSKeyPath, "ondemand.http-tls-key-path", "", "HTTP OnDemand server key path.")
-	//f.StringVar(&c.Config.HTTPTLSConfig.ClientAuth, "ondemand.http-tls-client-auth", "", "HTTP TLS Client Auth type.")
-	//f.StringVar(&c.Config.HTTPTLSConfig.ClientCAs, "ondemand.http-tls-ca-path", "", "HTTP TLS Client CA path.")
-	//f.StringVar(&c.Config.CipherSuites, "ondemand.http-tls-cipher-suites", "", "HTTP TLS Cipher Suites.")
-	//f.StringVar(&c.Config.MinVersion, "ondemand.http-tls-min-version", "", "HTTP TLS Min Version.")
 	f.IntVar(&c.Server.HTTPListenPort, "ondemand.http-listen-port", 8080, "HTTP OnDemand server listen port.")
-	//f.IntVar(&c.Config.HTTPConnLimit, "ondemand.http-conn-limit", 0, "Maximum number of simultaneous http connections, <=0 to disable")
 	f.DurationVar(&c.Server.ServerGracefulShutdownTimeout, "ondemand.graceful-shutdown-timeout", 30*time.Second, "Timeout for graceful shutdowns")
 	f.DurationVar(&c.Server.HTTPServerReadTimeout, "ondemand.http-read-timeout", 30*time.Second, "Read timeout for HTTP server")
 	f.DurationVar(&c.Server.HTTPServerWriteTimeout, "ondemand.http-write-timeout", 30*time.Second, "Write timeout for HTTP server")
