@@ -433,9 +433,7 @@ func TestNewNpcSeedsTimerIntervalFromType(t *testing.T) {
 }
 
 // TestNpcTurnDoesNotTickTimerWhileDelayed — timer must not increment
-// while the NPC is delayed. TS gates via the isValid early-return in
-// turn(); Go gates internally inside processNpcTimer. Matches TS
-// Npc.ts:154 (isValid) + :527-536 (processTimers).
+// while the NPC is delayed: its turn ends before the timer (Npc.isValid).
 func TestNpcTurnDoesNotTickTimerWhileDelayed(t *testing.T) {
 	s, n := buildNpcForIntegration(t)
 	n.timerInterval = 3
@@ -449,6 +447,76 @@ func TestNpcTurnDoesNotTickTimerWhileDelayed(t *testing.T) {
 	if n.timerClock != 0 {
 		t.Errorf("timerClock after 3 turns while delayed: got %d, want 0 (no tick while delayed)", n.timerClock)
 	}
+}
+
+// TestNpcTimerTicksWhenItsOwnHuntDelaysIt — a script that the npc's hunt
+// started may delay the npc in the middle of its turn. TS processTimers does
+// not ask, so the timer goes on for the rest of that turn.
+func TestNpcTimerTicksWhenItsOwnHuntDelaysIt(t *testing.T) {
+	s, n := buildNpcForIntegration(t)
+	n.timerInterval = 3
+	n.delayed = true // since the start of this turn
+
+	s.processNpcTimer(n)
+
+	if n.timerClock != 1 {
+		t.Errorf("timerClock: got %d, want 1", n.timerClock)
+	}
+}
+
+// delayThenSetTimer is a script that delays its npc by one tick and then
+// sets its timer to 99.
+func delayThenSetTimer(trigger script.ServerTriggerType, typeID int) *script.ScriptFile {
+	return &script.ScriptFile{
+		Name:      "[ai_queue,delays]",
+		LookupKey: script.LookupKeyForType(trigger, typeID),
+		Opcodes: []script.Opcode{
+			script.OpPushConstantInt, script.OpNpcDelay,
+			script.OpPushConstantInt, script.OpNpcSetTimer, script.OpReturn,
+		},
+		IntOperands:      []int32{0, 0, 99, 0, 0},
+		StringOperands:   []string{"", "", "", "", ""},
+		InstructionCount: 5,
+	}
+}
+
+// What an npc's walk trigger or its hunt (findnewmode=queueN) starts is run
+// by TS ScriptRunner.execute alone: when the script delays the npc, nobody
+// keeps it, and what comes after the delay never runs.
+func TestNpcScriptsThatAreNotResumed(t *testing.T) {
+	check := func(t *testing.T, s *Server, n *Npc, start func()) {
+		t.Helper()
+		n.timerInterval = 0
+		start()
+		if !n.delayed {
+			t.Fatal("the script did not run: the npc is not delayed")
+		}
+		if n.activeScript != nil {
+			t.Errorf("activeScript: got %q, want none", n.activeScript.Script.Name)
+		}
+		for range 5 {
+			s.currentTick++
+			n.turn(s)
+		}
+		if n.timerInterval != 0 {
+			t.Error("the script went on after its delay")
+		}
+	}
+	t.Run("hunt", func(t *testing.T) {
+		s, n, hunt, provider := newQueueBranchFixture(t)
+		provider.Register(delayThenSetTimer(script.TriggerAiQueue3, n.typeId))
+		n.huntTarget = newNpcForLifecycleTest(t)
+		hunt.FindNewMode = objtype.NPCModeQueue3
+		check(t, s, n, func() { s.consumeHuntTarget(n) })
+	})
+	t.Run("walktrigger", func(t *testing.T) {
+		s, n := buildNpcForIntegration(t)
+		s.scriptProvider = script.NewProvider()
+		s.scriptProvider.Register(delayThenSetTimer(script.TriggerAiQueue1, n.typeId))
+		n.walktrigger = 0
+		n.QueueWaypoint(n.x+1, n.z)
+		check(t, s, n, func() { n.updateMovement(s) })
+	})
 }
 
 // NAI-11 target type-dispatch tests: call buildNpcScriptState directly
