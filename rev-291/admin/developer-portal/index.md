@@ -177,7 +177,7 @@ No API has a second version yet. Once one has, the two are offered beside each o
 | `developer.limits.teams_per_person` | `5` | Teams one person can lead before they can create no more. The personal team does not count. |
 | `developer.limits.apps_per_team` | `10` | Apps one team can have. |
 | `developer.limits.members_per_team` | `25` | People one team can have, open invitations included. |
-| `developer.request_limit` | `120` | Pages one address may ask for in a minute; `0` for no limit. |
+| `developer.request_limit` | `120` | Pages one address (with IPv6, one `/64`) may ask for in a minute; `0` for no limit. |
 
 Lowering one takes nothing away from a team that has more already.
 

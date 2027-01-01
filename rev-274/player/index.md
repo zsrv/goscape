@@ -1,23 +1,51 @@
 # Player's Guide
 
-This guide is for people who want to *play* on a goscape server: what you need to connect, how logging in works, and where to look up the items, NPCs, places, and commands that exist in the game world.
+This guide is for people who want to *play*: how to get into the game, how logging in works, and where to look up the items, NPCs, places, and commands that exist in the game world.
 
-goscape is a **server** — it does not include a game client. You play through the LostCityRS Java game client, which talks to a goscape server over the network. A **revision** is a numbered snapshot of the RuneScape game (its map, items, NPCs, and rules) that the server and client must agree on. These pages describe game revision **274**. If you are looking at a different server, use the **version selector in the header** to switch this documentation to the matching revision.
+A **revision** is a numbered snapshot of the RuneScape game (its map, items, NPCs, and rules) that the server and the client must agree on. These pages describe game revision **274**. If you play another one, use the **version selector in the header** to switch this documentation to it.
 
-## What you need
+## The easiest ways to play
 
-To play you need the **LostCityRS Client-Java** build that matches the server's revision. Client and server speak a wire protocol that changes between revisions, so a rev-274 client will not work against a server built for another revision, and vice versa.
+| You want to | Take | You need |
+| --- | --- | --- |
+| **Play by yourself**, now | [goscape-singleplayer](<https://github.com/goscape/goscape-singleplayer/releases>) | Nothing else: the server, the game and the client are one program |
+| **Play on somebody's server, in the browser** | The address that the server's operator gives you | A browser |
+| **Play on somebody's server, with a program** | [goscape-client](<https://github.com/goscape/goscape-client/releases>) | The address of the server |
+| **Have a server of your own to try**, with accounts and a website | [goscape with Docker Compose](<https://github.com/goscape/goscape/blob/main/compose/README.md>) | Docker |
 
-Each revision branch pins the exact upstream client commit it was built and tested against. Rather than repeat commit hashes here (they change as the port advances), the pins are recorded in one place and treated like a lockfile — see the [References & pins](<https://goscape.github.io/goscape/rev-274/contributor/references-pins/index.md>) page in the Contributor's Guide, which lists the pinned `Client-Java` commit for every revision alongside the other upstream sources.
+The programs are for Windows, macOS and Linux. Take a release whose name begins with **`rev274-`**: each revision has its own, and one that is for another revision does not get in ("RuneScape has been updated!").
 
-## Connecting to a server
+### By yourself
 
-You connect to a goscape server that someone else (the **server operator**) is running. From them you need one thing: the **host address** of the machine the server runs on. Point your client at that host and it reaches the server through two network listeners:
+Unpack goscape-singleplayer and start it. There is no account to make: log in with any name and password, and that is your character from then on. It is your own world, so you may use all [commands](<https://goscape.github.io/goscape/rev-274/player/commands/index.md>).
 
-- **World (TCP)** — the port your client talks to for live gameplay: movement, chat, combat, everything you do in the world. By default this is TCP port `43594`, the classic RuneScape game port.
-- **OnDemand (HTTP)** — an HTTP service the client downloads the game cache from (the map, models, and other assets it needs to render the world). By default this is port `8080`.
+### In the browser
 
-Both ports are configurable by the operator, so the numbers above are only the defaults. Everything about wiring a client to a running server — the full list of listeners, and how a client that runs on a different machine reaches them — is covered from the operator's side in the Administrator's Guide under [Connecting a client](<https://goscape.github.io/goscape/rev-274/admin/quickstart/index.md#connecting-a-client>).
+There is nothing to install. The first start takes a while, since the game's files are fetched; your browser keeps them. Sound begins with your first click.
+
+### With the desktop client
+
+Unpack goscape-client and tell it where the server is (on Windows it is `client.exe`):
+
+```bash
+./client -world-server tcp://play.example.com:43594 -ondemand-server http://play.example.com:8080
+```
+
+Without the two it looks for a server on your own machine. The first is the game itself, the second a web server with the game's files. Where people play in the browser, at `https://play.example.com` for example, the client gets in by that one address too:
+
+```bash
+./client -world-server wss://play.example.com:443 -ondemand-server https://play.example.com:443
+```
+
+### With Lost City's Java client
+
+goscape speaks the original protocol, so the [Java client](<https://github.com/LostCityRS/Client-Java>) that it is tested with gets in too. It has to be built from its source, at the commit for your revision in [References & pins](<https://goscape.github.io/goscape/rev-274/contributor/references-pins/index.md>).
+
+> [!NOTE]
+>
+> **A server with a login key of its own**
+>
+> What you type at the login is encrypted with a key that is a part of the client. An operator who has made a [key of their own](<https://goscape.github.io/goscape/rev-274/admin/operations/index.md#login-rsa-keys>) also gives you a client that has it; with any other you cannot log in.
 
 ## Accounts and logging in
 

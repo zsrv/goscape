@@ -13,26 +13,28 @@ Every option at its default, as shipped on `rev-245.2`.
 # preset, see examples/bundled/goscape.yaml.
 #
 # This file is itself a valid config. Verify it without starting the server:
-#   go run ./cmd/goscape --config.file examples/full-config-reference.yaml --config.verify=true
+#   go run ./cmd/goscape --config.file examples/full-config-reference.yaml --config.verify
 #
 # -----------------------------------------------------------------------------
 # How configuration is resolved (lowest to highest precedence):
 #   1. built-in defaults (the values shown below)
 #   2. this config file            (--config.file <path>)
-#   3. environment variables       (only when expansion is enabled, see below)
-#   4. CLI flags                   (e.g. --world.tcp-listen-port 43594)
+#   3. CLI flags                   (e.g. --world.tcp-listen-port 43594)
+# Environment variables count only where this file names them (see below).
 #
 # Strictness: the loader uses strict YAML decoding. An UNKNOWN key is a fatal
 # boot error, not a warning — keep keys exactly as spelled here.
 #
-# Meta-flags (value flags — the `=true` is required; the bare form errors):
-#   --config.file=<path>        config file to load
-#   --config.verify=true        validate config and exit (no server start)
-#   --config.expand-env=true    expand ${VAR} / $VAR in this file from the
-#                               environment before parsing
-#
-# Env-var expansion: with --config.expand-env=true, any ${VAR} in a value is
-# replaced by the environment. Example: dsn: ${GOSCAPE_DB:-data/goscape.db}
+# Flags about this run, which have no key here:
+#   --config.file=<path>   config file to load
+#   --config.verify        validate the config and exit (no server start)
+#   --config.expand-env    replace ${VAR} in this file with the environment
+#                          variable VAR before it is read. Only with the
+#                          braces: $VAR stays as it is. With a default:
+#                          dsn: ${GOSCAPE_DB:-data/goscape.db}
+#   --health               ask the server that runs with this config, at
+#                          admin.listen, whether it is ready; exit 0 if so
+#   --version              print the version and exit
 #
 # NOTE: every value below is the built-in DEFAULT, with one exception — the
 # `enable:` keys of ondemand, world, login and friends are set to `true` so this
@@ -250,7 +252,7 @@ ondemand:
   # true, pub_pem (below) MUST be set and parse as an RSA public key.
   # CLI: --ondemand.websocket-token-protection (default: false)
   ws_token_protection: false
-  # RSA public key (PKIX PEM bytes) used to derive the per-deployment token when
+  # RSA public key (PKIX PEM) used to derive the per-deployment token when
   # ws_token_protection is true. yaml-only; omit unless you enable protection.
   #pub_pem: |
   #  -----BEGIN PUBLIC KEY-----
@@ -264,14 +266,10 @@ ondemand:
   #log_level: info
   # HTTP server read-header timeout (default: 0 = no separate header timeout).
   #http_server_read_header_timeout: 0s
-  # Log connections closed before any response was written.
-  #http_log_closed_connections_without_response_enabled: false
   # Request-header logging / level / exclusions.
   #log_request_headers: false
   #log_request_at_info_level_enabled: false
   #log_request_exclude_headers_list: ""
-  # Strip this prefix from incoming request paths before routing.
-  #http_path_prefix: ""
 
 
 # ----------------------------------------------------------------------------
@@ -319,6 +317,11 @@ database:
     dsn: ""
     # Max open connections per service pool.
     max_open_conns: 8
+    # How long a query may take before it is given up, and how long a server
+    # that does not answer is waited for. It is set as the connections'
+    # statement_timeout, unless the DSN has one; set 0 (no limit) for a
+    # connection pooler that does not know that.
+    query_timeout: 30s
 
 
 # ----------------------------------------------------------------------------
@@ -360,13 +363,19 @@ login:
   # bcrypt work factor for password hashing (valid 4..31).
   # CLI: --login.bcrypt-cost (default: 10)
   bcrypt_cost: 10
-  # Profile name used in DB queries. CLI: --login.node-profile (default: main)
-  node_profile: main
   # Create accounts on first login. CLI: --login.auto-register (default: true)
   auto_register: true
   # Upgrade non-members to members on member worlds.
   # CLI: --login.auto-subscribe-members (default: true)
   auto_subscribe_members: true
+  # World-hop cooldown after a graceful logout on another world (hop-timer login
+  # reject). CLI: --login.node-hop-time (default: 45s)
+  node_hop_time: 45s
+  # How long the record of a login is kept: when it was, from which address,
+  # and the id that the events of the stay go by. 0 keeps it for good; anything
+  # else must be at least 24h.
+  # CLI: --login.session-retention (default: 4320h, 180 days)
+  session_retention: 4320h
   # Credential verification mode. "local" is the TS-faithful path: bcrypt
   # against account.password (with the lowercase quirk), auto_register
   # honored. "account" delegates to the account module's VerifyGameLogin
@@ -574,6 +583,20 @@ account:
   # Bearer token guarding the admin gRPC surface. Empty disables every admin
   # RPC. YAML-only (secret); no CLI flag.
   admin_token: ""
+  # Bearer token of StaffService, on the same port: what staff software of your
+  # own uses to look players and accounts up and to act on them (ban, mute,
+  # kick, rename, disable an account, turn a lost two-factor login off, send a
+  # message to everybody, have a world stop). It can do less than admin_token,
+  # so that a staff portal need not hold that one: no answer has a password
+  # link or another secret in it, no group can be changed, and administrators'
+  # accounts and staff characters are out of its reach. The software says who
+  # did what and why, which goes into the audit log, so give the token to
+  # nothing that does not make sure of who its users are. At least 32
+  # characters, not the same as admin_token or internal_grpc.token (openssl
+  # rand -hex 32). Kicks, messages and stopping worlds need
+  # friends_server_addresses. Empty (the default) = every call is refused.
+  # YAML-only (secret); no CLI flag.
+  staff_token: ""
   # Character-creation gate: an account may create characters iff it is
   # active, email-verified, under the character limit, AND (member of
   # manually_approved OR one of the providers listed here vouches for it).
@@ -602,6 +625,11 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+    # Passwords hashed at once, each of which takes memory_kib: 4 need 256 MiB.
+    # Whoever tries to log in while there are that many waits up to 2 seconds
+    # and is turned away after that.
+    # CLI: --account.argon2-max-concurrent (default: 4)
+    max_concurrent: 4
   # How long records are kept that have no end of their own. The portal deletes
   # what is older when it starts and once an hour. 0 keeps them for good;
   # anything else must be at least 24h.
@@ -809,14 +837,22 @@ account:
     #     # Whether it may be told people's email address.
     #     email: true
   # SMTP relay for verification/reset email. Empty host disables outbound
-  # mail (links are logged instead).
+  # mail. What would be in it is logged instead, links to set a password
+  # included, so that is for trying things out.
   smtp:
     # CLI: --account.smtp-host (default: "")
     host: ""
     # CLI: --account.smtp-port (default: 587)
     port: 587
+    # Who the mail is from: no-reply@example.com, or
+    # "Example <no-reply@example.com>". Needed with a host.
     # CLI: --account.smtp-from (default: "")
     from: ""
+    # How the connection is encrypted: "auto" (TLS from the start on port 465,
+    # elsewhere STARTTLS when the relay offers it), "starttls" (no mail without
+    # it) or "implicit" (TLS from the start on any port).
+    # CLI: --account.smtp-tls (default: auto)
+    tls: auto
     # YAML-only (secret); no CLI flag.
     username: ""
     # YAML-only (secret); no CLI flag.
@@ -827,6 +863,10 @@ account:
     discord:
       client_id: ""
       client_secret: ""
+      # Empty = Discord's own addresses. For a stand-in when testing.
+      auth_url: ""
+      token_url: ""
+      api_base: ""
 
 
 # ----------------------------------------------------------------------------
@@ -854,7 +894,8 @@ hiscore:
   # and is the intended mechanism for bulk reads.
   # CLI: --hiscore.leaderboard-max-rank (default: 500000)
   leaderboard_max_rank: 500000
-  # Requests/minute from one address without a token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
+  # Requests/minute from one address (with IPv6 from one /64) without a token.
+  # 0 disables. CLI: --hiscore.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
   # the caller's address taken from X-Forwarded-For. Empty means the
@@ -907,6 +948,13 @@ hiscore:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -933,8 +981,8 @@ feed:
   # Streams this process serves in all. 0 is no limit.
   # CLI: --feed.max-streams (default: 1000)
   max_streams: 1000
-  # Requests/minute from one address with tokens that are not known, which
-  # each cost a look at the database. 0 disables.
+  # Requests/minute from one address (with IPv6 from one /64) with tokens that
+  # are not known, which each cost a look at the database. 0 disables.
   # CLI: --feed.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
@@ -998,6 +1046,13 @@ feed:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1021,8 +1076,8 @@ playerdata:
   # Game profile that is read when a request names none; see hiscore.profile.
   # CLI: --playerdata.profile (default: main)
   profile: main
-  # Requests/minute from one address with tokens that have not been seen
-  # before, which each cost a look at the database. An app has a new token for
+  # Requests/minute from one address (with IPv6 from one /64) with tokens that
+  # have not been seen before, which each cost a look at the database. An app has a new token for
   # each of its players every hour. 0 disables.
   # CLI: --playerdata.backstop-rate (default: 600)
   backstop_rate: 600
@@ -1065,6 +1120,13 @@ playerdata:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1116,8 +1178,8 @@ website:
   # connection's own address, which behind a proxy is one address, and so one
   # request_limit, for every visitor. (No CLI flag.)
   trusted_proxies: []
-  # Pages one address may ask for in a minute. 0 switches the limit off.
-  # CLI: --website.request-limit (default: 120)
+  # Pages one address (with IPv6 one /64) may ask for in a minute. 0 switches
+  # the limit off. CLI: --website.request-limit (default: 120)
   request_limit: 120
 
   # --- HTTP listener (inlined dskit server.Config) ---
@@ -1151,6 +1213,13 @@ website:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1238,8 +1307,8 @@ developer:
   # Reverse proxies in front of the site, as CIDRs; see website.trusted_proxies.
   # (No CLI flag.)
   trusted_proxies: []
-  # Pages one address may ask for in a minute. 0 switches the limit off.
-  # CLI: --developer.request-limit (default: 120)
+  # Pages one address (with IPv6 one /64) may ask for in a minute. 0 switches
+  # the limit off. CLI: --developer.request-limit (default: 120)
   request_limit: 120
 
   # --- HTTP listener (inlined dskit server.Config) ---
@@ -1273,6 +1342,13 @@ developer:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1283,7 +1359,7 @@ developer:
 # global OTel meter / tracer / logger providers and, when `kafka.brokers` is
 # non-empty, installs the buffering Emitter that the engine's emit call sites
 # (login, world, wealth) write to. With `brokers` left empty the module is
-# otlp-only: metrics, traces and logs are exported, no Kafka client is created,
+# otlp-only: metrics and traces are exported, no Kafka client is created,
 # and events keep landing in the built-in no-op sink. Disabled — the default —
 # there are no providers, no Emitter and no Kafka client at all.
 #
@@ -1343,11 +1419,6 @@ telemetry:
 packetcapture:
   # CLI: --packetcapture.enabled (default: false)
   enabled: false
-  # Wire-protocol revision stamped on captured packets. Must equal the revision
-  # this binary speaks (245 on this branch) or startup fails: a capture tagged
-  # with a revision the decoder does not speak cannot be read back.
-  # CLI: --packetcapture.revision (default: 245)
-  revision: 245
   # Capacity of the capture buffer (valid 1..1048576). Drops the oldest record
   # when full, so an unreachable broker never stalls the world tick.
   # CLI: --packetcapture.ring-buffer-size (default: 65536)
@@ -1361,12 +1432,6 @@ packetcapture:
   # Budget for the final flush at shutdown.
   # CLI: --packetcapture.stop-timeout (default: 5s)
   stop_timeout: 5s
-  # World ID stamped on captured packets. Accepted but inert: the value is
-  # taken from world.node_id at startup. (yaml-only; no CLI flag.)
-  world_id: 0
-  # Deployment profile stamped on captured packets. Accepted but inert: the
-  # value is taken from world.node_profile at startup. (yaml-only; no CLI flag.)
-  profile: ""
   kafka:
     # Seed brokers (host:port). Empty inherits telemetry.kafka.brokers, so on a
     # server that already exports events the only knob to flip is

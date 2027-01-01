@@ -1,6 +1,6 @@
 # Branch model
 
-goscape ships **one Go port per game revision, and one branch per revision**. There is no single "latest" engine branch that accumulates every revision; instead each supported revision has its own long-lived branch that is a complete, self-contained server for exactly that revision. This page explains how those branches relate to one another and how each is tied to its upstream sources.
+goscape ships **one Go port per game revision, and one branch per revision**. There is no single "latest" engine branch that accumulates every revision; instead each supported revision has its own long-lived branch that is a complete server for exactly that revision. This page explains how those branches relate to one another and how each is tied to its upstream sources.
 
 ## One port per revision, cut from the nearest prior
 
@@ -20,7 +20,9 @@ graph TD
 
 Reading the chain: `rev-244` was cut from `rev-225` at commit `b1bfd65a`; `rev-245.2` from `rev-244` at `602586fd`; `rev-254` from `rev-245.2` at `17602d17`; `rev-274` from `rev-254` at `39857fbb`; `rev-289` from `rev-274` at `9208aa8c`; and `rev-291` from `rev-289` at `bef441c4`. `rev-225` is the root of the lineage and carries the full initial-port history.
 
-Each branch stands on its own: it has its own engine code, its own tooling, and its own CI. Revision branches deliberately **do not share code packages** — a fix that applies to several revisions is translated into each branch independently rather than factored into a shared library, because each branch is a faithful translation of a *different* upstream revision and must be free to diverge with it.
+Each branch stands on its own: it has its own engine code, its own tooling, and its own CI. Revision branches deliberately **do not share engine code** — a fix that applies to several revisions is translated into each branch independently rather than factored into a shared library, because each branch is a faithful translation of a *different* upstream revision and must be free to diverge with it.
+
+What is no translation of a revision is shared: the logins, the account portal, the website, the APIs and the database are in [goscape-services](<https://github.com/goscape/goscape-services>), a module that each branch imports at the version its `go.mod` names. See [Architecture](<https://goscape.github.io/goscape/rev-289/contributor/architecture/index.md#two-modules>).
 
 ## "The pin is the commit hash"
 

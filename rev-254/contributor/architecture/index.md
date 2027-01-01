@@ -2,15 +2,24 @@
 
 This page is for someone about to **modify engine code**. It goes a level deeper than the operator-facing tour in the [Administrator's Guide](<https://goscape.github.io/goscape/rev-254/admin/index.md>), which already covers the module set, the `--target` flag, the dependency graph, network surfaces, and data layout — read that first for the runtime picture; this page does not repeat it. Everything below describes the `rev-291` layout; the same patterns hold across revision branches even where individual packages differ.
 
+## Two modules
+
+The code is in two Go modules, divided by one question: does it depend on the revision of the game?
+
+- **`github.com/zsrv/goscape`** is the game server, one branch for each revision: the engine (`modules/world`), the files for the client (`modules/ondemand`), the protocol, the cache, the script compiler, and `cmd/goscape`, which puts a server together out of both modules.
+- **`github.com/goscape/goscape-services`** ([goscape-services](<https://github.com/goscape/goscape-services>)) is the same for every revision: the other modules below, the database, the gRPC services and events, and `pkg/dskit`. Nothing in it knows a revision. What goes by one is said by the world in its request, or set by `cmd/goscape/app` when it starts the module.
+
+`go.mod` of a branch says which version of the services it runs. To change both at once, put them into a workspace: `go work init ./goscape ./goscape-services`, outside of either repository. Below, `services:` stands before a path in the second module.
+
 ## Service lifecycle (dskit)
 
-Every long-running component is a **service**, using a port of [Grafana's dskit](<https://github.com/grafana/dskit>) under `pkg/dskit/`. Services follow a strict state machine:
+Every long-running component is a **service**, using a port of [Grafana's dskit](<https://github.com/grafana/dskit>) under `services:pkg/dskit/`. Services follow a strict state machine:
 
 ```text
 New → Starting → Running → Stopping → Terminated
 ```
 
-A failure in any of `Starting`, `Running`, or `Stopping` sends the service to a terminal `Failed` state instead of `Terminated`. The key types live in `pkg/dskit/services/`:
+A failure in any of `Starting`, `Running`, or `Stopping` sends the service to a terminal `Failed` state instead of `Terminated`. The key types live in `services:pkg/dskit/services/`:
 
 - **`services.Service`** — the interface every component implements.
 - **`services.BasicService`** — the standard concrete implementation, built with `NewBasicService(startingFn, runningFn, stoppingFn)`. Each module's `NewXxxService(...)` factory wraps its server in one of these: the `startingFn` binds listeners and dependencies, the `runningFn` blocks until shutdown, and the `stoppingFn` tears down. (`NewIdleService` is the degenerate form with no running phase.)
@@ -19,7 +28,7 @@ A failure in any of `Starting`, `Running`, or `Stopping` sends the service to a 
 
 ## Module system and the registration pattern
 
-The named modules (`ondemand`, `world`, `login`, `friends`, `account`, `hiscore`, `feed`, `playerdata`, `website`, `developer`, plus the invisible `common` and `database`) are wired by `pkg/dskit/modules.Manager`, which resolves the dependency graph and initialises modules in topological order. The wiring lives in `cmd/goscape/app/modules.go`:
+The named modules (`ondemand`, `world`, `login`, `friends`, `account`, `hiscore`, `feed`, `playerdata`, `website`, `developer`, plus the invisible `common`, `database`, `telemetry` and `packetcapture`) are wired by `modules.Manager` (`services:pkg/dskit/modules`), which resolves the dependency graph and initialises modules in topological order. The wiring lives in `cmd/goscape/app/modules.go`:
 
 ```go
 mm.RegisterModule(Common, nil, modules.UserInvisibleModule)
@@ -29,7 +38,7 @@ mm.RegisterModule(Database, g.initDatabase, modules.UserInvisibleModule)
 mm.AddDependency(World, Common, Login, Friends)   // World needs these first
 ```
 
-Each `RegisterModule` binds a module name to an `init` function returning a `services.Service` (or `nil` for a pure graph anchor / a disabled module). `UserInvisibleModule` marks the internal `common` and `database` modules so they cannot be chosen directly as a `--target`. `AddDependency` declares the edges; a module's init function can rely on every dependency having been initialised before it runs (for example, `initOnDemand` reads the already-built `g.world.Server` because `OnDemand` depends on `World`).
+Each `RegisterModule` binds a module name to an `init` function returning a `services.Service` (or `nil` for a pure graph anchor / a disabled module). `UserInvisibleModule` marks the four internal modules so they cannot be chosen directly as a `--target`. `AddDependency` declares the edges; a module's init function can rely on every dependency having been initialised before it runs (for example, `initOnDemand` reads the already-built `g.world.Server` because `OnDemand` depends on `World`).
 
 A disabled module returns `nil` rather than an idle placeholder service — an idle stand-in would falsely report `Running` and vacuously satisfy a dependent's readiness wait.
 
@@ -39,9 +48,9 @@ Each feature module under `modules/<name>/` follows the same three-file shape:
 
 - **`config.go`** — a `Config` struct with `RegisterFlagsAndApplyDefaults(f *flag.FlagSet)` (defaults + flag registration) and `Validate()` (fail-fast config checks).
 - **`<name>.go`** — the top-level struct, its `New(cfg, logger, …)` constructor, and the `NewXxxService(...)` factory that wraps the server in a `services.BasicService`. For example `modules/world/world.go` defines `world.New(...)` and `world.NewWorldService(...)`.
-- **`server.go`** — the network listener itself (a raw TCP accept loop for `world`; the OnDemand handlers are registered on a `pkg/dskit/server` HTTP mux). Some modules split additional concerns into further files (`handler.go`, `health.go`, and so on) but the config/top-level/server split is the backbone.
+- **`server.go`** — the network listener itself (a raw TCP accept loop for `world`; the OnDemand handlers are registered on a `services:pkg/dskit/server` HTTP mux). Some modules split additional concerns into further files (`handler.go`, `health.go`, and so on) but the config/top-level/server split is the backbone.
 
-Adding a module means registering it in `modules.go`, wiring its dependencies, and adding its `Config` to the app config struct.
+Adding a module means registering it in `modules.go`, wiring its dependencies, and adding its `Config` to the app config struct. A module that is no matter of the game's revision goes into goscape-services, and is registered on every branch.
 
 ## Packet buffer conventions (`pkg/io/packet`)
 
@@ -63,6 +72,6 @@ The `world` module is a raw TCP server: `server.go` runs `net.Listen`, an `Accep
 
 ## Signal-handling ownership
 
-There is exactly **one real OS signal handler in the process, and the App root owns it.** At startup the App installs `signals.NewHandler(...)` (`pkg/dskit/signals`); when it receives a stop signal it calls `StopAsync()` on the services `Manager`, which cascades shutdown through every service's `Stopping` state in reverse dependency order — each module waits for the modules that depend on it to finish stopping first.
+There is exactly **one real OS signal handler in the process, and the App root owns it.** At startup the App installs `signals.NewHandler(...)` (`services:pkg/dskit/signals`); when it receives a stop signal it calls `StopAsync()` on the services `Manager`, which cascades shutdown through every service's `Stopping` state in reverse dependency order — each module waits for the modules that depend on it to finish stopping first.
 
-The catch is that `pkg/dskit/server` (the HTTP server the OnDemand module uses) would install its *own* signal handler by default, and so would an embedded world server. To keep ownership at the root, the App calls `DisableSignalHandling` on those configs before constructing them — `server.DisableSignalHandling(&g.cfg.OnDemand.Server)` and `world.DisableSignalHandling(&g.cfg.World)` in `modules.go` — which swaps the module's handler for a no-op channel. If you add a module that embeds a signal-capable server, disable its handler the same way: the App root is the single owner of process shutdown.
+The catch is that `services:pkg/dskit/server` (the HTTP server the OnDemand module uses) would install its *own* signal handler by default, and so would an embedded world server. To keep ownership at the root, the App calls `DisableSignalHandling` on those configs before constructing them — `server.DisableSignalHandling(&g.cfg.OnDemand.Server)` and `world.DisableSignalHandling(&g.cfg.World)` in `modules.go` — which swaps the module's handler for a no-op channel. If you add a module that embeds a signal-capable server, disable its handler the same way: the App root is the single owner of process shutdown.

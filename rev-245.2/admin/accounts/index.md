@@ -14,7 +14,7 @@ A portal account is a person: an email address, a password, and optionally two-f
 
 ## Enabling it
 
-The module ships disabled, and it is the one module that cannot run on defaults alone: `public_url` has no sensible default and the module refuses to start without it.
+The module ships disabled, and it cannot run on defaults alone: `public_url` has no sensible default and the module refuses to start without it. (The same goes for the `website` and `developer` modules.)
 
 ```yaml
 account:
@@ -22,13 +22,13 @@ account:
   public_url: https://account.example.com   # no trailing slash
   http_listen_address: 127.0.0.1
   http_listen_port: 8081
-  admin_token: "${ACCOUNT_ADMIN_TOKEN}"      # with --config.expand-env=true
+  admin_token: "${ACCOUNT_ADMIN_TOKEN}"      # with --config.expand-env
   smtp:
     host: smtp.example.com
     from: accounts@example.com
 ```
 
-`public_url` is the address players actually reach: it is the base of every mailed link and of the OAuth redirect. The module needs the **central database** (the `database:` block shared with `login`, `friends` and `hiscore`); its tables are created and upgraded on start. Without `smtp.host` no mail is sent and the links are written to the log instead, which is enough for a development server and nothing more.
+`public_url` is the address players actually reach: it is the base of every mailed link and of the OAuth redirect. The module needs the **central database** (the `database:` block shared with `login`, `friends` and `hiscore`); its tables are created and upgraded on start. `smtp.from` is an address, or a name with one (`Example <accounts@example.com>`), and `smtp.tls: starttls` insists on encryption, which is otherwise used where the relay offers it. Without `smtp.host` no mail is sent and the links are written to the log instead, which is enough for a development server and nothing more.
 
 The portal opens two listeners — the website (HTTP, `8081`) and `AccountService` (gRPC, `2006`). The website is public; **the gRPC port is internal only**. See [Network surfaces and ports](<https://goscape.github.io/goscape/rev-245.2/admin/index.md#network-surfaces-and-ports>).
 
@@ -114,7 +114,11 @@ Where two-factor login is **required** — for staff characters, for admins with
 
 ### Mail about the account
 
-The owner is mailed when somebody logs in to the website or the game from a network the account has not been used from before, and after every change to how the account is got into: the password, two-factor login, recovery codes, linked identities. The mail says when and from what address, and what to do if it was somebody else. There is nothing to configure.
+The owner is mailed when somebody logs in to the website or the game from a network the account has not been used from before, and after every change to how the account is got into: the password, two-factor login, recovery codes, linked identities. They are also mailed when somebody gives the right password and then a wrong code: at once from a network the account has not been used from, and after the fifth wrong code from one that it has. The mail says when and from what address, and what to do if it was somebody else. There is nothing to configure.
+
+### Registering somebody else's address
+
+An address can be typed by anybody, so an account is worth nothing until its address is verified. If one that is not verified is registered again with another password, the first password and every link that was mailed before stop working, and the new mail asks its reader to choose the password. So whoever reads the mailbox has the account, and not whoever was first.
 
 ### A second factor for game logins: the place
 
@@ -138,27 +142,15 @@ An approved network lapses after `trust_ttl` (90 days) without a game login from
 >
 > The place is the address the world server sees the connection come from. Behind a TCP load balancer that hides it, every player is one network and this protection does nothing. The same goes for the guessing limit's "known network" rule.
 
-> [!NOTE]
->
-> **This changes behaviour on upgrade**
->
-> With the default, `two_factor`, an account that already has two-factor login is refused at its next game login from a place it has not yet logged in to the website from, until its owner approves it. Set `off` to keep the password-only behaviour.
-
 ### Staff characters need two-factor login
 
 A character with a staff level (`account.staff_mod_level` above 0 in the central database) can log in to the game only while its account has two-factor login on, **with an authenticator app**: codes by mail are not enough here. The game client shows "Login server rejected session. Please try again."; the portal's dashboard says why and links to the setting. Turning two-factor login off logs the account's staff characters out of the game.
 
 This is about that one character: the account's other characters log in as before. `account.two_factor.staff_required: false` switches the rule off.
 
-> [!NOTE]
->
-> **This changes behaviour on upgrade**
->
-> Have your staff turn two-factor login on before you upgrade, or their staff characters are refused until they do.
-
 ### Changing the password or disabling the account logs characters out
 
-A character in the game is a connection a world holds, so it used to stay logged in for as long as it liked after its account was disabled or its password replaced. Now the portal asks the friends service to log every character of the account out — when an admin disables it, when the owner changes the password, and when a password is reset by mailed link. Name the friends services whose worlds can hold those characters:
+A character in the game is a connection a world holds, which neither a disabled account nor another password ends. So the portal asks the friends service to log every character of the account out — when an admin disables it, when the owner changes the password, and when a password is reset by mailed link. Name the friends services whose worlds can hold those characters:
 
 ```yaml
 account:
@@ -170,6 +162,8 @@ Empty (the default) asks nobody. The Helm chart sets it for you. The request car
 ### Changing the email address
 
 The address is the login name and where password-reset links go, so whoever controls it controls the account. Under *Settings*, a change asks for the current password (and the second factor where there is one), takes effect only when a link mailed to the **new** address is opened, and is told to the **old** address twice: when it is asked for, while there is still time to cancel it, and when it has happened. The link lasts an hour; setting a new password cancels a change that has not been confirmed.
+
+A new password and a new address both end everything from before: every login on the website, what [other software](<https://goscape.github.io/goscape/rev-245.2/admin/single-sign-on/index.md>) was given on them, and every link and code that has been mailed.
 
 ### Seeing and ending website logins
 
@@ -243,11 +237,7 @@ Two records have no end of their own, so they are given one:
 
 `0` keeps them for good. Any other value must be at least 24 hours.
 
-> [!NOTE]
->
-> **This changes behaviour on upgrade**
->
-> Until now both were kept for good. At the first start after the upgrade, audit rows older than a year are deleted. Set `audit_log: 0` first if you want to keep them.
+The login service has one of its own, for what it keeps of each login to the game: when it was, from which address, and the id that the [events](<#what-it-records>) of that stay go by. That is `login.session_retention`, `4320h` (180 days) by default.
 
 Accounts are kept until their owner deletes them.
 
@@ -297,10 +287,38 @@ A character that is in the game when the time comes is logged out first, which n
 
 Every limit on this page that speaks of an address or a network needs the real one. Behind a reverse proxy or a gateway, list the proxy in `account.trusted_proxies`; otherwise every visitor shares the proxy's address, the per-address limits become one bucket for the whole site, and every visitor looks like one network to the guessing limit.
 
+## Software for your staff
+
+The portal's admin pages are for looking after accounts, one at a time. Software of your own can do more for a team of staff: a page with a player's history, a bot that bans from a chat room, a list of worlds. It asks **StaffService**, a gRPC service on the same port as AccountService (`2006`):
+
+| What it can do | Calls |
+| --- | --- |
+| Find characters and accounts, and see who is in the game, banned or muted | `SearchCharacters`, `GetCharacter`, `ListOnline`, `ListRestricted`, `SearchAccounts`, `GetAccount` |
+| Act on a character | `RestrictCharacter` (ban, mute, change or end it), `KickCharacter`, `RenameCharacter` |
+| Act on an account | `SetAccountStatus`, `ResetTwoFactor`, `SendPasswordReset`, `SendVerification`, `RequestAccountDeletion`, `CancelAccountDeletion` |
+| Speak to the worlds | `ListWorlds`, `Broadcast`, `ScheduleShutdown` |
+
+The contract, with a comment on every call, is `proto/staff/staff.proto` on each revision branch. Switch it on with a key of its own:
+
+```yaml
+account:
+  staff_token: "${ACCOUNT_STAFF_TOKEN}"          # 32 characters or more: openssl rand -hex 32
+  friends_server_addresses: ["127.0.0.1:2005"]   # for kicks, messages and stopping worlds
+internal_grpc:
+  token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"        # the login service uses the same port
+```
+
+Each request carries `authorization: Bearer <staff_token>`. Without a key set, every call is refused.
+
+- **The key can do less than `account.admin_token`**, so that staff software need not hold that one. No answer has a password, a link or another secret in it. No call changes who is an administrator, and accounts of administrators and characters with a staff level are out of its reach.
+- **Your software says who did it.** Every call that changes something has a `by`: the staff member and their reason. Both go into the audit log, and the reason nowhere else. goscape cannot tell whether it is true, so give the key to nothing that does not make sure of who its users are; [logging in with a portal account](<https://goscape.github.io/goscape/rev-245.2/admin/single-sign-on/index.md>) is made for that.
+- **A character is a number here**, its `account.id`, which the event records have as well. It stays the same when the character is renamed. Do not show it to players: what they and the public APIs go by is another one.
+- **Keep the port private.** It has no encryption of its own. With the Helm chart it is `goscape.account.staffService`, which also opens the port in the NetworkPolicy for the pods you name.
+
 ## What it records
 
-- **The audit log** (the portal's admin pages) has a row for each of the above: `login.throttled`, `game_login.unconfirmed`, `game_login.approve` / `refuse` / `forget`, `account.email_change_request` / `email_change` / `email_change_cancel`, `account.password_change`, `account.password_reset`, `account.game_logout`, `account.session_end` / `session_end_others` / `session_end_all`, `account.display_name`, `account.mail_step_enable`, `account.delete_request` / `delete_cancel` / `delete`, `character.rename`, `oidc.connect` / `disconnect`, `app.connect` / `disconnect`.
-- **Events.** With event export on, every auth event (login, refused login, ban or mute) carries `portal_account_id` beside the character's `account_id` — the person, where the character is one of theirs — so a consumer can group a person's characters. It is `0` under `auth_mode: local`. A login also says how many days old the portal account is, whether its address is at a provider of throwaway mailboxes, and how many days old the linked Discord account is. The address itself and the Discord account's id are not sent. A refused login's reason says when it was the guessing limit (`REASON_RATE_LIMITED`), an unapproved place (`REASON_ADDRESS_UNCONFIRMED`) or a staff character without two-factor login (`REASON_STAFF_NEEDS_TWO_FACTOR`).
+- **The audit log** (the portal's admin pages) has a row for each of the above: `login.throttled`, `login.2fa_failed`, `game_login.unconfirmed`, `game_login.approve` / `refuse` / `forget`, `account.email_change_request` / `email_change` / `email_change_cancel`, `account.password_change`, `account.password_reset`, `account.game_logout`, `account.session_end` / `session_end_others` / `session_end_all`, `account.display_name`, `account.mail_step_enable`, `account.delete_request` / `delete_cancel` / `delete`, `character.rename`, `oidc.connect` / `disconnect`, `app.connect` / `disconnect`.
+- **Events.** With [event export](<https://goscape.github.io/goscape/rev-245.2/admin/operations/index.md#event-export>) on, every auth event (login, refused login, ban or mute) carries `portal_account_id` beside the character's `account_id` — the person, where the character is one of theirs — so a consumer can group a person's characters. It is `0` under `auth_mode: local`. A login also says how many days old the portal account is, whether its address is at a provider of throwaway mailboxes, and how many days old the linked Discord account is. The address itself and the Discord account's id are not sent. A refused login's reason says when it was the guessing limit (`REASON_RATE_LIMITED`), an unapproved place (`REASON_ADDRESS_UNCONFIRMED`) or a staff character without two-factor login (`REASON_STAFF_NEEDS_TWO_FACTOR`).
 
 ## Settings at a glance
 
@@ -312,17 +330,20 @@ Every limit on this page that speaks of an address or a network needs the real o
 | `account.login_throttle.base_delay` / `max_delay` | `30s` / `15m` | The first wait, and the longest. |
 | `account.login_throttle.reset_after` | `24h` | A run of wrong passwords is forgotten after this long without an attempt. |
 | `account.network.ipv4_prefix` / `ipv6_prefix` | `24` / `64` | What counts as one network. |
+| `account.argon2.max_concurrent` | `4` | Passwords hashed at the same time, each of which takes 64 MiB. Whoever logs in while there are that many waits for up to 2 seconds, and is asked to try again after that. |
 | `account.game_login.confirm_new_address` | `two_factor` | Whose game logins need an approved place: `off`, `two_factor`, `all`. |
 | `account.game_login.trust_ttl` | `2160h` | An approved place lapses after this long unused; `0` never. |
 | `account.game_login.approval_ttl` | `1h` | How long a refused login can be approved for. |
 | `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on, with an app. |
 | `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
 | `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
+| `login.session_retention` | `4320h` | How long the record of a login to the game is kept; `0` for good. |
 | `account.rename.by_owner` | `false` | Whether owners can rename their characters; administrators always can. |
 | `account.rename.every` | `672h` | How long after a character was renamed its owner can rename it again, where owners can. |
 | `account.rename.hold` | `2160h` | How long nobody else can have a name that a character gave up. |
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
+| `account.staff_token` | `""` | The key for [software for your staff](<#software-for-your-staff>); empty switches the service off. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
 | `account.website.origins` | `[]` | Origins that may read the session and be a `returnTo` target. |
 | `account.oidc.signing_keys` / `clients` | `[]` | [Other software](<https://goscape.github.io/goscape/rev-245.2/admin/single-sign-on/index.md>) that logs people in with their account. |

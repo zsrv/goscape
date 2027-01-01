@@ -69,7 +69,7 @@ Software gets one from the account portal for the credentials it has in the deve
 >
 > **If something in front of the API sends its own `Bearer` tokens**
 >
-> An `Authorization: Bearer` header used to be ignored, and is now taken for one of these tokens. A gateway that lets people in by tokens of its own has to remove the header before it passes the request on, or every request is a `401`. Other kinds of `Authorization` header are still ignored.
+> An `Authorization: Bearer` header is taken for one of these tokens. A gateway that lets people in by tokens of its own has to remove the header before it passes the request on, or every request is a `401`. Other kinds of `Authorization` header are ignored.
 
 ## The test environment
 
@@ -81,7 +81,7 @@ It takes the tokens of *test* credentials and production takes those of *product
 
 | Who asks | Limit | Setting |
 | --- | --- | --- |
-| One address without a token | 120 requests a minute | `hiscore.backstop_rate`, `0` for none |
+| One address (with IPv6, one `/64`) without a token | 120 requests a minute | `hiscore.backstop_rate`, `0` for none |
 | One app, in production | What it was given, 600 by default | `developer.apis.hiscores.per_minute`, or an administrator |
 | One app, in the test environment | 60 | fixed |
 | All apps together that no administrator has set a limit for | 6000 | `hiscore.shared_app_rate`, `0` for none |
@@ -102,7 +102,7 @@ The API describes itself in [OpenAPI](<https://www.openapis.org/>) 3.0: every en
 curl http://localhost:8082/v1/openapi.yaml
 ```
 
-The document is built into the server, so it always belongs to the version that is answering. The server's tests validate every real response against it, which means a field cannot be added to or dropped from a response without the document changing too. In the source tree it is `modules/hiscore/openapi.yaml`.
+The document is built into the server, so it always belongs to the version that is answering. The server's tests validate every real response against it, which means a field cannot be added to or dropped from a response without the document changing too. In the source it is [`modules/hiscore/openapi.yaml`](<https://github.com/goscape/goscape-services/blob/main/modules/hiscore/openapi.yaml>).
 
 New fields can appear in a response at any time, and new error codes can be added, so a client must ignore what it does not know. What the document already describes is not renamed, dropped or given another meaning: every change to it is compared with the version before. If version 1 is ever to go, every reply says so at least 30 days ahead, in the headers `Deprecation` and `Sunset`: see [Ending an API](<https://goscape.github.io/goscape/rev-225/admin/developer-portal/index.md#ending-an-api>).
 
@@ -147,9 +147,9 @@ curl http://localhost:8082/v1/skills
 }
 ```
 
-This endpoint lists only the 19 enabled per-stat boards; `overall` (type 0) is **not** among them — it is an aggregate over every stat rather than a stat itself. It is what `/v1/players/{player}` returns as `overall`, and it is still a valid `{skill}` path value for `/v1/leaderboards/{skill}` (see below) — a client wanting an overall leaderboard must know the name `overall` out of band, because enumerating `/v1/skills` can never surface it.
+This endpoint lists only the boards of the skills that the revision has: 19, and **20 from revision 291 on**, which has Slayer. `overall` (type 0) is **not** among them — it is an aggregate over every stat rather than a stat itself. It is what `/v1/players/{player}` returns as `overall`, and it is still a valid `{skill}` path value for `/v1/leaderboards/{skill}` (see below) — a client wanting an overall leaderboard must know the name `overall` out of band, because enumerating `/v1/skills` can never surface it.
 
-Every listed `type` is the underlying stat index **\+ 1** (e.g. `attack` is stat index 0, board type 1). The values are not contiguous: `type` 19 and 20 do not appear — those two 2004-era reserved stat slots are never enabled, so the write path never exports them and this endpoint never lists them. `runecraft` (stat index 20) is board type 21. Select a leaderboard by `name`, not by `type`.
+Every listed `type` is the underlying stat index **\+ 1** (e.g. `attack` is stat index 0, board type 1). The values are not contiguous: the game has slots for two skills between `thieving` and `runecraft`, types 19 and 20. On revision 291 the first is there, as `{ "type": 19, "name": "slayer" }`; before it, neither is. `runecraft` (stat index 20) is board type 21 on every revision. Select a leaderboard by `name`, not by `type`, and take the skills from here rather than from a list of your own.
 
 ### `GET /v1/players/{player}`
 
@@ -196,7 +196,7 @@ curl http://localhost:8082/v1/players/6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
 }
 ```
 
-(Only 2 of the 19 `skills` entries are shown above for brevity; a real response always lists all 19, in stat order — see [Sparse skills](<#sparse-skills>) for why `runecraft` here is `ranked: false`.)
+(Only 2 of the `skills` entries are shown above for brevity; a real response always lists every skill of the revision, in stat order — see [Sparse skills](<#sparse-skills>) for why `runecraft` here is `ranked: false`.)
 
 `profile` accepts an optional `?profile=` query parameter, defaulting to the module's configured `profile`. An id or a name with no visible standing — whether unknown, or hidden by the ban/staff filter — returns a `404`:
 
@@ -219,7 +219,7 @@ See [Errors](<#errors>).
 
 ### `GET /v1/leaderboards/{skill}`
 
-One page of a board, `{skill}` being any of the 19 names listed by `/v1/skills` plus `overall`, which `/v1/skills` deliberately omits (see the note under `GET /v1/skills` above for why).
+One page of a board, `{skill}` being any of the names listed by `/v1/skills` plus `overall`, which `/v1/skills` deliberately omits (see the note under `GET /v1/skills` above for why).
 
 ```bash
 curl 'http://localhost:8082/v1/leaderboards/attack?limit=3'
@@ -274,7 +274,7 @@ Skill names in `{skill}` are matched exactly, lower-case — unlike a name on `/
 
 ## Sparse skills
 
-`/v1/players/{player}` always lists all 19 enabled skills, in stat order, so a consumer can render a fixed table without special-casing absence. But not every skill has real data: the write path only exports a per-stat row once the skill's **base level reaches 15**. A skill below that threshold has never been written to the hiscore table for that account, so the card is genuinely sparse.
+`/v1/players/{player}` always lists every skill of the revision, in stat order, so a consumer can render a fixed table without special-casing absence. But not every skill has real data: the write path only exports a per-stat row once the skill's **base level reaches 15**. A skill below that threshold has never been written to the hiscore table for that account, so the card is genuinely sparse.
 
 A missing skill is represented as:
 
@@ -406,11 +406,7 @@ hiscore:
 
 On connections from there, and on no others, the caller's address is taken from `X-Forwarded-For`: the last one in it that is not such a proxy itself. Without it the 120 requests a minute that one address has are shared by everybody.
 
-> [!WARNING]
->
-> **This changes behaviour on upgrade**
->
-> The limit used to go by the address in a `Forwarded`, `X-Real-IP` or `X-Forwarded-For` header, whoever sent it, so a caller got round it by writing another address into each request. If you have a proxy in front of the hiscores, the [event feed](<https://goscape.github.io/goscape/rev-225/admin/event-feed/index.md>) or the [player data API](<https://goscape.github.io/goscape/rev-225/admin/player-data/index.md>), set `trusted_proxies` for each when you upgrade. The settings `log_source_ips_header` and `log_source_ips_regex` are for the request log alone now.
+The [event feed](<https://goscape.github.io/goscape/rev-225/admin/event-feed/index.md>) and the [player data API](<https://goscape.github.io/goscape/rev-225/admin/player-data/index.md>) each have the same setting. `log_source_ips_header` and `log_source_ips_regex` are for the request log alone.
 
 With the Helm chart, a route publishes the API on a host name of its own, and `gateway.trustedProxies` tells every module at once where the gateway is:
 

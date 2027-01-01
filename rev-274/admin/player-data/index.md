@@ -61,7 +61,7 @@ If there is a proxy in front of it, name it in `playerdata.trusted_proxies`, as 
 | Setting | Default |  |
 | --- | --- | --- |
 | `playerdata.profile` | `main` | The game profile that is read when a request names none. |
-| `playerdata.backstop_rate` | `600` | Requests a minute from one address with tokens that have not been seen before. An app has a new token for each of its players every hour. `0` means no limit. |
+| `playerdata.backstop_rate` | `600` | Requests a minute from one address (with IPv6, one `/64`) with tokens that have not been seen before. An app has a new token for each of its players every hour. `0` means no limit. |
 | `developer.apis.playerdata.per_minute` | `120` | Requests a minute an app starts with, for all of its players together. |
 
 ## Deciding about an app

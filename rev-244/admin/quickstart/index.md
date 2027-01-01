@@ -14,11 +14,22 @@ docker compose up -d
 
 Then open [http://localhost:8084](<http://localhost:8084>). It is for trying things out on your own machine, and its [README](<https://github.com/goscape/goscape/blob/main/compose/README.md>) says how to play, how to pick a game revision (`REVISION` in the file `.env`), and how to run code of your own in it.
 
-The rest of this page is about running the server without Docker, from its source.
+## Without Docker, from a release
 
-## Before you start
+Each [release](<https://github.com/goscape/goscape/releases>) has an archive for Linux, macOS, Windows and FreeBSD, with both programs, the example configurations and what else the server looks for. Take one whose name begins with the revision you want, `rev244-` for this one. The game's content is Lost City's and is not in it, so you fetch it, at the commit that `content.lock` names, and pack it. In the unpacked folder:
 
-You need three things:
+```bash
+git clone https://github.com/LostCityRS/Content data/src
+git -C data/src checkout "$(sed -n 's/^commit *= *//p' content.lock)"
+./goscape-cli pack
+./goscape --config.file examples/bundled/goscape.yaml
+```
+
+That is the same server as the one below; go on at [What the bundled preset starts](<#what-the-bundled-preset-starts>).
+
+## From source: before you start
+
+You need, in a checkout of the branch `rev-244`:
 
 - **Go 1.27 or newer.** goscape is compiled from source with the Go toolchain. The minimum version is the one named in the project's `go.mod` (`go 1.27`); an older toolchain refuses to build the module.
 - **A packed game cache.** The `ondemand` module serves the game cache to connecting clients, and the `world` module reads map data from it. Both read it from `./data/pack` by default. `make content pack` fetches the game's files for the revision and packs them — the [Operations runbook](<https://goscape.github.io/goscape/rev-244/admin/operations/index.md>) covers packing in detail.
@@ -26,7 +37,7 @@ You need three things:
 
 ## Start the bundled server
 
-The repository ships a minimal "run everything" preset at `examples/bundled/goscape.yaml`. From the repository root, run:
+There is a minimal "run everything" preset at `examples/bundled/goscape.yaml`. From the repository root, run:
 
 ```bash
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape \
@@ -69,26 +80,24 @@ You can validate a configuration file — check that every key is understood and
 ```bash
 go run ./cmd/goscape \
   --config.file examples/bundled/goscape.yaml \
-  --config.verify=true
+  --config.verify
 ```
 
 The process loads and validates the config, prints any problems, and exits: `0` if the config is valid, non-zero if it is not. Nothing binds a port.
 
-> [!WARNING]
->
-> **`--config.verify` is a value flag: the `=true` is required**
->
-> Write `--config.verify=true`, not a bare `--config.verify`. The bare form is rejected before the server starts with:
->
-> ```text
-> flag needs an argument: -config.verify
-> ```
->
-> The same rule applies to `--config.expand-env=true`. See [Configuration](<https://goscape.github.io/goscape/rev-244/admin/configuration/index.md#meta-flags-are-value-flags>) for the full set of meta-flags.
-
 ## Connecting a client
 
-The Java game client reaches a running server through two of the listeners above: it fetches the game cache and the world bootstrap from the OnDemand HTTP server (port 8080), then connects to the world's TCP port (43594) for gameplay. Point the client's host at the machine running goscape. With the bundled preset every listener binds to `127.0.0.1`, so the client must run on the same machine; change the listen addresses (see the [Config reference](<https://goscape.github.io/goscape/rev-244/admin/config-reference/index.md>)) to accept connections from elsewhere.
+A client reaches a running server through two of the listeners above: it fetches the game's files from the OnDemand HTTP server (port 8080), then connects to the world's TCP port (43594) for the game itself.
+
+The [goscape-client](<https://github.com/goscape/goscape-client/releases>) of the same revision looks for both on its own machine, which is where the bundled preset has them, so it needs no flags:
+
+```bash
+./client
+```
+
+[The easiest ways to play](<https://goscape.github.io/goscape/rev-244/player/index.md#the-easiest-ways-to-play>) has the other clients, and how one is told of a server elsewhere. For that, change the listen addresses (see the [Config reference](<https://goscape.github.io/goscape/rev-244/admin/config-reference/index.md>)), which the preset binds to `127.0.0.1`, and read [Before you let other people in](<https://goscape.github.io/goscape/rev-244/admin/deployment/index.md#before-you-let-other-people-in>).
+
+To have a client **in the browser** as well, run goscape-client's web image beside the server; the [Compose setup](<https://github.com/goscape/goscape/blob/main/compose/README.md>) does, and the Helm chart does with `client.enabled`.
 
 To confirm the login service is answering without a full client, run the bundled smoke-test script, which sends one login request through `grpcurl`:
 

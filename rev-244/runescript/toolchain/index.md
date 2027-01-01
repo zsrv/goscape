@@ -12,7 +12,7 @@ For the shape of a script and a first compile-checked example, read [Writing scr
 
 goscape does not shell out to an external compiler. It compiles RuneScript with its own Go implementation (`pkg/pack/compiler`, with the `.dat`/`.idx` writer in `pkg/pack/compiler/runescript`) — a faithful port of the LostCity reference compiler, the TypeScript **RuneScriptTS** (`@lostcityrs/runescript` on npm). Every revision's upstream engine bundles the same version of it, `0.9.8`, and so does goscape's port. The compiler's output is byte-checked against the cache the upstream packer makes; the exact commits are pinned per revision in [`REFERENCES.md`](<https://goscape.github.io/goscape/rev-244/contributor/references-pins/index.md>).
 
-This build documents revision **244**. All revisions write **compiled cache version 27**, the version byte in the script archive header (`script.dat`). goscape's server reads that byte on load and refuses a cache of another version. Until December 2026, rev-225, rev-244 and rev-245.2 were ports of older compilers (the Kotlin RuneScriptKt for the last two) and wrote version 26: **a cache of those revisions packed before then has to be packed again.** The value is a build product of the revision, not something you set.
+This build documents revision **244**. All revisions write **compiled cache version 27**, the version byte in the script archive header (`script.dat`). goscape's server reads that byte on load and refuses a cache of another version. It comes with the compiler, and is not something you set.
 
 > [!NOTE]
 >
@@ -90,10 +90,10 @@ ClientInterface    OK      36ms     129    3201884
 ...
 Worldmap           OK      21ms     140    5127713
 
-Result: 14 OK, 0 ERR, 0 SKIP  total elapsed: 1.2s
+Result: 15 OK, 0 ERR, 0 SKIP  total elapsed: 1.2s
 ```
 
-The stages run in pipeline order: `PackConfigs`, `ClientInterface`, `CompilerSymbols`, `RunServerCompiler` (this is where the scripts compile), `Title`, `Media`, `Texture`, `Wordenc`, `Sound`, `Graphics`, `Midi`, `Maps`, `VersionList`, and a standalone `Worldmap` re-run. `PackConfigs` is special: it produces the registry every later stage consumes, so if it fails every downstream stage reports `SKIP`.
+The stages run in pipeline order: `PackConfigs`, `ClientInterface`, `CompilerSymbols`, `RunServerCompiler` (this is where the scripts compile), `Title`, `Media`, `Texture`, `Wordenc`, `Sound`, `Graphics`, `Midi`, `Maps`, `ModelFlags`, `VersionList`, and a standalone `Worldmap` re-run. (Revision 225 has no `ModelFlags` and no `VersionList`.) `PackConfigs` is special: it produces the registry every later stage consumes, so if it fails every downstream stage reports `SKIP`.
 
 The exit code encodes the outcome: `0` all stages succeeded, `1` at least one stage failed, `2` a flag-parse error, `3` a setup error (missing or unreadable `-content-dir`, logger init, etc.).
 
@@ -115,6 +115,21 @@ A run with `0` diffs across all stages is the byte-parity proof the pack pipelin
 > **Reference diffs are sensitive to the content path**
 >
 > The packed `server/script.dat` embeds the source path exactly as passed via `-content-dir` (both goscape and the reference are case-faithful to their build environment). For a byte-faithful diff against a reference packed from the upstream default path, point `-content-dir` at a directory whose absolute path matches the reference build's — `goscape-cli smoke-pack -h` documents the exact caveat.
+
+## `items` and `packets` — what is in a cache, for other software
+
+A program that reads goscape's records, or shows something of the game, needs to know what item 995 is and what packet 98. Two commands write that as JSON:
+
+```bash
+goscape-cli items -cache data/pack -out items.json     # every item of a packed cache
+goscape-cli packets -out packets.json                  # the packets of this revision
+```
+
+`packets` has number, name and size of each packet, in both directions, under the names that Engine-TS gives them. Fields may be added to either; none is renamed or taken out.
+
+## `jag` — look into an archive
+
+The client's archives (`title`, `config`, `interface`, …) are JAG files with smaller files in them. `goscape-cli jag list <file>` says what is in one, `extract` takes one file out, and `dump` all of them. An archive has only a number for each name; where the name is not known, the number is shown and taken, as `0x<hash>`.
 
 ## Where to go next
 

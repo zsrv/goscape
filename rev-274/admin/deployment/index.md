@@ -66,15 +66,17 @@ world:
   friends_server_address: 127.0.0.1:2005   # --world.friends-server-address
 ```
 
-The login and friends processes **share state** through the central database. Since they are the only two central-database clients, they are the only processes that need to reach it.
+The login and friends processes **share state** through the central database, and so does every other module that uses it: `account`, `hiscore`, `feed`, `playerdata`, `website` and `developer`. Each opens it for itself. The `world` and `ondemand` processes never do.
 
 > [!WARNING]
 >
 > **SQLite serializes writers; PostgreSQL is the safe multi-process choice**
 >
-> With the `sqlite` backend the login and friends processes must share a filesystem (hence the same host) because both open the same file. goscape opens SQLite in write-ahead-logging mode (`PRAGMA journal_mode=WAL`) with a five-second busy timeout (`busy_timeout(5000)`) and a single connection per process, so two processes writing one file **work**, but SQLite still allows only one writer at a time across the whole file: under write contention the second process waits up to the busy timeout and can then fail with a "database is locked" error. Each process also runs its own schema migrator at boot, serialized by the same timeout.
+> With the `sqlite` backend these processes must share a filesystem (hence the same host), and a local one, because all open the same file. goscape opens SQLite in write-ahead-logging mode (`PRAGMA journal_mode=WAL`) with a five-second busy timeout (`busy_timeout(5000)`) and a single connection per process, so two processes writing one file **work**, but SQLite still allows only one writer at a time across the whole file: under write contention the second process waits up to the busy timeout and can then fail with a "database is locked" error. Each process also runs its own schema migrator at boot, serialized by the same timeout.
 >
-> Switch the backend to `postgres` once you split login and friends into separate processes. PostgreSQL is built for concurrent clients, removes the single-writer serialization, and is the only option once those two modules move onto different hosts (the next scenario). See [Configuration](<https://goscape.github.io/goscape/rev-274/admin/configuration/index.md#choosing-a-database-backend>).
+> Switch the backend to `postgres` once you split them into separate processes. PostgreSQL is built for concurrent clients, removes the single-writer serialization, and is the only option once those modules move onto different hosts (the next scenario).
+>
+> A query that takes longer than `database.postgres.query_timeout` (30 seconds) is given up. That is a setting of the connection, which a pooler such as PgBouncer may refuse: set it to `0` there. See [Configuration](<https://goscape.github.io/goscape/rev-274/admin/configuration/index.md#choosing-a-database-backend>).
 
 ```
 graph LR
@@ -95,7 +97,7 @@ graph LR
     client -->|TCP| world
 ```
 
-*Figure 2: four processes on one host; the world process dials login and friends over gRPC, and only login and friends touch the central database.*
+*Figure 2: four processes on one host; the world process dials login and friends over gRPC, and only login and friends touch the central database, as would the other modules that use it.*
 
 ## 3\. Multi-host: central management plus world hosts
 
@@ -161,10 +163,16 @@ graph LR
 >
 > ```yaml
 > internal_grpc:
->   token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"   # with --config.expand-env=true
+>   token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"   # with --config.expand-env
 > ```
 >
 > With it set, login and friends refuse a caller that does not present it and each world presents it on every call. Generate it with something like `openssl rand -hex 32`, give every process the same value, and change it by restarting all of them together — a process holding the old value is refused by one holding the new. The secret proves the caller is one of yours; it does not encrypt the connection, so keep these ports on a private network as well. Empty (the default) keeps the old behaviour: no check.
+
+> [!WARNING]
+>
+> **One login service, and one of each world**
+>
+> What a character owns is in a file that the login service keeps and nobody else reads. So there is **one login service for a set of characters**, and never a second one for the same `login.save_path`. Each world has a number of its own (`world.node_id`): two with the same one log each other's players out, and the one that is left last writes over the saves of the other. More room for players is another world, not another copy of one.
 
 > [!NOTE]
 >
@@ -193,7 +201,7 @@ The `account`, `feed`, `playerdata`, `website` and `developer` modules ride on t
 
 The chart renders `world.node_production: true` (`goscape.node.production`), unlike the server's own default; set it to `false` only for a development cluster ([why](<#before-you-let-other-people-in>)).
 
-`SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a single `Management` release (a StatefulSet with a PersistentVolumeClaim for its database) is dialed by any number of stateless `World` releases (a Deployment you can scale horizontally). Install one `World` release per world with a distinct release name and `goscape.node.id`, the number of the world as players see it, pointing each at the management Service:
+`SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a single `Management` release (a StatefulSet with a PersistentVolumeClaim for the saves and its database) is dialed by any number of `World` releases. Install one `World` release per world with a distinct release name and `goscape.node.id`, the number of the world as players see it, pointing each at the management Service. **More worlds are more releases, not more replicas**: a release has one server pod, for the [reason above](<#3-multi-host-central-management-plus-world-hosts>), and the chart refuses a second one.
 
 ```bash
 helm install goscape-mgmt goscape/goscape --set image.tag=rev291 \
@@ -215,7 +223,10 @@ helm install goscape-world-1 goscape/goscape --set image.tag=rev291 \
   >
   > goscape decodes its config strictly, so an unknown key under `goscape.extraConfig` — a typo or a stale key — makes the pod fail at startup rather than warn. See [Configuration](<https://goscape.github.io/goscape/rev-274/admin/configuration/index.md#strict-decoding>) for how strict decoding behaves and how to catch a bad key before you deploy.
 - **NetworkPolicy is same-namespace.** With `networkPolicy.enabled=true` in `Management` mode, only goscape pods carrying the `app.kubernetes.io/name: goscape` label **in the same namespace** may reach the login and friends gRPC ports. Install `World` releases in the same namespace as the `Management` release, or widen the policy yourself.
-- **The account portal is opt-in.** It is the one module the chart cannot switch on for you: `goscape.account.publicUrl` has no sensible default and the module refuses to start without it. Set `goscape.account.enabled=true` with that URL on a `SingleBinary` or `Management` release, and the chart renders the portal's config, its two container ports, and a Service entry for the portal. The portal's secrets come from one Secret named by `goscape.account.existingSecret`, read for the optional keys `admin-token`, `smtp-password` and `discord-client-secret`; a key you do not create simply leaves that feature off. Its [route](<#publishing-the-sites-and-apis>) is on the host name of `publicUrl`, since that URL is the base of every emailed link and the OAuth redirect. Switching game login over to portal passwords is a separate flag, `goscape.account.gameLogin` — a change to how every player authenticates, so the chart never implies it from the portal being on. Letting a forum or a wiki log people in with the same account is `goscape.account.oidc`, with a Secret of its own; see [Logging in to other software](<https://goscape.github.io/goscape/rev-274/admin/single-sign-on/index.md>).
+- **A mistyped value is an error**, and is not ignored: the chart knows all of its values.
+- **Put the saves on a volume you can trust.** `persistence.storageClass` and `.size` say which; the volume is kept when the release is uninstalled, unless you set `persistence.retentionPolicy`, and `persistence.existingClaim` takes one of your own. How to back it up is in [the chart's README](<https://github.com/goscape/helm-charts/tree/main/charts/goscape#backup-and-restore>).
+- **Metrics, traces and records** are `goscape.telemetry` and `goscape.packetCapture`, off by default; see [Metrics](<https://goscape.github.io/goscape/rev-274/admin/operations/index.md#metrics>).
+- **The account portal is opt-in.** It is the one module the chart cannot switch on for you: `goscape.account.publicUrl` has no sensible default and the module refuses to start without it. Set `goscape.account.enabled=true` with that URL on a `SingleBinary` or `Management` release, and the chart renders the portal's config, its two container ports, and a Service entry for the portal. The portal's secrets come from one Secret named by `goscape.account.existingSecret`, read for the optional keys `admin-token`, `smtp-password` and `discord-client-secret`; a key you do not create simply leaves that feature off. Its [route](<#publishing-the-sites-and-apis>) is on the host name of `publicUrl`, since that URL is the base of every emailed link and the OAuth redirect. Switching game login over to portal passwords is a separate flag, `goscape.account.gameLogin` — a change to how every player authenticates, so the chart never implies it from the portal being on. Letting a forum or a wiki log people in with the same account is `goscape.account.oidc`, with a Secret of its own; see [Logging in to other software](<https://goscape.github.io/goscape/rev-274/admin/single-sign-on/index.md>). Software for your staff gets its key and its way in by `goscape.account.staffService`; see [Software for your staff](<https://goscape.github.io/goscape/rev-274/admin/accounts/index.md#software-for-your-staff>).
 - **People can play in their browser.** Set `client.enabled=true` and `client.publicUrl` on a `SingleBinary` or `World` release. The chart takes the client of the server's revision, and the website's "Play now" leads to it. Each `World` release has a client of its own, for its own world, on a host name of its own. The published client knows the built-in login key alone, so with a key of your own build one and name it in `client.image`.
 - **The game's website is opt-in too.** Set `goscape.website.enabled=true` with `goscape.website.publicUrl` on a `SingleBinary` or `Management` release; it has a host name of its own. With the portal in the same release the two share the login, and the chart then asks for `goscape.account.cookieDomain`, the domain both host names are under. News items go in `goscape.website.news` (file name to Markdown) or in a ConfigMap of your own named by `goscape.website.existingNewsConfigMap`; changing them does not restart the pod. See [The game's website](<https://goscape.github.io/goscape/rev-274/admin/website/index.md>).
 - **So is the developer portal.** Set `goscape.developer.enabled=true` with `goscape.developer.publicUrl` on a release that runs the account portal, which it needs, and `goscape.account.cookieDomain` as for the website. `goscape.developer.apis.hiscores.url` offers the hiscores API there. See [The developer portal](<https://goscape.github.io/goscape/rev-274/admin/developer-portal/index.md>).
@@ -231,7 +242,7 @@ For PostgreSQL, set `goscape.database.backend=postgres` (in `Management` or `Sin
 >
 > **SQLite does not belong on network storage**
 >
-> Without that setting the database is a SQLite file on the release's volume, and SQLite does not support the way goscape uses it on a network filesystem such as NFS. If your cluster has no other volumes, use PostgreSQL. The players' saves are plain files and may stay there.
+> Without that setting the database is a SQLite file on the release's volume, and SQLite does not support the way goscape uses it on a network filesystem such as NFS. If your cluster has no other volumes, use PostgreSQL. The players' saves are plain files and may stay there, with two things to look at. goscape's pods run as user `65532`, and the kubelet does not change the owner of what is on NFS: `chown` the export to it, or the login service cannot write a save. And mount it `hard`, the default, so that an NFS server that is away for a moment is waited for.
 
 ```
 graph LR
@@ -244,7 +255,7 @@ graph LR
         pg[("PostgreSQL")]
         mlogin --> pg
         mfriends --> pg
-        subgraph worldset["World release (Deployment, N replicas)"]
+        subgraph worldset["One World release for each world (Deployment, one pod)"]
             wworld["world :43594"]
             wod["ondemand :8080"]
         end
@@ -253,7 +264,7 @@ graph LR
     end
 ```
 
-*Figure 4: the Helm chart's Management-plus-World topology in one namespace; the stateful Management release is dialed by scalable, stateless World replicas.*
+*Figure 4: the Helm chart's Management-plus-World topology in one namespace; the stateful Management release is dialed by one World release for each world.*
 
 ### Publishing the sites and APIs
 
@@ -299,17 +310,26 @@ Every release of goscape is also an image, for `linux/amd64` and `linux/arm64`:
 docker pull ghcr.io/goscape/goscape:rev291
 ```
 
-`rev291` is the newest release of revision 291, and every other revision has one like it. Each release has a tag of its own as well, `rev291-v…`, which never changes. In the image are the `goscape` server at `/usr/bin/goscape` (the entrypoint), the `goscape-cli` tool at `/usr/bin/goscape-cli`, and the **packed game cache at `/usr/share/goscape/pack`**. It runs as user `65532` and needs a config file, and somewhere to write if `login` runs in it:
+`rev291` is the newest release of revision 291, and every other revision has one like it. Each release has a tag of its own as well, `rev291-v…`, which never changes. In the image are the `goscape` server at `/usr/bin/goscape` (the entrypoint), the `goscape-cli` tool at `/usr/bin/goscape-cli`, and the **packed game cache at `/usr/share/goscape/pack`**, and nothing else: there is no shell in it. It runs as user `65532` and needs a config file, and somewhere to write if `login` runs in it:
 
 ```bash
 docker run -d --name goscape -p 8080:8080 -p 43594:43594 \
   -v "$PWD/goscape.yaml:/etc/goscape/goscape.yaml:ro" \
   -v goscape-data:/var/lib/goscape \
-  --stop-timeout 90 \
+  --stop-timeout 90 --restart unless-stopped \
   ghcr.io/goscape/goscape:rev291 --config.file=/etc/goscape/goscape.yaml
 ```
 
-In that file, `ondemand` and `world` have to listen on `0.0.0.0`, both have `cache_path: /usr/share/goscape/pack`, and what is to be kept (`login.save_path`, a SQLite database) goes under `/var/lib/goscape`. For all of it at once on your own machine there is [Docker Compose](<https://goscape.github.io/goscape/rev-274/admin/quickstart/index.md#the-short-way-docker>).
+In that file, `ondemand` and `world` have to listen on `0.0.0.0`, both have `cache_path: /usr/share/goscape/pack`, and what is to be kept (`login.save_path`, a SQLite database) goes under `/var/lib/goscape`. With `admin.listen: 127.0.0.1:8083` the container can have a [health check](<https://goscape.github.io/goscape/rev-274/admin/operations/index.md#goscape-health>). For all of it at once on your own machine there is [Docker Compose](<https://goscape.github.io/goscape/rev-274/admin/quickstart/index.md#the-short-way-docker>).
+
+Image and [archives](<https://goscape.github.io/goscape/rev-274/admin/quickstart/index.md#without-docker-from-a-release>) are signed by GitHub as built by goscape's release workflow from goscape's source. GitHub's command line tool looks whether that is so:
+
+```bash
+gh attestation verify oci://ghcr.io/goscape/goscape:rev291 --repo goscape/goscape
+gh attestation verify goscape-rev291-v1.0.0-linux-amd64.tar.gz --repo goscape/goscape
+```
+
+The image comes with a list of what is in it (an SBOM), and each archive has one as `sbom.spdx.json`. The licences of all of it are in `/usr/share/doc/goscape` in the image, and in `THIRD_PARTY_NOTICES` in an archive.
 
 To build the image yourself, for example with content of your own, in a checkout of the revision's branch:
 

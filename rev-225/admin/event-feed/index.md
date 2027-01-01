@@ -75,7 +75,7 @@ Everything else about access is as for any API in the [developer portal](<https:
 | `feed.streams_per_app` | `3` | Streams one app may have open, in each environment. One is enough for everything there is. |
 | `feed.max_streams` | `1000` | Streams this process serves in all. |
 | `feed.shared_app_rate` | `600` | Requests a minute of all apps together that no administrator has decided on. It matters with `automatic` only. |
-| `feed.backstop_rate` | `120` | Requests a minute from one address with tokens that are not known. |
+| `feed.backstop_rate` | `120` | Requests a minute from one address (with IPv6, one `/64`) with tokens that are not known. |
 
 `0` means no limit. Each process counts for itself.
 

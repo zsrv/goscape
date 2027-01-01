@@ -61,7 +61,7 @@ The pack pipeline is not "close enough" — it is engineered to reproduce the up
 That is why [`smoke-pack -reference-dir`](<https://goscape.github.io/goscape/rev-289/runescript/toolchain/index.md#byte-diffing-against-a-reference>) exists and why a non-zero diff is treated as a bug in the port, not a build choice you can shrug off. Two consequences worth knowing when you touch the pipeline:
 
 - **Determinism comes before diffing.** Go map iteration order is randomized, so any output derived from a map must impose an explicit order; the porting notes record a case where a single map-iteration-order bug masked four separate parity bugs until the output was made stable.
-- **The cache version byte is pinned to the reference.** goscape writes the script-archive version byte the reference compiler for the revision emits (26 through rev-245.2, 27 from rev-254 on — see the [Toolchain compiler table](<https://goscape.github.io/goscape/rev-289/runescript/toolchain/index.md#the-runescript-compiler>)); the server rejects a cache whose version does not match.
+- **The cache version byte is pinned to the reference.** goscape writes the script-archive version byte that the reference compiler emits, `27` on every revision (see [the RuneScript compiler](<https://goscape.github.io/goscape/rev-289/runescript/toolchain/index.md#the-runescript-compiler>)); the server rejects a cache whose version does not match.
 
 For the durable version of this philosophy and the full set of pipeline gotchas, see the [Porting lessons](<https://goscape.github.io/goscape/rev-289/contributor/porting-lessons/index.md>).
 

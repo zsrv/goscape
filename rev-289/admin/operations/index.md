@@ -8,16 +8,40 @@ A goscape server keeps its durable state in **two independent places**. A comple
 
 | State | What it holds | Where it lives | Written by |
 | --- | --- | --- | --- |
-| Central database | Accounts, bcrypt password hashes, staff levels, membership, ban/mute timers, sessions, hiscores, friend and ignore lists, private/public chat logs, login history | SQLite file `data/goscape.db` (default), or a PostgreSQL database | `login` and `friends` |
-| Player save files | One binary `.sav` per account per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#renaming-a-character>) | `login` only |
+| Central database | Characters with their password hashes, staff levels, membership, bans and mutes; hiscores, friend and ignore lists, login history. With the portal and the APIs also people's accounts, their website sessions, the audit log, registered apps, the event feed and the experience history | SQLite file `data/goscape.db` (default), or a PostgreSQL database | `login`, `friends`, `account`, `developer`, `feed` |
+| Player save files | One binary `.sav` per character per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#renaming-a-character>) | `login` only |
 
 The database path is set by `database.sqlite.dsn` (default `data/goscape.db`) or, for the PostgreSQL backend, `database.postgres.dsn`. The save directory is set by `login.save_path` (default `data/players`). See [Configuration](<https://goscape.github.io/goscape/rev-289/admin/configuration/index.md#choosing-a-database-backend>) and the [Config reference](<https://goscape.github.io/goscape/rev-289/admin/config-reference/index.md>) for these keys.
 
 > [!WARNING]
 >
-> **Player saves and the database are separate — back up both**
+> **Back up both, and both at the same time**
 >
-> The `login` module writes player `.sav` files to the local filesystem, while the account and social data live in the central database. In a single-host deployment both sit under the same `data/` directory. In a [multi-host deployment](<https://goscape.github.io/goscape/rev-289/admin/deployment/index.md#3-multi-host-central-management-plus-world-hosts>) with the PostgreSQL backend they are on different machines: the database is on the PostgreSQL host, and the saves are on whichever host runs the `login` module. Back up both locations.
+> What a character owns is in its save, and who it is, in the database. In a single-host deployment both sit under the same `data/` directory. With PostgreSQL they are on different machines: the saves are on the disk of whichever host runs the `login` module, **also then**. A database from Monday with saves from Friday works, but players who registered since are gone, and bans are as they were.
+
+Keep a copy somewhere else than on the same disk, and try now and then whether a server starts with it. The copies hold password hashes and mail addresses: treat them like the database itself.
+
+### With `goscape-cli`
+
+`goscape-cli`, which every release and every image has beside the server, makes a copy of both while the game goes on:
+
+```bash
+goscape-cli backup --database=data/goscape.db --saves-dir=data/players --out-dir=backups --keep=14
+```
+
+Each copy is a folder in `--out-dir` that is called by its time in UTC, such as `20270101T043000Z`, and the command says which one it has made. A folder that is there is complete. `--keep` deletes the oldest ones when there are more. Leave `--database` out with PostgreSQL, and back that up [with its own tools](<#backing-up-the-postgresql-database>).
+
+Run it on the machine the server runs on, as the user it runs as, every night from cron or a systemd timer. In a container, use `docker exec <container> goscape-cli backup …` with an `--out-dir` that is on a volume.
+
+The Helm chart does it every night with `backup.enabled=true`, to a volume of its own; see [its README](<https://github.com/goscape/helm-charts/tree/main/charts/goscape#backup-and-restore>).
+
+To put one back, stop the server, run this, and start it again:
+
+```bash
+goscape-cli restore --from-dir=backups/20270101T043000Z --database=data/goscape.db --saves-dir=data/players
+```
+
+The rest of this section is for other ways to do it.
 
 ### Backing up the SQLite database
 
@@ -31,9 +55,15 @@ The SQLite backend runs in **WAL mode** (write-ahead logging), so the on-disk st
 
 With the PostgreSQL backend, back up the database with the tools you already use for PostgreSQL — a logical dump (`pg_dump`) or your cluster's physical/base-backup mechanism. Remember that the `.sav` player files are **not** in PostgreSQL: back up the `login.save_path` directory on the login host separately.
 
-### Restoring
+### Restoring by hand
 
-To restore, put the server in a stopped state, replace the database (restore the SQLite file, or `pg_restore`/`psql` the dump) and the `data/players/` tree from the same backup point, then start the server. The `database` module brings the schema up to date at startup, so restoring a database from an older server revision migrates forward automatically on the next boot.
+1. Stop the server.
+2. Put the database back.
+
+   - SQLite: **delete `goscape.db-wal` and `goscape.db-shm` beside the old file first**, then put the copy in the place of `goscape.db`. SQLite takes what it finds in a `-wal` file for the newest state of the database: one that belongs to another database damages the one you restore.
+   - PostgreSQL: `pg_restore` into an empty database that belongs to the same user.
+3. Put the `players/` tree of the same backup in its place. The files have to belong to the user that goscape runs as.
+4. Start the server. It brings an older database up to date by itself.
 
 ## Login RSA keys
 
@@ -108,11 +138,11 @@ Because it tracks the tick loop, `/healthz` catches a world that still accepts T
 >
 > **This is a readiness signal, not liveness**
 >
-> A `503` means "do not send this instance traffic right now"; it does not mean "restart me": the instance should be taken out of rotation and it heals itself on the next healthy tick. The Helm chart no longer probes this route by default — it probes the admin listener described below, which applies the same tick check to every deployment mode, Management included. With `admin.enabled: false` the chart falls back to this route as the readiness probe of the modes that run OnDemand.
+> A `503` means "do not send this instance traffic right now"; it does not mean "restart me": the instance should be taken out of rotation and it heals itself on the next healthy tick. The Helm chart does not probe this route by default — it probes the admin listener described below, which applies the same tick check to every deployment mode, Management included. With `admin.enabled: false` the chart falls back to this route as the readiness probe of the modes that run OnDemand.
 
 ### The `/debug/status` endpoint
 
-`GET /debug/status` on the same HTTP server returns a small JSON snapshot for eyeballing tick health and load:
+With `ondemand.debug_status_enabled: true`, `GET /debug/status` on the same HTTP server returns a small JSON snapshot for eyeballing tick health and load. It is off by default and then answers `404`, since anybody who reaches the port can read it:
 
 ```json
 {
@@ -144,6 +174,15 @@ admin:
 Bind it where only you and your supervisor can reach it: `/readyz` names the modules a process runs and the state of each. The Helm chart turns it on by default (`admin.enabled`, port 8083) and points every workload's liveness and readiness probes at it; the port is in no Service.
 
 The login, friends and account gRPC ports also answer the standard `grpc.health.v1` health check, with the same whole-process verdict.
+
+### `goscape --health`
+
+With `--health` goscape starts nothing, but asks the server that runs with the same configuration, at its admin listener, whether it is ready. It ends with `0` if so and with `1` and the reason if not. That is for the health check of a container, whose image has no other program to ask with:
+
+```yaml
+healthcheck:
+  test: ["CMD", "goscape", "--config.file=/etc/goscape/goscape.yaml", "--health"]
+```
 
 ### Metrics
 
@@ -178,6 +217,45 @@ The hiscores API, the event feed and the [player data API](<https://goscape.gith
 | `goscape.api.deliveries` | Requests to [webhooks](<https://goscape.github.io/goscape/rev-289/admin/event-feed/index.md#webhooks>), by `goscape.api.name`, `goscape.api.environment` and `goscape.api.result` (`delivered`, `failed`). A delivery that is tried again counts each time. |
 
 With telemetry off, the default, nothing is measured.
+
+### Event export
+
+The same module can write down what happens in the game, to Kafka or anything that speaks its protocol, for statistics or for the people who look after the server. That takes brokers, and is off without them:
+
+```yaml
+telemetry:
+  enabled: true
+  otlp:
+    endpoint: "otel-collector:4317"
+  kafka:
+    brokers: ["kafka:9092"]
+packetcapture:
+  enabled: true      # only if sessions are to be recorded as well
+```
+
+| Topic | What is in it | Message |
+| --- | --- | --- |
+| `events.auth` | Logins, logouts and refused logins; bans and mutes; characters that were deleted | `AuthEnvelope` |
+| `events.world` | Where players are (when they have moved, and once a minute), public chat, experience and levels, scripts that failed | `WorldEnvelope` |
+| `events.wealth` | Trades, stakes, items dropped and picked up | `WealthEnvelope` |
+| `events.player_input` | Private chat | `PlayerInputEnvelope` |
+| `events.replay_packets` | With `packetcapture`: every packet of every session, in both directions | `ReplayEnvelope` |
+
+The messages are protobuf. Their contract, with a comment on each field, is `proto/events/v1/` on each revision branch. What holds for all of them:
+
+- **The key is the character**, its `account_id`, so that what one character does stays in order. That number stays the same when the character is renamed.
+- **`world_id`, `revision` and `profile` say which world an event comes from**, all three together. Without a world (`0`, `0` and empty) it was done from outside the game: an account was deleted, or staff banned somebody by [software of theirs](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#software-for-your-staff>).
+- **`session_uuid` is one stay in the game.** A login, its logout, the chat in between and the recorded packets (`session_id` there) have the same one.
+- **An event can be lost, and none can hold the game up.** They wait in memory for the brokers, `telemetry.ring_buffer_size` of them, and the oldest goes when there is no more room. Do not build on them what has to be exact, such as a player's belongings.
+- **A kind that you do not know** is an envelope without a payload. Pass over it.
+
+> [!CAUTION]
+>
+> **This is personal data**
+>
+> The topics have what players write to each other, when and where they play, and, in the recorded packets, everything they see. Tell your players, let few people at it, and give the topics an end (`retention.ms`). When a player has [their account deleted](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#deleting-an-account>), the topic `events.auth` says so on each of 30 days, for whoever keeps the records to delete theirs.
+
+For other people's software there is the [event feed](<https://goscape.github.io/goscape/rev-289/admin/event-feed/index.md>), which has nothing of this in it.
 
 ### Profiling
 
@@ -219,7 +297,7 @@ See [Configuration](<https://goscape.github.io/goscape/rev-289/admin/configurati
 
 Send the process `SIGINT` (Ctrl-C) or `SIGTERM`. A single signal handler at the top of the process asks every module to stop in reverse dependency order — each module waits for its dependents to stop first — no module installs its own handler. As the world module stops, its tick loop runs a **final save-all**: every still-online player is saved and logged out, and the world waits until the login service has accepted the saves. A clean signal-based stop therefore preserves player progress made since the last autosave.
 
-If the login service is away at that moment, for example because both are being upgraded, the world goes on trying for up to `world.shutdown_save_timeout`, one minute by default. What has not been accepted by then is lost, and those players go back to their last autosave, up to 15 minutes. **Whatever stops the process has to wait longer** than this and `shutdown_delay` together: `docker stop` waits for 10 seconds unless it is told otherwise (`-t 90`), and Kubernetes for 30 (the Helm chart sets 90).
+If the login service is away at that moment, for example because both are being upgraded, the world goes on trying for up to `world.shutdown_save_timeout`, one minute by default. What has not been accepted by then is lost, and those players go back to their last autosave, up to 15 minutes. **Whatever stops the process has to wait longer** than this and `shutdown_delay` together: `docker stop` waits for 10 seconds unless it is told otherwise (`-t 90`), and Kubernetes for 30 (the Helm chart works the right time out from the two settings).
 
 While a world runs there is no such limit: the save of a player who has left, a ban and a mute are kept and tried again until the login service has them.
 
@@ -250,7 +328,7 @@ Once a reboot is scheduled, the shutdown proceeds in stages: during the final \~
 >
 > **A completed reboot exits the whole process — run under a supervisor**
 >
-> A finished `::reboot` / `::slowreboot` stops the entire process, not just the world module: once the countdown has drained the players, the world signals a process stop and the module manager brings OnDemand, login, and friends down alongside it, exiting cleanly with status `0`. This matches upstream Engine-TS, whose `World.ts` `processShutdown` calls `process.exit(0)`. Because the process exits rather than lingering, run goscape under a process supervisor — a systemd unit with a restart policy, or a Docker / Kubernetes restart policy — so it relaunches (on the new binary, for an upgrade) after a reboot completes; this is the same operational model as upstream. A completed reboot no longer leaves the process half-alive, so the stale-tick `/healthz` `503` above does not arise from it. To stop the process **without** the reboot semantic — a routine restart that is not operator-scheduled from in-game — send `SIGTERM`; that path is also clean and saves every online player.
+> A finished `::reboot` / `::slowreboot` stops the entire process, not just the world module: once the countdown has drained the players, the world signals a process stop and the module manager brings OnDemand, login, and friends down alongside it, exiting cleanly with status `0`. This matches upstream Engine-TS, whose `World.ts` `processShutdown` calls `process.exit(0)`. Because the process exits rather than lingering, run goscape under a process supervisor — a systemd unit with a restart policy, or a Docker / Kubernetes restart policy — so it relaunches (on the new binary, for an upgrade) after a reboot completes; this is the same operational model as upstream. To stop the process **without** the reboot semantic — a routine restart that is not operator-scheduled from in-game — send `SIGTERM`; that path is also clean and saves every online player.
 
 ### Upgrading the binary
 
@@ -259,7 +337,7 @@ An upgrade is, in the normal case, **replace the binary and restart** against th
 1. **Verify the config first.** Config decoding is strict — an unknown key is a fatal boot error — so a config carried forward from an older revision that still names a since-removed key will fail to start. Validate it before you cut over:
 
 ```bash
-goscape --config.file /etc/goscape/goscape.yaml --config.verify=true
+goscape --config.file /etc/goscape/goscape.yaml --config.verify
 ```
 
 Nothing binds a port; the command exits `0` if the config is valid. See [Verify a config before booting](<https://goscape.github.io/goscape/rev-289/admin/quickstart/index.md#verify-a-config-before-booting>).
@@ -267,44 +345,13 @@ Nothing binds a port; the command exits `0` if the config is valid. See [Verify 
 1. **Back up the database before migrating.** The `database` module runs schema migrations automatically at startup, before `login` and `friends` come up. The migrations are forward-only, so if you ever need to roll back to the previous binary you roll back by restoring the pre-upgrade database backup — take one first (see [Backups](<#backups>)).
 2. **Repack the cache when the engine expects a newer one.** The cache format is tied to the engine revision. When you upgrade across revisions, repack the cache from source with the new revision's tooling — see below.
 
-#### Upgrading to the version with the game's website
-
-These things behave differently from the version before it, on every revision:
-
-- **Staff characters need two-factor login** on their portal account (`account.two_factor.staff_required`). Only with `login.auth_mode: account`; see [Staff characters need two-factor login](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#staff-characters-need-two-factor-login>).
-- **Audit log rows older than a year are deleted**, and networks an account has not logged in from for 180 days. Set `account.retention` before the upgrade to keep them; see [What is kept, and for how long](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#what-is-kept-and-for-how-long>).
-- **Owners can delete their portal account**, with 30 days to change their mind. `account.deletion.wait: 0` leaves it out; see [Deleting an account](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#deleting-an-account>).
-- **A verified email address is enough to create characters** (`account.gate.providers: [email, discord]`). Until now it took a linked Discord account or an admin's approval. Set `providers: [discord]` to keep it that way; see [Who may create characters](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#who-may-create-characters>).
-- **Owners are mailed about logins from new places** and about changes to how their account is got into; see [Mail about the account](<https://goscape.github.io/goscape/rev-289/admin/accounts/index.md#mail-about-the-account>).
-- **There is a new kind of auth event**, `account_deleted`, and login events have three more fields. Only with event export on. Software that reads the events has to pass over a kind it does not know.
-
-#### Upgrading to the engine of December 2026
-
-In December 2026 rev-225, rev-244, rev-245.2 and rev-254 moved to the engine upstream uses on rev-274, and rev-274 to its newest state. A server from before that needs these steps:
-
-- **Pack the cache again**, from the current content. rev-225, rev-244 and rev-245.2 refuse the scripts of an older cache, and rev-225 takes its list of songs from the pack.
-- **Remove the settings that are gone** (not needed on rev-274). An unknown key stops the start:
-
-  | Setting | Gone from |
-  | --- | --- |
-  | `login.graceful_shutdown_timeout`, `world.graceful_shutdown_timeout` | rev-225 to rev-254 |
-  | `world.node_max_npcs`, `world.node_max_players` | rev-225 to rev-254 |
-  | `ondemand.websocket.ws_ondemand` | rev-244 to rev-254 |
-  | `world.node_submit_input`, `world.node_walktrigger_setting`, `world.node_limit_bytes_per_tracking_session` | rev-225 to rev-245.2 |
-- **On rev-225, rename** `friends.node_profile` to `friends.profile`, `world.node_rate_limit_address_login` to `world.node_ratelimit_address_login` and `world.node_rate_limit_device_login` to `world.node_ratelimit_device_login`.
-- **On rev-244, rev-245.2 and rev-254, update goscape-client together with the server.** The client gets its game files over the file connection now; the `/ondemand.zip` an older one asks for is gone.
-- **On every revision, set `ondemand.websocket.trusted_proxies` if browser players come through a web proxy.** List the proxy's addresses or networks. Until now the server believed the address any visitor wrote into `CF-Connecting-IP` or `X-Forwarded-For`; now it reads `X-Forwarded-For`, and only from the proxies listed. Without the setting those players all have the proxy's address, for address bans and login limits too.
-- **On every revision, set `trusted_proxies` of `hiscore`, `feed` and `playerdata` for the ones that are behind a proxy**, for the same reason: see [Behind a reverse proxy](<https://goscape.github.io/goscape/rev-289/admin/hiscores-api/index.md#behind-a-reverse-proxy>).
-
-On rev-225 to rev-254 the server asks each client every few minutes for a short recording of its mouse and keyboard, and logs out one that sends nothing (not with `world.node_debug`). The original clients and goscape-client answer; a home-made client has to as well. Unless the player was reported, the recording is thrown away.
-
 ## Cache packing
 
 The **game cache** is the packed data the server hands to clients and reads maps from. Two modules consume it: OnDemand serves cache archives to connecting clients over HTTP, and the world server reads map data from `world.cache_path` (default `./data/pack`).
 
 ### Packing the cache
 
-`make content` fetches the game's files for the revision, and `make pack` packs them, by the `goscape-cli pack` subcommand:
+`make content` fetches the game's files for the revision, and `make pack` packs them, by the `goscape-cli pack` subcommand. Every pack is made from nothing, which takes some seconds, and then replaces what differs in the one that is there:
 
 ```bash
 make content    # once

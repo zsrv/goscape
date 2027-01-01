@@ -12,14 +12,14 @@ Builds set `CGO_ENABLED=0` so the result is a static binary with no libc depende
 # Run the server against the bundled example config
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape --config.file examples/bundled/goscape.yaml
 
-# Build the server binary
-CGO_ENABLED=0 go build -trimpath -o goscape ./cmd/goscape
+# Build both binaries into bin/
+make
 
-# Build both binaries (goscape + goscape-cli) via the Makefile
-make all
+# What else there is
+make help
 ```
 
-`make all` produces two executables: `goscape` (the server daemon) and `goscape-cli` (the offline cache/RuneScript tooling — `pack`, `unpack`, `compile`, `rsa`, `worldmap`, `jag`).
+`make` produces two executables: `goscape` (the server daemon) and `goscape-cli`, the tools that work without a server: `pack`, `unpack`, `smoke-pack`, `compile`, `worldmap` and `jag` for the game's files, `items` and `packets` for what is in them and in the protocol, `rsa` for login keys, and `account` for the first administrator. `goscape-cli <command> --help` has the flags of each.
 
 ## Engine: tests
 
@@ -41,8 +41,12 @@ The suite is green out of the box. Two things are worth knowing:
 
 The full verification gate that porting work is held to — `CGO_ENABLED=0 go build -trimpath ./...`, `go vet ./...`, `go test ./...`, and `go test -race` on touched packages — is documented in the [Porting lessons](<https://goscape.github.io/goscape/rev-245.2/contributor/porting-lessons/index.md>) (§5, "Verification").
 
-CI holds every revision branch to two more things, and both can be run locally:
+CI holds every revision branch to more, and all of it can be run locally, with the same versions of the same programs (`tools/tools.lock`), which `make` fetches:
 
+- **`make lint`** looks for mistakes in the Go code, the shell scripts and the workflows; `make check-format` sees that nobody has to run `make format` after you.
+- **`make check-notices`**: every module that is built in needs a licence text that can be passed on.
+- **`make test-race`** and **`make fuzz`**, and with a checkout of Engine-TS beside it **`make reference`**, which compares goscape with it.
+- In [goscape-services](<https://github.com/goscape/goscape-services>) also **`make proto-lint proto-breaking api-lint api-breaking`**, which hold the gRPC services, the events and the [public APIs](<https://goscape.github.io/goscape/rev-245.2/admin/hiscores-api/index.md>) to their rules, and say what would break software that uses them, and **`make check-generated-files`**, which sees that nobody has to run `make protos` after you.
 - **No known vulnerability the code can reach.** `make vulncheck` runs [govulncheck](<https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck>) against the Go vulnerability database (it needs the network). It follows the call graph, so it reports a flaw only when goscape calls the affected function; a finding names the module to raise, or says the fix is a newer Go release. CI runs it on every push, and once a day for all revision branches, because a new advisory can arrive against code nobody has changed.
 - **Third-party actions pinned by commit.** Every action a workflow uses is written as `owner/repo@<full commit hash> # vX.Y.Z`, never as `@v7`: a tag can be moved to other code by whoever controls the action, a commit cannot. A test fails on anything else (`go test ./cmd/goscape/app/ -run TestWorkflowActionsArePinnedByCommit`). To move to a newer version of an action, replace the hash and the comment together.
 
