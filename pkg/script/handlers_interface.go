@@ -490,7 +490,7 @@ func handleIfSetTabActive(s *ScriptState) error {
 // cleanup (removePlayerInternal), in CloseModal when the active script is
 // COUNTDIALOG/PAUSEBUTTON-suspended, in every modal-open method
 // (clearSuspendedDialogScript), and in the executeScript Finished/Aborted
-// tail (OnScriptFinishedOrAborted) — all in modules/world, mirroring TS
+// tail (OnScriptFinished) — all in modules/world, mirroring TS
 // Player.ts @2e3bcf43 (93ef2d7f + 2dc4a811). No stale-entry hazard remains.
 func handleIfAddResumeButton(s *ScriptState) error {
 	comId := s.PopInt()
