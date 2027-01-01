@@ -65,22 +65,3 @@ func TestPackAndSaveCategoryDat_EmptyRegistry(t *testing.T) {
 		t.Fatalf("category.dat mismatch:\ngot  % x\nwant % x", got, want)
 	}
 }
-
-// TestPackAndSaveFrameDel_Removed_Rev244 documents that frame_del packing
-// was removed at rev-244 (TS PackShared.ts:355-388 deleted @ 9aadcec4).
-// packAndSaveFrameDel no longer exists; this comment replaces the two
-// byte-pin tests that covered the 225-era implementation so the history
-// of the deletion decision is captured in-package.
-//
-// Consumer check at removal time: no Go runtime code in modules/ or cmd/
-// reads frame_del.dat; pkg/io/jagfile/jagfile.go:513 retains the name
-// in the known-name decode table for 225-era cache compat only. The TS
-// runtime at 9aadcec4 likewise only retains it in Jagfile.ts:405.
-//
-// Rev-244 B6 removal: pack_specials.go packAndSaveFrameDel deleted;
-// pack_configs.go frame_del branch replaced with comment. The two unit
-// tests (BytePin + EmptyAnimPack) are also removed.
-func TestPackAndSaveFrameDel_Removed_Rev244(t *testing.T) {
-	// No-op documentation test; the production function no longer exists.
-	t.Log("frame_del packing removed at rev-244; see pack_configs.go comment")
-}
