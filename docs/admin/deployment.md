@@ -491,20 +491,22 @@ docker pull ghcr.io/goscape/goscape:rev291
 `rev291` is the newest release of revision 291, and every other revision has one like it.
 Each release has a tag of its own as well, `rev291-v…`, which never changes. In the image are the `goscape`
 server at `/usr/bin/goscape` (the entrypoint), the `goscape-cli` tool at
-`/usr/bin/goscape-cli`, and the **packed game cache at `/usr/share/goscape/pack`**. It runs
-as user `65532` and needs a config file, and somewhere to write if `login` runs in it:
+`/usr/bin/goscape-cli`, and the **packed game cache at `/usr/share/goscape/pack`**, and
+nothing else: there is no shell in it. It runs as user `65532` and needs a config file,
+and somewhere to write if `login` runs in it:
 
 ```bash
 docker run -d --name goscape -p 8080:8080 -p 43594:43594 \
   -v "$PWD/goscape.yaml:/etc/goscape/goscape.yaml:ro" \
   -v goscape-data:/var/lib/goscape \
-  --stop-timeout 90 \
+  --stop-timeout 90 --restart unless-stopped \
   ghcr.io/goscape/goscape:rev291 --config.file=/etc/goscape/goscape.yaml
 ```
 
 In that file, `ondemand` and `world` have to listen on `0.0.0.0`, both have
 `cache_path: /usr/share/goscape/pack`, and what is to be kept (`login.save_path`, a SQLite
-database) goes under `/var/lib/goscape`. For all of it at once on your own machine there
+database) goes under `/var/lib/goscape`. With `admin.listen: 127.0.0.1:8083` the container
+can have a [health check](operations.md#goscape-health). For all of it at once on your own machine there
 is [Docker Compose](quickstart.md#the-short-way-docker).
 
 To build the image yourself, for example with content of your own, in a checkout of the

@@ -168,8 +168,9 @@ connections but has stopped processing — a failure a plain port check cannot s
 
 ### The `/debug/status` endpoint
 
-`GET /debug/status` on the same HTTP server returns a small JSON snapshot for
-eyeballing tick health and load:
+With `ondemand.debug_status_enabled: true`, `GET /debug/status` on the same HTTP server
+returns a small JSON snapshot for eyeballing tick health and load. It is off by default
+and then answers `404`, since anybody who reaches the port can read it:
 
 ```json
 {
@@ -209,6 +210,18 @@ readiness probes at it; the port is in no Service.
 
 The login, friends and account gRPC ports also answer the standard
 `grpc.health.v1` health check, with the same whole-process verdict.
+
+### `goscape --health`
+
+With `--health` goscape starts nothing, but asks the server that runs with the same
+configuration, at its admin listener, whether it is ready. It ends with `0` if so and with
+`1` and the reason if not. That is for the health check of a container, whose image has no
+other program to ask with:
+
+```yaml
+healthcheck:
+  test: ["CMD", "goscape", "--config.file=/etc/goscape/goscape.yaml", "--health"]
+```
 
 ### Metrics
 
