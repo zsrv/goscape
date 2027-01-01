@@ -1,13 +1,18 @@
 package account
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -68,6 +73,64 @@ func VerifyPassword(password, phc string) (bool, error) {
 	}
 	got := argon2.IDKey([]byte(password), salt, uint32(t), uint32(m), uint8(p), uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
+}
+
+// hashing bounds how many passwords are hashed at once. Each takes
+// argon2.memory_kib of memory while it lasts, and anybody can ask for one by
+// trying to log in: without a bound, some hundred requests at once would be
+// the end of the process.
+type hashing struct {
+	params Argon2Config
+	slots  chan struct{}
+}
+
+func newHashing(params Argon2Config) *hashing {
+	return &hashing{params: params, slots: make(chan struct{}, max(1, params.MaxConcurrent))}
+}
+
+// errHashingBusy is what becomes of a password that there was no room for.
+var errHashingBusy = errors.New("account: too many passwords are being checked at once")
+
+// How long there may be no room before a password is turned away. A game login
+// waits longer than a visitor of the website, and so gets its turn however many
+// of those there are; the login service gives it 3 seconds in all.
+const (
+	webPatience  = 2 * time.Second
+	gamePatience = 2500 * time.Millisecond
+)
+
+// enter waits for room to hash one password. leave gives the room up, and may
+// be called more than once.
+func (h *hashing) enter(ctx context.Context, patience time.Duration) (leave func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	select {
+	case h.slots <- struct{}{}:
+		return sync.OnceFunc(func() { <-h.slots }), nil
+	case <-ctx.Done():
+		return nil, errHashingBusy
+	}
+}
+
+// hash is HashPassword once there is room for it.
+func (h *hashing) hash(ctx context.Context, password string) (string, error) {
+	leave, err := h.enter(ctx, webPatience)
+	if err != nil {
+		return "", err
+	}
+	defer leave()
+	return HashPassword(password, h.params)
+}
+
+// notHashed answers a request whose password could not be hashed or looked at.
+func (p *portal) notHashed(w http.ResponseWriter, err error) {
+	if errors.Is(err, errHashingBusy) {
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "too many people are logging in at this moment — try again in a few seconds", http.StatusServiceUnavailable)
+		return
+	}
+	p.log.Error("password not hashed", slog.Any("err", err))
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 // ValidPortalPassword enforces the portal password policy. The account

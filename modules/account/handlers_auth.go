@@ -70,10 +70,9 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 		fail("error: " + err.Error())
 		return
 	}
-	phc, err := HashPassword(password, p.cfg.Argon2)
+	phc, err := p.hashing.hash(r.Context(), password)
 	if err != nil {
-		p.log.Error("hash failed", slog.Any("err", err))
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		p.notHashed(w, err)
 		return
 	}
 	// Enumeration safety: the reply is the same whether or not the address
@@ -179,6 +178,14 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		throttled()
 		return
 	}
+	// Before the attempt is counted: one whose password is not looked at is
+	// none. Whether there is an account makes no difference here either.
+	leave, err := p.hashing.enter(r.Context(), webPatience)
+	if err != nil {
+		p.notHashed(w, err)
+		return
+	}
+	defer leave()
 	fail := func(msg string) { p.render(w, r, "login.html", msg) }
 	acct, err := p.store.AccountByEmail(r.Context(), email)
 	if errors.Is(err, ErrNotFound) {
@@ -194,6 +201,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		// unknown email can't be distinguished from a wrong password by
 		// response latency.
 		_, _ = VerifyPassword(r.FormValue("password"), p.dummyPHC)
+		leave()
 		fail(loginFailedMsg)
 		return
 	}
@@ -215,6 +223,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok, err := VerifyPassword(r.FormValue("password"), acct.PasswordHash)
+	leave()
 	if err != nil || !ok {
 		attempt.failed(r.Context())
 		fail(loginFailedMsg)
@@ -450,11 +459,17 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 		fail("the passwords don't match")
 		return
 	}
-	// The link names the account, and with it the words a guesser knows. A
-	// link that names none fails below, whatever the password.
+	noLink := func() { p.render(w, r, "message.html", "That reset link is invalid or expired.") }
+	// The link names the account, and with it the words a guesser knows. One
+	// that names none is not worth hashing a password for.
+	id, err := p.store.PeekToken(r.Context(), TokenPurposeResetPassword, HashToken(token))
+	if errors.Is(err, ErrNotFound) {
+		noLink()
+		return
+	}
 	var email string
 	var characters []Character
-	if id, err := p.store.PeekToken(r.Context(), TokenPurposeResetPassword, HashToken(token)); err == nil {
+	if err == nil {
 		if acct, err := p.store.AccountByID(r.Context(), id); err == nil {
 			email, characters = acct.Email, p.characterNames(r, id)
 		}
@@ -463,18 +478,19 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
+	// Hashed before the link is used up, for when there is no room for it now.
+	phc, err := p.hashing.hash(r.Context(), password)
+	if err != nil {
+		p.notHashed(w, err)
+		return
+	}
 	accountID, err := p.store.ConsumeToken(r.Context(), TokenPurposeResetPassword, HashToken(token))
 	if errors.Is(err, ErrNotFound) {
-		p.render(w, r, "message.html", "That reset link is invalid or expired.")
+		noLink()
 		return
 	}
 	if err != nil {
 		p.log.Error("reset consume failed", slog.Any("err", err))
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	phc, err := HashPassword(password, p.cfg.Argon2)
-	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}

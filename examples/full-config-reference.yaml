@@ -622,6 +622,11 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+    # Passwords hashed at once, each of which takes memory_kib: 4 need 256 MiB.
+    # Whoever tries to log in while there are that many waits up to 2 seconds
+    # and is turned away after that.
+    # CLI: --account.argon2-max-concurrent (default: 4)
+    max_concurrent: 4
   # How long records are kept that have no end of their own. The portal deletes
   # what is older when it starts and once an hour. 0 keeps them for good;
   # anything else must be at least 24h.

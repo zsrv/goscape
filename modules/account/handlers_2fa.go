@@ -338,6 +338,7 @@ func (p *portal) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 const (
 	currentPasswordWrongMsg = "your current password is wrong"
 	currentPasswordHeldMsg  = "too many wrong passwords — try again later"
+	currentPasswordBusyMsg  = "too many people are logging in at this moment — try again in a few seconds"
 )
 
 // currentPassword checks the password a logged-in visitor typed to confirm
@@ -348,6 +349,11 @@ const (
 // not proof of the password (that is why these forms ask for it), so
 // somebody holding one must not get unlimited guesses at it here.
 func (p *portal) currentPassword(r *http.Request, acct *PortalAccount) string {
+	leave, err := p.hashing.enter(r.Context(), webPatience)
+	if err != nil {
+		return currentPasswordBusyMsg
+	}
+	defer leave()
 	attempt, err := p.guard.begin(r.Context(), acct.ID, p.clientIP(r), viaWeb)
 	if errors.Is(err, errLoginThrottled) {
 		return currentPasswordHeldMsg

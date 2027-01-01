@@ -87,7 +87,7 @@ func (a *Account) starting(ctx context.Context) error {
 	}
 	p.games = games
 
-	grpcSrv := newGRPCServer(a.cfg, store, a.log, withLockNotice(p.notifyLoginLock), withNewPlaceNotice(p.notifyNewPlace), withApprovalNotice(p.notifyLoginApproval), withGameSessions(games), withStaff(p))
+	grpcSrv := newGRPCServer(a.cfg, store, a.log, withHashing(p.hashing), withLockNotice(p.notifyLoginLock), withNewPlaceNotice(p.notifyNewPlace), withApprovalNotice(p.notifyLoginApproval), withGameSessions(games), withStaff(p))
 	for _, register := range a.extraGRPC {
 		register(grpcSrv)
 	}

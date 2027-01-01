@@ -41,6 +41,7 @@ type portal struct {
 	gate     *addressGate   // the networks game logins are approved for; see gameaddress.go
 	games    *gameSessions  // logs an account's characters out of the game; nil when not wired
 	ghosts   *ghostThrottle // the same limit for addresses that have no account
+	hashing  *hashing
 	dummyPHC string         // anti-enumeration timing pad; see handleLogin
 	mailWG   sync.WaitGroup // tracks fire-and-forget outbound-mail goroutines so tests and shutdown can wait for them
 	disc     *discordClient
@@ -103,6 +104,7 @@ func newPortal(cfg Config, store *Store, mailer Mailer, log *slog.Logger) (*port
 		guard:          newLoginGuard(cfg, store, log),
 		gate:           newAddressGate(cfg, store, log),
 		ghosts:         newGhostThrottle(),
+		hashing:        newHashing(cfg.Argon2),
 		dummyPHC:       dummy,
 		disc:           newDiscordClient(cfg.Providers.Discord),
 		oidc:           oidc,

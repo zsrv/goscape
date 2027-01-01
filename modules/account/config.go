@@ -138,6 +138,9 @@ type Argon2Config struct {
 	MemoryKiB   int `yaml:"memory_kib"`
 	Time        int `yaml:"time"`
 	Parallelism int `yaml:"parallelism"`
+	// MaxConcurrent is how many passwords are hashed at once, each of which
+	// takes MemoryKiB. More wait a little, and are turned away after that.
+	MaxConcurrent int `yaml:"max_concurrent"`
 }
 
 // SessionConfig bounds portal cookie sessions: a session expires
@@ -208,6 +211,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Argon2.MemoryKiB, "account.argon2-memory-kib", 65536, "argon2id memory cost in KiB.")
 	f.IntVar(&c.Argon2.Time, "account.argon2-time", 2, "argon2id time cost (passes).")
 	f.IntVar(&c.Argon2.Parallelism, "account.argon2-parallelism", 1, "argon2id parallelism (lanes).")
+	f.IntVar(&c.Argon2.MaxConcurrent, "account.argon2-max-concurrent", 4, "Passwords hashed at once, each of which takes argon2-memory-kib.")
 	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login with an authenticator app.")
 	f.BoolVar(&c.TwoFactor.StaffRequired, "account.two-factor-staff-required", true, "Refuse a game login of a character with a staff level while its account has no two-factor login with an authenticator app.")
 	f.IntVar(&c.LoginThrottle.Threshold, "account.login-throttle-threshold", 5, "Wrong passwords in a row for one account, on the website and in the game together, after which further attempts must wait. 0 turns the limit off.")
@@ -268,6 +272,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Argon2.Parallelism < 1 || c.Argon2.Parallelism > 255 {
 		return fmt.Errorf("account: argon2.parallelism must be in [1, 255], got %d", c.Argon2.Parallelism)
+	}
+	if c.Argon2.MaxConcurrent < 1 {
+		return fmt.Errorf("account: argon2.max_concurrent must be >= 1, got %d", c.Argon2.MaxConcurrent)
 	}
 	if c.Session.IdleTTL <= 0 || c.Session.AbsoluteTTL <= 0 {
 		return fmt.Errorf("account: session TTLs must be > 0, got idle=%v absolute=%v", c.Session.IdleTTL, c.Session.AbsoluteTTL)

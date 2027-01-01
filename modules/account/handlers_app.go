@@ -231,9 +231,9 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 		fail(err.Error())
 		return
 	}
-	phc, err := HashPassword(newPW, p.cfg.Argon2)
+	phc, err := p.hashing.hash(r.Context(), newPW)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		p.notHashed(w, err)
 		return
 	}
 	if err := p.store.SetPasswordHash(r.Context(), acct.ID, phc); err != nil {
