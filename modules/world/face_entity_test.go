@@ -42,6 +42,38 @@ func TestPlayerSetFaceEntityPlayerTarget(t *testing.T) {
 	}
 }
 
+// When the player somebody faces has left the world, nobody may be told to
+// face 32767 (slot -1 + 32768, what the reference sends): the client takes it
+// for an npc and reads past the end of its list.
+func TestSetFaceEntity_OfAPlayerWhoLeft(t *testing.T) {
+	s := newTestServer(t)
+	other, _ := newTestPlayer(t)
+	s.addPlayer(other)
+	p, _ := newTestPlayer(t)
+	p.target = other
+	p.setFaceEntity()
+	n := newNpcForLifecycleTest(t)
+	n.target = other
+	n.setFaceEntity()
+	p.masks, n.masks = 0, 0
+
+	s.removePlayerOnTick(other)
+	p.setFaceEntity()
+	n.setFaceEntity()
+
+	for who, got := range map[string]struct{ entity, masks int }{
+		"player": {p.faceEntity, int(p.masks)},
+		"npc":    {n.faceEntity, int(n.masks)},
+	} {
+		if got.entity != -1 && got.entity <= 32768 {
+			t.Errorf("%s faces %d: the client has no such npc", who, got.entity)
+		}
+		if got.masks != 0 {
+			t.Errorf("%s: masks %#x, want nothing sent", who, got.masks)
+		}
+	}
+}
+
 // TestPlayerSetFaceEntityNpcTarget pins the *Npc target arm: faceEntity = nid.
 func TestPlayerSetFaceEntityNpcTarget(t *testing.T) {
 	s := newTestServer(t)
