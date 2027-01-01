@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/goscape/goscape-services/pkg/gamedb"
 )
 
 var atNight = time.Date(2027, 1, 1, 4, 30, 0, 0, time.UTC)

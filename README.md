@@ -11,7 +11,7 @@ services are required to run it with the default SQLite backend**.
 
 ## Modules
 
-The binary is module-targeted (Grafana dskit-style service lifecycle; see `pkg/dskit/`):
+The binary is module-targeted (Grafana dskit-style service lifecycle; see [`pkg/dskit/`](https://github.com/goscape/goscape-services/tree/main/pkg/dskit)):
 
 | Target     | What it runs                                  |
 |------------|-----------------------------------------------|
@@ -40,7 +40,7 @@ starting: `--config.verify`. Every option is documented at its default in
 has no counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
 All ship disabled (`enable: false`) and are inert until switched on:
 
-- **`account`** (`modules/account/`) introduces a portal account as a container for
+- **`account`** ([`modules/account/`](https://github.com/goscape/goscape-services/tree/main/modules/account)) introduces a portal account as a container for
   game characters: registration with email verification, third-party identity linking,
   a configurable character-creation gate (default: a verified email address or a linked
   Discord identity), role-gated admin pages, and the `AccountService` gRPC surface consumed by
@@ -48,7 +48,7 @@ All ship disabled (`enable: false`) and are inert until switched on:
   `login.auth_mode: account` (with `login.account_grpc_address`) is set; the default
   `local` mode preserves the standalone login behaviour. Defaults: portal on
   `127.0.0.1:8081`, gRPC on `127.0.0.1:2006`; `account.public_url` is required.
-- **`hiscore`** (`modules/hiscore/`) serves the `hiscore`/`hiscore_large` tables that
+- **`hiscore`** ([`modules/hiscore/`](https://github.com/goscape/goscape-services/tree/main/modules/hiscore)) serves the `hiscore`/`hiscore_large` tables that
   `modules/login` writes on logout — it never writes. Responses are ETag'd and
   `Cache-Control`'d, offset and cursor paged, and filter staff and banned accounts at
   read time as well as write time. It can be used without credentials; software
@@ -56,7 +56,7 @@ All ship disabled (`enable: false`) and are inert until switched on:
   `/test/v1` serves the same API with made-up players. Default listener `127.0.0.1:8082`. Endpoints,
   parameters and rate-limit knobs are documented in the Administrator's Guide's
   Hiscores API page on the docs site (source: `main:docs/admin/hiscores-api.md`).
-- **`feed`** (`modules/feed/`) tells other people's software what happens in the game: that
+- **`feed`** ([`modules/feed/`](https://github.com/goscape/goscape-services/tree/main/modules/feed)) tells other people's software what happens in the game: that
   a player has reached a new level, and that one was deleted. It is a list and a live
   stream (Server-Sent Events), kept for 7 days, and every request needs a token of
   software that was given access in the developer portal; `/test/v1` has made-up events.
@@ -66,7 +66,7 @@ All ship disabled (`enable: false`) and are inert until switched on:
   developer portal, signed as [Standard Webhooks](https://www.standardwebhooks.com) has it. Default
   listener `127.0.0.1:8086`. Its contract is `modules/feed/openapi.yaml`; operators read
   the Event feed page on the docs site (source: `main:docs/admin/event-feed.md`).
-- **`playerdata`** (`modules/playerdata/`) shows other people's software what is a player's
+- **`playerdata`** ([`modules/playerdata/`](https://github.com/goscape/goscape-services/tree/main/modules/playerdata)) shows other people's software what is a player's
   own, once that player has agreed: how much experience one of their characters gained,
   hour by hour, up to a year back. The software sends the player to the account portal,
   where they pick the character (OAuth 2.0 authorization code grant with PKCE), and they
@@ -75,12 +75,12 @@ All ship disabled (`enable: false`) and are inert until switched on:
   `/test/v1` has made-up players. Default listener `127.0.0.1:8087`. Its contract is
   `modules/playerdata/openapi.yaml`; operators read the Player data page on the docs
   site (source: `main:docs/admin/player-data.md`).
-- **`website`** (`modules/website/`) is the game's website: news from a directory of
+- **`website`** ([`modules/website/`](https://github.com/goscape/goscape-services/tree/main/modules/website)) is the game's website: news from a directory of
   Markdown files, hiscores, and how many players are online. It has no accounts and
   writes nothing; with `website.portal.url` set, people log in at the account portal and
   the website shows who they are. Default listener `127.0.0.1:8084`;
   `website.public_url` is required.
-- **`developer`** (`modules/developer/`) is the developer portal: people log in with
+- **`developer`** ([`modules/developer/`](https://github.com/goscape/goscape-services/tree/main/modules/developer)) is the developer portal: people log in with
   their portal account (two-factor login with an authenticator app is required), work
   alone or in teams, and register apps, each with credentials for testing and for
   production. An app exchanges them for a token at the account portal

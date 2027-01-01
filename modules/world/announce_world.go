@@ -3,7 +3,7 @@ package world
 import (
 	"context"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 )
 
 // announceWorld tells the friends service that this world is there, and who is

@@ -1,11 +1,11 @@
 package world
 
 import (
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // Compile-time check: *Npc satisfies script.ActiveNpc.

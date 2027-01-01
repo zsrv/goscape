@@ -25,13 +25,9 @@ jobs:
   # What every push to the branch has to pass, a release has to pass too.
   test:
     uses: ./.github/workflows/go.yml
-  api:
-    uses: ./.github/workflows/api.yml
-  buf:
-    uses: ./.github/workflows/buf.yml
 
   archives:
-    needs: [test, api, buf]
+    needs: [test]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -64,7 +60,7 @@ jobs:
           if-no-files-found: error
 
   image:
-    needs: [test, api, buf]
+    needs: [test]
     runs-on: ubuntu-latest
     permissions:
       contents: read

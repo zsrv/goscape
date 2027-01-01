@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 )
 
 // checkMesanimType mirrors TS MesanimValid (ScriptValidators.ts:132).

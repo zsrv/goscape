@@ -3,8 +3,8 @@ package world
 import (
 	"testing"
 
+	"github.com/goscape/goscape-services/pkg/playersave"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/playersave"
 )
 
 // The login service does not import the game, and reads the beginning of a save

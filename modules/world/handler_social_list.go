@@ -1,8 +1,8 @@
 package world
 
 import (
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // socialListAction enumerates the four bridge methods invoked by the

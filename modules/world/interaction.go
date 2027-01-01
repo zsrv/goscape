@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strconv"
 
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/pathfinder/reach"
 	"github.com/zsrv/goscape/pkg/script"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // InteractionKind distinguishes engine-triggered from script-queued

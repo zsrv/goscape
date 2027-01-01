@@ -6,22 +6,23 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/zsrv/goscape/modules/account"
-	"github.com/zsrv/goscape/modules/developer"
-	"github.com/zsrv/goscape/modules/feed"
-	"github.com/zsrv/goscape/modules/friends"
-	"github.com/zsrv/goscape/modules/hiscore"
-	"github.com/zsrv/goscape/modules/login"
+	"github.com/goscape/goscape-services/modules/account"
+	"github.com/goscape/goscape-services/modules/developer"
+	"github.com/goscape/goscape-services/modules/feed"
+	"github.com/goscape/goscape-services/modules/friends"
+	"github.com/goscape/goscape-services/modules/hiscore"
+	"github.com/goscape/goscape-services/modules/login"
+	packetcapturemodule "github.com/goscape/goscape-services/modules/packetcapture"
+	"github.com/goscape/goscape-services/modules/playerdata"
+	telemetrymodule "github.com/goscape/goscape-services/modules/telemetry"
+	"github.com/goscape/goscape-services/modules/website"
+	"github.com/goscape/goscape-services/pkg/admin"
+	"github.com/goscape/goscape-services/pkg/gamedb"
+	"github.com/goscape/goscape-services/pkg/grpcauth"
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/modules/ondemand"
-	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
-	"github.com/zsrv/goscape/modules/playerdata"
-	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
-	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
-	"github.com/zsrv/goscape/pkg/admin"
-	"github.com/zsrv/goscape/pkg/gamedb"
-	"github.com/zsrv/goscape/pkg/grpcauth"
-	"github.com/zsrv/goscape/pkg/util/log"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 )
 
 type Config struct {
@@ -180,9 +181,9 @@ func (c *Config) Validate() error {
 }
 
 // packetCaptureConfig returns the packetcapture config with the values it
-// borrows from its neighbours filled in: the world ID and deployment profile
-// it tags rows with, and the Kafka brokers it falls back to when it names none
-// of its own. All are owned by another module's config, so an operator
+// borrows from its neighbours filled in: the revision, world ID and deployment
+// profile it tags rows with, and the Kafka brokers it falls back to when it names none
+// of its own. None is its own, so an operator
 // enabling capture on a telemetry-exporting server flips one knob
 // (packetcapture.enabled).
 //
@@ -191,6 +192,7 @@ func (c *Config) Validate() error {
 // the two cannot drift.
 func (c *Config) packetCaptureConfig() packetcapturemodule.Config {
 	cfg := c.PacketCapture
+	cfg.Revision = revision.Expected
 	cfg.WorldID = int32(c.World.NodeID)
 	cfg.Profile = c.World.NodeProfile
 	if len(cfg.Kafka.Brokers) == 0 {
