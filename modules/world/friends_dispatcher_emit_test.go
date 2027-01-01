@@ -3,7 +3,7 @@ package world
 import (
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"

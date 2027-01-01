@@ -15,8 +15,8 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 
-	"github.com/zsrv/goscape/pkg/grpcauth"
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/grpcauth"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 )
 
 const internalTestToken = "0123456789abcdef0123456789abcdef"

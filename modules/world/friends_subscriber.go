@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 )
 
 // friendsSubscriberBackoffMin is the initial reconnect delay after a

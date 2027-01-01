@@ -3,10 +3,10 @@ package world
 import (
 	"encoding/hex"
 
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // writeVarp queues a VARP_SMALL or VARP_LARGE packet for the given

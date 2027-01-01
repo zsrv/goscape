@@ -9,7 +9,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/script"
 )
 

@@ -1354,7 +1354,7 @@ developer:
 # global OTel meter / tracer / logger providers and, when `kafka.brokers` is
 # non-empty, installs the buffering Emitter that the engine's emit call sites
 # (login, world, wealth) write to. With `brokers` left empty the module is
-# otlp-only: metrics, traces and logs are exported, no Kafka client is created,
+# otlp-only: metrics and traces are exported, no Kafka client is created,
 # and events keep landing in the built-in no-op sink. Disabled — the default —
 # there are no providers, no Emitter and no Kafka client at all.
 #
@@ -1414,11 +1414,6 @@ telemetry:
 packetcapture:
   # CLI: --packetcapture.enabled (default: false)
   enabled: false
-  # Wire-protocol revision stamped on captured packets. Must equal the revision
-  # this binary speaks (244 on this branch) or startup fails: a capture tagged
-  # with a revision the decoder does not speak cannot be read back.
-  # CLI: --packetcapture.revision (default: 244)
-  revision: 244
   # Capacity of the capture buffer (valid 1..1048576). Drops the oldest record
   # when full, so an unreachable broker never stalls the world tick.
   # CLI: --packetcapture.ring-buffer-size (default: 65536)
@@ -1432,12 +1427,6 @@ packetcapture:
   # Budget for the final flush at shutdown.
   # CLI: --packetcapture.stop-timeout (default: 5s)
   stop_timeout: 5s
-  # World ID stamped on captured packets. Accepted but inert: the value is
-  # taken from world.node_id at startup. (yaml-only; no CLI flag.)
-  world_id: 0
-  # Deployment profile stamped on captured packets. Accepted but inert: the
-  # value is taken from world.node_profile at startup. (yaml-only; no CLI flag.)
-  profile: ""
   kafka:
     # Seed brokers (host:port). Empty inherits telemetry.kafka.brokers, so on a
     # server that already exports events the only knob to flip is

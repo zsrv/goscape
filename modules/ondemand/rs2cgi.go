@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zsrv/goscape/pkg/util/pemtoken"
+	"github.com/goscape/goscape-services/pkg/util/pemtoken"
 )
 
 // rs2cgiClientData is the template payload for templates/client.html

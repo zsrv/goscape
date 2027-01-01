@@ -14,11 +14,11 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/goscape/goscape-services/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/cache"
 	loginreq "github.com/zsrv/goscape/pkg/io/protocol/login/req"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
 // newClientWithFakeLoginServer constructs a *client whose c.server.loginClient

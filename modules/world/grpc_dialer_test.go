@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 )
 
 // A login client built with an injected dialer must reach a bufconn-served

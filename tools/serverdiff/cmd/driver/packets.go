@@ -1,8 +1,8 @@
 package main
 
 import (
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"
 )
 

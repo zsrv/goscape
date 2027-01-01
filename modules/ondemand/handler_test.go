@@ -13,8 +13,8 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/goscape/goscape-services/pkg/dskit/middleware"
 	"github.com/zsrv/goscape/pkg/cache"
-	"github.com/zsrv/goscape/pkg/dskit/middleware"
 	"github.com/zsrv/goscape/pkg/io/filestream"
 )
 

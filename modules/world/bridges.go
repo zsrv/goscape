@@ -8,10 +8,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/loginpb"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // FriendsBridge mirrors TS World.friendThread.postMessage(...) for

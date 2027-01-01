@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 )
 

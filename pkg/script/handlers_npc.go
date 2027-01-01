@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/objtype"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // handleNpcAdd (NPC_ADD, opcode 2500) pops [coord, id, duration] and

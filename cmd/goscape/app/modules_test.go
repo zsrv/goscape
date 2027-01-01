@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/dskit/modules"
-	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/dskit/signals"
-	"github.com/zsrv/goscape/pkg/tapper"
+	"github.com/goscape/goscape-services/pkg/dskit/modules"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/dskit/signals"
+	"github.com/goscape/goscape-services/pkg/tapper"
 )
 
 // discardLogger returns a logger that discards output, suitable for tests

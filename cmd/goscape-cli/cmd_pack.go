@@ -7,9 +7,9 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/packall"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 // registerVerifyFlags adds the three build-verification flags to fs and

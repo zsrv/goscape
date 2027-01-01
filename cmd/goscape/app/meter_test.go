@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path"
 	"strings"
 	"testing"
 )
@@ -15,7 +16,8 @@ func TestModulesAreHandedAMeterWhenTelemetryIsOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read modules.go: %v", err)
 	}
-	for _, m := range []struct{ fn, pkg string }{{"initWorld", "world"}, {"initHiscore", "hiscore"}, {"initFeed", "feed"}, {"initPlayerData", "playerdata"}} {
+	const services = "github.com/goscape/goscape-services/modules/"
+	for _, m := range []struct{ fn, path string }{{"initWorld", "github.com/zsrv/goscape/modules/world"}, {"initHiscore", services + "hiscore"}, {"initFeed", services + "feed"}, {"initPlayerData", services + "playerdata"}} {
 		_, body, ok := strings.Cut(string(raw), "func (g *App) "+m.fn+"()")
 		if !ok {
 			t.Errorf("%s not found in modules.go", m.fn)
@@ -23,10 +25,10 @@ func TestModulesAreHandedAMeterWhenTelemetryIsOn(t *testing.T) {
 		}
 		body, _, _ = strings.Cut(body, "\nfunc ")
 		gate := strings.Index(body, "if g.cfg.Telemetry.Enabled {")
-		meter := strings.Index(body, `cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/`+m.pkg+`")`)
-		build := strings.Index(body, m.pkg+".New(cfg,")
+		meter := strings.Index(body, `cfg.Meter = otel.GetMeterProvider().Meter("`+m.path+`")`)
+		build := strings.Index(body, path.Base(m.path)+".New(cfg,")
 		if gate < 0 || meter < 0 || build < 0 || !(gate < meter && meter < build) {
-			t.Errorf("%s must set cfg.Meter from the global provider, only when telemetry is enabled, before %s.New (gate %d, meter %d, build %d)", m.fn, m.pkg, gate, meter, build)
+			t.Errorf("%s must set cfg.Meter from the global provider, only when telemetry is enabled, before %s.New (gate %d, meter %d, build %d)", m.fn, path.Base(m.path), gate, meter, build)
 		}
 	}
 }
