@@ -1,6 +1,7 @@
 package zone
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
@@ -103,7 +104,6 @@ func TestNearbyZonesSkipsUnmaterialisedZones(t *testing.T) {
 	if len(zones) != 2 {
 		t.Errorf("NearbyZones: got %d zones, want 2 (only materialised)", len(zones))
 	}
-	// Order is deterministic (dx outer, dz inner, both ascending).
 	have := map[*Zone]bool{zones[0]: true, zones[1]: true}
 	if !have[center] || !have[east] {
 		t.Errorf("NearbyZones: missing center or east from result")
@@ -136,9 +136,23 @@ func TestNearbyZonesClampsNegativeCoords(t *testing.T) {
 	}
 }
 
+// The order is TS HuntIterator's: high x first, and high z first within it.
+func TestNearbyZonesOrder(t *testing.T) {
+	m := NewZoneMap()
+	var want []*Zone
+	for dx := 1; dx >= -1; dx-- {
+		for dz := 1; dz >= -1; dz-- {
+			want = append(want, m.Get(0, 3094+dx*8, 3106+dz*8))
+		}
+	}
+	if got := m.NearbyZones(0, 3094, 3106, 1); !slices.Equal(got, want) {
+		t.Errorf("NearbyZones order: got %v, want %v", got, want)
+	}
+}
+
 // TestNearbyZonesSeqMatchesNearbyZones pins the PERF-2 contract: the
 // allocation-free iterator must yield exactly what NearbyZones returns —
-// same zones, same deterministic order (dx outer asc, dz inner asc) — for
+// same zones, same order — for
 // every radius/level/clamp shape the slice variant is pinned on above.
 func TestNearbyZonesSeqMatchesNearbyZones(t *testing.T) {
 	m := NewZoneMap()
