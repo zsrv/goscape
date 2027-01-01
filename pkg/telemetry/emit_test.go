@@ -59,3 +59,14 @@ func TestEmitter_Keys(t *testing.T) {
 		}
 	}
 }
+
+func TestEnabled(t *testing.T) {
+	if telemetry.Enabled() {
+		t.Error("with nobody to take events")
+	}
+	t.Cleanup(telemetry.Reset)
+	telemetry.Set(telemetry.NewEmitter(shipper.NewBuffer(1)))
+	if !telemetry.Enabled() {
+		t.Error("with an emitter")
+	}
+}
