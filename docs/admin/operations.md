@@ -14,8 +14,8 @@ backup must capture both; either one alone is not a full restore.
 
 | State | What it holds | Where it lives | Written by |
 |-------|---------------|----------------|------------|
-| Central database | Accounts, bcrypt password hashes, staff levels, membership, ban/mute timers, sessions, hiscores, friend and ignore lists, private/public chat logs, login history | SQLite file `data/goscape.db` (default), or a PostgreSQL database | `login` and `friends` |
-| Player save files | One binary `.sav` per account per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](accounts.md#renaming-a-character) | `login` only |
+| Central database | Characters with their password hashes, staff levels, membership, bans and mutes; hiscores, friend and ignore lists, login history. With the portal and the APIs also people's accounts, their website sessions, the audit log, registered apps, the event feed and the experience history | SQLite file `data/goscape.db` (default), or a PostgreSQL database | `login`, `friends`, `account`, `developer`, `feed` |
+| Player save files | One binary `.sav` per character per profile — position, appearance, stats and XP, inventory, playtime, and the rest of a character's progress | `data/players/<profile>/<username>.sav` (default). A renamed character's file keeps [the name it was created with](accounts.md#renaming-a-character) | `login` only |
 
 The database path is set by `database.sqlite.dsn` (default `data/goscape.db`) or, for
 the PostgreSQL backend, `database.postgres.dsn`. The save directory is set by
@@ -23,14 +23,16 @@ the PostgreSQL backend, `database.postgres.dsn`. The save directory is set by
 [Configuration](configuration.md#choosing-a-database-backend) and the
 [Config reference](config-reference.md) for these keys.
 
-!!! warning "Player saves and the database are separate — back up both"
-    The `login` module writes player `.sav` files to the local filesystem, while the
-    account and social data live in the central database. In a single-host
-    deployment both sit under the same `data/` directory. In a
-    [multi-host deployment](deployment.md#3-multi-host-central-management-plus-world-hosts)
-    with the PostgreSQL backend they are on different machines: the database is on
-    the PostgreSQL host, and the saves are on whichever host runs the `login`
-    module. Back up both locations.
+!!! warning "Back up both, and both at the same time"
+    What a character owns is in its save, and who it is, in the database. In a
+    single-host deployment both sit under the same `data/` directory. With PostgreSQL
+    they are on different machines: the saves are on the disk of whichever host runs
+    the `login` module, **also then**. A database from Monday with saves from Friday
+    works, but players who registered since are gone, and bans are as they were.
+
+Keep a copy somewhere else than on the same disk, and try now and then whether a server
+starts with it. The copies hold password hashes and mail addresses: treat them like the
+database itself.
 
 ### Backing up the SQLite database
 
@@ -59,11 +61,16 @@ the `login.save_path` directory on the login host separately.
 
 ### Restoring
 
-To restore, put the server in a stopped state, replace the database (restore the
-SQLite file, or `pg_restore`/`psql` the dump) and the `data/players/` tree from the
-same backup point, then start the server. The `database` module brings the schema up
-to date at startup, so restoring a database from an older server revision migrates
-forward automatically on the next boot.
+1. Stop the server.
+2. Put the database back.
+    - SQLite: **delete `goscape.db-wal` and `goscape.db-shm` beside the old file first**,
+      then put the copy in the place of `goscape.db`. SQLite takes what it finds in a
+      `-wal` file for the newest state of the database: one that belongs to another
+      database damages the one you restore.
+    - PostgreSQL: `pg_restore` into an empty database that belongs to the same user.
+3. Put the `players/` tree of the same backup in its place. The files have to belong to
+   the user that goscape runs as.
+4. Start the server. It brings an older database up to date by itself.
 
 ## Login RSA keys
 
