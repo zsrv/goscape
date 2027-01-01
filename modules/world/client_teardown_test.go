@@ -3,6 +3,7 @@ package world
 import (
 	"errors"
 	"flag"
+	"io"
 	"log/slog"
 	"net"
 	"sync"
@@ -10,39 +11,6 @@ import (
 	"testing"
 	"time"
 )
-
-// arch-28.4b: buffers may be pool-returned only after BOTH the conn
-// goroutine and the tick have dropped their refs; each side's drop is
-// idempotent. Run with -race: pre-fix the conn-side release races the
-// tick-side flush.
-func TestClientTeardownRefcount(t *testing.T) {
-	c1, c2 := net.Pipe()
-	defer c1.Close()
-	defer c2.Close()
-	c := newClient(c2, time.Second, slog.Default())
-
-	if got := c.teardownRefs.Load(); got != 1 {
-		t.Fatalf("fresh client refs: got %d, want 1", got)
-	}
-	c.teardownRefs.Add(1) // simulate successful login (tick becomes co-owner)
-
-	var wg sync.WaitGroup
-	wg.Go(func() { c.dropConnRef() })
-	wg.Go(func() {
-		c.bufw.WriteByte(0) // tick-side write while conn side is tearing down
-		c.dropTickRef()
-	})
-	wg.Wait()
-
-	if got := c.teardownRefs.Load(); got != 0 {
-		t.Fatalf("refs after both drops: got %d, want 0", got)
-	}
-	c.dropTickRef() // double-drop must be a no-op (idle logout + disconnect)
-	c.dropConnRef()
-	if got := c.teardownRefs.Load(); got != 0 {
-		t.Fatalf("refs after redundant drops: got %d, want 0 (no double release)", got)
-	}
-}
 
 // arch-28.4d: a write failure means the socket is dead or the client
 // stopped reading — close the conn so the read loop tears the connection
@@ -108,34 +76,24 @@ func TestWriteTimeoutDefault(t *testing.T) {
 	}
 }
 
-// arch-29.1: the OnDemand pump takes a transient ref around each send so
-// the pooled buffers can never be returned while a frame flush is in
-// flight. After the last owner drops, send must refuse with net.ErrClosed.
+// What the OnDemand pump still wants to send on a connection that has been
+// closed is refused, whichever of the two comes first. Run with -race: the
+// pump and the connection's goroutine are two.
 func TestODAdapterSendRefusedAfterTeardown(t *testing.T) {
 	p1, p2 := net.Pipe()
 	defer p1.Close()
 	c := newClient(p2, time.Second, slog.Default())
-	c.dropConnRef() // last owner out: buffers returned
+	c.closeConn()
 	a := &clientODAdapter{c: c}
 	if err := a.send([]byte{0x01}); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("send after teardown: got %v, want net.ErrClosed", err)
 	}
 }
 
-// Run with -race: concurrent pump sends versus the conn-side drop must
-// never touch a pool-returned buffer. Pre-fix this is the documented
-// arch-28 residual data race.
 func TestODAdapterSendTeardownRace(t *testing.T) {
 	for range 50 {
 		p1, p2 := net.Pipe()
-		go func() { // keep the pipe drained so flush doesn't block
-			buf := make([]byte, 256)
-			for {
-				if _, err := p1.Read(buf); err != nil {
-					return
-				}
-			}
-		}()
+		go io.Copy(io.Discard, p1)
 		c := newClient(p2, 50*time.Millisecond, slog.Default())
 		a := &clientODAdapter{c: c}
 		var wg sync.WaitGroup
@@ -146,22 +104,8 @@ func TestODAdapterSendTeardownRace(t *testing.T) {
 				}
 			}
 		})
-		wg.Go(func() { c.dropConnRef() })
+		wg.Go(c.closeConn)
 		wg.Wait()
 		p1.Close()
-	}
-}
-
-func TestTryRefLifecycle(t *testing.T) {
-	p1, p2 := net.Pipe()
-	defer p1.Close()
-	c := newClient(p2, time.Second, slog.Default())
-	if !c.tryRef() {
-		t.Fatal("tryRef on live client must succeed")
-	}
-	c.dropRef()     // transient ref back: 2->1
-	c.dropConnRef() // 1->0, released
-	if c.tryRef() {
-		t.Fatal("tryRef after release must fail")
 	}
 }

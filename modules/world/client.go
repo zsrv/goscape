@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"sync"
@@ -24,6 +23,11 @@ import (
 // handled rejection (e.g. wrong revision, invalid credentials). It is not a
 // real I/O error and should not be logged as one.
 var errCloseConn = errors.New("close connection")
+
+// connBufSize is what a connection's buffers begin with, one for each
+// direction. Most ticks need a few hundred bytes. What comes in may grow up to
+// maxClientInBufSize, and what goes out is handed on when the buffer is full.
+const connBufSize = 4 << 10
 
 // maxClientInBufSize caps the incoming buffer to match the client's own limit,
 // preventing unbounded memory growth from a misbehaving or malicious client.
@@ -45,7 +49,6 @@ const (
 type client struct {
 	conn      net.Conn
 	log       *slog.Logger
-	bufr      *bufio.Reader
 	bufw      *bufio.Writer
 	in        *packet.Packet
 	inMu      sync.Mutex // guards in, opcode, waiting between reader goroutine and tick goroutine
@@ -136,25 +139,6 @@ type client struct {
 	// clientODAdapter values created per onClientData call. Mirrors the
 	// TS OnDemandThread clientId (TcpServer assigns a per-socket id).
 	connID string
-	// teardownRefs counts the goroutines that may still touch this
-	// client's pooled buffers: the conn goroutine (always, from
-	// newClient) and the tick goroutine (from successful login in
-	// queueLogin until removePlayerOnTick). The last owner out
-	// returns the buffers to their pools — releasing on the conn
-	// goroutine alone recycled bufw into a NEW connection while the
-	// tick was still flushing the old player's frames into it
-	// (arch-28.4b).
-	//
-	// The refcount models those two owners (conn + tick) plus the OnDemand
-	// pump goroutine (onDemand.serveClient → clientODAdapter.send), which
-	// participates transiently: tryRef/dropRef bracket each send instead of
-	// holding a standing ref like conn/tick. This closes the arch-28
-	// residual where a pure-OnDemand connection's in-flight pump send could
-	// race the conn goroutine's defer pool-returning the buffers
-	// (arch-29.1 — see PORTING.md Arc 31).
-	teardownRefs atomic.Int32
-	connRefOnce  sync.Once
-	tickRefOnce  sync.Once
 	// closeReason records WHY this connection is ending. The goroutine that
 	// decides to end it writes the reason; handleTCPConn's teardown defer
 	// reads it and hands it to the tap. Zero means "nobody decided", which
@@ -168,7 +152,7 @@ type client struct {
 	// pkg/tapper string because a string header is two words and cannot be
 	// stored atomically, and because the write sits on paths that must not
 	// allocate. An atomic word is also what client already uses for its other
-	// cross-goroutine field (teardownRefs), so this adds no lock and no lock
+	// cross-goroutine field (adopted), so this adds no lock and no lock
 	// ordering to reason about.
 	//
 	// Written at most once — first reason wins, via CompareAndSwap from
@@ -216,11 +200,10 @@ func newClient(conn net.Conn, writeTimeout time.Duration /*server *World,*/, log
 
 		//server: server,
 		conn: conn,
-		bufr: getBufioReader64k(conn), // Wrap the connection with a buffered reader
-		bufw: getBufioWriter64k(out),  // Wrap the outbound writer with a buffered writer
+		bufw: bufio.NewWriterSize(out, connBufSize),
 		out:  out,
 
-		in: packet.Alloc(65536),
+		in: packet.NewPacket(make([]byte, 0, connBufSize)),
 
 		state: ClientStateLogin,
 
@@ -228,46 +211,7 @@ func newClient(conn net.Conn, writeTimeout time.Duration /*server *World,*/, log
 
 		connID: uuid.New().String(),
 	}
-	// The conn goroutine is always an owner of the pooled buffers, from
-	// construction until its handleTCPConn defer runs (arch-28.4b).
-	c.teardownRefs.Store(1)
 	return c
-}
-
-// dropRef releases one buffer owner; the last one returns the pooled
-// buffers. Callers use dropConnRef/dropTickRef (idempotent per side).
-func (c *client) dropRef() {
-	if c.teardownRefs.Add(-1) == 0 {
-		c.in.Release()
-		putBufioReader64k(c.bufr)
-		putBufioWriter64k(c.bufw)
-	}
-}
-
-// dropConnRef releases the conn goroutine's ref on the pooled buffers.
-// Idempotent — safe to call more than once for the same client.
-func (c *client) dropConnRef() { c.connRefOnce.Do(c.dropRef) }
-
-// dropTickRef releases the tick goroutine's ref on the pooled buffers.
-// Idempotent — safe to call more than once for the same client (the idle-
-// logout and disconnect paths can both land on the same player).
-func (c *client) dropTickRef() { c.tickRefOnce.Do(c.dropRef) }
-
-// tryRef acquires a transient buffer reference iff the client is still
-// live (refcount > 0). The OnDemand pump takes one around each send so
-// dropRef's pool return can never race an in-flight frame flush. CAS
-// loop: a plain Add would resurrect a client whose buffers were already
-// returned.
-func (c *client) tryRef() bool {
-	for {
-		v := c.teardownRefs.Load()
-		if v <= 0 {
-			return false
-		}
-		if c.teardownRefs.CompareAndSwap(v, v+1) {
-			return true
-		}
-	}
 }
 
 // closeReasonCode enumerates the reasons a connection can end. It exists so
@@ -432,8 +376,7 @@ func (c *client) closeConn() {
 // that point, and flushing here would race the tick's own flushWrite; the
 // caller's c.player != nil branch leaves the buffers to the tick and never
 // calls this method. Also false for an
-// OnDemand connection: the pump goroutine co-owns bufw via transient refs
-// (arch-29.1), and every OnDemand write (op-15's own reply, and every
+// OnDemand connection: the pump goroutine writes to bufw there, and every OnDemand write (op-15's own reply, and every
 // clientODAdapter.send) already pairs with its own immediate flushWrite,
 // so there is never anything pending to flush at teardown.
 func (c *client) shouldFlushOnTeardown() bool {
@@ -499,8 +442,6 @@ func (c *client) queueLogin() error {
 		if c.out != nil {
 			c.out.player.Store(true)
 		}
-		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
-		c.teardownRefs.Add(1)
 	}
 	c.state = ClientStateGame
 
@@ -566,7 +507,7 @@ func (c *client) sendLoginHopTimer(remainingMs int64) error {
 // access single-writer and race-safe without additional locking.
 //
 // close calls closeConn(), which drains any already-flushed frames and then
-// closes the socket; that causes the read goroutine's bufr.Read to return an
+// closes the socket; that causes the read goroutine's Read to return an
 // error, triggering the deferred cleanup (release, player remove, log). This
 // mirrors TS client.close() → socket.destroy() (TcpServer.ts:57).
 type clientODAdapter struct {
@@ -574,13 +515,6 @@ type clientODAdapter struct {
 }
 
 func (a *clientODAdapter) send(data []byte) error {
-	// arch-29.1: transient ref brackets the write+flush so teardown's
-	// pool return waits out an in-flight frame. A refused send means the
-	// connection is closing; serveClient treats it like any send error.
-	if !a.c.tryRef() {
-		return net.ErrClosed
-	}
-	defer a.c.dropRef()
 	a.c.write(data)
 	return a.c.flushWrite()
 }
@@ -607,51 +541,4 @@ func (a *clientODAdapter) backlogged() bool {
 // connection, not the adapter.
 func (a *clientODAdapter) id() string {
 	return a.c.connID
-}
-
-/////////////
-
-var (
-	bufioReader64kPool sync.Pool
-	bufioWriter64kPool sync.Pool
-)
-
-func getBufioReader64k(r io.Reader) *bufio.Reader {
-	if v := bufioReader64kPool.Get(); v != nil {
-		br := v.(*bufio.Reader)
-		br.Reset(r)
-		return br
-	}
-	return bufio.NewReaderSize(r, 64<<10)
-}
-
-func putBufioReader64k(b *bufio.Reader) {
-	b.Reset(nil)
-	bufioReader64kPool.Put(b)
-}
-
-func getBufioWriter64k(w io.Writer) *bufio.Writer {
-	if v := bufioWriter64kPool.Get(); v != nil {
-		bw := v.(*bufio.Writer)
-		bw.Reset(w)
-		return bw
-	}
-	return bufio.NewWriterSize(w, 64<<10)
-}
-
-func putBufioWriter64k(b *bufio.Writer) {
-	b.Reset(nil)
-	bufioWriter64kPool.Put(b)
-}
-
-var readBuf64kPool = sync.Pool{
-	New: func() any { return make([]byte, 64<<10) },
-}
-
-func getReadBuf64k() []byte {
-	return readBuf64kPool.Get().([]byte)
-}
-
-func putReadBuf64k(b []byte) {
-	readBuf64kPool.Put(b)
 }
