@@ -45,13 +45,10 @@ type Config struct {
 	HTTPServerWriteTimeout        time.Duration `yaml:"http_server_write_timeout"`
 	HTTPServerIdleTimeout         time.Duration `yaml:"http_server_idle_timeout"`
 
-	HTTPLogClosedConnectionsWithoutResponse bool `yaml:"http_log_closed_connections_without_response_enabled"`
-
 	HTTPMiddleware                []middleware.Interface `yaml:"-"`
 	Router                        *http.ServeMux         `yaml:"-"`
 	DoNotAddDefaultHTTPMiddleware bool                   `yaml:"-"`
 
-	LogFormat                    string       `yaml:"log_format"`
 	LogLevel                     *slog.Level  `yaml:"log_level"`
 	Log                          *slog.Logger `yaml:"-"`
 	LogSourceIPs                 bool         `yaml:"log_source_ips_enabled"`
@@ -64,8 +61,6 @@ type Config struct {
 
 	// If not set, default signal handler is used.
 	SignalHandler SignalHandler `yaml:"-"`
-
-	PathPrefix string `yaml:"http_path_prefix"`
 
 	// Listener, when non-nil, is served instead of binding
 	// HTTPListenAddress:HTTPListenPort. The Server takes ownership and
@@ -166,7 +161,6 @@ func (s *Server) Run() error {
 		}
 	}()
 
-	// TODO: TLS support
 	go func() {
 		err := s.HTTPServer.Serve(s.httpListener)
 		if errors.Is(err, http.ErrServerClosed) {
