@@ -8,26 +8,28 @@
 # preset, see examples/bundled/goscape.yaml.
 #
 # This file is itself a valid config. Verify it without starting the server:
-#   go run ./cmd/goscape --config.file examples/full-config-reference.yaml --config.verify=true
+#   go run ./cmd/goscape --config.file examples/full-config-reference.yaml --config.verify
 #
 # -----------------------------------------------------------------------------
 # How configuration is resolved (lowest to highest precedence):
 #   1. built-in defaults (the values shown below)
 #   2. this config file            (--config.file <path>)
-#   3. environment variables       (only when expansion is enabled, see below)
-#   4. CLI flags                   (e.g. --world.tcp-listen-port 43594)
+#   3. CLI flags                   (e.g. --world.tcp-listen-port 43594)
+# Environment variables count only where this file names them (see below).
 #
 # Strictness: the loader uses strict YAML decoding. An UNKNOWN key is a fatal
 # boot error, not a warning — keep keys exactly as spelled here.
 #
-# Meta-flags (value flags — the `=true` is required; the bare form errors):
-#   --config.file=<path>        config file to load
-#   --config.verify=true        validate config and exit (no server start)
-#   --config.expand-env=true    expand ${VAR} / $VAR in this file from the
-#                               environment before parsing
-#
-# Env-var expansion: with --config.expand-env=true, any ${VAR} in a value is
-# replaced by the environment. Example: dsn: ${GOSCAPE_DB:-data/goscape.db}
+# Flags about this run, which have no key here:
+#   --config.file=<path>   config file to load
+#   --config.verify        validate the config and exit (no server start)
+#   --config.expand-env    replace ${VAR} in this file with the environment
+#                          variable VAR before it is read. Only with the
+#                          braces: $VAR stays as it is. With a default:
+#                          dsn: ${GOSCAPE_DB:-data/goscape.db}
+#   --health               ask the server that runs with this config, at
+#                          admin.listen, whether it is ready; exit 0 if so
+#   --version              print the version and exit
 #
 # NOTE: every value below is the built-in DEFAULT, with one exception — the
 # `enable:` keys of ondemand, world, login and friends are set to `true` so this
