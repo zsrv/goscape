@@ -3,6 +3,7 @@ package clientip
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 )
 
@@ -50,5 +51,28 @@ func TestFrom(t *testing.T) {
 func TestParseTrustedProxies_RefusesAnythingButACIDR(t *testing.T) {
 	if _, err := ParseTrustedProxies([]string{"10.0.0.0/8", "10.0.0.1"}); err == nil {
 		t.Fatal("accepted an entry that is not a CIDR")
+	}
+}
+
+func TestLimitKey(t *testing.T) {
+	proxy := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	for _, c := range []struct{ peer, forwarded, want string }{
+		{"203.0.113.9:1", "", "203.0.113.9"},
+		{"[2001:db8:1:2:3:4:5:6]:1", "", "2001:db8:1:2::/64"},
+		{"[2001:db8:1:2:ffff::1]:1", "", "2001:db8:1:2::/64"},
+		{"[2001:db8:1:3::1]:1", "", "2001:db8:1:3::/64"},
+		{"[::ffff:203.0.113.9]:1", "", "203.0.113.9"},
+		{"10.0.0.1:1", "2001:db8:1:2::9", "2001:db8:1:2::/64"},
+		{"10.0.0.1:1", "198.51.100.7", "198.51.100.7"},
+		{"pipe", "", "pipe"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.peer
+		if c.forwarded != "" {
+			r.Header.Set("X-Forwarded-For", c.forwarded)
+		}
+		if got := LimitKey(r, proxy); got != c.want {
+			t.Errorf("%s, forwarded for %q: %q, want %q", c.peer, c.forwarded, got, c.want)
+		}
 	}
 }

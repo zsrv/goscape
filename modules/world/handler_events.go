@@ -1,14 +1,7 @@
 package world
 
 import (
-	"uuid"
-
-	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
 // 254 client event packets. The windowed EVENT_TRACKING upload was
@@ -40,29 +33,6 @@ func handleEventMouseMove(p *Player, payload []byte) (bool, error) {
 		return false, nil
 	}
 	p.input.MouseMove(payload)
-
-	// NAI-Phase2 seam (carried from the retired EVENT_TRACKING handler):
-	// emit MouseMoveEvent. Gated on input.Active to preserve the old
-	// seam's posture (it fired only once the recording gates passed) and
-	// to avoid per-packet work for untracked players. The payload is an
-	// opaque packed format; the TS engine likewise treats the bytes as
-	// opaque and never decodes mouse coords server-side, so X/Y stay zero
-	// for TS-parity — the canonical mouse trail lives in the raw blob
-	// accumulated by p.input.
-	if p.input.Active && p.client != nil && p.client.server != nil {
-		telemetry.Get().EmitPlayerInput(&eventspb.PlayerInputEnvelope{
-			SchemaVersion: 1,
-			EventId:       uuid.New().String(),
-			Ts:            timestamppb.Now(),
-			WorldId:       int32(p.client.server.cfg.NodeID),
-			AccountId:     p.accountID,
-			Revision:      revision.Expected,
-			Profile:       p.client.server.cfg.NodeProfile,
-			Payload: &eventspb.PlayerInputEnvelope_MouseMove{
-				MouseMove: &eventspb.MouseMoveEvent{X: 0, Y: 0},
-			},
-		})
-	}
 	return true, nil
 }
 

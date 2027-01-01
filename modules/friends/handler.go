@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 	"uuid"
 
 	"google.golang.org/grpc/codes"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/friendspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -26,6 +26,11 @@ type handler struct {
 	worldSubs *worldSubscriptions
 	cfg       Config
 	log       *slog.Logger
+
+	// away is how long a world may be without a stream before its players are
+	// shown offline.
+	away       time.Duration
+	background background
 }
 
 // profile returns the single profile this server serves. 254 pin
@@ -49,7 +54,7 @@ func (h *handler) repo() *Repository {
 //
 // NAI-S1-D-LAZY-WORLDINIT — for reviewer traceability; not retired.
 func (h *handler) ensureWorld(worldId int32) {
-	h.repo().initializeWorldIfAbsent(worldId, h.cfg.WorldPlayerLimit)
+	h.repo().InitializeWorld(worldId, h.cfg.WorldPlayerLimit)
 }
 
 // WorldConnect initializes the world's slot. Mirrors TS FriendServer
@@ -68,6 +73,13 @@ func (h *handler) ensureWorld(worldId int32) {
 //
 // goscape maps socket.close() to a FailedPrecondition gRPC error.
 //
+// The request says who is in the world now, and that replaces what was held
+// about it: after a restart of this service nobody would be shown online until
+// they logged in again, and after a crash of the world everybody would be. TS
+// keeps the old table (FriendServerRepository.ts:48-54); see docs/PORTING.md.
+// A world connects again whenever it has had to open SubscribeWorldEvents
+// again.
+//
 // L45: TS WORLD_CONNECT also calls initializeWorld(world, socket),
 // which terminates any prior socket for that world
 // (`socketByWorld[world].terminate()`). goscape splits TS's single
@@ -84,9 +96,35 @@ func (h *handler) WorldConnect(_ context.Context, req *friendspb.WorldConnectReq
 		return nil, status.Errorf(codes.FailedPrecondition,
 			"world %d tried to connect with incorrect profile: %s", req.WorldId, req.Profile)
 	}
-	h.repo().InitializeWorld(req.WorldId, h.cfg.WorldPlayerLimit)
+	h.replaceWorld(req.WorldId, req.Players)
 	return &emptypb.Empty{}, nil
 }
+
+// replaceWorld makes players all who are in the world, and lets the followers
+// of everybody for whom that changes something know, which the caller does not
+// wait for.
+func (h *handler) replaceWorld(worldId int32, players []*friendspb.OnlinePlayer) {
+	changed := h.repo().ReplaceWorld(worldId, h.cfg.WorldPlayerLimit, players, func(other int32) bool {
+		return h.worldSubs.connected(h.profile(), other)
+	})
+	if len(changed) == 0 {
+		return
+	}
+	h.log.Info("the players of a world were replaced", slog.Int("world_id", int(worldId)),
+		slog.Int("players", len(players)), slog.Int("changed", len(changed)))
+	h.background.run(0, func(ctx context.Context) {
+		for _, p := range changed {
+			if ctx.Err() != nil {
+				return
+			}
+			h.broadcastWorldToFollowers(ctx, h.profile(), p)
+		}
+	})
+}
+
+// worldAway is handler.away in a running service. A world that opens its stream
+// again right away, as it does after anything passing, never had anybody leave.
+const worldAway = time.Minute
 
 // coercePrivateChat clamps a TS ChatModePrivate value to the valid range.
 // Invalid values become 0 (ON). Mirrors TS FriendServer.ts:120-123.
@@ -120,12 +158,17 @@ func (h *handler) PlayerLogin(ctx context.Context, req *friendspb.PlayerLoginReq
 	return &friendspb.PlayerLoginResponse{Accepted: true}, nil
 }
 
-// PlayerLogout removes the player from whichever world they're on.
-// Idempotent on unknown players. Broadcasts the (now-offline) world to
-// followers after Unregister.
+// PlayerLogout removes the player from the world that says so. Idempotent on
+// unknown players. Broadcasts the (now-offline) world to followers after
+// Unregister. Somebody who has changed worlds is left alone: the word of the
+// world they left can arrive after that of the one they are in, and TS, which
+// goes by the name only (FriendServer.ts:143-165), shows them offline then.
 func (h *handler) PlayerLogout(ctx context.Context, req *friendspb.PlayerLogoutRequest) (*emptypb.Empty, error) {
 	repo := h.repo()
 	h.ensureWorld(req.WorldId)
+	if in := repo.GetWorld(req.Username37); in != 0 && in != req.WorldId {
+		return &emptypb.Empty{}, nil
+	}
 	repo.Unregister(req.Username37)
 	h.broadcastWorldToFollowers(ctx, h.profile(), req.Username37)
 	return &emptypb.Empty{}, nil
@@ -150,7 +193,7 @@ func (h *handler) ChatSetMode(ctx context.Context, req *friendspb.ChatSetModeReq
 func (h *handler) FriendlistAdd(ctx context.Context, req *friendspb.FriendlistAddRequest) (*emptypb.Empty, error) {
 	repo := h.repo()
 	h.ensureWorld(req.WorldId)
-	if err := repo.AddFriend(ctx, req.Username37, req.TargetUsername37); err != nil {
+	if err := repo.AddFriend(ctx, req.Revision, req.Username37, req.TargetUsername37); err != nil {
 		return nil, status.Errorf(codes.Internal, "AddFriend: %v", err)
 	}
 	h.sendPlayerWorldUpdate(ctx, h.profile(), req.Username37, req.TargetUsername37)
@@ -223,7 +266,7 @@ func (h *handler) PrivateMessage(ctx context.Context, req *friendspb.PrivateMess
 		Ts:            timestamppb.Now(),
 		AccountId:     fromID,
 		WorldId:       req.WorldId,
-		Revision:      revision.Expected,
+		Revision:      req.Revision,
 		// The ORIGINATING world's profile (bridges.go sends cfg.NodeProfile
 		// on every PrivateMessageRequest), matching req.WorldId on the line
 		// above — not h.profile(), this friends server's own. WorldConnect
@@ -239,15 +282,11 @@ func (h *handler) PrivateMessage(ctx context.Context, req *friendspb.PrivateMess
 			},
 		},
 	})
-	h.subs.send(h.profile(), req.TargetUsername37, &friendspb.FriendsUpdate{
-		Update: &friendspb.FriendsUpdate_PrivateMessage{
-			PrivateMessage: &friendspb.PrivateMessageDelivery{
-				FromUsername37: req.Username37,
-				StaffLvl:       req.StaffLvl,
-				PmId:           req.PmId,
-				Chat:           req.Chat,
-			},
-		},
+	h.subs.message(h.profile(), req.TargetUsername37, &friendspb.PrivateMessageDelivery{
+		FromUsername37: req.Username37,
+		StaffLvl:       req.StaffLvl,
+		PmId:           req.PmId,
+		Chat:           req.Chat,
 	})
 	return &emptypb.Empty{}, nil
 }
@@ -283,18 +322,7 @@ func (h *handler) SubscribeUpdates(req *friendspb.SubscribeUpdatesRequest, strea
 		return err
 	}
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-sub.done:
-			return nil
-		case u := <-sub.ch:
-			if err := stream.Send(u); err != nil {
-				return err
-			}
-		}
-	}
+	return sub.serve(ctx, stream.Send, h.repo().GetWorld)
 }
 
 // sendInitialFriendlist mirrors TS sendFriendsListToPlayer
@@ -390,6 +418,7 @@ func (h *handler) broadcastWorldToFollowers(ctx context.Context, profile string,
 			slog.Any("err", err))
 		return
 	}
+	followers = h.subs.listening(profile, followers)
 	if len(followers) == 0 {
 		return
 	}
@@ -401,22 +430,8 @@ func (h *handler) broadcastWorldToFollowers(ctx context.Context, profile string,
 			slog.Any("err", err))
 		return
 	}
-	otherWorld := repo.GetWorld(other)
 	for _, viewer := range followers {
-		worldForViewer := int32(0)
-		if visibility[viewer] {
-			worldForViewer = otherWorld
-		}
-		h.subs.send(profile, viewer, &friendspb.FriendsUpdate{
-			Update: &friendspb.FriendsUpdate_Friendlist{
-				Friendlist: &friendspb.FriendlistUpdate{
-					Entries: []*friendspb.FriendEntry{{
-						WorldId:    worldForViewer,
-						Username37: other,
-					}},
-				},
-			},
-		})
+		h.subs.friend(profile, viewer, other, visibility[viewer])
 	}
 }
 
@@ -435,20 +450,7 @@ func (h *handler) sendPlayerWorldUpdate(ctx context.Context, profile string, vie
 			slog.Any("err", err))
 		visible = false
 	}
-	worldForViewer := int32(0)
-	if visible {
-		worldForViewer = repo.GetWorld(other)
-	}
-	h.subs.send(profile, viewer, &friendspb.FriendsUpdate{
-		Update: &friendspb.FriendsUpdate_Friendlist{
-			Friendlist: &friendspb.FriendlistUpdate{
-				Entries: []*friendspb.FriendEntry{{
-					WorldId:    worldForViewer,
-					Username37: other,
-				}},
-			},
-		},
-	})
+	h.subs.friend(profile, viewer, other, visible)
 }
 
 // --- slice 5a: RELAY_* admin relay handlers ---
@@ -465,73 +467,77 @@ func (h *handler) sendPlayerWorldUpdate(ctx context.Context, profile string, vie
 //   on the receiving side logs only; slice 5b retires this piecewise as
 //   each opcode's world-state action is wired.
 
-func (h *handler) RelayMute(_ context.Context, req *friendspb.RelayMuteRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayMute(ctx context.Context, req *friendspb.RelayMuteRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Mute{Mute: &friendspb.MuteEvent{
 			Username37:   req.Username37,
 			MutedUntilMs: req.MutedUntilMs,
 		}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayKick(_ context.Context, req *friendspb.RelayKickRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayKick(ctx context.Context, req *friendspb.RelayKickRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Kick{Kick: &friendspb.KickEvent{Username37: req.Username37}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayShutdown(_ context.Context, req *friendspb.RelayShutdownRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayShutdown(ctx context.Context, req *friendspb.RelayShutdownRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Shutdown{Shutdown: &friendspb.ShutdownEvent{DurationTicks: req.DurationTicks}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayBroadcast(_ context.Context, req *friendspb.RelayBroadcastRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayBroadcast(ctx context.Context, req *friendspb.RelayBroadcastRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Broadcast{Broadcast: &friendspb.BroadcastEvent{Message: req.Message}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayTrack(_ context.Context, req *friendspb.RelayTrackRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayTrack(ctx context.Context, req *friendspb.RelayTrackRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Track{Track: &friendspb.TrackEvent{Username37: req.Username37, State: req.State}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayReload(_ context.Context, req *friendspb.RelayReloadRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayReload(ctx context.Context, req *friendspb.RelayReloadRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayClearLogins(_ context.Context, req *friendspb.RelayClearLoginsRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayClearLogins(ctx context.Context, req *friendspb.RelayClearLoginsRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_ClearLogins{ClearLogins: &friendspb.ClearLoginsEvent{}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayClearLogouts(_ context.Context, req *friendspb.RelayClearLogoutsRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayClearLogouts(ctx context.Context, req *friendspb.RelayClearLogoutsRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_ClearLogouts{ClearLogouts: &friendspb.ClearLogoutsEvent{}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayQueueScript(_ context.Context, req *friendspb.RelayQueueScriptRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayQueueScript(ctx context.Context, req *friendspb.RelayQueueScriptRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(ctx, req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_QueueScript{QueueScript: &friendspb.QueueScriptEvent{
 			ScriptName: req.ScriptName,
 			Username37: req.Username37,
 		}},
 	})
-	return &emptypb.Empty{}, nil
+}
+
+// relayTimeout is how long a relay waits for the world it is for to take the
+// event.
+const relayTimeout = 3 * time.Second
+
+// relay hands ev to the world it is for, and says whether it went out on that
+// world's stream. A world of another profile is another friends service's.
+func (h *handler) relay(ctx context.Context, profile string, world int32, ev *friendspb.WorldEvent) (*friendspb.RelayResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, relayTimeout)
+	defer cancel()
+	sent := profile == h.profile() && h.worldSubs.send(ctx, profile, world, ev)
+	return &friendspb.RelayResponse{Sent: sent}, nil
 }
 
 // ListWorlds names the worlds that a relay reaches.
@@ -553,19 +559,13 @@ func (h *handler) ListWorlds(context.Context, *friendspb.ListWorldsRequest) (*fr
 func (h *handler) SubscribeWorldEvents(req *friendspb.SubscribeWorldEventsRequest, stream friendspb.FriendsService_SubscribeWorldEventsServer) error {
 	sub := newWorldSubscriber(h.profile(), req.WorldId)
 	h.worldSubs.register(sub)
-	defer h.worldSubs.deregister(sub)
+	err := sub.serve(stream.Context(), stream.Send)
+	h.worldSubs.deregister(sub)
 
-	ctx := stream.Context()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-sub.done:
-			return nil
-		case ev := <-sub.ch:
-			if err := stream.Send(ev); err != nil {
-				return err
-			}
+	h.background.run(h.away, func(context.Context) {
+		if !h.worldSubs.connected(h.profile(), req.WorldId) {
+			h.replaceWorld(req.WorldId, nil)
 		}
-	}
+	})
+	return err
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/zsrv/goscape/pkg/friendspb"
 	"github.com/zsrv/goscape/pkg/gamedb"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
@@ -24,13 +25,14 @@ import (
 // PM. The handler maps it to a silent drop (no delivery, success RPC).
 var errAccountMissing = errors.New("account missing")
 
-// friendListLimit / membersFriendListLimit cap the friend list per
-// owner: TS 274 is members-aware — `account.members ? 200 : 100`
-// (FriendServerRepository.ts:229). ignoreListLimit stays a flat 100
+// How many friends a player may have: 100, and a member 200 in worlds from 244
+// on, `account.members ? 200 : 100` (FriendServerRepository.ts:229). At 225 it
+// is 100 for everybody. The ignore list holds 100 everywhere
 // (FriendServerRepository.ts:270).
 const (
 	friendListLimit        = 100
 	membersFriendListLimit = 200
+	membersFriendsSince    = 244
 	ignoreListLimit        = 100
 )
 
@@ -134,15 +136,9 @@ func (r *Repository) GetWorld(username37 uint64) int32 {
 	return 0
 }
 
-// InitializeWorld creates the per-world player-count slot on first
-// connect; a duplicate WORLD_CONNECT is a no-op that preserves the
-// existing playerCount. Mirrors TS FriendServerRepository.initializeWorld
-// (FriendServerRepository.ts:48-54), which early-returns
-// `if (this.playersByWorld[world]) return;` so a re-init never zeroes
-// the in-memory player table. (The surrounding wrapper
-// FriendServer.initializeWorld at FriendServer.ts:412-418 drops the
-// prior socket binding, which goscape models separately at
-// worldSubscriptions.register — see NAI-S4A-D-PERPLAYER-NOT-PERWORLD-STREAM.)
+// InitializeWorld makes the world known, with nobody in it, unless it is
+// already (TS FriendServerRepository.initializeWorld,
+// FriendServerRepository.ts:48-54).
 func (r *Repository) InitializeWorld(worldId int32, limit int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -152,18 +148,44 @@ func (r *Repository) InitializeWorld(worldId int32, limit int) {
 	r.worlds[worldId] = newWorldState(limit)
 }
 
-// initializeWorldIfAbsent is the lazy-init variant of InitializeWorld:
-// it only creates the world slot if it does not already exist, leaving
-// existing playerCount untouched. Used by ensureWorld in the handler
-// for the TS-faithful lazy-init paths (non-WorldConnect first message
-// from an unknown world).
-func (r *Repository) initializeWorldIfAbsent(worldId int32, limit int) {
+// ReplaceWorld makes players all who are in the world, in the order of its
+// player table, and returns those for whom that changed something, whether
+// they are in it now or were before.
+//
+// Somebody who is in another world that is connected stays there: a player
+// changes worlds by logging out of one and into the other, so that the list is
+// older than what the other world said.
+func (r *Repository) ReplaceWorld(worldId int32, limit int, players []*friendspb.OnlinePlayer, connected func(worldId int32) bool) []uint64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.worlds[worldId]; ok {
-		return
+	before := map[uint64]playerState{}
+	if ws, ok := r.worlds[worldId]; ok {
+		for _, s := range ws.slots {
+			if p, ok := r.players[s.username37]; s.taken && ok {
+				before[s.username37] = *p
+				delete(r.players, s.username37)
+			}
+		}
 	}
-	r.worlds[worldId] = newWorldState(limit)
+	ws := newWorldState(limit)
+	r.worlds[worldId] = ws
+	var changed []uint64
+	for _, p := range players {
+		if was, ok := r.players[p.Username37]; ok {
+			if was.worldId == worldId || connected(was.worldId) {
+				continue
+			}
+			r.remove(p.Username37)
+		}
+		if !r.place(worldId, p.Username37, coercePrivateChat(p.PrivateChat), p.StaffLvl) {
+			break
+		}
+		if before[p.Username37] != *r.players[p.Username37] {
+			changed = append(changed, p.Username37)
+		}
+		delete(before, p.Username37)
+	}
+	return append(changed, slices.Sorted(maps.Keys(before))...)
 }
 
 // Register places the player on the given world, in the first free slot
@@ -175,6 +197,11 @@ func (r *Repository) initializeWorldIfAbsent(worldId int32, limit int) {
 func (r *Repository) Register(worldId int32, username37 uint64, privateChat, staffLvl int32) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.place(worldId, username37, privateChat, staffLvl)
+}
+
+// place is Register for whoever holds the lock.
+func (r *Repository) place(worldId int32, username37 uint64, privateChat, staffLvl int32) bool {
 	ws, ok := r.worlds[worldId]
 	if !ok {
 		return false
@@ -199,6 +226,11 @@ func (r *Repository) Register(worldId int32, username37 uint64, privateChat, sta
 func (r *Repository) Unregister(username37 uint64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.remove(username37)
+}
+
+// remove is Unregister for whoever holds the lock.
+func (r *Repository) remove(username37 uint64) {
 	ps, ok := r.players[username37]
 	if !ok {
 		return
@@ -285,12 +317,12 @@ func (r *Repository) accountID(ctx context.Context, username37 uint64) (int64, b
 // AddFriend adds target to owner's friend list, resolving both accounts
 // against the central database like TS FriendServerRepository.addFriend
 // (FriendServerRepository.ts:204-245): either account missing → silent
-// no-op; duplicate → no-op; cap members ? 200 : 100. TS counts the cap
+// no-op; duplicate → no-op; cap 100 or 200, by the revision of the world. TS counts the cap
 // across ALL profiles (no profile filter on the count query,
 // FriendServerRepository.ts:224-228) — quirk mirrored. The whole
 // read-modify-write runs in one tx so a concurrent DeleteFriend cannot
 // interleave (retained from the DB-2-era fix).
-func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error {
+func (r *Repository) AddFriend(ctx context.Context, revision uint32, owner, target uint64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("AddFriend: begin tx: %w", err)
@@ -344,7 +376,7 @@ func (r *Repository) AddFriend(ctx context.Context, owner, target uint64) error 
 			return fmt.Errorf("AddFriend: cap check: %w", err)
 		}
 		limit := friendListLimit
-		if members != 0 {
+		if members != 0 && revision >= membersFriendsSince {
 			limit = membersFriendListLimit
 		}
 		if total >= limit {

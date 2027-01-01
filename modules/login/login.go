@@ -126,7 +126,7 @@ func (l *Login) running(ctx context.Context) error {
 	// Over before the pool is closed, whichever way this returns.
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	var sweep sync.WaitGroup
-	sweep.Go(func() { sweepDeleted(sweepCtx, l.db, l.cfg.SavePath, l.log, deletedSweepEvery) })
+	sweep.Go(func() { newHousekeeping(l.db, l.cfg, l.log).run(sweepCtx, housekeepingEvery) })
 	defer func() {
 		stopSweep()
 		sweep.Wait()

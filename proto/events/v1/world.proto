@@ -11,32 +11,26 @@ message WorldEnvelope {
   uint32 schema_version = 1;
   string event_id = 2;
   google.protobuf.Timestamp ts = 3;
-  int32 world_id = 4; // partition key
-  int64 account_id = 5; // 0 for world-scoped events
+  int32 world_id = 4;
+  // partition key; 0 for what concerns no player
+  int64 account_id = 5;
 
-  // revision is the wire revision of the binary that emitted this event
-  // (the revision.Expected constant). One world_id can be served by
-  // several revisions at once, so revision is part of the event's origin.
-  // 0 means the event was emitted by a build that predates this field.
+  // revision is the wire revision of the world the event comes from. One
+  // world_id can be served by several revisions at once, so revision is part
+  // of the event's origin.
   uint32 revision = 6;
-  // profile is the deployment profile the emitting module was configured
-  // with (default "main"). account_id is global across profiles, so
-  // profile is what separates the same account seen under two deployments.
-  // "" means the event was emitted by a build that predates this field.
+  // profile is the deployment profile of the world the event comes from
+  // (default "main"). account_id is global across profiles, so profile is
+  // what separates the same account seen under two deployments.
   string profile = 7;
 
   oneof payload {
     TilePositionEvent tile_position = 100;
-    CombatEvent combat = 101;
-    InteractionEvent interaction = 102;
-    PublicChatEvent public_chat = 103;
-    NpcSpawnEvent npc_spawn = 104;
-    NpcDespawnEvent npc_despawn = 105;
-    DoorStateEvent door_state = 106;
-    PacketReceivedEvent packet_received = 107;
-    ScriptErrorEvent script_error = 108;
-    ExperienceEvent experience = 109;
-    LevelUpEvent level_up = 110;
+    PublicChatEvent public_chat = 101;
+    PacketReceivedEvent packet_received = 102;
+    ScriptErrorEvent script_error = 103;
+    ExperienceEvent experience = 104;
+    LevelUpEvent level_up = 105;
   }
 }
 
@@ -46,55 +40,18 @@ message TilePositionEvent {
   int32 plane = 3;
 }
 
-message CombatEvent {
-  int64 target_account_id = 1; // or 0 if NPC
-  int32 target_npc_id = 2;
-  int32 damage = 3;
-  string combat_style = 4; // melee/ranged/magic
-}
-
-message InteractionEvent {
-  int64 target_account_id = 1;
-  int32 target_npc_id = 2;
-  string action = 3;
-}
-
 // PublicChatEvent is the only record of a public-chat utterance — chat
 // is Kafka-only (documented TS divergence: TS persists a public_chat DB
 // row instead; spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md).
 message PublicChatEvent {
-  // Field 1 was ChatMessageEvent.Channel; the enum is retired (these
-  // revisions are 2004-05 era — clan chat does not exist).
-  reserved 1;
   // WordPack-decoded, UNFILTERED text (TS sets player.logMessage BEFORE
-  // the wordenc filter, MessagePublicHandler.ts:32). Kept on field 2 so
-  // in-flight Kafka messages decode across the rename.
-  string text = 2;
+  // the wordenc filter, MessagePublicHandler.ts:32).
+  string text = 1;
   // Player.session per-login UUID; 'headless' when unassigned (TS
   // Player.ts ctor default). No session-validity gate.
-  string session_uuid = 3;
+  string session_uuid = 2;
   // coordgrid.PackCoord(level, x, z) at utterance.
-  int32 coord = 4;
-}
-
-message NpcSpawnEvent {
-  int32 npc_id = 1;
-  int32 npc_type = 2;
-  int32 x = 3;
-  int32 y = 4;
-  int32 plane = 5;
-}
-
-message NpcDespawnEvent {
-  int32 npc_id = 1;
-}
-
-message DoorStateEvent {
-  int32 loc_id = 1;
-  int32 x = 2;
-  int32 y = 3;
-  int32 plane = 4;
-  bool open = 5;
+  int32 coord = 3;
 }
 
 message PacketReceivedEvent {

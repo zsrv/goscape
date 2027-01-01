@@ -7,6 +7,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
@@ -228,6 +229,7 @@ func (s *Server) sendPlayerLogout(username string, save []byte) {
 		Profile:  s.cfg.NodeProfile,
 		Username: username,
 		Save:     save,
+		Revision: revision.Expected,
 	}
 	s.untilAccepted(s.logoutsContext(), "save", username, func(ctx context.Context) error {
 		_, err := s.loginClient.PlayerLogout(ctx, req)
@@ -367,6 +369,7 @@ func (s *Server) autosavePlayers() {
 		}
 		save := p.Save(s.invTypes, s.varpTypes)
 		req := &loginpb.PlayerAutosaveRequest{
+			NodeId:   int32(s.cfg.NodeID),
 			Profile:  s.cfg.NodeProfile,
 			Username: p.username,
 			Save:     save,
@@ -410,6 +413,7 @@ func (s *Server) crashSavePlayers(saveFn func(*Player) []byte) {
 			}
 			save := saveFn(p)
 			req := &loginpb.PlayerAutosaveRequest{
+				NodeId:   int32(s.cfg.NodeID),
 				Profile:  s.cfg.NodeProfile,
 				Username: p.username,
 				Save:     save,

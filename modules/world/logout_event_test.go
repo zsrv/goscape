@@ -65,6 +65,7 @@ func wantLogout(t *testing.T, cap *captureEmitter, want eventspb.LogoutEvent_Rea
 func TestLogoutEvent_SaysWhoWhereAndHowLong(t *testing.T) {
 	s, p, cap := logoutRig(t)
 	p.portalAccountID = 17
+	p.session = "4b0c7a52-3d4e-4b0e-9d63-0a3f4f0e7f11"
 	p.enteredAt = time.Now().Add(-(2*time.Hour + 900*time.Millisecond))
 
 	p.RequestLogout()
@@ -81,6 +82,9 @@ func TestLogoutEvent_SaysWhoWhereAndHowLong(t *testing.T) {
 	// Whole seconds, rounded down.
 	if got := env.GetLogout().GetSessionSeconds(); got != 7200 {
 		t.Errorf("session_seconds = %d, want 7200", got)
+	}
+	if got := env.GetLogout().GetSessionUuid(); got != p.session {
+		t.Errorf("session_uuid = %q, want the login's, %q", got, p.session)
 	}
 }
 

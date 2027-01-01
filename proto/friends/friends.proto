@@ -6,9 +6,14 @@ import "google/protobuf/empty.proto";
 option go_package = "github.com/zsrv/goscape/pkg/friendspb";
 
 service FriendsService {
-  // Lifecycle. Called once per world on startup; validates profile and
-  // initializes the world's player-count slot. Mirrors TS FriendServer
-  // WORLD_CONNECT opcode (FriendServer.ts:89-106).
+  // A world says that it is there, and who is in it: the list replaces
+  // whatever the service held about that world. A world calls it when it
+  // starts, with nobody in it, and again whenever its SubscribeWorldEvents
+  // stream had to be opened anew, because the service may have been restarted
+  // and know of nobody then. It has to be in order with the world's
+  // PlayerLogin, PlayerLogout and ChatSetMode calls: one that overtakes this
+  // one is undone by it. Mirrors TS FriendServer WORLD_CONNECT
+  // (FriendServer.ts:89-106), which has no list: goscape extension.
   rpc WorldConnect(WorldConnectRequest) returns (google.protobuf.Empty);
 
   // Player presence. Mirrors TS PLAYER_LOGIN/PLAYER_LOGOUT/PLAYER_CHAT_SETMODE.
@@ -35,23 +40,23 @@ service FriendsService {
 
   // Cross-world admin relay. Each RPC accepts a target_world_id; the
   // server forwards a WorldEvent to that world's SubscribeWorldEvents
-  // stream. No-op if no world is subscribed for target_world_id (matches
-  // TS FriendServer.ts:298-302 `if (typeof this.socketByWorld[nodeId] !== 'undefined')`).
+  // stream. Nothing happens if no world is subscribed for target_world_id
+  // (TS FriendServer.ts:298-302 `if (typeof this.socketByWorld[nodeId] !== 'undefined')`);
+  // the reply says so.
   // NAI-S5A-D-NO-ADMIN-AUTH-AT-SERVER — friends-server is dumb routing;
   // admin checks live on both sender and receiver world.
-  rpc RelayMute(RelayMuteRequest) returns (google.protobuf.Empty);
-  rpc RelayKick(RelayKickRequest) returns (google.protobuf.Empty);
-  rpc RelayShutdown(RelayShutdownRequest) returns (google.protobuf.Empty);
-  rpc RelayBroadcast(RelayBroadcastRequest) returns (google.protobuf.Empty);
-  rpc RelayTrack(RelayTrackRequest) returns (google.protobuf.Empty);
-  rpc RelayReload(RelayReloadRequest) returns (google.protobuf.Empty);
-  rpc RelayClearLogins(RelayClearLoginsRequest) returns (google.protobuf.Empty);
-  rpc RelayClearLogouts(RelayClearLogoutsRequest) returns (google.protobuf.Empty);
-  rpc RelayQueueScript(RelayQueueScriptRequest) returns (google.protobuf.Empty);
+  rpc RelayMute(RelayMuteRequest) returns (RelayResponse);
+  rpc RelayKick(RelayKickRequest) returns (RelayResponse);
+  rpc RelayShutdown(RelayShutdownRequest) returns (RelayResponse);
+  rpc RelayBroadcast(RelayBroadcastRequest) returns (RelayResponse);
+  rpc RelayTrack(RelayTrackRequest) returns (RelayResponse);
+  rpc RelayReload(RelayReloadRequest) returns (RelayResponse);
+  rpc RelayClearLogins(RelayClearLoginsRequest) returns (RelayResponse);
+  rpc RelayClearLogouts(RelayClearLogoutsRequest) returns (RelayResponse);
+  rpc RelayQueueScript(RelayQueueScriptRequest) returns (RelayResponse);
 
   // goscape extension: the worlds that are subscribed to SubscribeWorldEvents,
-  // which are those that a relay reaches. A relay says nothing about one that
-  // it does not.
+  // which are those that a relay reaches.
   rpc ListWorlds(ListWorldsRequest) returns (ListWorldsResponse);
 
   // Server -> world push for cross-world admin events. One subscriber per
@@ -68,6 +73,16 @@ service FriendsService {
 message WorldConnectRequest {
   int32 world_id = 1;
   string profile = 2;
+  // The wire revision of the world.
+  uint32 revision = 3;
+  // Everybody who is in the world now, in the order of its player table.
+  repeated OnlinePlayer players = 4;
+}
+
+message OnlinePlayer {
+  uint64 username37 = 1;
+  int32 private_chat = 2;
+  int32 staff_lvl = 3;
 }
 
 message PlayerLoginRequest {
@@ -106,6 +121,9 @@ message FriendlistAddRequest {
   uint64 target_username37 = 3;
   // rev-244: per-message profile (multi-profile server, FriendServer.ts:546-722).
   string profile = 4;
+  // The wire revision of the world: how many friends fit on a list depends
+  // on it.
+  uint32 revision = 5;
 }
 
 message FriendlistDelRequest {
@@ -142,6 +160,8 @@ message PrivateMessageRequest {
   int32 coord = 7;
   // rev-244: per-message profile (multi-profile server, FriendServer.ts:546-722).
   string profile = 8;
+  // The wire revision of the world, for the event that the message leaves.
+  uint32 revision = 9;
 }
 
 message SubscribeUpdatesRequest {
@@ -251,6 +271,12 @@ message RelayQueueScriptRequest {
   uint64 username37 = 3;
   // rev-244: per-message profile (multi-profile server, FriendServer.ts:546-722).
   string profile = 4;
+}
+
+message RelayResponse {
+  // Whether the event went out on the stream of the world it was for. false:
+  // that world is not connected, or has stopped reading.
+  bool sent = 1;
 }
 
 message ListWorldsRequest {}

@@ -96,3 +96,42 @@ func TestStore_TokenSingleUse(t *testing.T) {
 		t.Fatalf("expired consume: got %v", err)
 	}
 }
+
+// Reading whose a session is writes it down once a minute and not every time;
+// what is written still slides the end.
+func TestSessionAccount_WritesOnceInAWhile(t *testing.T) {
+	s := openTestStore(t)
+	cfg := SessionConfig{IdleTTL: 24 * time.Hour, AbsoluteTTL: 240 * time.Hour}
+	id, err := s.CreateAccount(t.Context(), "a@example.com", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateSession(t.Context(), id, HashToken("raw"), "192.0.2.1", "ua", cfg); err != nil {
+		t.Fatal(err)
+	}
+	used := func() (last, expires time.Time) {
+		t.Helper()
+		if err := s.db.QueryRowContext(t.Context(), `SELECT last_used_at, expires_at FROM portal_session`).Scan(&last, &expires); err != nil {
+			t.Fatal(err)
+		}
+		return last, expires
+	}
+	age := func(by time.Duration) (last, expires time.Time) {
+		t.Helper()
+		last = time.Now().UTC().Add(-by).Truncate(time.Second)
+		if _, err := s.db.ExecContext(t.Context(), s.db.Rebind(`UPDATE portal_session SET last_used_at = ?, expires_at = ?`), last, last.Add(cfg.IdleTTL)); err != nil {
+			t.Fatal(err)
+		}
+		return used()
+	}
+	for by, writes := range map[time.Duration]bool{30 * time.Second: false, 2 * time.Minute: true} {
+		last, expires := age(by)
+		if got, err := s.SessionAccount(t.Context(), HashToken("raw"), cfg); err != nil || got.ID != id {
+			t.Fatal(got, err)
+		}
+		newLast, newExpires := used()
+		if newLast.After(last) != writes || newExpires.After(expires) != writes {
+			t.Errorf("used %v ago: written %v (end %v), want %v", by, newLast.After(last), newExpires.After(expires), writes)
+		}
+	}
+}

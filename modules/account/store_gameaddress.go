@@ -234,15 +234,6 @@ func (s *Store) DeleteLoginApproval(ctx context.Context, accountID int64, networ
 	return n > 0, nil
 }
 
-// DeleteLoginApprovals drops every request of the account.
-func (s *Store) DeleteLoginApprovals(ctx context.Context, accountID int64) error {
-	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`DELETE FROM portal_login_approval WHERE account_id = ?`), accountID); err != nil {
-		return fmt.Errorf("account: delete login approvals: %w", err)
-	}
-	return nil
-}
-
 // LoginApprovalMailed reports whether a link was mailed for the account's
 // request for network.
 func (s *Store) LoginApprovalMailed(ctx context.Context, accountID int64, network string) (bool, error) {

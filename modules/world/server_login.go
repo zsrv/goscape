@@ -11,6 +11,7 @@ import (
 	"net"
 	"slices"
 	"time"
+	"uuid"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -280,7 +281,8 @@ func (c *client) handleLogin() error {
 				// worlds of several revisions at once, so the auth event's
 				// revision has to travel with the request: this world's
 				// own wire revision, not the login binary's.
-				Revision: revision.Expected,
+				Revision:    revision.Expected,
+				SessionUuid: uuid.New().String(),
 			}
 
 			var err error
@@ -414,7 +416,7 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 		}
 		c.username = safeName
 		c.savePayload = resp.GetSave()
-		c.sessionUUID = resp.GetSessionUuid()
+		c.sessionUUID = req.GetSessionUuid()
 		c.accountID = int64(resp.GetAccountId())
 		c.portalAccountID = resp.GetPortalAccountId()
 	}

@@ -76,6 +76,34 @@ func (p *portal) checkSecondFactor(ctx context.Context, accountID int64, code st
 	return used, err
 }
 
+// secondFactorFailed records a login that had the right password and a wrong
+// code: the one sign there is that somebody else knows the password. The owner
+// is told at once when it came from a network that the account has not been
+// logged in from, and after the last of the codes that may be tried when it was
+// one of theirs, where it is a slip of theirs more often than not.
+func (p *portal) secondFactorFailed(r *http.Request, acct *PortalAccount) {
+	ip := p.clientIP(r)
+	if err := p.store.AppendAudit(r.Context(), 0, "login.2fa_failed", accountTarget(acct.ID), "ip="+ip); err != nil {
+		p.log.Warn("audit failed", slog.Any("err", err))
+	}
+	known, err := p.store.KnownNetwork(r.Context(), acct.ID, p.cfg.Network.networkOf(ip))
+	if err != nil {
+		p.log.Warn("known network not read", slog.Int64("account", acct.ID), slog.Any("err", err))
+	}
+	if known && p.rl.Allow(slipKey(acct.ID), twoFactorLimit-1, twoFactorWindow) {
+		return
+	}
+	if !p.rl.Allow(fmt.Sprintf("2fa-told:%d", acct.ID), 1, noticeWindow) {
+		return
+	}
+	p.notify(acct.ID, acct.Email, "Somebody has the password of your goscape account", fmt.Sprintf(
+		"Somebody gave the right password of your goscape account, and then a wrong code. They are not logged in.\r\n\r\nAddress: %s\r\nWith: %s\r\nTime: %s\r\n\r\n"+
+			"If it was you, there is nothing to do.\r\n\r\nIf it was not you, set a new password now:\r\n\r\n%s/forgot-password\r\n",
+		displayAddr(ip), describeBrowser(r.UserAgent()), noticeTime(p.now()), p.cfg.PublicURL))
+}
+
+func slipKey(accountID int64) string { return fmt.Sprintf("2fa-slip:%d", accountID) }
+
 func (p *portal) matchSecondFactor(ctx context.Context, accountID int64, tf *TwoFactor, code string, allowRecovery bool) (secondFactor, error) {
 	if len(code) == totpDigits && strings.Trim(code, "0123456789") == "" {
 		secret, err := p.box.open(accountID, tf.Secret)
@@ -237,9 +265,11 @@ func (p *portal) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	case used == factorNone:
+		p.secondFactorFailed(r, acct)
 		p.renderLogin2FA(w, r, acct.ID, "error: that code is not right")
 		return
 	}
+	p.rl.Forget(slipKey(acct.ID))
 	// The pending login is used up with the code: one accepted code, one
 	// session.
 	if _, err := p.store.ConsumeToken(r.Context(), TokenPurposeLogin2FA, pending); err != nil {
@@ -338,6 +368,7 @@ func (p *portal) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 const (
 	currentPasswordWrongMsg = "your current password is wrong"
 	currentPasswordHeldMsg  = "too many wrong passwords — try again later"
+	currentPasswordBusyMsg  = "too many people are logging in at this moment — try again in a few seconds"
 )
 
 // currentPassword checks the password a logged-in visitor typed to confirm
@@ -348,6 +379,11 @@ const (
 // not proof of the password (that is why these forms ask for it), so
 // somebody holding one must not get unlimited guesses at it here.
 func (p *portal) currentPassword(r *http.Request, acct *PortalAccount) string {
+	leave, err := p.hashing.enter(r.Context(), webPatience)
+	if err != nil {
+		return currentPasswordBusyMsg
+	}
+	defer leave()
 	attempt, err := p.guard.begin(r.Context(), acct.ID, p.clientIP(r), viaWeb)
 	if errors.Is(err, errLoginThrottled) {
 		return currentPasswordHeldMsg

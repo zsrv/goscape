@@ -99,8 +99,8 @@ type client struct {
 	// LoadSave. Nil for fresh accounts; arbitrary length for returning
 	// players.
 	savePayload []byte
-	// sessionUUID is the per-login session correlation key returned by
-	// the login server's PlayerLogin RPC (resp.GetSessionUuid()). Copied
+	// sessionUUID is the per-login session correlation key that this world
+	// gave the login server with the PlayerLogin RPC. Copied
 	// onto Player.session at newPlayer(). Empty for paths that bypass
 	// the login bridge (standalone world, unit tests); tick.go's
 	// "headless" fallback then applies. Slice 7 of friends-server bridge
