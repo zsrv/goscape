@@ -1,8 +1,8 @@
 package world
 
 import (
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/objtype"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // updateEnergy drains or recovers run energy for one tick, and

@@ -5,9 +5,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
 // positionEvery is how many ticks go by, at most, between two events that say

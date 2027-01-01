@@ -9,10 +9,10 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/zsrv/goscape/pkg/dskit/server"
+	"github.com/goscape/goscape-services/pkg/dskit/server"
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/io/protocol"
 	"github.com/zsrv/goscape/pkg/pack"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 // TickClock replaces the tick loop's wall clock. With one set

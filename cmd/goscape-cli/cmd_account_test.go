@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/zsrv/goscape/pkg/accountpb"
+	"github.com/goscape/goscape-services/pkg/accountpb"
 )
 
 // recordingAccountService captures metadata + requests, returns canned data.

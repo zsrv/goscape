@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/telemetry"
+	"github.com/goscape/goscape-services/pkg/telemetry"
 )
 
 func (c *captureEmitter) positions() (n int) {

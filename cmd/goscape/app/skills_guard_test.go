@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
+	"github.com/goscape/goscape-services/pkg/skill"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // The services do not import the game, and have a table of the skills of every

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // reportAbusePayload builds the 10-byte REPORT_ABUSE payload:

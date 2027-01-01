@@ -12,13 +12,14 @@ import (
 	"time"
 	"uuid"
 
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
-	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
@@ -26,7 +27,6 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
-	"github.com/zsrv/goscape/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/util/jsnum"
 	"github.com/zsrv/goscape/pkg/util/random"
 	"github.com/zsrv/goscape/pkg/wordenc/wordpack"

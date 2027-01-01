@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/tapper"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
+	"github.com/goscape/goscape-services/pkg/tapper"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 )
 
 // recordingTapper is the test double for the pkg/tapper seam: it keeps every

@@ -25,9 +25,9 @@ import (
 
 	"go.yaml.in/yaml/v2"
 
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/cmd/goscape/app"
 	"github.com/zsrv/goscape/pkg/script"
-	"github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/util/random"
 )
 

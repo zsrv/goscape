@@ -3,7 +3,7 @@ package world
 import (
 	"testing"
 
-	jutil "github.com/zsrv/goscape/pkg/util/jstring"
+	jutil "github.com/goscape/goscape-services/pkg/util/jstring"
 )
 
 // TS World.ts:922 @2e3bcf43:
