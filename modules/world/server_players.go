@@ -240,17 +240,10 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	// `if (player.slot === -1) return;`: a Player that queueLogin
 	// published to s.newPlayers but processLogins has not registered yet
 	// has no slot, so removal is a complete no-op — no save, no logout
-	// RPCs, no session log. goscape must ALSO skip the tick's dropRef
-	// here, and for the same reason: the tick is not done with this
-	// connection. processLogins would register the player anyway and the
-	// next processClientsOut would write into a pooled writer.
-	//
-	// The dead-socket player instead enters the world normally and leaves
-	// through the ordinary timeoutNoConnection / timeoutNoResponse logout
-	// (TS behaviour too: a dropped player lingers until the idle logout),
-	// which saves it, releases the login-server session and drops the
-	// tick's ref exactly once. This guard also makes a second removal for
-	// an already-removed player a no-op instead of a duplicate save.
+	// RPCs, no session log. processLogins will register it, and then it
+	// leaves through the ordinary timeoutNoConnection / timeoutNoResponse
+	// logout. This guard also makes a second removal for an already-removed
+	// player a no-op instead of a duplicate save.
 	if !s.registered(p) {
 		return
 	}
@@ -298,11 +291,6 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	p.AddSessionLog(LoggerEventTypeModerator, "Logged out")
 	s.emitLogout(p)
 	s.removePlayerInternal(p)
-	// Last tick-side touch of this connection's buffers: drop the tick's
-	// ref (idempotent).
-	if p.client != nil {
-		p.client.dropTickRef()
-	}
 }
 
 // saveAllOnShutdown saves and removes every online player. Called from the
