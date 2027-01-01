@@ -357,6 +357,11 @@ func (c *client) callPlayerLoginRPC(req *loginpb.PlayerLoginRequest, safeName st
 	}
 	if err != nil {
 		c.log.Warn("PlayerLogin RPC failed", "error", err)
+		// With HasSave it is a reconnect of somebody who is in this world: the
+		// login service keeps the session that they came with.
+		if errors.Is(err, errLoginUnanswered) && !req.GetHasSave() {
+			c.server.takeLoginBack(safeName, req.GetSessionUuid())
+		}
 		// login-server-5: TS LoginServer's rejectLoginForSafety
 		// (LoginServer.ts:115-124) — fired from the LoginServer.ts:287-290
 		// reconnect-save / 346-347 missing-save-with-logout / 364-367
