@@ -38,18 +38,18 @@ type macroDef struct {
 }
 
 func (d macroDef) text(r *rand.Rand) string {
-	params := ""
+	var params strings.Builder
 	for i, p := range d.params {
 		if i > 0 {
-			params += ","
+			params.WriteString(",")
 		}
-		params += pick(r, []string{" ", " ", ""}) + p
+		params.WriteString(pick(r, []string{" ", " ", ""}) + p)
 	}
 	body := d.body
 	if body != "" && !strings.HasSuffix(body, "\n") {
 		body += "\n"
 	}
-	return "#define " + d.name + "," + params + "\n" + body + "#enddef\n"
+	return "#define " + d.name + "," + params.String() + "\n" + body + "#enddef\n"
 }
 
 // macroSource makes a macro source of src: the source and its macro files,

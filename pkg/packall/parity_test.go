@@ -377,7 +377,7 @@ func TestPackAll_OrigCacheParity(t *testing.T) {
 		oc := of.Count(arch)
 		gc := gf.Count(arch)
 		maxc := max(gc, oc)
-		for f := 0; f < maxc; f++ {
+		for f := range maxc {
 			ob := stripVer(of.Read(arch, f, false))
 			gb := stripVer(gf.Read(arch, f, false))
 			if bytes.Equal(ob, gb) {

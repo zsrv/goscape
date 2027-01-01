@@ -646,7 +646,7 @@ func TestPackConfigsModelFlagsPlumbing_SharedBackingArray(t *testing.T) {
 		t.Fatalf("NewPackFile npc: %v", err)
 	}
 	// Empty configs: no writes happen yet (T6 wires the actual flag writes).
-	_, _, err = packNpcConfigs(map[string][]ConfigLine{}, npcPack, nil, nil, localFlags)
+	_, _, err = packNpcConfigs(map[string][]ConfigLine{}, npcPack, nil, nil)
 	if err != nil {
 		t.Fatalf("packNpcConfigs stub: %v", err)
 	}

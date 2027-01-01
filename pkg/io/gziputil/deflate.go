@@ -218,13 +218,13 @@ func fillWindow(s *deflateState, src []byte, srcOff *int) {
 		curr := uint64(s.strstart) + uint64(s.lookahead)
 		if s.highWater < curr {
 			initN := min(s.windowSize-curr, maxMatch)
-			for i := uint64(0); i < initN; i++ {
+			for i := range initN {
 				s.window[curr+i] = 0
 			}
 			s.highWater = curr + initN
 		} else if s.highWater < curr+maxMatch {
 			initN := min(curr+maxMatch-s.highWater, s.windowSize-s.highWater)
-			for i := uint64(0); i < initN; i++ {
+			for i := range initN {
 				s.window[s.highWater+i] = 0
 			}
 			s.highWater += initN
