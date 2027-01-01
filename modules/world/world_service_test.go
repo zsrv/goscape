@@ -13,7 +13,7 @@ import (
 // runFn when the service context is canceled between Starting and Running
 // (pkg/dskit/services/basic_service.go ~178-182) — reachable here because
 // NewWorldService's startingFn does slow work (CRC compute +
-// WorldStartup/WorldConnect RPCs) before returning. stoppingFn blocks on
+// WorldStartup RPC) before returning. stoppingFn blocks on
 // <-serverDone, which only runFn's goroutine wrote pre-fix, so that
 // interleaving deadlocked forever. The fix spawns the run() goroutine from
 // starting (which always executes once startingBody succeeds), not run
@@ -50,7 +50,7 @@ func TestWorldServiceStoppingWithoutRun(t *testing.T) {
 }
 
 // TestWorldServiceFnsStartingBodyErrorSkipsRun guards against a regression
-// where a failing starting body (CRC compute / WorldStartup / WorldConnect
+// where a failing starting body (CRC compute / WorldStartup
 // RPC stand-in) would still spawn the run() goroutine — leaving a dangling
 // goroutine nobody will ever unblock, since stoppingFn is only reached via
 // a successful starting.
