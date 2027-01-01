@@ -670,19 +670,6 @@ func TestSaveLoad_V7_RoundTripVarpsInclNegatives(t *testing.T) {
 	}
 }
 
-func firstDiff(a, b []byte) int {
-	n := min(len(a), len(b))
-	for i := range n {
-		if a[i] != b[i] {
-			return i
-		}
-	}
-	if len(a) != len(b) {
-		return n
-	}
-	return -1
-}
-
 func TestSave_InvsWrittenInTypeIDAscOrder(t *testing.T) {
 	cfgs := &objtype.InvTypeConfigs{
 		Configs: make([]*objtype.InvType, 10),
