@@ -59,7 +59,7 @@ operation, not a rewrite.
    branches — each revision is an independent faithful translation and must be
    free to diverge with its upstream. Copy-and-adapt rather than extract-and-share.
 
-7. **Carry the deviation tracker forward.** `PORTING.md` rows that still apply
+7. **Carry the deviation tracker forward.** `docs/PORTING.md` rows that still apply
    travel with the new branch; close rows using the closure shapes defined there
    (FIXED / EXCEPTION-DOCUMENTED / NO-DIVERGENCE / NOT-A-GAP), and move closed
    rows to `docs/PORTING-CLOSED.md`. Any accepted divergence keeps its in-code
@@ -117,7 +117,7 @@ until every entry is either confirmed or struck.
 TS looks wrong: the aim is the behaviour of the original game, which is what
 upstream reproduces. The exceptions are the differences that protect the
 server or a player's data — a crash, a corrupted stream, a lost save. A
-difference that stays is an `EXCEPTION-DOCUMENTED` row in `PORTING.md` with an
+difference that stays is an `EXCEPTION-DOCUMENTED` row in `docs/PORTING.md` with an
 in-code `PORTING-EXCEPTION` marker; one that is fixed is a `FIXED` row.
 
 **Fix, most serious first.** Each fix comes with a test that pins the TS

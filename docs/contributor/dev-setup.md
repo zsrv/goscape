@@ -25,8 +25,10 @@ make all
 ```
 
 `make all` produces two executables: `goscape` (the server daemon) and
-`goscape-cli` (the offline cache/RuneScript tooling — `pack`, `unpack`,
-`compile`, `rsa`, `worldmap`, `jag`).
+`goscape-cli`, the tools that work without a server: `pack`, `unpack`, `smoke-pack`,
+`compile`, `worldmap` and `jag` for the game's files, `items` and `packets` for what is in
+them and in the protocol, `rsa` for login keys, and `account` for the first administrator.
+`goscape-cli <command> --help` has the flags of each.
 
 ## Engine: tests
 

@@ -43,8 +43,8 @@ terminal `Failed` state instead of `Terminated`. The key types live in
 ## Module system and the registration pattern
 
 The named modules (`ondemand`, `world`, `login`, `friends`, `account`, `hiscore`,
-`feed`, `playerdata`, `website`, `developer`, plus the invisible `common` and `database`) are wired by
-`pkg/dskit/modules.Manager`, which resolves
+`feed`, `playerdata`, `website`, `developer`, plus the invisible `common`, `database`,
+`telemetry` and `packetcapture`) are wired by `pkg/dskit/modules.Manager`, which resolves
 the dependency graph and initialises modules in topological order. The wiring
 lives in `cmd/goscape/app/modules.go`:
 
@@ -58,8 +58,8 @@ mm.AddDependency(World, Common, Login, Friends)   // World needs these first
 
 Each `RegisterModule` binds a module name to an `init` function returning a
 `services.Service` (or `nil` for a pure graph anchor / a disabled module).
-`UserInvisibleModule` marks the internal `common` and `database` modules so they
-cannot be chosen directly as a `--target`. `AddDependency` declares the edges; a
+`UserInvisibleModule` marks the four internal modules so they cannot be chosen directly
+as a `--target`. `AddDependency` declares the edges; a
 module's init function can rely on every dependency having been initialised
 before it runs (for example, `initOnDemand` reads the already-built
 `g.world.Server` because `OnDemand` depends on `World`).

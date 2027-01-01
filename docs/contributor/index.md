@@ -35,7 +35,7 @@ the [Porting lessons](porting-lessons.md) page (§1, "Philosophy").
 Because faithful translation is the default, **every behavioural divergence from
 Engine-TS needs a justification, and that justification is recorded** — a
 divergence is never left implicit. Each revision branch carries two tracker
-files: `PORTING.md` (the active backlog of known gaps) and
+files: `docs/PORTING.md` (the active backlog of known gaps) and
 `docs/PORTING-CLOSED.md` (closed rows, parity tables, and audit history). An
 accepted in-code divergence carries a `PORTING-EXCEPTION (<row-id>, <short>)`
 marker next to it, so `grep -rn "PORTING-EXCEPTION" modules pkg cmd internal`
@@ -60,7 +60,7 @@ revision**. The split matters for anyone browsing the source:
   revision — its own engine code, tooling, and tests. Revision branches are not
   meant to share code packages; each is an independent faithful translation.
   Revision-specific docs (the branch's own `README.md`, `CLAUDE.md`,
-  `PORTING.md`, and `docs/PORTING-CLOSED.md`) live on the branch, not on `main`.
+  `docs/PORTING.md`, and `docs/PORTING-CLOSED.md`) live on the branch, not on `main`.
 
 The [Branch model](branches.md) page explains the lineage of those branches and
 the "the pin is the commit hash" doctrine that ties each one to an exact upstream

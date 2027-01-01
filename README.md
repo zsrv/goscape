@@ -62,7 +62,7 @@ branch and apply the upstream delta — see the "Future revisions" recipe in
   any revision, to try it out.
 
 Revision-specific docs (architecture, build/run, the deviation tracker) live
-on each revision branch: see `README.md`, `CLAUDE.md`, `PORTING.md`, and
+on each revision branch: see `README.md`, `CLAUDE.md`, `docs/PORTING.md`, and
 `docs/PORTING-CLOSED.md` on any `rev-N` branch.
 
 ## Documentation site
