@@ -152,39 +152,3 @@ validate-example-configs: goscape ## have the server read every example configur
 vulncheck: ## look for known vulnerabilities that the code can reach
 	$(TOOL) govulncheck ./...
 .PHONY: test test-race fuzz reference lint lint-go lint-scripts lint-workflows format check-format check-notices validate-example-configs vulncheck
-
-##@ APIs
-
-# What to compare with: by default this revision's branch as GitHub has it.
-REVISION := $(shell sed -n 's/^const Expected = //p' pkg/io/protocol/revision/revision.go)
-API_BASE ?= $(shell git for-each-ref --count=1 --format='%(refname:short)' 'refs/remotes/origin/rev-$(REVISION)*')
-
-protos: ## generate the Go code of the gRPC services and the events
-	find pkg -type f -name '*.pb.go' -delete
-	$(TOOL) buf generate
-
-proto-format: ## format the protobuf files
-	$(TOOL) buf format -w
-
-proto-lint: ## hold the protobuf files to buf.yaml, and to their format
-	$(TOOL) buf lint
-	$(TOOL) buf format --diff --exit-code
-
-check-generated-files: protos ## fail if the generated code is not what the protobuf files say
-	@if [ -n "$$(git status --porcelain -- 'pkg/**/*.pb.go')" ]; then \
-		git --no-pager diff --stat -- 'pkg/**/*.pb.go'; git status --short -- 'pkg/**/*.pb.go'; \
-		echo "the generated code was not up to date; commit what changed"; exit 1; \
-	fi
-
-proto-breaking: ## fail on a change to the services or the events that breaks their users
-	tools/apicheck/breaking.sh proto "$(API_BASE)" $(TOOL) buf
-
-# That an API's document says what the code does is for the openapi_test.go
-# beside it. These two are about the document itself: that it is written the
-# way all of ours are, and that it does not take away what software relies on.
-api-lint: ## hold the API documents to tools/apicheck/ruleset.yaml
-	tools/apicheck/lint.sh $(TOOL) vacuum
-
-api-breaking: ## fail on a change to an API that breaks its users
-	tools/apicheck/breaking.sh openapi "$(API_BASE)" $(TOOL) oasdiff
-.PHONY: protos proto-format proto-lint check-generated-files proto-breaking api-lint api-breaking

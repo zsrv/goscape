@@ -10,10 +10,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/zsrv/goscape/modules/friends"
-	"github.com/zsrv/goscape/pkg/friendspb"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
-	"github.com/zsrv/goscape/pkg/util/testport"
+	"github.com/goscape/goscape-services/modules/friends"
+	"github.com/goscape/goscape-services/pkg/friendspb"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
+	"github.com/goscape/goscape-services/pkg/util/testport"
 )
 
 // orderedFriendsClient writes down the calls about who is in the world, in the

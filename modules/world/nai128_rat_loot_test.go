@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 

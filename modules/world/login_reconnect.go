@@ -5,10 +5,10 @@ import (
 	"log/slog"
 	"strconv"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
-	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
 // This file holds the parts of TS World.processLogins (World.ts:808-956

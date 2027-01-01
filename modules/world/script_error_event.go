@@ -5,11 +5,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/coordgrid"
-	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/script"
-	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
 // emitScriptError publishes the record of a script the engine could not

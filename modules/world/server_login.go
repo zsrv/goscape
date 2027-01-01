@@ -16,6 +16,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/goscape/goscape-services/pkg/loginpb"
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/cache"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
@@ -23,9 +26,6 @@ import (
 	loginreq "github.com/zsrv/goscape/pkg/io/protocol/login/req"
 	loginresp "github.com/zsrv/goscape/pkg/io/protocol/login/resp"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/loginpb"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 func (c *client) handleData() error {

@@ -12,8 +12,12 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/tapper"
+	"github.com/goscape/goscape-services/pkg/telemetry"
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/coordgrid"
-	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
@@ -23,10 +27,6 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/rsbuf"
 	"github.com/zsrv/goscape/pkg/script"
-	"github.com/zsrv/goscape/pkg/tapper"
-	"github.com/zsrv/goscape/pkg/telemetry"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/util/random"
 	"github.com/zsrv/goscape/pkg/zone"
 )

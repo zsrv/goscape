@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/goscape/goscape-services/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
 // LoginClient is the world-side interface to the login service.

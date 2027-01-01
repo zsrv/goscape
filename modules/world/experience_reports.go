@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 )
 
 const (

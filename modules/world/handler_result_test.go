@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // The tests in this file pin the boolean each packet handler reports — the Go

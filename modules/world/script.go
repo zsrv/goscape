@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/script"
 )
 

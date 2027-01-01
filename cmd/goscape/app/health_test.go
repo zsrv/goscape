@@ -15,8 +15,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
 
-	"github.com/zsrv/goscape/pkg/dskit/modules"
-	"github.com/zsrv/goscape/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/dskit/modules"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
 )
 
 // newHealthApp builds an App from the default config with mutate applied, and

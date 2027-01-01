@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 )
 
 // TestNewDefaultConfig pins that flag registration and defaults can be
@@ -179,18 +181,14 @@ func TestDefaultConfigLeavesExportDisabled(t *testing.T) {
 	}
 }
 
-// TestPacketCaptureRejectsForeignRevision confirms Validate fans out to the
-// packetcapture module. Captured packets are decoded against the revision
-// they were recorded at, so a capture tagged with a revision this binary
-// does not speak produces silently undecodable rows — it must fail at
-// startup instead.
-func TestPacketCaptureRejectsForeignRevision(t *testing.T) {
+// What was captured is read by the revision that it says, so that is the
+// binary's own and cannot be configured; the world is the configured one.
+func TestPacketCaptureSaysWhereItIs(t *testing.T) {
 	cfg := NewDefaultConfig()
-	cfg.PacketCapture.Enabled = true
-	cfg.PacketCapture.Kafka.Brokers = []string{"127.0.0.1:9092"}
-	cfg.PacketCapture.Revision = 1
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("want a revision-mismatch error")
+	cfg.World.NodeID, cfg.World.NodeProfile = 12, "beta"
+	c := cfg.packetCaptureConfig()
+	if c.Revision != revision.Expected || c.WorldID != 12 || c.Profile != "beta" {
+		t.Errorf("revision %d, world %d, profile %q", c.Revision, c.WorldID, c.Profile)
 	}
 }
 

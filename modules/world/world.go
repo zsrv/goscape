@@ -7,11 +7,11 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/goscape/goscape-services/pkg/dskit/modules"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/grpcauth"
+	"github.com/goscape/goscape-services/pkg/tapper"
 	"github.com/zsrv/goscape/pkg/cache"
-	"github.com/zsrv/goscape/pkg/dskit/modules"
-	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/grpcauth"
-	"github.com/zsrv/goscape/pkg/tapper"
 )
 
 // World represents an instance of a game world.

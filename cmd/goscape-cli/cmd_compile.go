@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/compiler"
 	"github.com/zsrv/goscape/pkg/pack/compiler/runescript"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 // runCompile implements the `compile` verb: the script-compile step of

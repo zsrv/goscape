@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 )
 
 // recordingFriendsDispatcher captures dispatch calls under mu.

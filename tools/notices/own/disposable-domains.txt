@@ -1,5 +1,0 @@
-Title: The domains of throwaway mailboxes
-From: https://github.com/disposable-email-domains/disposable-email-domains
-Where: modules/account/disposable_domains.txt
-
-In the public domain (CC0 1.0).

@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 )
 
 // worldEventsSubscriberBackoff* tunes the supervisor reconnect cadence.
