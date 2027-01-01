@@ -25,11 +25,27 @@ its [README](https://github.com/goscape/goscape/blob/main/compose/README.md) say
 play, how to pick a game revision (`REVISION` in the file `.env`), and how to run code of
 your own in it.
 
-The rest of this page is about running the server without Docker, from its source.
+## Without Docker, from a release
 
-## Before you start
+Each [release](https://github.com/goscape/goscape/releases) has an archive for Linux,
+macOS, Windows and FreeBSD, with both programs, the example configurations and what else the
+server looks for. Take one whose name begins with the revision you want, `rev{{ revision }}-`
+for this one. The game's content is Lost City's and is not in it, so you fetch it, at the
+commit that `content.lock` names, and pack it. In the unpacked folder:
 
-You need three things:
+```bash
+git clone https://github.com/LostCityRS/Content data/src
+git -C data/src checkout "$(sed -n 's/^commit *= *//p' content.lock)"
+./goscape-cli pack
+./goscape --config.file examples/bundled/goscape.yaml
+```
+
+That is the same server as the one below; go on at
+[What the bundled preset starts](#what-the-bundled-preset-starts).
+
+## From source: before you start
+
+You need, in a checkout of the branch `{{ revision_branch }}`:
 
 - **Go 1.27 or newer.** goscape is compiled from source with the Go toolchain.
   The minimum version is the one named in the project's `go.mod` (`go 1.27`); an
@@ -44,8 +60,8 @@ You need three things:
 
 ## Start the bundled server
 
-The repository ships a minimal "run everything" preset at
-`examples/bundled/goscape.yaml`. From the repository root, run:
+There is a minimal "run everything" preset at `examples/bundled/goscape.yaml`. From the
+repository root, run:
 
 ```bash
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape \

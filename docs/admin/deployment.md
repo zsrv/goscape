@@ -523,6 +523,19 @@ database) goes under `/var/lib/goscape`. With `admin.listen: 127.0.0.1:8083` the
 can have a [health check](operations.md#goscape-health). For all of it at once on your own machine there
 is [Docker Compose](quickstart.md#the-short-way-docker).
 
+Image and [archives](quickstart.md#without-docker-from-a-release) are signed by GitHub as
+built by goscape's release workflow from goscape's source. GitHub's command line tool looks
+whether that is so:
+
+```bash
+gh attestation verify oci://ghcr.io/goscape/goscape:rev291 --repo goscape/goscape
+gh attestation verify goscape-rev291-v1.0.0-linux-amd64.tar.gz --repo goscape/goscape
+```
+
+The image comes with a list of what is in it (an SBOM), and each archive has one as
+`sbom.spdx.json`. The licences of all of it are in `/usr/share/doc/goscape` in the image, and
+in `THIRD_PARTY_NOTICES` in an archive.
+
 To build the image yourself, for example with content of your own, in a checkout of the
 revision's branch:
 

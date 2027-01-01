@@ -17,14 +17,14 @@ dependency:
 # Run the server against the bundled example config
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape --config.file examples/bundled/goscape.yaml
 
-# Build the server binary
-CGO_ENABLED=0 go build -trimpath -o goscape ./cmd/goscape
+# Build both binaries into bin/
+make
 
-# Build both binaries (goscape + goscape-cli) via the Makefile
-make all
+# What else there is
+make help
 ```
 
-`make all` produces two executables: `goscape` (the server daemon) and
+`make` produces two executables: `goscape` (the server daemon) and
 `goscape-cli`, the tools that work without a server: `pack`, `unpack`, `smoke-pack`,
 `compile`, `worldmap` and `jag` for the game's files, `items` and `packets` for what is in
 them and in the protocol, `rsa` for login keys, and `account` for the first administrator.
@@ -58,9 +58,19 @@ The full verification gate that porting work is held to —
 `go test -race` on touched packages — is documented in the
 [Porting lessons](porting-lessons.md) (§5, "Verification").
 
-CI holds every revision branch to two more things, and both can be run
-locally:
+CI holds every revision branch to more, and all of it can be run locally, with the same
+versions of the same programs (`tools/tools.lock`), which `make` fetches:
 
+- **`make lint`** looks for mistakes in the Go code, the shell scripts and the workflows;
+  `make check-format` and `make check-generated-files` see that nobody has to run
+  `make format` or `make protos` after you.
+- **`make proto-lint proto-breaking api-lint api-breaking`** hold the gRPC services, the
+  events and the [public APIs](../admin/hiscores-api.md) to their rules, and say what would
+  break software that uses them.
+- **`make check-notices`**: every module that is built in needs a licence text that can be
+  passed on.
+- **`make test-race`** and **`make fuzz`**, and with a checkout of Engine-TS beside it
+  **`make reference`**, which compares goscape with it.
 - **No known vulnerability the code can reach.** `make vulncheck` runs
   [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) against
   the Go vulnerability database (it needs the network). It follows the call
