@@ -302,7 +302,7 @@ func handleObjTakeItem(s *ScriptState) error {
 			AccountItems: []WealthItem{{ID: objTypeID, Name: objCfg.DebugName, Count: objCount}},
 			AccountValue: objCount * objCfg.Cost,
 		})
-		if s.NodeDebug && s.Log != nil {
+		if s.NodeDebug && applog.TraceEnabled(s.Log) {
 			applog.Trace(s.Log, "nai162.wealth.objtake",
 				"event_type", WealthEventTypePickup,
 				"value", objCount*objCfg.Cost,

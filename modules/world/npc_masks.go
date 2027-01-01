@@ -180,7 +180,7 @@ func (n *Npc) Damage(amount, dmgType int) {
 		cur -= amount
 	}
 	n.levels[objtype.NpcStatHitpoints] = cur
-	if n.server != nil && n.server.cfg.NodeDebug && n.server.log != nil {
+	if n.server != nil && n.server.cfg.NodeDebug && applog.TraceEnabled(n.server.log) {
 		applog.Trace(n.server.log, "nai128.npc.damage",
 			"npc", n.uid,
 			"typeId", n.typeId,

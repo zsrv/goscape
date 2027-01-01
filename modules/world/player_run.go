@@ -53,7 +53,7 @@ func (p *Player) updateEnergy() {
 	if p.runenergy == 0 {
 		varpID := p.RunVarpID()
 		if p.client != nil && p.client.server != nil &&
-			p.client.server.cfg.NodeDebug && p.client.server.log != nil {
+			p.client.server.cfg.NodeDebug && applog.TraceEnabled(p.client.server.log) {
 			var varpPre int32
 			if varpID >= 0 && varpID < len(p.varps) {
 				varpPre = p.varps[varpID]

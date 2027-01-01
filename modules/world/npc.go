@@ -416,7 +416,7 @@ func (n *Npc) EnqueueScriptForTrigger(trigger script.ServerTriggerType, delay, l
 		Delay:   delay,
 		LastInt: lastIntArg,
 	})
-	if n.server != nil && n.server.cfg.NodeDebug && n.server.log != nil {
+	if n.server != nil && n.server.cfg.NodeDebug && applog.TraceEnabled(n.server.log) {
 		applog.Trace(n.server.log, "nai128.npc.enqueue",
 			"npc", n.uid,
 			"typeId", n.typeId,
