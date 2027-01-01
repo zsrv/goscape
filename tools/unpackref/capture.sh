@@ -53,9 +53,9 @@ capture() {
 	fi
 	rm -rf "$w"
 	mkdir -p "$w/engine/data"
-	cp -r "$root/content" "$w/content"
+	cp -R "$root/content" "$w/content"
 	rm -rf "$w/content/.git"
-	cp -r "$out/cache" "$w/engine/data/unpack"
+	cp -R "$out/cache" "$w/engine/data/unpack"
 	local e
 	for e in src tools node_modules package.json tsconfig.json; do
 		ln -s "$engine/$e" "$w/engine/$e"

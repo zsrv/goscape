@@ -1,3 +1,5 @@
+# shellcheck shell=bash disable=SC2034 # the scripts that read it use the variables
+#
 # env.sh — sourced by the other scripts. Every setting comes from the
 # environment; nothing here names a machine or a home directory.
 #
