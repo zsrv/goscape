@@ -51,7 +51,7 @@ func TestSharedLogin(t *testing.T) {
 	acctCfg.Enable = true
 	acctCfg.HTTPListenPort, acctCfg.GRPCListenPort = testport.Free(t), testport.Free(t)
 	acctCfg.PublicURL = "http://127.0.0.1:" + strconv.Itoa(acctCfg.HTTPListenPort)
-	acctCfg.Argon2 = account.Argon2Config{MemoryKiB: 8 * 1024, Time: 1, Parallelism: 1}
+	acctCfg.Argon2 = account.Argon2Config{MemoryKiB: 8 * 1024, Time: 1, Parallelism: 1, MaxConcurrent: 4}
 	acctCfg.Website.Origins = []string{cfg.PublicURL}
 	portal, err := account.New(acctCfg, dbCfg, quiet())
 	if err != nil {
