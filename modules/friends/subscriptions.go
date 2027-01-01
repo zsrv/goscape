@@ -1,19 +1,17 @@
 package friends
 
 import (
+	"context"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
 )
 
-// subscriberBufferSize is the per-subscriber channel buffer. Tuned for
-// modest broadcast bursts; oversize beyond plausible per-player update
-// rate so steady-state never drops.
-//
-// NAI-S4A-D-DROP-ON-FULL — overflowing the buffer drops the newest
-// update with a Warn log instead of blocking the RPC handler.
-const subscriberBufferSize = 64
+// maxWaitingMessages is how many private messages wait for a player whose
+// world does not take them. One more than that is lost, with a line in the log.
+const maxWaitingMessages = 256
 
 // subKey is the composite key for the subscriptions registry.
 // Rev-244 multi-profile: the same username37 may be live under two
@@ -25,25 +23,101 @@ type subKey struct {
 }
 
 // subscriber is a single open SubscribeUpdates stream for one
-// (profile, worldId, username37) triple. ch is written by RPC
-// handlers; the gRPC stream goroutine drains ch and calls stream.Send.
-// done is closed by deregister to signal the gRPC goroutine to exit.
+// (profile, worldId, username37) triple. RPC handlers put in what the player
+// is to be told, and never wait for it; the goroutine of the gRPC stream sends
+// it (serve). done is closed when another stream takes its place, or the
+// service stops.
+//
+// What waits is bounded by itself: a friend waits once, however often
+// something about them changes, and messages have a limit.
 type subscriber struct {
 	profile    string
 	worldId    int32
 	username37 uint64
-	ch         chan *friendspb.FriendsUpdate
 	done       chan struct{}
+
+	wake     chan struct{} // holds one: there is something in waiting
+	mu       sync.Mutex
+	waiting  []news
+	messages int // of those in waiting
 }
 
-// newSubscriber allocates ch + done with the standard buffer size.
+// news is one thing to tell a player: a private message, or that something
+// about a friend may have changed. In which world the friend is now is looked
+// up only when it is sent. What is told last is right then, in whatever order
+// two worlds told us of the friend.
+type news struct {
+	message *friendspb.PrivateMessageDelivery
+	friend  uint64
+	visible bool // may this player see where the friend is
+}
+
 func newSubscriber(profile string, worldId int32, username37 uint64) *subscriber {
 	return &subscriber{
 		profile:    profile,
 		worldId:    worldId,
 		username37: username37,
-		ch:         make(chan *friendspb.FriendsUpdate, subscriberBufferSize),
 		done:       make(chan struct{}),
+		wake:       make(chan struct{}, 1),
+	}
+}
+
+// put takes n up, and reports whether there was room for it.
+func (s *subscriber) put(n news) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n.message != nil {
+		if s.messages >= maxWaitingMessages {
+			return false
+		}
+		s.messages++
+	} else if i := slices.IndexFunc(s.waiting, func(w news) bool { return w.message == nil && w.friend == n.friend }); i >= 0 {
+		s.waiting[i] = n
+		return true
+	}
+	s.waiting = append(s.waiting, n)
+	select {
+	case s.wake <- struct{}{}:
+	default: // it has been told already
+	}
+	return true
+}
+
+// take returns everything that waits.
+func (s *subscriber) take() []news {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := s.waiting
+	s.waiting, s.messages = nil, 0
+	return all
+}
+
+// serve sends what the player is to be told until ctx ends, the subscriber is
+// replaced, or sending fails. world says where a player is, 0 for nowhere.
+func (s *subscriber) serve(ctx context.Context, send func(*friendspb.FriendsUpdate) error, world func(uint64) int32) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.done:
+			return nil
+		case <-s.wake:
+		}
+		for _, n := range s.take() {
+			u := &friendspb.FriendsUpdate{}
+			if n.message != nil {
+				u.Update = &friendspb.FriendsUpdate_PrivateMessage{PrivateMessage: n.message}
+			} else {
+				entry := &friendspb.FriendEntry{Username37: n.friend}
+				if n.visible {
+					entry.WorldId = world(n.friend)
+				}
+				u.Update = &friendspb.FriendsUpdate_Friendlist{Friendlist: &friendspb.FriendlistUpdate{Entries: []*friendspb.FriendEntry{entry}}}
+			}
+			if err := send(u); err != nil {
+				return err
+			}
+		}
 	}
 }
 
@@ -106,21 +180,34 @@ func (s *subscriptions) closeAll() {
 	}
 }
 
-// send pushes u to the subscriber for (profile, username37) (no-op if none).
-// Non-blocking; on full channel, logs warn and drops the update.
-func (s *subscriptions) send(profile string, username37 uint64, u *friendspb.FriendsUpdate) {
-	key := subKey{profile: profile, username37: username37}
+func (s *subscriptions) get(profile string, username37 uint64) *subscriber {
 	s.mu.Lock()
-	sub, ok := s.by[key]
-	s.mu.Unlock()
-	if !ok {
-		return
+	defer s.mu.Unlock()
+	return s.by[subKey{profile: profile, username37: username37}]
+}
+
+// listening returns those of the players who have an open stream.
+func (s *subscriptions) listening(profile string, players []uint64) []uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(players), func(p uint64) bool {
+		_, ok := s.by[subKey{profile: profile, username37: p}]
+		return !ok
+	})
+}
+
+// friend tells the player that something about a friend may have changed, and
+// whether the player may see where the friend is.
+func (s *subscriptions) friend(profile string, username37, friend uint64, visible bool) {
+	if sub := s.get(profile, username37); sub != nil {
+		sub.put(news{friend: friend, visible: visible})
 	}
-	select {
-	case sub.ch <- u:
-	default:
-		s.log.Warn("friends subscriber buffer full; dropping update",
-			slog.String("profile", profile),
-			slog.Uint64("username37", username37))
+}
+
+// message hands the player a private message.
+func (s *subscriptions) message(profile string, username37 uint64, m *friendspb.PrivateMessageDelivery) {
+	if sub := s.get(profile, username37); sub != nil && !sub.put(news{message: m}) {
+		s.log.Warn("a private message was lost: the world of its recipient does not take them",
+			slog.String("profile", profile), slog.Int("world_id", int(sub.worldId)), slog.Uint64("username37", username37))
 	}
 }

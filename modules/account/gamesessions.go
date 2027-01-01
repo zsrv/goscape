@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -151,26 +152,25 @@ func (g *gameSessions) sweep(accountID int64, reason string, only, already []str
 		g.log.Warn("game logout: logins not read", slog.Int64("account", accountID), slog.Any("err", err))
 		return already
 	}
+	var kicks sync.WaitGroup
 	var names, fresh []string
 	for _, l := range logins {
 		if only != nil && !slices.Contains(only, l.Username) {
 			continue
 		}
-		req := kickRequest(l)
-		// Every friends service is asked. One that does not know the world
-		// drops the request; one that serves another profile with a world
-		// of the same number reaches, at most, the same character there.
-		for _, relay := range g.relays {
-			if _, err := relay.RelayKick(ctx, req); err != nil {
-				g.log.Warn("game logout: kick not relayed",
-					slog.Int64("account", accountID), slog.String("character", l.Username), slog.Any("err", err))
+		kicks.Go(func() {
+			if err := g.kick(ctx, l); err != nil {
+				g.log.Warn("game logout: a character is still in its world",
+					slog.Int64("account", accountID), slog.String("character", l.Username),
+					slog.String("profile", l.Profile), slog.Int("world", int(l.World)), slog.Any("err", err))
 			}
-		}
+		})
 		names = append(names, l.Username)
 		if !slices.Contains(already, l.Username) {
 			fresh = append(fresh, l.Username)
 		}
 	}
+	kicks.Wait()
 	if len(fresh) > 0 {
 		details := reason + "; characters=" + strings.Join(fresh, ",")
 		if err := g.store.AppendAudit(ctx, 0, "account.game_logout", accountTarget(accountID), details); err != nil {
@@ -180,6 +180,21 @@ func (g *gameSessions) sweep(accountID int64, reason string, only, already []str
 			slog.String("reason", reason), slog.Any("characters", fresh))
 	}
 	return names
+}
+
+// kick has a login ended, by way of whichever friends service its world is
+// connected to. The others know no such world, or, when they serve another
+// profile with a world of that number, do not pass the kick on to it.
+func (g *gameSessions) kick(ctx context.Context, l gameLogin) error {
+	var errs []error
+	for _, relay := range g.relays {
+		err := relayKick(ctx, relay, l)
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // kickRequest is the friends service's relay request for one login.
