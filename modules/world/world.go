@@ -110,7 +110,7 @@ type svcFns struct {
 // reports whether the stop was an intentional ::reboot/::slowreboot vs. an
 // unexpected exit; lcClose/fcClose are the login/friends client Close
 // funcs (nil when that client is disabled); startingBody is the slow
-// startup work (CRC compute, WorldStartup/WorldConnect RPCs, content-watch
+// startup work (CRC compute, WorldStartup RPC, content-watch
 // wiring) that must complete before Run can usefully proceed;
 // servicesToWaitFor lists the dependency services stoppingFn must await
 // before shutting the server down.
@@ -156,7 +156,7 @@ func worldServiceFns(
 		// Spawn Run here, not in runFn: BasicService legally runs stoppingFn
 		// WITHOUT runFn (service context canceled between Starting and
 		// Running — reachable because this startingFn does slow work: CRC
-		// compute + WorldStartup/WorldConnect RPCs). stoppingFn blocks on
+		// compute + WorldStartup RPC). stoppingFn blocks on
 		// <-serverDone, so the goroutine that feeds serverDone must be alive
 		// by the time startingFn returns nil (arch-28.4c).
 		go func() {
@@ -245,6 +245,7 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 		// friends has already reached Running — spawning from NewServer
 		// (called during world's own module initFn, before any service is
 		// Running) could race a friends listener that doesn't exist yet.
+		// It also says that this world is there, with nobody in it yet.
 		serv.startWorldEventsSubscriber()
 		// arch-29.13: start the single friends-mutation dispatcher worker
 		// here too, alongside the other bridge/subscriber spawns — same
@@ -263,9 +264,9 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 		// the run goroutine below has executed a single statement. See
 		// Server.startBackgroundLoops.
 		serv.startBackgroundLoops()
-		// arch-29.3: WorldStartup/WorldConnect are idempotent registration
-		// calls (the former also clears stale account_login.logged_in rows
-		// from an ungraceful shutdown). Retry them in the background on
+		// arch-29.3: WorldStartup is an idempotent registration call (it also
+		// clears stale account_login.logged_in rows from an ungraceful
+		// shutdown). Retry it in the background on
 		// serv.bridgesCtx instead of making one blocking attempt on the
 		// startingFn ctx — a failed attempt at boot (e.g. login mid-restart)
 		// must not strand crashed-out players at ALREADY_LOGGED_IN, nor
@@ -275,11 +276,6 @@ func NewWorldService(serv *Server, lc LoginClient, fc FriendsClient, servicesToW
 		// inside WorldStartup has actually happened (arch-29.3 fix wave).
 		if lc != nil {
 			serv.retryBridgeRegistration("login WorldStartup", serv.worldStartupCall(lc))
-		}
-		if fc != nil {
-			serv.retryBridgeRegistration("friends WorldConnect", func(ctx context.Context) error {
-				return fc.WorldConnect(ctx, int32(serv.cfg.NodeID), serv.cfg.NodeProfile)
-			})
 		}
 		// NAI-REBUILD-ASYNC: spawn long-lived pack worker + optional
 		// fsnotify watcher when ContentPath is configured. Both exit
