@@ -1,0 +1,59 @@
+name: fuzz
+
+# Feeds what goscape reads from strangers and from files (packets, login
+# blocks, chat, archives, scripts, saves) with made-up data, looking for an
+# input that it cannot bear. Every night each target of each revision branch
+# gets some minutes, and goes on from the inputs that the last runs found
+# worth keeping.
+#
+# A red run has the input in its artifact. Put it into the package's
+# testdata/fuzz, where the ordinary tests run it from then on, and fix it.
+#
+# It lives on this branch because GitHub runs scheduled workflows from the
+# default branch only. `make fuzz` on a branch does the same.
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      time:
+        description: How long each target gets
+        default: 5m
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [rev-225, rev-244, rev-245.2, rev-254, rev-274, rev-289, rev-291]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Where Go keeps the inputs
+        id: corpus
+        run: echo "dir=$(go env GOCACHE)/fuzz" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ matrix.branch }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.branch }}-
+      - name: Fuzz ${{ matrix.branch }}
+        env:
+          FUZZTIME: ${{ inputs.time || '5m' }}
+        run: make fuzz FUZZTIME="$FUZZTIME"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failing-inputs-${{ matrix.branch }}
+          path: '**/testdata/fuzz/**'

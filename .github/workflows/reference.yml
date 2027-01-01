@@ -1,0 +1,45 @@
+name: reference
+
+# goscape is a port, and the tests that hold it to the original byte by byte
+# need Engine-TS and the packed game beside them. On a revision's own branch
+# they are skipped for want of both. Here, once a day, each branch fetches
+# Engine-TS and the content at the commits it names (engine.lock,
+# content.lock), packs the game with Engine-TS, and runs all tests.
+#
+# A red run means that goscape and Engine-TS differ, or that a test is skipped
+# that used to run (tools/reference-skips.txt on the branch).
+#
+# It lives on this branch because GitHub runs scheduled workflows from the
+# default branch only. `make reference` on a branch does the same.
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      # One branch's difference must not hide another's.
+      fail-fast: false
+      matrix:
+        branch: [rev-225, rev-244, rev-245.2, rev-254, rev-274, rev-289, rev-291]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Compare ${{ matrix.branch }} with Engine-TS
+        run: make reference
