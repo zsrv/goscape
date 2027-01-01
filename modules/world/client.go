@@ -125,11 +125,9 @@ type client struct {
 	// nil on tests that construct a client without a Server. Tap calls are
 	// always gated on (c.tap != nil && c.sessionID != "").
 	tap tapper.Tapper
-	// sessionID is the per-login session correlation key for the tap
-	// pipeline, freshly minted in queueLogin. Distinct from sessionUUID
-	// (which is the friends-bridge correlation). Empty before login;
-	// stays set across teardown so the defer in handleTCPConn can fire
-	// SessionEnded before the field is cleared.
+	// sessionID is the key the recording of this session is stored under:
+	// sessionUUID, if the login service gave one. Empty while nothing is
+	// recorded, and again after SessionEnded.
 	sessionID string
 	// connID is the stable per-connection identity used as the OnDemand
 	// clientQueue key + round-robin entry (ondemand.go). Minted once at
@@ -496,21 +494,22 @@ func (c *client) queueLogin() error {
 		// appearanceInv is left at -1, as in TS (Player.ts:398 @1d25566c):
 		// the [login] script binds it with buildappearance(worn). goscape
 		// used to pre-bind the worn inventory here.
-		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
-		// Taking the ref before publishing to appendNewPlayer preserves the
-		// owner-ref-before-publication invariant even if a future same-tick
-		// removal path appears.
-		c.teardownRefs.Add(1)
-		c.server.appendNewPlayer(p)
 		c.player = p
+		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
+		c.teardownRefs.Add(1)
 	}
+	c.state = ClientStateGame
 
 	if c.tap != nil && c.tap.Enabled() {
 		c.sessionID = uuid.New().String()
 		c.tap.SessionStarted(c.accountID, c.sessionID, time.Now())
 	}
 
-	c.state = ClientStateGame
+	// Last: from here on the tick may use the connection, on its own
+	// goroutine.
+	if c.server != nil {
+		c.server.appendNewPlayer(c.player)
+	}
 	return nil
 }
 
