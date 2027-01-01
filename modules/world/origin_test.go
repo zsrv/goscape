@@ -33,12 +33,6 @@ func (c *captureEmitter) snapshotWorld() []*eventspb.WorldEnvelope {
 	return append([]*eventspb.WorldEnvelope(nil), c.worldEnvs...)
 }
 
-func (c *captureEmitter) snapshotPlayerInput() []*eventspb.PlayerInputEnvelope {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]*eventspb.PlayerInputEnvelope(nil), c.playerInputEnvs...)
-}
-
 // newOriginServer is newTestServer with a non-default node profile and a
 // node id, plus a recording emitter installed on the telemetry seam.
 func newOriginServer(t *testing.T) (*Server, *captureEmitter) {

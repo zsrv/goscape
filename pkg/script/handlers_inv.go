@@ -1700,17 +1700,14 @@ func handleInvDropItem(s *ScriptState) error {
 	//     tradeable-item proxy).
 	// ObjType is guaranteed non-nil here by the earlier checkObjType
 	// validator.
-	var worldID int32
-	if s.World != nil {
-		worldID = int32(s.World.NodeID())
-	}
-	objType := s.Configs.ObjType(obj)
-	alchValue := int64(objType.Cost) * 6 / 10
-	var marketValue int64
-	if objType.Tradeable {
-		marketValue = int64(objType.Cost)
-	}
-	if o != nil {
+	if o != nil && telemetry.Enabled() {
+		worldID := int32(s.World.NodeID())
+		objType := s.Configs.ObjType(obj)
+		alchValue := int64(objType.Cost) * 6 / 10
+		var marketValue int64
+		if objType.Tradeable {
+			marketValue = int64(objType.Cost)
+		}
 		telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
 			SchemaVersion: 1,
 			EventId:       uuid.New().String(),
@@ -1907,26 +1904,28 @@ func handleBothMoveInv(s *ScriptState) error {
 			})
 			// goscape extension: the same fact for downstream consumers. The
 			// duel scripts run this as the loser, so the stake goes one way.
-			var stakeWorldID int32
-			if s.World != nil {
-				stakeWorldID = int32(s.World.NodeID())
-			}
-			telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
-				SchemaVersion: 1,
-				EventId:       uuid.New().String(),
-				Ts:            timestamppb.Now(),
-				AccountId:     fromPlayer.AccountID(),
-				WorldId:       stakeWorldID,
-				Revision:      revision.Expected,
-				Profile:       s.worldProfile(),
-				Payload: &eventspb.WealthEnvelope_StakeLost{
-					StakeLost: &eventspb.StakeLostEvent{
-						WinnerAccountId: toPlayer.AccountID(),
-						Items:           wealthItemsToStacks(fromItems),
-						Value:           int64(fromTotal),
+			if telemetry.Enabled() {
+				var stakeWorldID int32
+				if s.World != nil {
+					stakeWorldID = int32(s.World.NodeID())
+				}
+				telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
+					SchemaVersion: 1,
+					EventId:       uuid.New().String(),
+					Ts:            timestamppb.Now(),
+					AccountId:     fromPlayer.AccountID(),
+					WorldId:       stakeWorldID,
+					Revision:      revision.Expected,
+					Profile:       s.worldProfile(),
+					Payload: &eventspb.WealthEnvelope_StakeLost{
+						StakeLost: &eventspb.StakeLostEvent{
+							WinnerAccountId: toPlayer.AccountID(),
+							Items:           wealthItemsToStacks(fromItems),
+							Value:           int64(fromTotal),
+						},
 					},
-				},
-			})
+				})
+			}
 			if s.NodeDebug && applog.TraceEnabled(s.Log) {
 				applog.Trace(s.Log, "nai162.wealth.bothmoveinv_stake",
 					"event_type", WealthEventTypeStake,
@@ -1977,28 +1976,30 @@ func handleBothMoveInv(s *ScriptState) error {
 				RecipientItems:   toItems,
 				RecipientValue:   toTotal,
 			})
-			var tradeWorldID int32
-			if s.World != nil {
-				tradeWorldID = int32(s.World.NodeID())
-			}
-			telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
-				SchemaVersion: 1,
-				EventId:       uuid.New().String(),
-				Ts:            timestamppb.Now(),
-				AccountId:     s.activePlayer().AccountID(),
-				WorldId:       tradeWorldID,
-				Revision:      revision.Expected,
-				Profile:       s.worldProfile(),
-				Payload: &eventspb.WealthEnvelope_TradeCompleted{
-					TradeCompleted: &eventspb.TradeCompletedEvent{
-						PartnerAccountId: toPlayer.AccountID(),
-						ItemsGiven:       wealthItemsToStacks(fromItems),
-						ItemsReceived:    wealthItemsToStacks(toItems),
-						ValueGiven:       int64(fromTotal),
-						ValueReceived:    int64(toTotal),
+			if telemetry.Enabled() {
+				var tradeWorldID int32
+				if s.World != nil {
+					tradeWorldID = int32(s.World.NodeID())
+				}
+				telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
+					SchemaVersion: 1,
+					EventId:       uuid.New().String(),
+					Ts:            timestamppb.Now(),
+					AccountId:     s.activePlayer().AccountID(),
+					WorldId:       tradeWorldID,
+					Revision:      revision.Expected,
+					Profile:       s.worldProfile(),
+					Payload: &eventspb.WealthEnvelope_TradeCompleted{
+						TradeCompleted: &eventspb.TradeCompletedEvent{
+							PartnerAccountId: toPlayer.AccountID(),
+							ItemsGiven:       wealthItemsToStacks(fromItems),
+							ItemsReceived:    wealthItemsToStacks(toItems),
+							ValueGiven:       int64(fromTotal),
+							ValueReceived:    int64(toTotal),
+						},
 					},
-				},
-			})
+				})
+			}
 			if s.NodeDebug && applog.TraceEnabled(s.Log) {
 				applog.Trace(s.Log, "nai162.wealth.bothmoveinv_trade",
 					"event_type", WealthEventTypeTrade,
