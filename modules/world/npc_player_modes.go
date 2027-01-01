@@ -49,7 +49,7 @@ func (n *Npc) playerFaceCloseMode(s *Server) {
 	// TS CoordGrid.distanceTo(this, target) — size-aware Chebyshev.
 	// NAI-20 closes the size-approximation follow-up at this site.
 	tx, tz, _ := p.Coords()
-	tw, tl := approachEntitySize(n.target)
+	tw, tl := approachTargetSize(n.target)
 	if coordgrid.DistanceTo(n.x, n.z, n.size, n.size, tx, tz, tw, tl) > 1 {
 		n.resetDefaults()
 		return
