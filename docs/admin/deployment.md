@@ -323,6 +323,14 @@ goes through them. A few points matter to operators:
   label **in the same namespace** may reach the login and friends gRPC ports.
   Install `World` releases in the same namespace as the `Management` release, or
   widen the policy yourself.
+- **A mistyped value is an error**, and is not ignored: the chart knows all of its values.
+- **Put the saves on a volume you can trust.** `persistence.storageClass` and `.size` say
+  which; the volume is kept when the release is uninstalled, unless you set
+  `persistence.retentionPolicy`, and `persistence.existingClaim` takes one of your own.
+  How to back it up is in
+  [the chart's README](https://github.com/goscape/helm-charts/tree/main/charts/goscape#backup-and-restore).
+- **Metrics, traces and records** are `goscape.telemetry` and `goscape.packetCapture`, off
+  by default; see [Metrics](operations.md#metrics).
 - **The account portal is opt-in.** It is the one module the chart cannot switch
   on for you: `goscape.account.publicUrl` has no sensible default and the module
   refuses to start without it. Set `goscape.account.enabled=true` with that URL on
@@ -337,7 +345,9 @@ goes through them. A few points matter to operators:
   `goscape.account.gameLogin` — a change to how every player authenticates, so the
   chart never implies it from the portal being on. Letting a forum or a wiki log
   people in with the same account is `goscape.account.oidc`, with a Secret of its
-  own; see [Logging in to other software](single-sign-on.md).
+  own; see [Logging in to other software](single-sign-on.md). Software for your staff
+  gets its key and its way in by `goscape.account.staffService`; see
+  [Software for your staff](accounts.md#software-for-your-staff).
 - **People can play in their browser.** Set `client.enabled=true` and
   `client.publicUrl` on a `SingleBinary` or `World` release. The chart takes the
   client of the server's revision, and the website's "Play now" leads to it. Each
