@@ -128,7 +128,7 @@ It takes the tokens of *test* credentials and production takes those of
 
 | Who asks | Limit | Setting |
 |---|---|---|
-| One address without a token | 120 requests a minute | `hiscore.backstop_rate`, `0` for none |
+| One address (with IPv6, one `/64`) without a token | 120 requests a minute | `hiscore.backstop_rate`, `0` for none |
 | One app, in production | What it was given, 600 by default | `developer.apis.hiscores.per_minute`, or an administrator |
 | One app, in the test environment | 60 | fixed |
 | All apps together that no administrator has set a limit for | 6000 | `hiscore.shared_app_rate`, `0` for none |

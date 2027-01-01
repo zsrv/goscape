@@ -55,7 +55,9 @@ account:
 `public_url` is the address players actually reach: it is the base of every
 mailed link and of the OAuth redirect. The module needs the **central
 database** (the `database:` block shared with `login`, `friends` and
-`hiscore`); its tables are created and upgraded on start. Without `smtp.host`
+`hiscore`); its tables are created and upgraded on start. `smtp.from` is an address,
+or a name with one (`Example <accounts@example.com>`), and `smtp.tls: starttls` insists on
+encryption, which is otherwise used where the relay offers it. Without `smtp.host`
 no mail is sent and the links are written to the log instead, which is enough
 for a development server and nothing more.
 
@@ -556,12 +558,14 @@ is refused.
 | `account.login_throttle.base_delay` / `max_delay` | `30s` / `15m` | The first wait, and the longest. |
 | `account.login_throttle.reset_after` | `24h` | A run of wrong passwords is forgotten after this long without an attempt. |
 | `account.network.ipv4_prefix` / `ipv6_prefix` | `24` / `64` | What counts as one network. |
+| `account.argon2.max_concurrent` | `4` | Passwords hashed at the same time, each of which takes 64 MiB. Whoever logs in while there are that many waits for up to 2 seconds, and is asked to try again after that. |
 | `account.game_login.confirm_new_address` | `two_factor` | Whose game logins need an approved place: `off`, `two_factor`, `all`. |
 | `account.game_login.trust_ttl` | `2160h` | An approved place lapses after this long unused; `0` never. |
 | `account.game_login.approval_ttl` | `1h` | How long a refused login can be approved for. |
 | `account.two_factor.staff_required` | `true` | A character with a staff level can log in to the game only while its account has two-factor login on, with an app. |
 | `account.retention.audit_log` | `8760h` | How long rows of the audit log are kept; `0` for good. |
 | `account.retention.known_networks` | `4320h` | How long a network nobody logs in from any more is remembered; `0` for good. |
+| `login.session_retention` | `4320h` | How long the record of a login to the game is kept; `0` for good. |
 | `account.rename.by_owner` | `false` | Whether owners can rename their characters; administrators always can. |
 | `account.rename.every` | `672h` | How long after a character was renamed its owner can rename it again, where owners can. |
 | `account.rename.hold` | `2160h` | How long nobody else can have a name that a character gave up. |

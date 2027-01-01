@@ -128,7 +128,11 @@ and `developer`. Each opens it for itself. The `world` and `ondemand` processes 
     Switch the backend to `postgres` once you split them into separate processes.
     PostgreSQL is built for concurrent clients, removes the single-writer
     serialization, and is the only option once those modules move onto different
-    hosts (the next scenario). See
+    hosts (the next scenario).
+
+    A query that takes longer than `database.postgres.query_timeout` (30 seconds) is given
+    up. That is a setting of the connection, which a pooler such as PgBouncer may refuse:
+    set it to `0` there. See
     [Configuration](configuration.md#choosing-a-database-backend).
 
 ```mermaid
