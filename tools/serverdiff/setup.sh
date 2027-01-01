@@ -17,7 +17,7 @@ for f in client mapview server .cache .stamps; do
     [ -e "$REF/data/pack/$f" ] && ln -sfn "$REF/data/pack/$f" "$T/data/pack/$f"
 done
 cp "$REF"/data/config/*.pem "$T/data/config/"
-cp -r "$SD/ts/." "$T/"                                     # diffapp.ts, mkdb.mjs, lift/
+cp -R "$SD/ts/." "$T/"                                     # diffapp.ts, mkdb.mjs, lift/
 
 # REVISION-SPECIFIC: how the pin is configured. At ba0a2ae0 that is
 # data/config/world.json (src/util/WorldConfig.ts), which only has to name what
@@ -59,7 +59,7 @@ mkdir -p "$WORK/content" "$WORK/gopack" "$WORK/gocache/server"
 for f in "$CONTENT"/* "$CONTENT"/.[!.]*; do
     b="$(basename "$f")"; [ "$b" = pack ] || ln -sfn "$f" "$WORK/content/$b"
 done
-cp -r "$CONTENT/pack" "$WORK/content/pack"
+cp -R "$CONTENT/pack" "$WORK/content/pack"
 (cd "$WORK" && bin/goscape-cli pack -src-dir "$WORK/content" -raw-dir "$REF/data/raw" -out-dir "$WORK/gopack" > "$WORK/gopack.log" 2>&1) ||
     { echo "goscape-cli pack failed, see $WORK/gopack.log"; exit 1; }
 ln -sfn "$REF/data/pack/client" "$WORK/gocache/client"
