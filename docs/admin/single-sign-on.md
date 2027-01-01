@@ -67,7 +67,7 @@ account:
     clients:
       - id: forum
         name: The Forum                    # what people are asked about
-        secret: "${FORUM_OIDC_SECRET}"     # with --config.expand-env=true
+        secret: "${FORUM_OIDC_SECRET}"     # with --config.expand-env
         redirect_uris: ["https://forum.example.com/auth/oidc/callback"]
         post_logout_redirect_uris: ["https://forum.example.com/"]
         email: true

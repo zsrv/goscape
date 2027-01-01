@@ -105,23 +105,11 @@ every value is legal — without starting the server:
 ```bash
 go run ./cmd/goscape \
   --config.file examples/bundled/goscape.yaml \
-  --config.verify=true
+  --config.verify
 ```
 
 The process loads and validates the config, prints any problems, and exits: `0`
 if the config is valid, non-zero if it is not. Nothing binds a port.
-
-!!! warning "`--config.verify` is a value flag: the `=true` is required"
-    Write `--config.verify=true`, not a bare `--config.verify`. The bare form is
-    rejected before the server starts with:
-
-    ```text
-    flag needs an argument: -config.verify
-    ```
-
-    The same rule applies to `--config.expand-env=true`. See
-    [Configuration](configuration.md#meta-flags-are-value-flags) for the full set
-    of meta-flags.
 
 ## Connecting a client
 

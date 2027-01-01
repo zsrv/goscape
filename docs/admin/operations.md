@@ -381,7 +381,7 @@ same config and cache. Watch for these couplings:
    since-removed key will fail to start. Validate it before you cut over:
 
    ```bash
-   goscape --config.file /etc/goscape/goscape.yaml --config.verify=true
+   goscape --config.file /etc/goscape/goscape.yaml --config.verify
    ```
 
    Nothing binds a port; the command exits `0` if the config is valid. See

@@ -7,8 +7,8 @@ is logged. It does **not** list individual keys. Every option, set to its defaul
 and annotated, lives in the [Config reference](config-reference.md); reach for
 that page whenever you need a specific key.
 
-Configuration is supplied in three places: a YAML file (`--config.file`),
-environment variables, and command-line flags. Each flag has a matching YAML key;
+Configuration is supplied in two places: a YAML file (`--config.file`) and command-line
+flags. Environment variables count only where the file names them. Each flag has a matching YAML key;
 the flag name uses dots and dashes (`--world.tcp-listen-port`) while the YAML key
 uses underscores under a section (`world: { tcp_listen_port: … }`).
 
@@ -19,9 +19,7 @@ earlier one for the same setting:
 
 1. **Built-in defaults** — the value baked into the code for every setting.
 2. **The config file** — whatever you set in the file named by `--config.file`.
-3. **Environment variables** — only when expansion is enabled (see
-   [Environment-variable expansion](#environment-variable-expansion) below).
-4. **Command-line flags** — for example `--world.tcp-listen-port 43594`.
+3. **Command-line flags** — for example `--world.tcp-listen-port 43594`.
 
 There is no default config path: **`--config.file` is always required** to start
 the server (a bare `go run ./cmd/goscape` with no config file cannot boot). The
@@ -56,14 +54,14 @@ start and exits non-zero.
     ```
 
     Fix the key name (or remove the line) and try again. Running
-    [`--config.verify=true`](#meta-flags-are-value-flags) catches this before you
+    [`--config.verify`](#flags-about-the-run) catches this before you
     ever bind a port.
 
 ## Environment-variable expansion
 
 By default the config file is parsed exactly as written. Pass
-`--config.expand-env=true` to expand `${VAR}` and `$VAR` references from the
-process environment **before** the file is parsed. This lets you keep secrets and
+`--config.expand-env` to replace every `${VAR}` with the environment variable of that
+name **before** the file is parsed. This lets you keep secrets and
 host-specific values out of the file itself. The syntax supports defaults, so a
 value can fall back when the variable is unset:
 
@@ -74,31 +72,29 @@ database:
 ```
 
 With expansion enabled, `${GOSCAPE_DB}` is substituted from the environment; if it
-is unset, the value after `:-` (`data/goscape.db`) is used. Expansion is off unless
-you pass the flag, so a literal `$` in a value is only special when you opt in.
+is unset, the value after `:-` (`data/goscape.db`) is used.
 
-## Meta-flags are value flags
+Only the form **with braces** is replaced: `$VAR` stays as it is. To write a literal `${`,
+double the dollar sign: `$${`. What is put in becomes a part of the YAML text, so put
+quotes around it where it may have characters with a meaning there. This form takes any
+value, one with a single quote in it included:
 
-Three flags control loading itself rather than any single setting. They are
-**value flags**: each requires an explicit `=…`, and the bare form is rejected
-before the server starts.
+```yaml
+internal_grpc:
+  token: '${TOKEN//'/''}'
+```
+
+## Flags about the run
+
+Some flags are about one run of the program, and have no key in the file:
 
 | Flag | Meaning |
 |------|---------|
 | `--config.file=<path>` | Config file to load (required). |
-| `--config.verify=true` | Validate the config and exit; do not start the server. |
-| `--config.expand-env=true` | Expand `${VAR}` / `$VAR` in the file from the environment before parsing. |
-
-!!! warning "Write `=true`, not the bare flag"
-    `--config.verify` and `--config.expand-env` are boolean-valued, but they are
-    registered as value flags, so the `=true` is not optional. A bare
-    `--config.verify` is rejected with:
-
-    ```text
-    flag needs an argument: -config.verify
-    ```
-
-    Always write `--config.verify=true` and `--config.expand-env=true`.
+| `--config.verify` | Validate the config and exit; do not start the server. |
+| `--config.expand-env` | Replace `${VAR}` in the file from the environment before parsing. |
+| `--health` | Ask the server that runs with this config whether it is [ready](operations.md#goscape-health), and exit. |
+| `--version` | Print the version and exit. |
 
 ## Choosing which modules run: `target`
 

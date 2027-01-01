@@ -46,7 +46,7 @@ account:
   public_url: https://account.example.com   # no trailing slash
   http_listen_address: 127.0.0.1
   http_listen_port: 8081
-  admin_token: "${ACCOUNT_ADMIN_TOKEN}"      # with --config.expand-env=true
+  admin_token: "${ACCOUNT_ADMIN_TOKEN}"      # with --config.expand-env
   smtp:
     host: smtp.example.com
     from: accounts@example.com

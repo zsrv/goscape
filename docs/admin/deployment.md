@@ -227,7 +227,7 @@ endpoints; login and friends share one PostgreSQL database.*
 
     ```yaml
     internal_grpc:
-      token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"   # with --config.expand-env=true
+      token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"   # with --config.expand-env
     ```
 
     With it set, login and friends refuse a caller that does not present it and
