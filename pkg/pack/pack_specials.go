@@ -19,13 +19,6 @@ import (
 //
 // Empty registry → file contains just p2(0) (2 bytes).
 //
-// NAI-199-D-TS-CODE-STALENESS-GATE: TS gate's second arm
-// `shouldBuild('tools/pack/config', '.ts', dest)` is dropped — that
-// arm rebuilds when TS pipeline source files are newer than output;
-// has no Go-binary equivalent at runtime. Goscape uses only the
-// `ShouldBuildFile(<src>/pack/category.pack, dest)` arm. Gate logic
-// lives in PackConfigs; this function is the unconditional writer.
-//
 // TS source: tools/pack/config/PackShared.ts:341-352.
 func packAndSaveCategoryDat(serverOut string, categoryPack *PackFile) error {
 	dat := packet.Alloc(1)

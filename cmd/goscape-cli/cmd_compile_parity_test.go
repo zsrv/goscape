@@ -31,7 +31,6 @@ func packedScripts(t *testing.T) (dat, idx []byte) {
 	out := filepath.Join(dir, "out")
 	rawDir := filepath.Join(dir, "raw")
 	seedWordencRaw(t, rawDir)
-	seedWorldmapJagStub(t, out)
 	pack.ClearFsCache()
 	if err := packall.PackAll(dir, out, out, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
@@ -77,7 +76,6 @@ func TestRunCompile_SameOutputAsThePack(t *testing.T) {
 			data := filepath.Join(dir, "data")
 			rawDir := filepath.Join(dir, "raw")
 			seedWordencRaw(t, rawDir)
-			seedWorldmapJagStub(t, data)
 			pack.ClearFsCache()
 			if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
 				t.Fatalf("PackAll: %v", err)
@@ -114,7 +112,6 @@ func TestRunCompile_CheckWritesNothing(t *testing.T) {
 	data := filepath.Join(dir, "data")
 	rawDir := filepath.Join(dir, "raw")
 	seedWordencRaw(t, rawDir)
-	seedWorldmapJagStub(t, data)
 	pack.ClearFsCache()
 	if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
@@ -145,7 +142,6 @@ func TestRunCompile_OnePathKeepsThePacksSourceName(t *testing.T) {
 	data := filepath.Join(dir, "data")
 	rawDir := filepath.Join(dir, "raw")
 	seedWordencRaw(t, rawDir)
-	seedWorldmapJagStub(t, data)
 	pack.ClearFsCache()
 	if err := packall.PackAll(dir, data, data, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
