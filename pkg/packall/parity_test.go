@@ -19,7 +19,7 @@ import (
 
 // TestPackAll_Ref225FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 225 content and asserts that the output
-// matches the reference build by Engine-TS ba0a2ae0 from Content db45ea28d.
+// matches the reference build by Engine-TS b6191b0c from Content 96e0bf579.
 //
 // The test is skipped unless GOSCAPE_REF225_DIR is set to the engine directory
 // of a Server225-ref checkout, e.g.:
@@ -221,7 +221,7 @@ func copyContentTree(src, dst string) error {
 
 // readBlobStore reads the records of an upstream BlobStore file: a log of
 // puts (1) and deletes (2), each with the length of its key (2 bytes) and of
-// its value (4 bytes) before them (src/io/BlobStore.ts @ba0a2ae0).
+// its value (4 bytes) before them (src/io/BlobStore.ts @b6191b0c).
 func readBlobStore(file string) (map[string][]byte, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
