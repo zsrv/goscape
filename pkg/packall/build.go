@@ -198,9 +198,7 @@ func (r *Result) note(rel string, before, after []byte, squares map[[2]int]*MapC
 	case strings.HasPrefix(rel, "main_file_cache."):
 		r.Changed["ondemand"] = true
 	case dir == "client":
-		if !strings.HasPrefix(name, "maps/") { // goscape's loose copy; the client's are in the cache
-			r.Changed["client"] = true
-		}
+		r.Changed["client"] = true
 	case dir == "server":
 		square, isMap := strings.CutPrefix(name, "maps/")
 		if !isMap {
