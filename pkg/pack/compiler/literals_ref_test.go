@@ -68,7 +68,7 @@ import (
 // pack/, scripts/engine.rs2 and scripts/content.constant are cuts of the
 // reference content's: the lines whose name occurs in a source.
 // TestLiteralVectors_ReferenceTree runs the same vectors against the whole
-// reference tree when GOSCAPE_REF245_DIR is set; the vectors that need what
+// reference tree when GOSCAPE_REF_DIR is set; the vectors that need what
 // only the packed configs know (a variable's or a param's type, a table's
 // columns, which inventories are protected) carry `tree` after the verdict
 // and are left to it.
@@ -169,11 +169,11 @@ func TestLiteralVectors_ReferenceCompiler(t *testing.T) {
 
 // TestLiteralVectors_ReferenceTree: the same vectors, all of them, against
 // the symbols of the whole reference tree — the tree the reference compiler
-// was run on. Needs GOSCAPE_REF245_DIR (the reference `engine` directory).
+// was run on. Needs GOSCAPE_REF_DIR (the reference `engine` directory).
 func TestLiteralVectors_ReferenceTree(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF245_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF245_DIR not set")
+		t.Skip("GOSCAPE_REF_DIR not set")
 	}
 	vs := readLiteralVectors(t)
 

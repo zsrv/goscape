@@ -173,9 +173,9 @@ func TestProviderLoadRealCache(t *testing.T) {
 	// version 27) — the repo's own data/pack is revision-specific generated
 	// output that refreshes later in the migration (Task T24); per-branch
 	// reference pinning avoids the cross-revision-cache hazard.
-	ref := os.Getenv("GOSCAPE_REF245_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF245_DIR not set; skipping real-cache load")
+		t.Skip("GOSCAPE_REF_DIR not set; skipping real-cache load")
 	}
 	cacheDir := filepath.Join(ref, "data", "pack", "server")
 	if _, err := os.Stat(filepath.Join(cacheDir, "script.dat")); os.IsNotExist(err) {
