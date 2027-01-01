@@ -1,0 +1,5 @@
+Title: dsnet/compress, for bzip2
+From: https://github.com/dsnet/compress
+Where: pkg/io/bzip2
+Text: pkg/io/bzip2/LICENSE-dsnet.md
+

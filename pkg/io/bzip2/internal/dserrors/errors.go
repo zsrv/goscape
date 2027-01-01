@@ -87,11 +87,7 @@ func (e Error) IsDeprecated() bool { return e.Code == Deprecated }
 func (e Error) IsCorrupted() bool  { return e.Code == Corrupted }
 func (e Error) IsClosed() bool     { return e.Code == Closed }
 
-func IsInternal(err error) bool   { return isCode(err, Internal) }
-func IsInvalid(err error) bool    { return isCode(err, Invalid) }
-func IsDeprecated(err error) bool { return isCode(err, Deprecated) }
-func IsCorrupted(err error) bool  { return isCode(err, Corrupted) }
-func IsClosed(err error) bool     { return isCode(err, Closed) }
+func IsInvalid(err error) bool { return isCode(err, Invalid) }
 
 func isCode(err error, code int) bool {
 	if cerr, ok := err.(Error); ok && cerr.Code == code {

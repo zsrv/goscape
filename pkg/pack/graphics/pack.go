@@ -30,9 +30,8 @@ var streams = []string{
 }
 
 // Pack writes <outDir>/client/models and <outDir>/server/frame_del.dat from
-// <srcDir>/models and the pack/{base,anim,model}.{pack,order} files, when any
-// of these is newer than what is there. The .order files say what goes in and
-// in which order; an entry without a source file is left out with a warning.
+// <srcDir>/models and the pack/{base,anim,model}.{pack,order} files. The .order
+// files say what goes in and in which order; an entry without a source file is left out with a warning.
 //
 // Under `build.verify` (reg.Verify) the archive must be the original one
 // (pack.ModelCRCMagic).
@@ -45,9 +44,6 @@ func Pack(reg *pack.Registry, srcDir, outDir string) error {
 	}
 	clientOut := filepath.Join(outDir, "client", "models")
 	delaysOut := filepath.Join(outDir, "server", "frame_del.dat")
-	if !stale(srcDir, clientOut) && !stale(srcDir, delaysOut) {
-		return nil
-	}
 
 	basePack, err := reg.EnsureBase()
 	if err != nil {
@@ -67,7 +63,7 @@ func Pack(reg *pack.Registry, srcDir, outDir string) error {
 		sources: map[string]string{},
 		streams: map[string]*packet.Packet{},
 	}
-	for _, file := range pack.ListFiles(modelsSrc) {
+	for _, file := range pack.ListDir(modelsSrc) {
 		p.sources[filepath.Base(file)] = file
 	}
 	for _, name := range streams {
@@ -107,21 +103,6 @@ func Pack(reg *pack.Registry, srcDir, outDir string) error {
 		return err
 	}
 	return os.WriteFile(delaysOut, delays, 0o644)
-}
-
-// stale reports whether anything the archive is made of is newer than out.
-func stale(srcDir, out string) bool {
-	if pack.ShouldBuildFileAny(filepath.Join(srcDir, "models"), out) {
-		return true
-	}
-	for _, kind := range []string{"base", "anim", "model"} {
-		for _, ext := range []string{".pack", ".order"} {
-			if file := filepath.Join(srcDir, "pack", kind+ext); pack.FileExists(file) && pack.ShouldBuildFile(file, out) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type packer struct {

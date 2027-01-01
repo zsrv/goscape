@@ -16,8 +16,7 @@ import (
 )
 
 // buildContent is TestPackAll_TwelveStageSmoke's content with one script that
-// can be broken, and a pack directory with a worldmap.jag, so that no worldmap
-// is built.
+// can be broken. There are no maps in it, and so no worldmap is built.
 func buildContent(t *testing.T) (dir, outDir, rawDir string) {
 	t.Helper()
 	pack.ClearFsCache()
@@ -42,10 +41,6 @@ func buildContent(t *testing.T) (dir, outDir, rawDir string) {
 	rawDir = filepath.Join(dir, "raw")
 	seedWordencRaw(t, rawDir)
 	outDir = filepath.Join(dir, "data", "pack")
-	writeFile(t, filepath.Join(outDir, "mapview", "worldmap.jag"), "\x00")
-	if err := pack.WriteFormatStamp(outDir); err != nil {
-		t.Fatal(err)
-	}
 	return dir, outDir, rawDir
 }
 
@@ -66,16 +61,6 @@ func tree(t *testing.T, dir string) map[string]string {
 		t.Fatal(err)
 	}
 	return files
-}
-
-// touchLater rewrites a source file with a time after everything packed so far.
-func touchLater(t *testing.T, path, text string) {
-	t.Helper()
-	writeFile(t, path, text)
-	later := time.Now().Add(2 * time.Second)
-	if err := os.Chtimes(path, later, later); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // A build names what it changed, and a build of the same content changes
@@ -104,7 +89,7 @@ func TestBuild_ReportsWhatChanged(t *testing.T) {
 		t.Errorf("a build of the same content changed %v", again)
 	}
 
-	touchLater(t, filepath.Join(dir, "scripts", "helper.rs2"), "[proc,helper]\ndef_int $a = 1;\nreturn;\n")
+	writeFile(t, filepath.Join(dir, "scripts", "helper.rs2"), "[proc,helper]\ndef_int $a = 1;\nreturn;\n")
 	if got := build(); !slices.Equal(got, []string{"script"}) {
 		t.Errorf("an edited script changed %v, want the scripts only", got)
 	}
@@ -119,8 +104,8 @@ func TestBuild_FailureKeepsThePack(t *testing.T) {
 	}
 	before := tree(t, outDir)
 
-	touchLater(t, filepath.Join(dir, "scripts", "o.obj"), "[bronze_sword]\nname=Iron sword\n")
-	touchLater(t, filepath.Join(dir, "scripts", "helper.rs2"), "[proc,helper]\nno_such_command;\n")
+	writeFile(t, filepath.Join(dir, "scripts", "o.obj"), "[bronze_sword]\nname=Iron sword\n")
+	writeFile(t, filepath.Join(dir, "scripts", "helper.rs2"), "[proc,helper]\nno_such_command;\n")
 	res, err := Build(dir, outDir, outDir, rawDir, pack.NoVerify())
 	if err == nil {
 		t.Fatal("a script that does not compile was packed")
@@ -133,11 +118,113 @@ func TestBuild_FailureKeepsThePack(t *testing.T) {
 	}
 }
 
+// What was packed before has no part in a build: packing edited content over an
+// earlier pack gives the pack that an empty directory gets.
+func TestBuild_SameAsACleanPack(t *testing.T) {
+	// The edits that a packer misses which goes by the times of the files: a
+	// constant in a file of its own, a category that moves the ids of others, a
+	// source that is gone, one that is older than the pack, and none at all.
+	edits := map[string]func(t *testing.T, dir string){
+		"nothing": func(*testing.T, string) {},
+		"constant": func(t *testing.T, dir string) {
+			writeFile(t, filepath.Join(dir, "scripts/c.constant"), "^amount = 7\n")
+		},
+		"category": func(t *testing.T, dir string) {
+			writeFile(t, filepath.Join(dir, "scripts/a.obj"), "[another]\ncategory=aaa\n")
+			writeFile(t, filepath.Join(dir, "pack/obj.pack"), "0=bronze_sword\n1=another\n")
+		},
+		"last source of a kind": func(t *testing.T, dir string) {
+			remove(t, filepath.Join(dir, "scripts/b.enum"), filepath.Join(dir, "scripts/e.enum"))
+		},
+		"one source of a kind": func(t *testing.T, dir string) { remove(t, filepath.Join(dir, "scripts/b.enum")) },
+		"older than the pack": func(t *testing.T, dir string) {
+			path := filepath.Join(dir, "scripts/e.enum")
+			writeFile(t, path, "[amounts]\ninputtype=int\noutputtype=int\nval=1,9\n")
+			old := time.Now().Add(-24 * time.Hour)
+			if err := os.Chtimes(path, old, old); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"interface": func(t *testing.T, dir string) { remove(t, filepath.Join(dir, "scripts/side.if")) },
+	}
+	for name, edit := range edits {
+		t.Run(name, func(t *testing.T) {
+			dir, outDir, rawDir := buildContent(t)
+			for name, text := range map[string]string{
+				"scripts/c.constant":   "^amount = 5\n",
+				"scripts/e.enum":       "[amounts]\ninputtype=int\noutputtype=int\nval=1,^amount\n",
+				"scripts/b.enum":       "[others]\ninputtype=int\noutputtype=int\nval=1,2\n",
+				"scripts/h.hunt":       "[hunters]\ntype=obj\ncheck_category=weapon\nfind_newmode=opobj1\n",
+				"scripts/o.obj":        "[bronze_sword]\nname=Bronze sword\ncategory=weapon\n",
+				"scripts/main.if":      "[pic]\ntype=model\nwidth=10\nheight=10\nmodel=thing\n",
+				"scripts/side.if":      "[text]\ntype=text\nwidth=10\nheight=10\ntext=Side\n",
+				"pack/enum.pack":       "0=amounts\n1=others\n",
+				"pack/hunt.pack":       "0=hunters\n",
+				"pack/interface.pack":  "0=main\n1=main:pic\n2=side\n3=side:text\n",
+				"pack/interface.order": "0\n1\n2\n3\n",
+				"pack/model.pack":      "0=thing\n",
+				"models/thing.ob2":     "not looked at",
+			} {
+				writeFile(t, filepath.Join(dir, name), text)
+			}
+			build := func(out string) map[string]string {
+				t.Helper()
+				if _, err := Build(dir, out, out, rawDir, pack.NoVerify()); err != nil {
+					t.Fatal(err)
+				}
+				return tree(t, out)
+			}
+			build(outDir)
+			edit(t, dir)
+			over, clean := build(outDir), build(filepath.Join(dir, "clean", "pack"))
+			for file := range maps.Keys(clean) {
+				if over[file] != clean[file] {
+					t.Errorf("%s is not that of a clean pack", file)
+				}
+				delete(over, file)
+			}
+			for file := range maps.Keys(over) {
+				t.Errorf("%s is not in a clean pack", file)
+			}
+		})
+	}
+}
+
+func remove(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// What a build that was killed has left behind is gone after the next one.
+func TestBuild_RemovesAbandonedStages(t *testing.T) {
+	dir, outDir, rawDir := buildContent(t)
+	abandoned, running := filepath.Join(outDir, stageRoot, "stage-1"), filepath.Join(outDir, stageRoot, "stage-2")
+	for _, d := range []string{abandoned, running} {
+		writeFile(t, filepath.Join(d, "client", "config"), "x")
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(abandoned, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Build(dir, outDir, outDir, rawDir, pack.NoVerify()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(abandoned); err == nil {
+		t.Error("the directory of a build that was killed is still there")
+	}
+	if _, err := os.Stat(running); err != nil {
+		t.Errorf("the directory of another build: %v", err)
+	}
+}
+
 // publish pairs land and locs, whichever of them changed, and sees a square
 // that is gone.
 func TestPublish_Maps(t *testing.T) {
 	outDir, stage := t.TempDir(), t.TempDir()
-	old := time.Now().Add(-time.Hour)
 	for name, text := range map[string]string{
 		"m50_50": "land", "l50_50": "locs", "n50_50": "npcs", "o50_50": "objs", // locs edited
 		"m40_40": "a", "l40_40": "b", "n40_40": "c", "o40_40": "d", // gone
@@ -148,11 +235,7 @@ func TestPublish_Maps(t *testing.T) {
 			if d == stage && name[1:] == "40_40" {
 				continue
 			}
-			path := filepath.Join(d, "server", "maps", name)
-			writeFile(t, path, text)
-			if err := os.Chtimes(path, old, old); err != nil {
-				t.Fatal(err)
-			}
+			writeFile(t, filepath.Join(d, "server", "maps", name), text)
 		}
 	}
 	writeFile(t, filepath.Join(stage, "server", "maps", "l50_50"), "more locs")
@@ -209,7 +292,7 @@ func TestBuild_ErrorsNameTheLine(t *testing.T) {
 		{"scripts/helper.rs2", "[proc,helper]\nfoo;\nbar;\n", "scripts/helper.rs2:2:1: 'foo' could not be resolved to a symbol.\nscripts/helper.rs2:3:1: 'bar' could not be resolved to a symbol."},
 	} {
 		dir, outDir, rawDir := buildContent(t)
-		touchLater(t, filepath.Join(dir, tc.file), tc.text)
+		writeFile(t, filepath.Join(dir, tc.file), tc.text)
 		_, err := Build(dir, outDir, outDir, rawDir, pack.NoVerify())
 		stage, ok := errors.AsType[*StageError](err)
 		if !ok {

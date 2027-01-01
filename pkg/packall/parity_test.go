@@ -19,15 +19,15 @@ import (
 
 // TestPackAll_Ref225FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 225 content and asserts that the output
-// matches the reference build by Engine-TS ba0a2ae0 from Content db45ea28d.
+// matches the reference build by Engine-TS b6191b0c from Content 96e0bf579.
 //
-// The test is skipped unless GOSCAPE_REF225_DIR is set to the engine directory
+// The test is skipped unless GOSCAPE_REF_DIR is set to the engine directory
 // of a Server225-ref checkout, e.g.:
 //
-//	GOSCAPE_REF225_DIR=/path/to/Server225-ref/engine go test ./pkg/packall/ \
+//	GOSCAPE_REF_DIR=/path/to/Server225-ref/engine go test ./pkg/packall/ \
 //	  -run Ref225FullTreeParity -v -count=1
 //
-// Content is derived as $GOSCAPE_REF225_DIR/../content and packed from a
+// Content is derived as $GOSCAPE_REF_DIR/../content and packed from a
 // private copy: the packer regenerates pack/*.pack index files inside its
 // source tree, and the reference checkout must stay untouched. rawDir is the
 // repo's data/raw (contains the wordenc blob; not the engine copy).
@@ -49,8 +49,6 @@ import (
 // incrementally from; goscape does not have them.
 //
 // Exemptions (goscape's own files, with nothing to compare them with):
-//   - .stamps/pack-format.txt    — goscape's packer-format stamp (pack.BeginPack);
-//     TS has its own, unrelated .stamps files, which goscape does not emit.
 //   - server/midi.pack           — goscape's copy of the content's track list
 //     (audio.PackMidi).
 //   - server/maps/free2play.csv, multiway.csv — copies of what the server reads
@@ -60,16 +58,16 @@ func TestPackAll_Ref225FullTreeParity(t *testing.T) {
 		t.Skip("skipping full-tree parity test in short mode (takes ~10-20s)")
 	}
 
-	ref := os.Getenv("GOSCAPE_REF225_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF225_DIR not set; to run: " +
-			"GOSCAPE_REF225_DIR=/path/to/Server225-ref/engine " +
+		t.Skip("GOSCAPE_REF_DIR not set; to run: " +
+			"GOSCAPE_REF_DIR=/path/to/Server225-ref/engine " +
 			"go test ./pkg/packall/ -run Ref225FullTreeParity -v -count=1")
 	}
 
 	refContentDir := filepath.Join(ref, "..", "content")
 	if _, err := os.Stat(refContentDir); err != nil {
-		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF225_DIR/../content): %v", refContentDir, err)
+		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF_DIR/../content): %v", refContentDir, err)
 	}
 	// Pack a private copy: PackAll writes the generated pack/*.pack indexes
 	// back into its source tree.
@@ -136,8 +134,6 @@ func TestPackAll_Ref225FullTreeParity(t *testing.T) {
 	// PackAll writes is NOT walked: it is the Go-only .sym export.
 	allowlisted := map[string]bool{
 		"data/pack/server/midi.pack": true,
-		// goscape's packer-format stamp (pack.BeginPack / format_stamp.go).
-		"data/pack/.stamps/pack-format.txt": true,
 	}
 	// The maps are compared in assertion C.
 	mapPrefixes := []string{
@@ -225,7 +221,7 @@ func copyContentTree(src, dst string) error {
 
 // readBlobStore reads the records of an upstream BlobStore file: a log of
 // puts (1) and deletes (2), each with the length of its key (2 bytes) and of
-// its value (4 bytes) before them (src/io/BlobStore.ts @ba0a2ae0).
+// its value (4 bytes) before them (src/io/BlobStore.ts @b6191b0c).
 func readBlobStore(file string) (map[string][]byte, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {

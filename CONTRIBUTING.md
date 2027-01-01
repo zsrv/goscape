@@ -13,9 +13,8 @@ docs-site tooling. The server lives on the revision branches:
 
 | Branch | Target |
 |---|---|
-| `rev-225` | this branch's revision — the original port |
 | `rev-291` | newest revision; default target for fixes |
-| `rev-289`, `rev-274`, `rev-254`, `rev-245.2`, `rev-244` | the other revisions, all maintained |
+| `rev-289`, `rev-274`, `rev-254`, `rev-245.2`, `rev-244`, `rev-225` | the other revisions, all maintained |
 
 Branch from the revision you are fixing. If a bug affects several revisions, fix
 it on the newest affected branch first; backports follow, and it is fine to leave
@@ -47,7 +46,7 @@ Requirements: Go 1.27 or newer. No CGO for a normal build; the race detector
 needs it.
 
 ```bash
-make all                       # build goscape and goscape-cli into the repo root
+make all                       # build goscape and goscape-cli into bin/
 go test ./...                  # the suite; green from a clean checkout
 go test -race ./modules/...    # for anything touching concurrency
 
@@ -65,15 +64,24 @@ Run whatever your change touches:
 
 | You changed | Run |
 |---|---|
-| any Go code | `gofmt -l .` (must be empty), `go vet ./...`, `go test ./...` |
+| any Go code | `make check-format lint-go test` |
 | concurrency | `CGO_ENABLED=1 go test -race ./<packages>` |
-| `proto/` | `make check-generated-files` — commits the regenerated `.pb.go` |
-| `examples/*.yaml` | `go run ./cmd/goscape --config.file <file> --config.verify=true` |
+| `proto/` | `make proto-lint check-generated-files`, and commit the `.pb.go` files it changes |
+| an `openapi.yaml` | `make api-lint api-breaking` |
+| a shell script, a workflow | `make lint-scripts lint-workflows` |
+| `go.mod` | `make check-notices vulncheck` |
+| `examples/*.yaml`, a configuration option | `make validate-example-configs` |
 
-CI runs the Go build, tests, `gofmt`, `go vet`, and race tests on every `rev-*`
-branch, plus `buf` lint/format/breaking when protos change. Config decoding is
-strict, so a stray key in an example config is a build failure rather than a
-warning.
+CI runs all of these on every `rev-*` branch, and besides: the tests against
+PostgreSQL, the race detector, the image and the archives of a release, each
+started to see that it serves the game. The linters and other programs these
+need are fetched by themselves, at the versions in `tools/tools.lock`. Config
+decoding is strict, so a stray key in an example config is a build failure
+rather than a warning.
+
+Every day the default branch also packs the content with Engine-TS itself and runs
+the tests that compare goscape with it (`make reference`; it needs Node.js and
+takes a while), and gives each fuzz target some minutes (`make fuzz`).
 
 ## Commits and pull requests
 

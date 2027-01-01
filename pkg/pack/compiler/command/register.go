@@ -121,7 +121,7 @@ func RegisterAllDynCommands(
 
 // noSource is the source location of the instructions a handler emits
 // itself — the type string of a queue or timer, db_find's stack type, the
-// pieces of a dump, a placeholder's value. The TS handlers call
+// pieces of a dump. The TS handlers call
 // `context.instruction(opcode, operand)` without the optional source, and
 // the writer's line table (BaseScriptWriter.generateLineNumberTable) only
 // starts an entry at an instruction that has one: such an instruction stays

@@ -157,7 +157,7 @@ func scenarioRespawn(h *harness) {
 	}
 	gone := h.tick
 	h.logf("# target gone from view at tick %d", gone)
-	for tick := 0; tick < 900; tick++ {
+	for range 900 {
 		if _, ok := a.npc(camel.nid); ok {
 			h.logf("# target nid %d back in view at tick %d, %d ticks after it went", camel.nid, h.tick, h.tick-gone)
 			h.idle(8)
@@ -182,7 +182,7 @@ func scenarioTracking(h *harness) {
 	b := h.enter("B", "difftrackb")
 	h.leaveTutorial(b, 24, 23)
 	until := func(what string, limit int, done func() bool) {
-		for tick := 0; tick < limit; tick++ {
+		for range limit {
 			if done() {
 				h.logf("# %s at tick %d", what, h.tick)
 				return
@@ -267,7 +267,7 @@ func scenarioRoutine(h *harness) {
 	h.actTick(a, 1, func() {
 		a.opHeldU("logs", slot("logs"), inv, "tinderbox", slot("tinderbox"), inv)
 	})
-	for tick := 0; tick < 40; tick++ {
+	for range 40 {
 		lit := true
 		for _, sl := range a.invs[h.names.id("interface", inv)] {
 			if sl.obj == h.names.id("obj", "logs") && sl.count >= 2 {

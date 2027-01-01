@@ -1,27 +1,37 @@
 package ondemand
 
 import (
+	"math"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/cache"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
-// publicMimeTypes mirrors web.ts:26-32 MIME_TYPES. The TS fallback Content-Type
-// for unknown extensions is "text/plain" (web.ts:117), not the stdlib
-// application/octet-stream sniff — so we mirror the map explicitly rather than
-// rely on mime.TypeByExtension / http.ServeFile's sniffing.
+// publicMimeTypes are the types Engine-TS's static files (@fastify/static) have,
+// for what may lie in public_dir. Anything else is application/octet-stream.
+// They are written out here so that they do not depend on the computer's own
+// table, which mime.TypeByExtension reads.
 var publicMimeTypes = map[string]string{
-	".js":   "application/javascript",
-	".mjs":  "application/javascript",
-	".css":  "text/css",
-	".html": "text/html",
-	".wasm": "application/wasm",
-	".sf2":  "application/octet-stream",
+	".css":   "text/css; charset=utf-8",
+	".gif":   "image/gif",
+	".html":  "text/html; charset=utf-8",
+	".ico":   "image/vnd.microsoft.icon",
+	".jpg":   "image/jpeg",
+	".js":    "application/javascript; charset=utf-8",
+	".json":  "application/json; charset=utf-8",
+	".mid":   "audio/midi",
+	".mjs":   "application/javascript; charset=utf-8",
+	".png":   "image/png",
+	".svg":   "image/svg+xml",
+	".txt":   "text/plain; charset=utf-8",
+	".wasm":  "application/wasm",
+	".webp":  "image/webp",
+	".woff2": "font/woff2",
 }
 
 // archives are the client's files, in the order of the CRC table
@@ -31,21 +41,18 @@ var archives = []string{"title", "config", "interface", "media", "models", "text
 // archiveCRCMatches reports whether suffix, what follows an archive's name in
 // the request, is the CRC that archive currently has.
 //
-// TS parses with tryParseInt(crc, -1) and compares against CrcTable, so
-// an absent or unparseable suffix yields -1 and can never match a real CRC.
-// The CRC is a signed int32 on the wire (CrcTable holds getcrc output), so the
-// comparison is done in int32 space; parsing into uint32 and comparing would
-// reject every negative CRC.
+// It reads the number as TS does (tryParseInt(crc, -1)): what follows the
+// digits is ignored, and no number at all is -1. CRCs are signed.
 func archiveCRCMatches(suffix string, archive int) bool {
 	table := cache.CRC().Table
 	if archive+1 >= len(table) {
 		return false
 	}
-	got, err := strconv.ParseInt(suffix, 10, 64)
-	if err != nil {
-		return false
+	got := jsnum.ParseInt(suffix)
+	if math.IsNaN(got) {
+		got = -1
 	}
-	return int32(got) == int32(table[archive+1])
+	return got == float64(int32(table[archive+1]))
 }
 
 // isValidMapName matches the m{x}_{z} / l{x}_{z} cache-key convention used
@@ -74,6 +81,14 @@ func isValidMapName(s string) bool {
 	return underscore > 1 && underscore < len(s)-1
 }
 
+// routeParam returns what follows name in a path of Engine-TS's route
+// "<name>:param", which is one segment: a path that goes on behind a slash is
+// not of that route.
+func routeParam(path, name string) (string, bool) {
+	param, ok := strings.CutPrefix(path, name)
+	return param, ok && !strings.Contains(param, "/")
+}
+
 func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 	// GET / — TS `handler: (_req, reply) => reply.redirect('/rs2.cgi', 302)`
 	// (web.ts:74-79 @ba0a2ae0). The WebSocket upgrade on the same route is
@@ -86,7 +101,7 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// /crc:cachebust — archive checksums, however the request ends.
-	if strings.HasPrefix(r.URL.Path, "/crc") {
+	if _, ok := routeParam(r.URL.Path, "/crc"); ok {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.WriteHeader(http.StatusOK)
 		w.Write(cache.CRC().Bytes)
@@ -101,7 +116,7 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 	// These routes start with fixed text and win over the song route below,
 	// also for a request that ends in .mid.
 	for i, name := range archives {
-		if crc, ok := strings.CutPrefix(r.URL.Path, "/"+name); ok {
+		if crc, ok := routeParam(r.URL.Path, "/"+name); ok {
 			if !archiveCRCMatches(crc, i) {
 				http.NotFound(w, r)
 				return
@@ -221,7 +236,7 @@ func (a *OnDemand) servePublic(w http.ResponseWriter, r *http.Request) bool {
 
 	ct, ok := publicMimeTypes[strings.ToLower(path.Ext(r.URL.Path))]
 	if !ok {
-		ct = "text/plain"
+		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
 

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# breaking.sh <base commit> <oasdiff command> — compares every API document
-# (modules/*/openapi.yaml) with what it was at the base commit, and fails on a
-# change that breaks software written for it: a field that is gone or renamed,
-# a parameter that has become required, and the like.
+# breaking.sh openapi <base commit> <oasdiff command>
+# breaking.sh proto <base commit> <buf command>
+#
+# Compares the OpenAPI documents (modules/*/openapi.yaml), or the protobuf
+# files, with what they were at the base commit, and fails on a change that
+# breaks software written for them: a field that is gone or renamed, a
+# parameter that has become required, and the like.
 #
 # What an API may do instead: add, and leave what is there. Something that has
 # to go is marked deprecated first and served until its announced day; oasdiff
@@ -12,33 +15,47 @@
 # breaks and passes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-base=$1
-shift
+kind=$1
+base=$2
+shift 2
 
 # A new branch has no commit before its first push (GitHub gives zeros), and
 # one whose history was rewritten has lost it.
 if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-	echo "There is no commit ${base:-(none given)} to compare the API documents with; nothing was compared."
-	[ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning::The API documents were not checked for breaking changes: there is no earlier commit to compare with."
+	echo "There is no commit ${base:-(none given)} to compare with; nothing was compared."
+	[ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning::$kind was not checked for breaking changes: there is no earlier commit to compare with."
 	exit 0
 fi
 
 rc=0
-"$@" breaking-files --base "$base" --fail-on ERR modules/*/openapi.yaml || rc=$?
-case $rc in
-0)
-	echo "Nothing breaks since $(git rev-parse --short "$base")."
-	exit 0
+case $kind in
+openapi)
+	breaks=1
+	"$@" breaking-files --base "$base" --fail-on ERR modules/*/openapi.yaml || rc=$?
 	;;
-1) ;;
+proto)
+	breaks=100
+	before=$(mktemp -d)
+	trap 'rm -rf "$before"' EXIT
+	git archive "$base" buf.yaml proto | tar -C "$before" -x
+	"$@" breaking --against "$before" || rc=$?
+	;;
 *)
-	echo "oasdiff could not compare the documents (exit $rc)." >&2
-	exit "$rc"
+	echo "usage: breaking.sh openapi|proto <base commit> <command>" >&2
+	exit 2
 	;;
 esac
-if git log --format=%B "$base..HEAD" | grep -E '^BREAKING[ -]CHANGE: '; then
-	echo "The changes above break software written for the API, and a commit says that they are meant to."
+if [ "$rc" = 0 ]; then
+	echo "Nothing breaks since $(git rev-parse --short "$base")."
 	exit 0
 fi
-echo "The changes above break software written for the API. Add instead of changing; tools/apicheck/breaking.sh says what else there is." >&2
+if [ "$rc" != "$breaks" ]; then
+	echo "The comparison itself failed (exit $rc)." >&2
+	exit "$rc"
+fi
+if git log --format=%B "$base..HEAD" | grep -E '^BREAKING[ -]CHANGE: '; then
+	echo "The changes above break their users, and a commit says that they are meant to."
+	exit 0
+fi
+echo "The changes above break their users. Add instead of changing; tools/apicheck/breaking.sh says what else there is." >&2
 exit 1

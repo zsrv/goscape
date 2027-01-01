@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/cache"
@@ -166,33 +167,36 @@ func TestRootHandlerPublicFallbackServesKnownMime(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rr.Code)
 	}
-	if got := rr.Header().Get("Content-Type"); got != "application/javascript" {
-		t.Fatalf("Content-Type = %q, want application/javascript", got)
+	if got := rr.Header().Get("Content-Type"); got != "application/javascript; charset=utf-8" {
+		t.Fatalf("Content-Type = %q, want application/javascript; charset=utf-8", got)
 	}
 	if got, _ := io.ReadAll(rr.Body); !bytes.Equal(got, body) {
 		t.Fatalf("body = %q, want %q", got, body)
 	}
 }
 
-// TestRootHandlerPublicFallbackUnknownExtUsesTextPlain pins the TS fallback
-// Content-Type "text/plain" for extensions not in MIME_TYPES (web.ts:117).
-func TestRootHandlerPublicFallbackUnknownExtUsesTextPlain(t *testing.T) {
+// TestRootHandlerPublicFallbackTypes pins the types Engine-TS's static files
+// have (@fastify/static): its own table, and application/octet-stream for what
+// is not in it. goscape used to call everything it did not know text/plain.
+func TestRootHandlerPublicFallbackTypes(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "data.bin"), []byte("anything"), 0o644); err != nil {
-		t.Fatalf("write fixture: %v", err)
-	}
-
 	a := &OnDemand{log: discardLogger(), cfg: Config{PublicDir: dir}}
-
-	req := httptest.NewRequest(http.MethodGet, "/data.bin", nil)
-	rr := httptest.NewRecorder()
-	a.RootHandler(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rr.Code)
-	}
-	if got := rr.Header().Get("Content-Type"); got != "text/plain" {
-		t.Fatalf("Content-Type = %q, want text/plain", got)
+	for name, want := range map[string]string{
+		"client.js":   "application/javascript; charset=utf-8",
+		"page.html":   "text/html; charset=utf-8",
+		"client.wasm": "application/wasm",
+		"cursor.PNG":  "image/png",
+		"fonts.sf2":   "application/octet-stream",
+		"worldmap":    "application/octet-stream",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rr := httptest.NewRecorder()
+		a.RootHandler(rr, httptest.NewRequest(http.MethodGet, "/"+name, nil))
+		if got := rr.Header().Get("Content-Type"); rr.Code != http.StatusOK || got != want {
+			t.Errorf("%s: %d, Content-Type %q; want %q", name, rr.Code, got, want)
+		}
 	}
 }
 
@@ -292,5 +296,66 @@ func TestRootHandler_RootRedirectsToRs2Cgi(t *testing.T) {
 	}
 	if got := rr.Header().Get("Location"); got != "/rs2.cgi" {
 		t.Errorf("Location = %q, want /rs2.cgi", got)
+	}
+}
+
+// TestRouteParam pins what Engine-TS's routes "<name>:param" take: one segment,
+// which may be empty. Asked of its own router (Fastify 5).
+func TestRouteParam(t *testing.T) {
+	for path, want := range map[string]struct {
+		param string
+		ok    bool
+	}{
+		"/crc":     {"", true},
+		"/crc123":  {"123", true},
+		"/crc.mid": {".mid", true},
+		"/crc123/": {"", false},
+		"/crc/":    {"", false},
+		"/crc/12":  {"", false},
+		"/cr":      {"", false},
+	} {
+		param, ok := routeParam(path, "/crc")
+		if ok != want.ok || ok && param != want.param {
+			t.Errorf("routeParam(%q) = %q, %v; want %q, %v", path, param, ok, want.param, want.ok)
+		}
+	}
+}
+
+// TestArchiveCRCMatches pins that the CRC in a request is read as Engine-TS
+// reads it: tryParseInt(crc, -1) !== CrcTable[n].
+func TestArchiveCRCMatches(t *testing.T) {
+	defer cache.SetCRCForTest(cache.CRC())
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0xde5b0d05}}) // -564458235
+	for suffix, want := range map[string]bool{
+		"-564458235":    true,
+		" -564458235":   true,
+		"-564458235x":   true,
+		"-564458235.5":  true,
+		"3730509061":    false, // the same bits, without the sign
+		"-564458236":    false,
+		"":              false,
+		"x":             false,
+		"-564458235000": false,
+	} {
+		if got := archiveCRCMatches(suffix, 0); got != want {
+			t.Errorf("archiveCRCMatches(%q) = %v, want %v", suffix, got, want)
+		}
+	}
+	// No number at all is -1, which could be a CRC too.
+	cache.SetCRCForTest(&cache.CRCSnapshot{Table: []uint32{0, 0xffffffff}})
+	if !archiveCRCMatches("", 0) {
+		t.Error("nothing does not match a CRC of -1")
+	}
+}
+
+// TestClientPage_CanvasIsOpaque: the client draws to a canvas without an alpha
+// channel, as on Engine-TS's page (view/client.ejs).
+func TestClientPage_CanvasIsOpaque(t *testing.T) {
+	page, err := os.ReadFile("templates/client.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opaque := regexp.MustCompile(`getContext\('2d', \{\s*alpha: false\s*\}\)`); !opaque.Match(page) {
+		t.Error("the canvas has an alpha channel")
 	}
 }

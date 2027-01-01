@@ -1447,50 +1447,6 @@ func TestPacket_P8(t *testing.T) {
 	}
 }
 
-func TestPacket_PBool(t *testing.T) {
-	type fields struct {
-		buf      []byte
-		off      int
-		lastRead readOp
-	}
-	type args struct {
-		value bool
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-		want   []byte
-	}{
-		{
-			name:   "true",
-			fields: fields{},
-			args: args{
-				value: true,
-			},
-			want: []byte{0x1},
-		},
-		{
-			name:   "false",
-			fields: fields{},
-			args: args{
-				value: false,
-			},
-			want: []byte{0x0},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := &Packet{
-				Data:     tt.fields.buf,
-				Pos:      tt.fields.off,
-				lastRead: tt.fields.lastRead,
-			}
-			p.PBool(tt.args.value)
-		})
-	}
-}
-
 func TestPacket_PJStr(t *testing.T) {
 	type fields struct {
 		buf      []byte
@@ -1595,78 +1551,6 @@ func TestPJStr_UTF16CodeUnitsNotUTF8(t *testing.T) {
 			if got := p.Bytes(); !slices.Equal(got, tt.want) {
 				t.Errorf("PJStr(%q): got % x, want % x; TS Packet.ts:330-337 pjstr writes (charCodeAt(i)&0xff) per UTF-16 code unit, NOT UTF-8 bytes (net-server-enc-3)", tt.str, got, tt.want)
 			}
-		})
-	}
-}
-
-func TestPacket_PJStrLF(t *testing.T) {
-	type fields struct {
-		buf      []byte
-		off      int
-		lastRead readOp
-	}
-	type args struct {
-		str string
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-	}{
-		{
-			name: "valid",
-			fields: fields{
-				buf: []byte{72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100, 33, 10},
-			},
-			args: args{
-				str: "Hello World!",
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := &Packet{
-				Data:     tt.fields.buf,
-				Pos:      tt.fields.off,
-				lastRead: tt.fields.lastRead,
-			}
-			p.PJStrLF(tt.args.str)
-		})
-	}
-}
-
-func TestPacket_PJStrNUL(t *testing.T) {
-	type fields struct {
-		buf      []byte
-		off      int
-		lastRead readOp
-	}
-	type args struct {
-		str string
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-	}{
-		{
-			name: "valid",
-			fields: fields{
-				buf: []byte{72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100, 33, 0},
-			},
-			args: args{
-				str: "Hello World!",
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := &Packet{
-				Data:     tt.fields.buf,
-				Pos:      tt.fields.off,
-				lastRead: tt.fields.lastRead,
-			}
-			p.PJStrNUL(tt.args.str)
 		})
 	}
 }
@@ -1878,51 +1762,6 @@ func TestPacket_PSmart(t *testing.T) {
 			if got := p.Bytes(); !slices.Equal(got, tt.want) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
-		})
-	}
-}
-
-func TestPacket_PSmartS(t *testing.T) {
-	type fields struct {
-		buf      []byte
-		off      int
-		lastRead readOp
-	}
-	type args struct {
-		value int32
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-	}{
-		{
-			name: "signed a",
-			fields: fields{
-				buf: []byte{77},
-			},
-			args: args{
-				value: 13,
-			},
-		},
-		{
-			name: "signed b",
-			fields: fields{
-				buf: []byte{51},
-			},
-			args: args{
-				value: -13,
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := &Packet{
-				Data:     tt.fields.buf,
-				Pos:      tt.fields.off,
-				lastRead: tt.fields.lastRead,
-			}
-			p.PSmartS(tt.args.value)
 		})
 	}
 }
@@ -2205,4 +2044,40 @@ func TestAllocRelease(t *testing.T) {
 		t.Fatalf("Alloc(100) after Release: want Len 0, got %d", p4.Len())
 	}
 	p4.Release()
+}
+
+// What the shorter ways of writing put, and that it is read back. The names
+// are Engine-TS's: PSmart goes with GSmartS, and PSmartS with GSmart.
+func TestPacket_PutAndGet(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		put  func(p *Packet)
+		want []byte
+		get  func(p *Packet) any
+		back any
+	}{
+		{"true", func(p *Packet) { p.PBool(true) }, []byte{1}, func(p *Packet) any { return p.GBool() }, true},
+		{"false", func(p *Packet) { p.PBool(false) }, []byte{0}, func(p *Packet) any { return p.GBool() }, false},
+		{"a line", func(p *Packet) { p.PJStrLF("Hi!") }, []byte("Hi!\n"), func(p *Packet) any { return p.GJStrLF() }, "Hi!"},
+		{"a string", func(p *Packet) { p.PJStrNUL("Hi!") }, []byte("Hi!\x00"), func(p *Packet) any { return p.GJStrNUL() }, "Hi!"},
+		{"smart 127", func(p *Packet) { p.PSmart(127) }, []byte{127}, func(p *Packet) any { return p.GSmartS() }, uint16(127)},
+		{"smart 128", func(p *Packet) { p.PSmart(128) }, []byte{128, 128}, func(p *Packet) any { return p.GSmartS() }, uint16(128)},
+		{"smart 32767", func(p *Packet) { p.PSmart(32767) }, []byte{255, 255}, func(p *Packet) any { return p.GSmartS() }, uint16(32767)},
+		{"signed 13", func(p *Packet) { p.PSmartS(13) }, []byte{77}, func(p *Packet) any { return p.GSmart() }, int32(13)},
+		{"signed -64", func(p *Packet) { p.PSmartS(-64) }, []byte{0}, func(p *Packet) any { return p.GSmart() }, int32(-64)},
+		{"signed 64", func(p *Packet) { p.PSmartS(64) }, []byte{192, 64}, func(p *Packet) any { return p.GSmart() }, int32(64)},
+		{"signed -16384", func(p *Packet) { p.PSmartS(-16384) }, []byte{128, 0}, func(p *Packet) any { return p.GSmart() }, int32(-16384)},
+		{"signed 16383", func(p *Packet) { p.PSmartS(16383) }, []byte{255, 255}, func(p *Packet) any { return p.GSmart() }, int32(16383)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &Packet{}
+			tt.put(p)
+			if !slices.Equal(p.Data, tt.want) {
+				t.Errorf("put % x, want % x", p.Data, tt.want)
+			}
+			if got := tt.get(NewPacket(p.Data)); got != tt.back {
+				t.Errorf("got back %v (%T), want %v (%T)", got, got, tt.back, tt.back)
+			}
+		})
+	}
 }

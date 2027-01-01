@@ -7,55 +7,57 @@ This is a Go rewrite of the TypeScript RuneScape server `LostCityRS/Engine-TS`. 
 ## Commands
 
 ```bash
+make help                 # every target there is
+
 # Run (requires a config file; see examples/)
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape --config.file examples/bundled/goscape.yaml
 
-# Build binary
-CGO_ENABLED=0 go build -trimpath -o /go/bin/goscape ./cmd/goscape
+make                      # build both binaries into bin/: goscape (server) + goscape-cli (tooling)
+go test ./...             # all tests; one: go test ./pkg/io/packet/... -run TestName
+make test-race            # what works concurrently, with the race detector
 
-# Run all tests
-go test ./...
+make content              # fetch the game content this branch is made for (content.lock) into data/src
+make pack                 # pack the game from data/src into data/pack
 
-# Run a single test
-go test ./pkg/io/packet/... -run TestName
-
-# Run with race detector
-go test -race ./...
-
-# Build both binaries: goscape (server) + goscape-cli (cache/RuneScript tooling)
-make all
-
-# Fetch the game content this branch is made for (content.lock) into CACHE_SRC_DIR
-make content
-
-# Pack the game cache from CACHE_SRC_DIR into CACHE_OUT_DIR (uses goscape-cli)
-make pack
-
-# Build the server's image, with the game packed into it, and see that it serves
+# The server's image with the game packed into it, and see that it serves
 # (podman; OCI=docker for docker). A release tag publishes it to ghcr.io.
 make content goscape-image image-check
+make dist                 # the archives of a release
 
-# Known vulnerabilities the code can reach (needs the network; CI runs it too)
-make vulncheck
+make lint                 # golangci-lint, shellcheck, actionlint, zizmor
+make check-generated-files proto-lint    # protobuf: generated code up to date, rules, format
+make api-lint api-breaking               # the API documents: our rules, and nothing broken
+make check-notices vulncheck             # licences to pass on; known vulnerabilities the code can reach
 
-# The API documents (modules/*/openapi.yaml): our rules, and nothing broken
-make api-lint
-make api-breaking
+make reference            # pack with Engine-TS (engine.lock) and run the tests that compare with it
+make fuzz FUZZTIME=5m     # each fuzz target for a while
 ```
 
 Workflows under `.github/workflows/` name every third-party action by full
 commit hash with the version in a comment (`owner/repo@<hash> # vX.Y.Z`);
 `cmd/goscape/app/workflows_guard_test.go` fails on a tag or branch reference.
 
+The programs that the checks run (linters, buf, oasdiff, syft) are in
+`tools/tools.lock`, one version each with its checksum; `tools/tool.sh <name>`
+fetches and runs them, for the Makefile and for CI alike. Nothing else in a
+workflow or a script downloads a program.
+
 `cmd/goscape-cli/` is the offline tooling binary. Subcommands: `pack`
 (game cache), `compile` (RuneScript), `rsa` (login key gen/info), `worldmap`,
 `jag`, `items` and `packets` (what is in a cache and in the protocol, as JSON for
 other software; what they write is what that software reads, so add to it and
-change nothing). Run `goscape-cli <cmd> --help` for flags.
+change nothing), `backup` and `restore`. Run `goscape-cli <cmd> --help` for flags.
+
+`backup` and `restore` are `pkg/backup`: the SQLite database and the saves, or with
+PostgreSQL the saves alone. What must stay: the database is copied before the saves, so
+that no character is in a copy without its save; a copy has its name only once it is
+complete; `restore` changes nothing before it has looked at the whole copy, and refuses
+while a program has the database open. A new place in which goscape keeps what cannot be
+made again has to be in both.
 
 ## Configuration
 
-Config follows a layered precedence: **defaults → config file → env vars → CLI flags**.
+Config follows a layered precedence: **defaults → config file → CLI flags**.
 
 Example configs live in `examples/`: `examples/bundled/goscape.yaml` is a minimal
 "run everything" preset; `examples/full-config-reference.yaml` documents **every**
@@ -78,7 +80,7 @@ The `--target` flag (or `target:` in the config file) selects which modules to r
 
 A target pulls in its dependencies (see the module graph below), and a module runs only when it is in the target's set **and** its own `enable:` is `true` (every module defaults to `false`). So `--target=world` with `login.enable: true` also starts login (and the database migration) in-process. A world-only host that talks to a remote login/friends server via `world.login_server_address` / `world.friends_server_address` must leave `login.enable` and `friends.enable` false.
 
-Verify a config file without starting: `--config.verify=true`. Expand env vars in config: `--config.expand-env=true`. (Both are value flags and require the `=true`; the bare form errors with `flag needs an argument`.)
+Flags about the run rather than the server, which have no key in the file: `--config.verify` checks the configuration and exits, `--config.expand-env` replaces `${VAR}` in the file with the environment variable (`$VAR` stays as it is), `--health` asks the server that runs with this configuration, at `admin.listen`, whether it is ready (exit code 0) or not (1): it is the health check of a container, whose image has no shell and no other program to ask with. An argument that is not a flag is an error.
 
 The `database:` section selects the central database backend (`sqlite` default or `postgres` via `database.backend`; postgres enables running login and friends on different hosts against one network central DB). Every DB-using module — `login`, `friends`, `account`, `hiscore`, `feed`, `playerdata`, `website`, `developer` — is an independent client of that one DB with its own pool; the invisible `database` module is only the migration anchor.
 

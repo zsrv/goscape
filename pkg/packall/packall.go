@@ -1,12 +1,10 @@
 // Package packall is the top-level pack orchestrator. It lives in its
 // own package to avoid an import cycle between pkg/pack (shared
-// Registry / freshness / packfile types) and the per-stage subpackages
+// Registry / packfile types) and the per-stage subpackages
 // under pkg/pack/<stage> that depend on it.
 package packall
 
 import (
-	"fmt"
-	"log/slog"
 	"path/filepath"
 
 	"github.com/zsrv/goscape/pkg/pack"
@@ -60,6 +58,9 @@ import (
 // and the world keeps running on the old cache (modules/world's rebuild
 // worker).
 //
+// Every stage packs everything, and nothing that is in outDir already is used
+// or removed: it is for an empty directory. Build is for one with a pack in it.
+//
 // Errors from any stage are wrapped with the stage name and returned
 // immediately. Subsequent stages do not execute.
 //
@@ -89,23 +90,6 @@ func (e *StageError) Unwrap() error { return e.Err }
 
 func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack.Verify) error {
 	pack.ClearFsCache()
-
-	// PSG: incremental freshness is keyed on SOURCE mtimes, so it cannot see
-	// that this packer emits a different byte layout than the one that built
-	// outDir. Compare the recorded format against ours and, on a mismatch,
-	// latch a full rebuild for the run. The stamp is written only on success,
-	// at the bottom of this function.
-	//
-	// This lives here rather than in the CLI because PackAll is not the CLI's
-	// alone: modules/world/rebuild_worker.go calls it in-process for the
-	// ::rebuild cheat, so a server upgraded to a new binary hits the same
-	// hazard. See docs/superpowers/specs/2026-08-31-pack-staleness-guard-design.md.
-	formatChanged, restoreForce := pack.BeginPack(outDir)
-	defer restoreForce()
-	if formatChanged {
-		slog.Default().Info("packer format changed since this cache was built; forcing a full rebuild",
-			"out_dir", outDir, "format_version", pack.FormatVersion)
-	}
 
 	reg := pack.NewPackRegistry(srcDir, verify)
 	if err := pack.PackConfigsForPackAll(srcDir, outDir, reg); err != nil {
@@ -146,13 +130,6 @@ func packAll(srcDir, outDir, dataPackDir, rawDir, symbolsDir string, verify pack
 	}
 	if err := maps.Pack(srcDir, outDir, maps.ChecksFor(reg, rawDir, verify)); err != nil {
 		return &StageError{"Maps", err}
-	}
-
-	// PSG: record the format only now that every stage has succeeded. Writing
-	// it up front would leave a failed run's genuinely-stale outputs sitting
-	// behind an all-clear stamp.
-	if err := pack.WriteFormatStamp(outDir); err != nil {
-		return fmt.Errorf("PackAll: %w", err)
 	}
 
 	return nil

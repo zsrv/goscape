@@ -18,7 +18,7 @@ import (
 // final CompileServerScript({symbols}) call (Compiler.ts:337-376).
 //
 // It chains:
-//  1. BuildSymbols(srcDir, dataPackDir) — assembles the 33-key
+//  1. buildSymbolsCore — assembles the 33-key
 //     symbol-category dict (NAI-202).
 //  2. ToCompilerTypeInfo per entry — bridges NAI-200 dual-map shape
 //     into NAI-210 single-map shape (NAI-212 T1).
@@ -27,8 +27,8 @@ import (
 //
 // srcDir: directory containing scripts/ and pack/ subdirs.
 // outDir: directory under which <outDir>/server/script.{dat,idx} land.
-// dataPackDir: cache directory with the 8 .dat/.idx pairs BuildSymbols
-// reads (InvType, Component, VarP, VarN, VarS, Param, DbTableType).
+// dataPackDir: cache directory with the 8 .dat/.idx pairs the
+// symbols come from (InvType, Component, VarP, VarN, VarS, Param, DbTableType).
 // In practice callers pass outDir for dataPackDir (i.e. read back the
 // cache PackConfigs just wrote).
 //

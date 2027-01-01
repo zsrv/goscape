@@ -766,14 +766,14 @@ if (bronze_axe = $r) {
   return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:917 | 33:0 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:916 | 33:0 | 8:1 | 21:0 | 21:0
 ### p-sym-hinted-dbrow
 [proc,t](dbrow $r)
 if ($r = bronze_axe) {
   return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:917 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 33:0 | 0:916 | 8:1 | 21:0 | 21:0
 ### p-sym-def-dbrow
 [proc,t]
 def_dbrow $r = bronze_axe;
@@ -7483,7 +7483,7 @@ if (herder_plaguesheep_1 = herder_plaguesheep_1) {
     return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:653 | 0:653 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:652 | 0:652 | 8:1 | 21:0 | 21:0
 ### m-npc+dbrow-eqint
 [proc,t]
 if (herder_plaguesheep_1 = 5) {
@@ -7543,14 +7543,14 @@ if (herder_plaguesheep_1 = $v) {
     return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:653 | 33:0 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:652 | 33:0 | 8:1 | 21:0 | 21:0
 ### m-npc+dbrow-case-dbrow
 [proc,t](dbrow $v)
 switch_dbrow ($v) {
     case herder_plaguesheep_1 : return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{653->1}
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{652->1}
 ### m-npc+varp-eq
 [proc,t]
 if (hetty = hetty) {
@@ -7879,14 +7879,14 @@ if (bronze_arrowheads = $v) {
     return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:995 | 33:0 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:994 | 33:0 | 8:1 | 21:0 | 21:0
 ### m-obj+dbrow-case-dbrow
 [proc,t](dbrow $v)
 switch_dbrow ($v) {
     case bronze_arrowheads : return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{995->1}
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{994->1}
 ### m-obj+struct-eq
 [proc,t]
 if (weapon_poison = weapon_poison) {
@@ -8346,14 +8346,14 @@ if (bones = $v) {
     return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:236 | 33:0 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:235 | 33:0 | 8:1 | 21:0 | 21:0
 ### m-obj+category-case-category
 [proc,t](category $v)
 switch_category ($v) {
     case bones : return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{236->1}
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{235->1}
 ### m-obj+seq+spotanim+synth-eq
 [proc,t]
 if (bullroarer = bullroarer) {
@@ -11032,7 +11032,7 @@ if (cooking_generic = cooking_generic) {
     return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:201 | 0:201 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2,4:3] :: 0:200 | 0:200 | 8:1 | 21:0 | 21:0
 ### m-category+dbtable-eqint
 [proc,t]
 if (cooking_generic = 5) {
@@ -11078,14 +11078,14 @@ if (cooking_generic = $v) {
     return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:201 | 33:0 | 8:1 | 21:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,4:3] :: 0:200 | 33:0 | 8:1 | 21:0 | 21:0
 ### m-category+dbtable-case-category
 [proc,t](category $v)
 switch_category ($v) {
     case cooking_generic : return;
 }
 === accept
-SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{201->1}
+SCRIPT 0 [proc,t] key=-1 params=[] locals=1/0 args=1/0 lines=[0:2,3:3] :: 33:0 | 24:0 | 21:0 | 21:0 SWITCH{200->1}
 ### m-category+dbtable-var-dbtable
 [proc,t](dbtable $v)
 if (cooking_generic = $v) {
@@ -14533,7 +14533,7 @@ return(db_getfieldcount(^myconst, levelup:stat));
 [proc,t]()(int)
 return(db_getfieldcount(^myobj, levelup:stat));
 === accept tree
-SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:917 | 0:8192 | 7503:0 | 21:0
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:2] :: 0:916 | 0:8192 | 7503:0 | 21:0
 ### z-dbrow-18
 [proc,t]()(int)
 return(db_getfieldcount(^mybool, levelup:stat));
@@ -111392,7 +111392,7 @@ if (last_slot(#proc = enum(obj, int, quest_names_enum, cert_poison)) {
 === accept tree
 SCRIPT 0 [timer,timer_1] key=-1 params=[] locals=1/0 args=1/0 lines=[0:3,4:4,6:5,8:7] :: 0:2707 | 0:7 | 33:0 | 2045:0 | 0:-586 | 34:0 | 33:0 | 44:108 | 0:83 | 44:65585 | 21:0
 SCRIPT 1 [queue,queue_5] key=-1 params=[] locals=3/0 args=3/0 lines=[] :: 21:0
-SCRIPT 2 [if_buttond,player_kit_hair_woman:com_47] key=2614938 params=[] locals=2/0 args=0/0 lines=[0:12,7:13,15:14,20:15] :: 0:422 | 0:1033 | 0:69872 | 0:18 | 7502:0 | 0:83 | 2105:0 | 2055:0 | 0:111 | 0:105 | 0:12 | 0:2479 | 4400:0 | 8:1 | 21:0 | 0:641 | 0:61440 | 0:199 | 7502:0 | 34:0 | 2124:0 | 34:1 | 21:0
+SCRIPT 2 [if_buttond,player_kit_hair_woman:com_47] key=2614938 params=[] locals=2/0 args=0/0 lines=[0:12,7:13,15:14,20:15] :: 0:422 | 0:1032 | 0:69872 | 0:18 | 7502:0 | 0:83 | 2105:0 | 2055:0 | 0:111 | 0:105 | 0:12 | 0:2479 | 4400:0 | 8:1 | 21:0 | 0:640 | 0:61440 | 0:199 | 7502:0 | 34:0 | 2124:0 | 34:1 | 21:0
 ### x2-00600
 [ai_queue6,macro_geni]
 npc_anim(emote_wave, 20);
@@ -113597,7 +113597,7 @@ p_teleport(movecoord(1_31_13_13_47, ^myconst, 154, 0x6BC8));
 SCRIPT 0 [queue,queue_1] key=-1 params=[] locals=0/0 args=0/0 lines=[] :: 21:0
 SCRIPT 1 [timer,timer_2] key=-1 params=[] locals=2/0 args=1/0 lines=[0:4] :: 21:0
 SCRIPT 2 [queue,queue_5] key=-1 params=[] locals=2/0 args=2/0 lines=[] :: 21:0
-SCRIPT 3 [opnpct,bank_main:com_91] key=5513744 params=[] locals=1/0 args=0/0 lines=[0:9,2:11,9:13,12:19] :: 1:194 | 2:97 | 0:783 | 0:16400 | 0:1396 | 0:130 | 4209:0 | 7502:0 | 34:0 | 0:78 | 4514:0 | 24:0 | 0:838119223 | 2089:0 | 21:0 SWITCH{164->0,810->0}
+SCRIPT 3 [opnpct,bank_main:com_91] key=5513744 params=[] locals=1/0 args=0/0 lines=[0:9,2:11,9:13,12:19] :: 1:194 | 2:97 | 0:782 | 0:16400 | 0:1396 | 0:130 | 4209:0 | 7502:0 | 34:0 | 0:78 | 4514:0 | 24:0 | 0:838119223 | 2089:0 | 21:0 SWITCH{164->0,810->0}
 ### x2-02280
 [proc,displaymessage](int $index)
 mes(enum(int, string, displaymessage_enum, $index));
@@ -115308,7 +115308,7 @@ p0
 6:13: WARNING: Value is discarded.
 14:9: WARNING: Value is discarded.
 30:9: WARNING: Value is discarded.
-SCRIPT 0 [ai_queue14,_] key=130 params=[] locals=1/0 args=0/0 lines=[0:2,3:4,8:5,10:6,13:9,15:11,20:12,23:13,31:14,36:17,42:18,44:22,54:23,55:25,62:29,65:30,68:33] :: 0:5 | 24:0 | 6:12 | 0:55 | 4514:0 | 0:14 | 4514:0 | 7:7 | 0:127 | 44:108 | 0:3 | 38:0 | 6:-10 | 1008:0 | 44:65647 | 0:186 | 0:1628 | 0:145 | 4209:0 | 2546:0 | 0:-3 | 0:138 | 7:13 | 0:63722 | 0:721 | 0:61440 | 0:18 | 7502:0 | 0:16 | 4209:0 | 7:-11 | 0:0 | 0:160 | 4610:0 | 38:0 | 6:-13 | 0:0 | 0:0 | 7:23 | 0:1 | 0:0 | 8:20 | 0:2342 | 24:1 | 0:12 | 0:163 | 8:3 | 0:0 | 0:0 | 7:3 | 0:42 | 0:195 | 10:2 | 0:-1 | 34:0 | 0:317085136 | 1007:0 | 0:551867405 | 0:537663598 | 1006:0 | 7:-6 | 6:6 | 0:145 | 0:46 | 10:3 | 0:2753 | 4100:0 | 38:0 | 0:0 | 44:131183 | 21:0 SWITCH{6->1,7->11}{1426->0,2628->0}
+SCRIPT 0 [ai_queue14,_] key=130 params=[] locals=1/0 args=0/0 lines=[0:2,3:4,8:5,10:6,13:9,15:11,20:12,23:13,31:14,36:17,42:18,44:22,54:23,55:25,62:29,65:30,68:33] :: 0:5 | 24:0 | 6:12 | 0:55 | 4514:0 | 0:14 | 4514:0 | 7:7 | 0:127 | 44:108 | 0:3 | 38:0 | 6:-10 | 1008:0 | 44:65647 | 0:186 | 0:1628 | 0:145 | 4209:0 | 2546:0 | 0:-3 | 0:138 | 7:13 | 0:63722 | 0:720 | 0:61440 | 0:18 | 7502:0 | 0:16 | 4209:0 | 7:-11 | 0:0 | 0:160 | 4610:0 | 38:0 | 6:-13 | 0:0 | 0:0 | 7:23 | 0:1 | 0:0 | 8:20 | 0:2342 | 24:1 | 0:12 | 0:163 | 8:3 | 0:0 | 0:0 | 7:3 | 0:42 | 0:195 | 10:2 | 0:-1 | 34:0 | 0:317085136 | 1007:0 | 0:551867405 | 0:537663598 | 1006:0 | 7:-6 | 6:6 | 0:145 | 0:46 | 10:3 | 0:2753 | 4100:0 | 38:0 | 0:0 | 44:131183 | 21:0 SWITCH{6->1,7->11}{1426->0,2628->0}
 ### x2-03640
 [queue,queue_1]
 if (oc_param(cert_tbwt_beast_bones, telegrab_disabled) = true) {
@@ -125610,3 +125610,370 @@ mes("<.runenergy()>");
 === reject
 2:1: ERROR: '.proc' cannot be resolved to a command.
 3:1: ERROR: '.proc' could not be resolved to a symbol.
+### line-zero-constant
+[proc,t]
+mes(^string_empty); return;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:1,1:2] :: 3:"" | 2062:0 | 21:0
+### line-zero-constant-one-line
+[proc,t] mes(^string_empty); return;
+=== accept
+SCRIPT 0 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[0:0,1:1] :: 3:"" | 2062:0 | 21:0
+### r-dump-decl-00
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump($i));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"$undefined=" | 33:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-01
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump($i, $s));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"$undefined=" | 33:0 | 3:", " | 3:"$undefined=" | 35:0 | 37:3 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-02
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(coord));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"coord=" | 2014:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-03
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(%tradestatus));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"%undefined=" | 1:258 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-04
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(^true));
+
+[proc,foo](int $x)(int)
+return($x);
+=== reject
+5:10: ERROR: '1' could not be resolved to a symbol.
+### r-dump-decl-05
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump("a<$s>b"));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"\"undefinedundefinedundefined\"=" | 3:"a" | 35:0 | 3:"b" | 37:3 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-06
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump("abc"));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"\"abc\"=" | 3:"abc" | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-07
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(true));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"true=" | 0:1 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-08
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(0_50_50_0_0));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"52432000=" | 0:52432000 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-09
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump('a'));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"'a'=" | 0:97 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-10
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(stat(attack)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"~undefined()=" | 0:0 | 2117:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-11
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(last_slot));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"last_slot=" | 2055:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-12
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(calc($i + $i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"calcundefined=" | 33:0 | 33:0 | 4600:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-13
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(($i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+Not implemented: St
+### r-dump-decl-14
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(calc(($i * $i) - $i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+Not implemented: St
+### r-dump-decl-15
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(coins));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"coins=" | 0:995 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-16
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(.coord));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:".coord=" | 2014:1 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-17
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(add($i, $i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"~undefined()=" | 33:0 | 33:0 | 4600:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-18
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(tostring($i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"~undefined()=" | 33:0 | 4505:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-19
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(~foo($i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+Not implemented: De
+### r-dump-decl-20
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(add(~foo($i), $i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+Not implemented: De
+### r-dump-decl-21
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump("<tostring($i)>"));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"\"undefined\"=" | 33:0 | 4505:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-22
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump("<tostring(~foo($i))>"));
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+Not implemented: De
+### r-dump-decl-23
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump("a<br>b"));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"\"undefinedundefinedundefined\"=" | 3:"a<br>b" | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-24
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump($s, $i, coord));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"$undefined=" | 35:0 | 3:", " | 3:"$undefined=" | 33:0 | 3:", " | 3:"coord=" | 2014:0 | 37:5 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-25
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump($a($i)));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"$undefined=" | 33:0 | 45:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-dump-decl-26
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(@l));
+
+[proc,foo](int $x)(int)
+return($x);
+=== throw
+Cannot read properties of null (reading 'baseType')
+### r-dump-decl-27
+[command,dump]()(string)
+
+[proc,t](int $i, string $s)
+def_int $a(5);
+mes(dump(npc_name));
+
+[proc,foo](int $x)(int)
+return($x);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/1 lines=[0:4,3:5] :: 0:5 | 44:105 | 3:"npc_name=" | 2529:0 | 37:1 | 2062:0 | 21:0
+SCRIPT 2 [proc,foo] key=-1 params=[] locals=1/0 args=1/0 lines=[0:8] :: 33:0 | 21:0
+### r-script-decl-00
+[command,script]()(string)
+
+[proc,t]
+mes(script);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=0/0 args=0/0 lines=[1:4] :: 3:"[proc, t]" | 2062:0 | 21:0
+### r-script-decl-01
+[command,script]()(string)
+
+[proc,t](int $i)
+def_string $s = "in <script>";
+mes($s);
+=== accept
+SCRIPT 1 [proc,t] key=-1 params=[] locals=1/1 args=1/0 lines=[0:4,3:5] :: 3:"in " | 3:"[proc, t]" | 37:2 | 2062:0 | 21:0
+### r-script-decl-02
+[command,script]()(string)
+
+[opnpc1,_]
+mes(script);
+=== accept
+SCRIPT 1 [opnpc1,_] key=10 params=[] locals=0/0 args=0/0 lines=[1:4] :: 3:"[opnpc1, _]" | 2062:0 | 21:0
+### r-script-decl-03
+[command,script]()(string)
+
+[proc,t]
+mes(script(1));
+=== reject
+4:5: ERROR: Type mismatch: 'int' was given but 'unit' was expected.

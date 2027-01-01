@@ -464,7 +464,7 @@ func scenarioCombat(h *harness) {
 	// slotOf panics when the tail is not there: the take is part of the scenario
 	h.logf("# rats_tail taken: inventory slot %d", a.slotOf("inventory:inv", "rats_tail"))
 	// respawn: the same nid comes back into view
-	for tick := 0; tick < 300; tick++ {
+	for range 300 {
 		if _, ok := a.npc(rat.nid); ok {
 			h.logf("# target nid %d back in view", rat.nid)
 			h.idle(6)
