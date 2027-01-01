@@ -17,7 +17,7 @@ import (
 // TestSpriteParity compares the pictures the three sprite families unpack
 // with the ones upstream's own tools wrote (unpack-ref/, captured at Engine-TS
 // 9aadcec4; upstream has deleted those tools since). It needs
-// GOSCAPE_REF244_UNPACK_DIR, the engine directory of the checkout with the
+// GOSCAPE_REF_UNPACK_DIR, the engine directory of the checkout with the
 // capture.
 //
 // Every picture has to be the same. Two things are written the way the packer
