@@ -110,13 +110,13 @@ world:
   friends_server_address: 127.0.0.1:2005   # --world.friends-server-address
 ```
 
-The login and friends processes **share state** through the central database. Since
-they are the only two central-database clients, they are the only processes that
-need to reach it.
+The login and friends processes **share state** through the central database, and so does
+every other module that uses it: `account`, `hiscore`, `feed`, `playerdata`, `website`
+and `developer`. Each opens it for itself. The `world` and `ondemand` processes never do.
 
 !!! warning "SQLite serializes writers; PostgreSQL is the safe multi-process choice"
-    With the `sqlite` backend the login and friends processes must share a
-    filesystem (hence the same host) because both open the same file. goscape opens
+    With the `sqlite` backend these processes must share a filesystem (hence the
+    same host), and a local one, because all open the same file. goscape opens
     SQLite in write-ahead-logging mode (`PRAGMA journal_mode=WAL`) with a
     five-second busy timeout (`busy_timeout(5000)`) and a single connection per
     process, so two processes writing one file **work**, but SQLite still allows
@@ -125,9 +125,9 @@ need to reach it.
     is locked" error. Each process also runs its own schema migrator at boot,
     serialized by the same timeout.
 
-    Switch the backend to `postgres` once you split login and friends into separate
-    processes. PostgreSQL is built for concurrent clients, removes the single-writer
-    serialization, and is the only option once those two modules move onto different
+    Switch the backend to `postgres` once you split them into separate processes.
+    PostgreSQL is built for concurrent clients, removes the single-writer
+    serialization, and is the only option once those modules move onto different
     hosts (the next scenario). See
     [Configuration](configuration.md#choosing-a-database-backend).
 
@@ -151,7 +151,8 @@ graph LR
 ```
 
 *Figure 2: four processes on one host; the world process dials login and friends
-over gRPC, and only login and friends touch the central database.*
+over gRPC, and only login and friends touch the central database, as would the other
+modules that use it.*
 
 ## 3. Multi-host: central management plus world hosts
 
@@ -237,6 +238,14 @@ endpoints; login and friends share one PostgreSQL database.*
     not encrypt the connection, so keep these ports on a private network as well.
     Empty (the default) keeps the old behaviour: no check.
 
+!!! warning "One login service, and one of each world"
+    What a character owns is in a file that the login service keeps and nobody else
+    reads. So there is **one login service for a set of characters**, and never a second
+    one for the same `login.save_path`. Each world has a number of its own
+    (`world.node_id`): two with the same one log each other's players out, and the one
+    that is left last writes over the saves of the other. More room for players is
+    another world, not another copy of one.
+
 !!! note "Match the friends profile to the world profile"
     The friends server serves a single `profile` and rejects a world whose profile
     does not match. Keep the world module's `node_profile` (default `main`) and the
@@ -271,11 +280,13 @@ unlike the server's own default; set it to `false` only for a development
 cluster ([why](#before-you-let-other-people-in)).
 
 `SingleBinary` maps to scenario 1 and `Management` + `World` map to scenario 3: a
-single `Management` release (a StatefulSet with a PersistentVolumeClaim for its
-database) is dialed by any number of stateless `World` releases (a Deployment you
-can scale horizontally). Install one `World` release per world with a distinct
-release name and `goscape.node.id`, the number of the world as players see it,
-pointing each at the management Service:
+single `Management` release (a StatefulSet with a PersistentVolumeClaim for the saves
+and its database) is dialed by any number of `World` releases. Install one `World`
+release per world with a distinct release name and `goscape.node.id`, the number of the
+world as players see it, pointing each at the management Service. **More worlds are more
+releases, not more replicas**: a release has one server pod, for the
+[reason above](#3-multi-host-central-management-plus-world-hosts), and the chart refuses
+a second one.
 
 ```bash
 helm install goscape-mgmt goscape/goscape --set image.tag=rev291 \
@@ -384,7 +395,10 @@ server's: `goscape.database.postgres.tls`.
     Without that setting the database is a SQLite file on the release's volume, and
     SQLite does not support the way goscape uses it on a network filesystem such as
     NFS. If your cluster has no other volumes, use PostgreSQL. The players' saves are
-    plain files and may stay there.
+    plain files and may stay there, with two things to look at. goscape's pods run as
+    user `65532`, and the kubelet does not change the owner of what is on NFS: `chown`
+    the export to it, or the login service cannot write a save. And mount it `hard`, the
+    default, so that an NFS server that is away for a moment is waited for.
 
 ```mermaid
 graph LR
@@ -397,7 +411,7 @@ graph LR
         pg[("PostgreSQL")]
         mlogin --> pg
         mfriends --> pg
-        subgraph worldset["World release (Deployment, N replicas)"]
+        subgraph worldset["One World release for each world (Deployment, one pod)"]
             wworld["world :43594"]
             wod["ondemand :8080"]
         end
@@ -407,7 +421,7 @@ graph LR
 ```
 
 *Figure 4: the Helm chart's Management-plus-World topology in one namespace; the
-stateful Management release is dialed by scalable, stateless World replicas.*
+stateful Management release is dialed by one World release for each world.*
 
 ### Publishing the sites and APIs
 
