@@ -366,7 +366,7 @@ func TestPopulateCommandInfoFrom_Require2Set2(t *testing.T) {
 
 // TestPopulateCommandInfo_RealData smoke-tests populateCommandInfo
 // against the real ScriptOpcodeMap/ScriptOpcodePointers — the same
-// data BuildSymbols feeds. Asserts the 393-entry parity and one or two
+// data the compiler is given. Asserts the 393-entry parity and one or two
 // spot-checks against NAI-201's known opcodes.
 func TestPopulateCommandInfo_RealData(t *testing.T) {
 	info := newTypeInfo()

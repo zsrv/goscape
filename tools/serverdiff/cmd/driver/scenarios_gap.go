@@ -168,7 +168,7 @@ func scenarioRespawnLong(h *harness) {
 		panic("the weaponsmaster was not killed in 200 ticks")
 	}
 	h.logf("# target gone from view at tick %d", h.tick)
-	for tick := 0; tick < 900; tick++ {
+	for tick := range 900 {
 		if tick == 400 {
 			a.rc.mouse = false
 			h.logf("# the user stops moving the mouse")
