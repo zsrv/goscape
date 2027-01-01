@@ -15,16 +15,16 @@ mkdir -p "$WORK/out"
 out="$WORK/out/$scen.$side.txt"; log="$WORK/out/$scen.$side.log"
 SEED="${SEED:-12345}"
 if [ "$side" = ts ]; then
-    cd "$WORK/ts"
+    cd "$WORK/ts" || exit
     [ "${KEEP:-0}" = 1 ] || { rm -rf data/players db.sqlite; cp db.template.sqlite db.sqlite; }
     mkdir -p data/players
     DIFF_SEED=$SEED DIFF_CTRL_PORT=$SERVERDIFF_TS_CTRL_PORT DIFF_TRACE="${TRACE:-}" node --import tsx diffapp.ts > "$log" 2>&1 &
     pid=$!; ctrl=127.0.0.1:$SERVERDIFF_TS_CTRL_PORT
 else
-    cd "$WORK/go"
+    cd "$WORK/go" || exit
     [ "${KEEP:-0}" = 1 ] || rm -rf data/players data/goscape.db
     mkdir -p data/players
-    "$WORK/bin/gosrv" -config goscape.yaml -ctrl 127.0.0.1:$SERVERDIFF_GO_CTRL_PORT -seed "$SEED" ${TRACE:+-trace "$TRACE"} > "$log" 2>&1 &
+    "$WORK/bin/gosrv" -config goscape.yaml -ctrl "127.0.0.1:$SERVERDIFF_GO_CTRL_PORT" -seed "$SEED" ${TRACE:+-trace "$TRACE"} > "$log" 2>&1 &
     pid=$!; ctrl=127.0.0.1:$SERVERDIFF_GO_CTRL_PORT
 fi
 for _ in $(seq 1 600); do
