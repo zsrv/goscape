@@ -16,9 +16,14 @@ func NewLineValidator(flags collision.FlagMap) LineValidator {
 	}
 }
 
+// HasLineOfSight asks for a line of sight from a square of srcSize tiles.
 func (v LineValidator) HasLineOfSight(level, srcX, srcZ, destX, destZ, srcSize, destWidth, destLength, extraFlag int) bool {
-	// srcSize default = 1, rest 0
-	return v.RayCast(level, srcX, srcZ, destX, destZ, srcSize, srcSize, destWidth, destLength,
+	return v.HasLineOfSightFrom(level, srcX, srcZ, destX, destZ, srcSize, srcSize, destWidth, destLength, extraFlag)
+}
+
+// HasLineOfSightFrom is HasLineOfSight from an area that need not be square.
+func (v LineValidator) HasLineOfSightFrom(level, srcX, srcZ, destX, destZ, srcWidth, srcLength, destWidth, destLength, extraFlag int) bool {
+	return v.RayCast(level, srcX, srcZ, destX, destZ, srcWidth, srcLength, destWidth, destLength,
 		LineSightBlockedWest|extraFlag,
 		LineSightBlockedEast|extraFlag,
 		LineSightBlockedSouth|extraFlag,
