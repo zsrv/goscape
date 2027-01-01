@@ -83,7 +83,7 @@ func (n *Npc) NpcBaseStat(stat int) int {
 // HeroPoints.AddHero). Mirrors TS Npc.heroPoints.addHero(...) at
 // NpcOps.ts:479. NAI-120 Bundle 2D.
 func (n *Npc) AddHeroPoints(playerUID, amount int) {
-	if n.server != nil && n.server.cfg.NodeDebug && n.server.log != nil {
+	if n.server != nil && n.server.cfg.NodeDebug && applog.TraceEnabled(n.server.log) {
 		applog.Trace(n.server.log, "nai128.heropoints.add",
 			"npc", n.uid,
 			"typeId", n.typeId,
@@ -694,7 +694,7 @@ func (s *Server) processNpcQueue(n *Npc) {
 		if sf == nil {
 			return
 		}
-		if s.cfg.NodeDebug && s.logScript != nil {
+		if s.cfg.NodeDebug && applog.TraceEnabled(s.logScript) {
 			applog.Trace(s.logScript, "nai128.npc.queuefire",
 				"npc", n.uid,
 				"typeId", n.typeId,

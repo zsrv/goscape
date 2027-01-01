@@ -29,7 +29,7 @@ func (p *Player) writeVarp(id int, value int32) {
 	}
 	payload := buf.Bytes()
 	if p.client != nil && p.client.server != nil &&
-		p.client.server.cfg.NodeDebug && p.client.server.log != nil {
+		p.client.server.cfg.NodeDebug && applog.TraceEnabled(p.client.server.log) {
 		applog.Trace(p.client.server.log, "nai138.write_varp",
 			"tick", p.client.server.currentTick,
 			"player_uid", p.uid,

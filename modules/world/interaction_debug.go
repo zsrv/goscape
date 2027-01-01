@@ -43,7 +43,7 @@ func emitInteractionTickFrame(
 	opTriggerPresent, apTriggerPresent bool,
 	interactedFinal bool,
 ) {
-	if !hadTarget || !s.cfg.NodeDebug || s.log == nil {
+	if !hadTarget || !s.cfg.NodeDebug || !applog.TraceEnabled(s.log) {
 		return
 	}
 	applog.Trace(s.log, "interaction tick",
@@ -111,7 +111,7 @@ func chebDist(ax, az, bx, bz int) int {
 // -1 sentinel matches the project's apRange=-1 convention and keeps
 // the field set uniform across all gate emits.
 func emitOpLocGate(s *Server, p *Player, gate string, op, x, z, locId int) {
-	if !s.cfg.NodeDebug || s.log == nil {
+	if !s.cfg.NodeDebug || !applog.TraceEnabled(s.log) {
 		return
 	}
 	applog.Trace(s.log, "oploc gate",

@@ -1428,7 +1428,7 @@ func handleNpcFindHero(s *ScriptState) error {
 	var topUID int
 	lookupNonNil := false
 	defer func() {
-		if s.NodeDebug && s.Log != nil {
+		if s.NodeDebug && applog.TraceEnabled(s.Log) {
 			applog.Trace(s.Log, "nai128.npc.findhero",
 				"topUID", topUID,
 				"lookupNonNil", lookupNonNil,
