@@ -20,8 +20,8 @@ import (
 
 // TestPackAll_Ref291FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 291 content and asserts that the output
-// matches the reference cache built by Engine-TS 4da090de from Content
-// 53addb862.
+// matches the reference cache built by Engine-TS e7dcb1f9 from Content
+// 0547baf42.
 //
 // The test is skipped unless GOSCAPE_REF291_DIR is set to the engine directory
 // of a Server291-ref checkout, e.g.:
