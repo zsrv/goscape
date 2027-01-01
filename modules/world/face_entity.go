@@ -51,6 +51,11 @@ package world
 // method on PathingEntity; goscape's Player/Npc forks below must stay
 // byte-identical in shape — parameterized only by the receiver's
 // faceEntity/target/masks/entitymask fields.
+// DEVIATION FACE-GONE: a player who has left the world keeps their slot here.
+// In TS, cleanup() has set it to -1 by the time the others get here, so for
+// one tick they face 32767, which the client takes for an npc: it reads past
+// the end of its list and stops with an error. We leave their facing as it is
+// in that tick; in the next one the target is gone and both say -1.
 func (p *Player) setFaceEntity() {
 	oldEntity := p.faceEntity
 	switch t := p.target.(type) {
