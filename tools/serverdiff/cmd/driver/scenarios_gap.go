@@ -449,7 +449,8 @@ func (h *harness) spawnRatHere(s *session) int {
 	s.cheat("npcadd rat")
 	h.idle(1)
 	for _, n := range s.npcs {
-		if !before[n.nid] && n.typ == h.names.id("npc", "rat") && n.x == s.px && n.z == s.pz {
+		// on the player's tile, or one step off it by now (an npc wanders)
+		if !before[n.nid] && n.typ == h.names.id("npc", "rat") && max(abs(n.x-s.px), abs(n.z-s.pz)) <= 1 {
 			return n.nid
 		}
 	}
