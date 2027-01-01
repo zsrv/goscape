@@ -51,7 +51,14 @@ func (l Level) String() string {
 }
 
 // Trace logs at LevelTrace. slog.Logger has no Trace method; this helper
-// fills the gap for the handful of firehose call sites.
+// fills the gap for the handful of firehose call sites. Where that is often,
+// ask TraceEnabled first: the arguments are worked out either way.
 func Trace(l *slog.Logger, msg string, args ...any) {
 	l.Log(context.Background(), LevelTrace, msg, args...)
+}
+
+// TraceEnabled reports whether anything logged with Trace is written. A nil
+// logger writes nothing.
+func TraceEnabled(l *slog.Logger) bool {
+	return l != nil && l.Enabled(context.Background(), LevelTrace)
 }

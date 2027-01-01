@@ -10,6 +10,7 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/collision"
 	"github.com/zsrv/goscape/pkg/pathfinder/reach"
 	"github.com/zsrv/goscape/pkg/script"
+	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // InteractionKind distinguishes engine-triggered from script-queued
@@ -387,13 +388,12 @@ func (p *Player) processInteractionPreMove() {
 	// TestProcessInteraction_CanAccessGate_Delayed_FollowOp_PathRecomputed.
 
 	// NAI-79 Stage 1 — pre-step state capture for Frame B emit (post-move
-	// pass). Trigger-lookup capture is gated on NodeDebug to avoid the
-	// per-tick hot-path cost when instrumentation is disabled.
+	// pass). The triggers are looked up only if that frame is written.
 	p.interactTick.active = true
 	if hadTarget {
 		p.interactTick.initialTarget = p.target
 		p.interactTick.initialTargetX, p.interactTick.initialTargetZ, _ = p.target.Coords()
-		if s.cfg.NodeDebug {
+		if s.cfg.NodeDebug && applog.TraceEnabled(s.log) {
 			p.interactTick.opTriggerPresent = getOpTrigger(p, s) != nil
 			p.interactTick.apTriggerPresent = getApTrigger(p, s) != nil
 		}

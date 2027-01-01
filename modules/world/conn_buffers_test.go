@@ -56,3 +56,15 @@ func TestBuffersTakeMoreThanTheirSize(t *testing.T) {
 	}
 	c.closeConn()
 }
+
+// Every packet of every player goes through write: showing its bytes for the
+// trace log costs more than the rest of it, so it is done only if somebody
+// reads them.
+func TestWriteMakesNoTextForATraceThatIsOff(t *testing.T) {
+	c := newClient(nil, time.Second, discardLogger())
+	c.bufw.Reset(io.Discard)
+	data := make([]byte, 300)
+	if got := testing.AllocsPerRun(100, func() { c.write(data) }); got != 0 {
+		t.Errorf("%v allocations for one write, want none", got)
+	}
+}
