@@ -606,10 +606,7 @@ func handleStatHeal(s *ScriptState) error {
 	base := s.activePlayer().StatBase(id)
 	cur := s.activePlayer().Stat(id)
 	unclamped := cur + statDelta(constant, base, percent)
-	healed := min(unclamped, base)
-	if healed < cur {
-		healed = cur
-	}
+	healed := max(min(unclamped, base), cur)
 	s.activePlayer().SetCurLevel(id, healed)
 	// TS PlayerOps.ts:609-611 — same HP-full clear tail as STAT_ADD / STAT_BOOST.
 	// NAI-120 Bundle 2D follow-up.

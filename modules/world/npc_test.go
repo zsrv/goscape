@@ -991,14 +991,14 @@ func TestNpc_GetCollisionStrategy_PerMoveRestrict(t *testing.T) {
 		mr   MoveRestrict
 		want *collision.Type
 	}{
-		{MoveRestrictNormal, ptrTypeNpc(collision.TypeNormal)},
-		{MoveRestrictBlocked, ptrTypeNpc(collision.TypeBlocked)},
-		{MoveRestrictBlockedNormal, ptrTypeNpc(collision.TypeLineOfSight)},
-		{MoveRestrictIndoors, ptrTypeNpc(collision.TypeIndoors)},
-		{MoveRestrictOutdoors, ptrTypeNpc(collision.TypeOutdoors)},
+		{MoveRestrictNormal, new(collision.TypeNormal)},
+		{MoveRestrictBlocked, new(collision.TypeBlocked)},
+		{MoveRestrictBlockedNormal, new(collision.TypeLineOfSight)},
+		{MoveRestrictIndoors, new(collision.TypeIndoors)},
+		{MoveRestrictOutdoors, new(collision.TypeOutdoors)},
 		{MoveRestrictNoMove, nil},
-		{MoveRestrictPassthru, ptrTypeNpc(collision.TypeNormal)},
-		{MoveRestrict(99), ptrTypeNpc(collision.TypeNormal)}, // unknown → NORMAL (TS L586)
+		{MoveRestrictPassthru, new(collision.TypeNormal)},
+		{MoveRestrict(99), new(collision.TypeNormal)}, // unknown → NORMAL (TS L586)
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("MR%d", tc.mr), func(t *testing.T) {
@@ -1013,9 +1013,6 @@ func TestNpc_GetCollisionStrategy_PerMoveRestrict(t *testing.T) {
 		})
 	}
 }
-
-//go:fix inline
-func ptrTypeNpc(t collision.Type) *collision.Type { return new(t) }
 
 // TestNpcCleanup pins the (n *Npc) Cleanup() field-zeroing contract.
 // Mirrors TS Npc.cleanup at Engine-TS/src/engine/entity/Npc.ts:187-193:

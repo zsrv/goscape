@@ -1225,12 +1225,9 @@ func TestPlayer_GetCollisionStrategy_PerMoveRestrict(t *testing.T) {
 		t.Fatal("getCollisionStrategy() = nil, want NORMAL (players can never be nomove)")
 	}
 	if *got != collision.TypeNormal {
-		t.Errorf("getCollisionStrategy() = %v, want %v", *got, ptrType(collision.TypeNormal))
+		t.Errorf("getCollisionStrategy() = %v, want %v", *got, collision.TypeNormal)
 	}
 }
-
-//go:fix inline
-func ptrType(t collision.Type) *collision.Type { return new(t) }
 
 // TestPlayerSetVisibilityDefault pins TS Player.setVisibility(DEFAULT) at
 // Engine-TS/src/engine/entity/Player.ts:1875-1891. DEFAULT arm sets
