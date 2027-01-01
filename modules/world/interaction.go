@@ -611,14 +611,10 @@ func (p *Player) hasLastUseItem(s *Server) bool {
 // NPC side equivalent: (*Npc).tryInteract(s, allowOpScenery bool)
 // at npc_interaction.go:247.
 func (p *Player) tryInteract(allowOpScenery bool) bool {
-	// NAI-155 closes NAI-78-D-HASINTERACTION-GUARD's CanAccess half:
-	// CanAccess gate lifted to processInteraction call sites (TS L1210/
-	// L1244 parity). Inner guard now matches TS Player.ts:1114 minus
-	// canAccess: target presence + HasInteraction (follow-op filter).
-	// Production callers (interaction.go:249, 269) gate CanAccess at the
-	// call site; no other production caller of (*Player).tryInteract
-	// exists per NAI-155 controller-preflight enumeration.
-	if p.target == nil || !p.HasInteraction() {
+	// The callers have asked for CanAccess, but the walk trigger has run
+	// since then. If it opened a window or made the player wait, the
+	// interaction has to wait too; going on would close the window again.
+	if p.target == nil || !p.HasInteraction() || !p.CanAccess() {
 		recordTryInteractBranch(p, 0) // NAI-79 Stage 1 (combined early-return)
 		return false
 	}
