@@ -180,6 +180,12 @@ to the login binary's own when a pre-upgrade world sends `0`) — so one
 revision-agnostic login server may serve worlds of other revisions without
 misattributing their events to itself.
 
+Ask `telemetry.Enabled()` before making an event: a world makes thousands in a second, and most servers
+have nobody to take them (`TestEvents_AreOnlyMadeForSomebody` fails otherwise). Where a player is
+(`emitPosition`) is told when they have moved and once a minute besides. The session's id is made by the
+world for each login, and is the same in the login, the logout, public chat, script errors and the
+recording of the session.
+
 `AuthEnvelope` alone also carries `portal_account_id` (tag 8): the portal account that owns the
 character `account_id` names — the person, where the game `account` row is one of their characters.
 `modules/login` sets it on its three auth events (from the account service's answer on a login, from
@@ -216,11 +222,16 @@ A portal table whose rows run out belongs in `DeleteExpired` (`modules/account/h
 Deleting an account (`modules/account/deletion.go`, `Store.DeleteAccount`) removes the `portal_account` row, so a new portal table must reference it `ON DELETE CASCADE`; `TestAccountDeletion_Flow` reads the whole database afterwards and fails on anything personal that is left, so give its account a row in the new table. What stays, by decision (2026-12-27): the characters' game `account` rows (names reserved, bans on record, `deleted_at` set), a hash of each linked identity, and the audit log's rows without details. Saves belong to `modules/login`, which goes by `deleted_at` (`deleted.go`); the account module never touches a save file. The same sweep announces each deleted character on the auth topic (`AuthEnvelope.account_deleted`), again daily for 30 days, so that whoever keeps the event records can erase theirs; a consumer has to bear the repetition.
 
 What the world tells the login service and holds nowhere else — the save of a player who has left, a ban,
-a mute — goes through `Server.untilAccepted` (`modules/world/login_delivery.go`), which tries until the
+a mute, that a login came to nothing (`takeLoginBack`) — goes through `Server.untilAccepted` (`modules/world/login_delivery.go`), which tries until the
 login service has it, on a goroutine that `saveWg` tracks, so that a stopping world waits for it
 (`world.shutdown_save_timeout`). So a logout can arrive twice, and late: `PlayerLogout` in `modules/login`
 changes nothing for a character who is in another world by then, and `saving` lets one save of a character
 be handled at a time. An autosave is sent once; the next one, or the logout, makes up for it.
+
+Who is in a world is the world's to say: each time that it has opened its stream of events at the friends
+service, it sends the whole list (`announceWorld`, `modules/world/announce_world.go`). The list is made by
+the tick and goes through `friendsMutationDispatcher`, as logins, logouts and chat modes do, so whatever
+tells the friends service about a player has to go through it too.
 
 A player's departure is the world's to report, although a login is the login service's:
 `AuthEnvelope.logout` is emitted by `modules/world/logout_event.go` from `removePlayerOnTick`, once per
