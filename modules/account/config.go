@@ -138,6 +138,9 @@ type Argon2Config struct {
 	MemoryKiB   int `yaml:"memory_kib"`
 	Time        int `yaml:"time"`
 	Parallelism int `yaml:"parallelism"`
+	// MaxConcurrent is how many passwords are hashed at once, each of which
+	// takes MemoryKiB. More wait a little, and are turned away after that.
+	MaxConcurrent int `yaml:"max_concurrent"`
 }
 
 // SessionConfig bounds portal cookie sessions: a session expires
@@ -172,12 +175,15 @@ type SessionConfig struct {
 	CookieDomain string `yaml:"cookie_domain"`
 }
 
-// SMTPConfig configures the mailer. net/smtp negotiates STARTTLS
-// automatically when the server advertises it.
+// SMTPConfig configures the mailer.
 type SMTPConfig struct {
-	Host     string `yaml:"host"`
-	Port     int    `yaml:"port"`
-	From     string `yaml:"from"`
+	Host string `yaml:"host"`
+	Port int    `yaml:"port"`
+	// From is who the portal's mail is from: an address, or Name <address>.
+	From string `yaml:"from"`
+	// TLS is how the connection is encrypted: SMTPTLSAuto, SMTPTLSStart or
+	// SMTPTLSImplicit.
+	TLS      string `yaml:"tls"`
 	Username string `yaml:"username"` // YAML-only (secret)
 	Password string `yaml:"password"` // YAML-only (secret)
 }
@@ -208,6 +214,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.IntVar(&c.Argon2.MemoryKiB, "account.argon2-memory-kib", 65536, "argon2id memory cost in KiB.")
 	f.IntVar(&c.Argon2.Time, "account.argon2-time", 2, "argon2id time cost (passes).")
 	f.IntVar(&c.Argon2.Parallelism, "account.argon2-parallelism", 1, "argon2id parallelism (lanes).")
+	f.IntVar(&c.Argon2.MaxConcurrent, "account.argon2-max-concurrent", 4, "Passwords hashed at once, each of which takes argon2-memory-kib.")
 	f.BoolVar(&c.TwoFactor.AdminRequired, "account.two-factor-admin-required", false, "Close the portal's admin pages to an admin account without two-factor login with an authenticator app.")
 	f.BoolVar(&c.TwoFactor.StaffRequired, "account.two-factor-staff-required", true, "Refuse a game login of a character with a staff level while its account has no two-factor login with an authenticator app.")
 	f.IntVar(&c.LoginThrottle.Threshold, "account.login-throttle-threshold", 5, "Wrong passwords in a row for one account, on the website and in the game together, after which further attempts must wait. 0 turns the limit off.")
@@ -229,7 +236,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.Rename.Hold, "account.rename-hold", 90*24*time.Hour, "How long nobody else can have the name that a renamed character had.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
-	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
+	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "Who portal email is from: an address, or Name <address>. Needed with smtp-host.")
+	f.StringVar(&c.SMTP.TLS, "account.smtp-tls", SMTPTLSAuto, "How the connection to the SMTP relay is encrypted: \"auto\" (TLS from the start on port 465, STARTTLS elsewhere when it is offered), \"starttls\" (always) or \"implicit\" (TLS from the start).")
 
 	f.StringVar(&c.Session.CookieDomain, "account.session-cookie-domain", "", "Domain of the portal's session cookie: its own host or a parent of it. A parent domain lets the game website's server on a sibling host see the session. Empty: the portal's host alone.")
 	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, staff_token, gate.providers, disposable_email, oidc, smtp
@@ -269,11 +277,17 @@ func (c *Config) Validate() error {
 	if c.Argon2.Parallelism < 1 || c.Argon2.Parallelism > 255 {
 		return fmt.Errorf("account: argon2.parallelism must be in [1, 255], got %d", c.Argon2.Parallelism)
 	}
+	if c.Argon2.MaxConcurrent < 1 {
+		return fmt.Errorf("account: argon2.max_concurrent must be >= 1, got %d", c.Argon2.MaxConcurrent)
+	}
 	if c.Session.IdleTTL <= 0 || c.Session.AbsoluteTTL <= 0 {
 		return fmt.Errorf("account: session TTLs must be > 0, got idle=%v absolute=%v", c.Session.IdleTTL, c.Session.AbsoluteTTL)
 	}
 	if c.Session.IdleTTL > c.Session.AbsoluteTTL {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
+	}
+	if err := c.SMTP.validate(); err != nil {
+		return err
 	}
 	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return fmt.Errorf("account: %w", err)

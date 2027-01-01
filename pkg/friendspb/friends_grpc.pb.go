@@ -47,9 +47,14 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type FriendsServiceClient interface {
-	// Lifecycle. Called once per world on startup; validates profile and
-	// initializes the world's player-count slot. Mirrors TS FriendServer
-	// WORLD_CONNECT opcode (FriendServer.ts:89-106).
+	// A world says that it is there, and who is in it: the list replaces
+	// whatever the service held about that world. A world calls it when it
+	// starts, with nobody in it, and again whenever its SubscribeWorldEvents
+	// stream had to be opened anew, because the service may have been restarted
+	// and know of nobody then. It has to be in order with the world's
+	// PlayerLogin, PlayerLogout and ChatSetMode calls: one that overtakes this
+	// one is undone by it. Mirrors TS FriendServer WORLD_CONNECT
+	// (FriendServer.ts:89-106), which has no list: goscape extension.
 	WorldConnect(ctx context.Context, in *WorldConnectRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Player presence. Mirrors TS PLAYER_LOGIN/PLAYER_LOGOUT/PLAYER_CHAT_SETMODE.
 	PlayerLogin(ctx context.Context, in *PlayerLoginRequest, opts ...grpc.CallOption) (*PlayerLoginResponse, error)
@@ -71,22 +76,22 @@ type FriendsServiceClient interface {
 	SubscribeUpdates(ctx context.Context, in *SubscribeUpdatesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FriendsUpdate], error)
 	// Cross-world admin relay. Each RPC accepts a target_world_id; the
 	// server forwards a WorldEvent to that world's SubscribeWorldEvents
-	// stream. No-op if no world is subscribed for target_world_id (matches
-	// TS FriendServer.ts:298-302 `if (typeof this.socketByWorld[nodeId] !== 'undefined')`).
+	// stream. Nothing happens if no world is subscribed for target_world_id
+	// (TS FriendServer.ts:298-302 `if (typeof this.socketByWorld[nodeId] !== 'undefined')`);
+	// the reply says so.
 	// NAI-S5A-D-NO-ADMIN-AUTH-AT-SERVER — friends-server is dumb routing;
 	// admin checks live on both sender and receiver world.
-	RelayMute(ctx context.Context, in *RelayMuteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayKick(ctx context.Context, in *RelayKickRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayShutdown(ctx context.Context, in *RelayShutdownRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayBroadcast(ctx context.Context, in *RelayBroadcastRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayTrack(ctx context.Context, in *RelayTrackRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayReload(ctx context.Context, in *RelayReloadRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayClearLogins(ctx context.Context, in *RelayClearLoginsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayClearLogouts(ctx context.Context, in *RelayClearLogoutsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayQueueScript(ctx context.Context, in *RelayQueueScriptRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RelayMute(ctx context.Context, in *RelayMuteRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayKick(ctx context.Context, in *RelayKickRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayShutdown(ctx context.Context, in *RelayShutdownRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayBroadcast(ctx context.Context, in *RelayBroadcastRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayTrack(ctx context.Context, in *RelayTrackRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayReload(ctx context.Context, in *RelayReloadRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayClearLogins(ctx context.Context, in *RelayClearLoginsRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayClearLogouts(ctx context.Context, in *RelayClearLogoutsRequest, opts ...grpc.CallOption) (*RelayResponse, error)
+	RelayQueueScript(ctx context.Context, in *RelayQueueScriptRequest, opts ...grpc.CallOption) (*RelayResponse, error)
 	// goscape extension: the worlds that are subscribed to SubscribeWorldEvents,
-	// which are those that a relay reaches. A relay says nothing about one that
-	// it does not.
+	// which are those that a relay reaches.
 	ListWorlds(ctx context.Context, in *ListWorldsRequest, opts ...grpc.CallOption) (*ListWorldsResponse, error)
 	// Server -> world push for cross-world admin events. One subscriber per
 	// world (owned by world.Server); the world-side dispatcher applies
@@ -216,9 +221,9 @@ func (c *friendsServiceClient) SubscribeUpdates(ctx context.Context, in *Subscri
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type FriendsService_SubscribeUpdatesClient = grpc.ServerStreamingClient[FriendsUpdate]
 
-func (c *friendsServiceClient) RelayMute(ctx context.Context, in *RelayMuteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayMute(ctx context.Context, in *RelayMuteRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayMute_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -226,9 +231,9 @@ func (c *friendsServiceClient) RelayMute(ctx context.Context, in *RelayMuteReque
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayKick(ctx context.Context, in *RelayKickRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayKick(ctx context.Context, in *RelayKickRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayKick_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -236,9 +241,9 @@ func (c *friendsServiceClient) RelayKick(ctx context.Context, in *RelayKickReque
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayShutdown(ctx context.Context, in *RelayShutdownRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayShutdown(ctx context.Context, in *RelayShutdownRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayShutdown_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -246,9 +251,9 @@ func (c *friendsServiceClient) RelayShutdown(ctx context.Context, in *RelayShutd
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayBroadcast(ctx context.Context, in *RelayBroadcastRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayBroadcast(ctx context.Context, in *RelayBroadcastRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayBroadcast_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -256,9 +261,9 @@ func (c *friendsServiceClient) RelayBroadcast(ctx context.Context, in *RelayBroa
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayTrack(ctx context.Context, in *RelayTrackRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayTrack(ctx context.Context, in *RelayTrackRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayTrack_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -266,9 +271,9 @@ func (c *friendsServiceClient) RelayTrack(ctx context.Context, in *RelayTrackReq
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayReload(ctx context.Context, in *RelayReloadRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayReload(ctx context.Context, in *RelayReloadRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayReload_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -276,9 +281,9 @@ func (c *friendsServiceClient) RelayReload(ctx context.Context, in *RelayReloadR
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayClearLogins(ctx context.Context, in *RelayClearLoginsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayClearLogins(ctx context.Context, in *RelayClearLoginsRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayClearLogins_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -286,9 +291,9 @@ func (c *friendsServiceClient) RelayClearLogins(ctx context.Context, in *RelayCl
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayClearLogouts(ctx context.Context, in *RelayClearLogoutsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayClearLogouts(ctx context.Context, in *RelayClearLogoutsRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayClearLogouts_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -296,9 +301,9 @@ func (c *friendsServiceClient) RelayClearLogouts(ctx context.Context, in *RelayC
 	return out, nil
 }
 
-func (c *friendsServiceClient) RelayQueueScript(ctx context.Context, in *RelayQueueScriptRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *friendsServiceClient) RelayQueueScript(ctx context.Context, in *RelayQueueScriptRequest, opts ...grpc.CallOption) (*RelayResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
+	out := new(RelayResponse)
 	err := c.cc.Invoke(ctx, FriendsService_RelayQueueScript_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -339,9 +344,14 @@ type FriendsService_SubscribeWorldEventsClient = grpc.ServerStreamingClient[Worl
 // All implementations must embed UnimplementedFriendsServiceServer
 // for forward compatibility.
 type FriendsServiceServer interface {
-	// Lifecycle. Called once per world on startup; validates profile and
-	// initializes the world's player-count slot. Mirrors TS FriendServer
-	// WORLD_CONNECT opcode (FriendServer.ts:89-106).
+	// A world says that it is there, and who is in it: the list replaces
+	// whatever the service held about that world. A world calls it when it
+	// starts, with nobody in it, and again whenever its SubscribeWorldEvents
+	// stream had to be opened anew, because the service may have been restarted
+	// and know of nobody then. It has to be in order with the world's
+	// PlayerLogin, PlayerLogout and ChatSetMode calls: one that overtakes this
+	// one is undone by it. Mirrors TS FriendServer WORLD_CONNECT
+	// (FriendServer.ts:89-106), which has no list: goscape extension.
 	WorldConnect(context.Context, *WorldConnectRequest) (*emptypb.Empty, error)
 	// Player presence. Mirrors TS PLAYER_LOGIN/PLAYER_LOGOUT/PLAYER_CHAT_SETMODE.
 	PlayerLogin(context.Context, *PlayerLoginRequest) (*PlayerLoginResponse, error)
@@ -363,22 +373,22 @@ type FriendsServiceServer interface {
 	SubscribeUpdates(*SubscribeUpdatesRequest, grpc.ServerStreamingServer[FriendsUpdate]) error
 	// Cross-world admin relay. Each RPC accepts a target_world_id; the
 	// server forwards a WorldEvent to that world's SubscribeWorldEvents
-	// stream. No-op if no world is subscribed for target_world_id (matches
-	// TS FriendServer.ts:298-302 `if (typeof this.socketByWorld[nodeId] !== 'undefined')`).
+	// stream. Nothing happens if no world is subscribed for target_world_id
+	// (TS FriendServer.ts:298-302 `if (typeof this.socketByWorld[nodeId] !== 'undefined')`);
+	// the reply says so.
 	// NAI-S5A-D-NO-ADMIN-AUTH-AT-SERVER — friends-server is dumb routing;
 	// admin checks live on both sender and receiver world.
-	RelayMute(context.Context, *RelayMuteRequest) (*emptypb.Empty, error)
-	RelayKick(context.Context, *RelayKickRequest) (*emptypb.Empty, error)
-	RelayShutdown(context.Context, *RelayShutdownRequest) (*emptypb.Empty, error)
-	RelayBroadcast(context.Context, *RelayBroadcastRequest) (*emptypb.Empty, error)
-	RelayTrack(context.Context, *RelayTrackRequest) (*emptypb.Empty, error)
-	RelayReload(context.Context, *RelayReloadRequest) (*emptypb.Empty, error)
-	RelayClearLogins(context.Context, *RelayClearLoginsRequest) (*emptypb.Empty, error)
-	RelayClearLogouts(context.Context, *RelayClearLogoutsRequest) (*emptypb.Empty, error)
-	RelayQueueScript(context.Context, *RelayQueueScriptRequest) (*emptypb.Empty, error)
+	RelayMute(context.Context, *RelayMuteRequest) (*RelayResponse, error)
+	RelayKick(context.Context, *RelayKickRequest) (*RelayResponse, error)
+	RelayShutdown(context.Context, *RelayShutdownRequest) (*RelayResponse, error)
+	RelayBroadcast(context.Context, *RelayBroadcastRequest) (*RelayResponse, error)
+	RelayTrack(context.Context, *RelayTrackRequest) (*RelayResponse, error)
+	RelayReload(context.Context, *RelayReloadRequest) (*RelayResponse, error)
+	RelayClearLogins(context.Context, *RelayClearLoginsRequest) (*RelayResponse, error)
+	RelayClearLogouts(context.Context, *RelayClearLogoutsRequest) (*RelayResponse, error)
+	RelayQueueScript(context.Context, *RelayQueueScriptRequest) (*RelayResponse, error)
 	// goscape extension: the worlds that are subscribed to SubscribeWorldEvents,
-	// which are those that a relay reaches. A relay says nothing about one that
-	// it does not.
+	// which are those that a relay reaches.
 	ListWorlds(context.Context, *ListWorldsRequest) (*ListWorldsResponse, error)
 	// Server -> world push for cross-world admin events. One subscriber per
 	// world (owned by world.Server); the world-side dispatcher applies
@@ -429,31 +439,31 @@ func (UnimplementedFriendsServiceServer) PrivateMessage(context.Context, *Privat
 func (UnimplementedFriendsServiceServer) SubscribeUpdates(*SubscribeUpdatesRequest, grpc.ServerStreamingServer[FriendsUpdate]) error {
 	return status.Error(codes.Unimplemented, "method SubscribeUpdates not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayMute(context.Context, *RelayMuteRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayMute(context.Context, *RelayMuteRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayMute not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayKick(context.Context, *RelayKickRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayKick(context.Context, *RelayKickRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayKick not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayShutdown(context.Context, *RelayShutdownRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayShutdown(context.Context, *RelayShutdownRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayShutdown not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayBroadcast(context.Context, *RelayBroadcastRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayBroadcast(context.Context, *RelayBroadcastRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayBroadcast not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayTrack(context.Context, *RelayTrackRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayTrack(context.Context, *RelayTrackRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayTrack not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayReload(context.Context, *RelayReloadRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayReload(context.Context, *RelayReloadRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayReload not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayClearLogins(context.Context, *RelayClearLoginsRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayClearLogins(context.Context, *RelayClearLoginsRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayClearLogins not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayClearLogouts(context.Context, *RelayClearLogoutsRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayClearLogouts(context.Context, *RelayClearLogoutsRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayClearLogouts not implemented")
 }
-func (UnimplementedFriendsServiceServer) RelayQueueScript(context.Context, *RelayQueueScriptRequest) (*emptypb.Empty, error) {
+func (UnimplementedFriendsServiceServer) RelayQueueScript(context.Context, *RelayQueueScriptRequest) (*RelayResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayQueueScript not implemented")
 }
 func (UnimplementedFriendsServiceServer) ListWorlds(context.Context, *ListWorldsRequest) (*ListWorldsResponse, error) {

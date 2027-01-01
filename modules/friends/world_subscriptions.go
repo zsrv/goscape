@@ -2,6 +2,7 @@ package friends
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"maps"
 	"slices"
@@ -10,14 +11,11 @@ import (
 	"github.com/zsrv/goscape/pkg/friendspb"
 )
 
-// worldSubscriberBufferSize is the per-world-subscriber channel buffer.
-// Same posture as subscriberBufferSize from subscriptions.go but a
-// separate constant in case admin-burst rate differs from per-player
-// update rate.
-//
-// NAI-S5A-D-WORLDEVENTS-DROP-ON-FULL — overflowing the buffer drops the
-// newest event with a Warn log instead of blocking the RPC handler.
-const worldSubscriberBufferSize = 64
+// maxWaitingEvents is how many events wait for a world that does not take
+// them. With one more its stream is ended: a world that has stopped reading
+// opens another when it is well again, and until then it counts as one that is
+// not connected.
+const maxWaitingEvents = 1024
 
 // wsubKey is the composite key for the worldSubscriptions registry.
 // Rev-244 multi-profile: socketByWorld[profile][world] at
@@ -28,23 +26,55 @@ type wsubKey struct {
 }
 
 // worldSubscriber owns one open SubscribeWorldEvents stream for one
-// (profile, worldId) pair. ch is written by RELAY_* handler methods;
-// the gRPC stream goroutine drains ch and calls stream.Send. done is
-// closed by a duplicate register to signal the prior stream goroutine
-// to exit.
+// (profile, worldId) pair. RELAY_* handler methods put events into ch and wait
+// for the goroutine of the stream to have sent them (serve). done is closed
+// when another stream takes its place, this one falls too far behind, or the
+// service stops; gone when serve has returned, for whatever reason.
 type worldSubscriber struct {
 	profile string
 	worldId int32
-	ch      chan *friendspb.WorldEvent
+	ch      chan relayed
 	done    chan struct{}
+	gone    chan struct{}
+}
+
+// relayed is an event on its way to a world. Once nobody waits for it any more
+// (ctx), whoever sent it has been told that it did not arrive, so it must not.
+type relayed struct {
+	ctx  context.Context
+	ev   *friendspb.WorldEvent
+	sent chan struct{} // closed when it has gone out
 }
 
 func newWorldSubscriber(profile string, worldId int32) *worldSubscriber {
 	return &worldSubscriber{
 		profile: profile,
 		worldId: worldId,
-		ch:      make(chan *friendspb.WorldEvent, worldSubscriberBufferSize),
+		ch:      make(chan relayed, maxWaitingEvents),
 		done:    make(chan struct{}),
+		gone:    make(chan struct{}),
+	}
+}
+
+// serve sends the events of the world until ctx ends, the subscriber is
+// replaced, or sending fails. It is called once.
+func (s *worldSubscriber) serve(ctx context.Context, send func(*friendspb.WorldEvent) error) error {
+	defer close(s.gone)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.done:
+			return nil
+		case r := <-s.ch:
+			if r.ctx.Err() != nil {
+				continue
+			}
+			if err := send(r.ev); err != nil {
+				return err
+			}
+			close(r.sent)
+		}
 	}
 }
 
@@ -93,6 +123,13 @@ func (s *worldSubscriptions) deregister(sub *worldSubscriber) {
 	}
 }
 
+// connected reports whether a world is subscribed.
+func (s *worldSubscriptions) connected(profile string, worldId int32) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.by[wsubKey{profile: profile, worldId: worldId}] != nil
+}
+
 // list returns the worlds that are subscribed, by profile and number.
 func (s *worldSubscriptions) list() []wsubKey {
 	s.mu.Lock()
@@ -117,21 +154,43 @@ func (s *worldSubscriptions) closeAll() {
 	}
 }
 
-// send pushes ev to the subscriber for (profile, worldId) (no-op if none).
-// Non-blocking; on full channel, logs warn and drops the event.
-func (s *worldSubscriptions) send(profile string, worldId int32, ev *friendspb.WorldEvent) {
-	key := wsubKey{profile: profile, worldId: worldId}
-	s.mu.Lock()
-	sub, ok := s.by[key]
-	s.mu.Unlock()
-	if !ok {
-		return
+// send passes ev to the world (profile, worldId), and reports whether it went
+// out on the world's stream before ctx ended.
+func (s *worldSubscriptions) send(ctx context.Context, profile string, worldId int32, ev *friendspb.WorldEvent) bool {
+	r := relayed{ctx: ctx, ev: ev, sent: make(chan struct{})}
+	sub := s.put(wsubKey{profile: profile, worldId: worldId}, r)
+	if sub == nil {
+		return false
 	}
 	select {
-	case sub.ch <- ev:
+	case <-r.sent:
+		return true
+	case <-ctx.Done():
+	case <-sub.gone:
+	}
+	select {
+	case <-r.sent: // both at once
+		return true
 	default:
-		s.log.Warn("world events subscriber buffer full; dropping event",
-			slog.String("profile", profile),
-			slog.Int("world_id", int(worldId)))
+		return false
+	}
+}
+
+func (s *worldSubscriptions) put(key wsubKey, r relayed) *worldSubscriber {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub, ok := s.by[key]
+	if !ok {
+		return nil
+	}
+	select {
+	case sub.ch <- r:
+		return sub
+	default:
+		s.log.Warn("a world does not take its events; its stream is ended",
+			slog.String("profile", key.profile), slog.Int("world_id", int(key.worldId)))
+		close(sub.done)
+		delete(s.by, key)
+		return nil
 	}
 }

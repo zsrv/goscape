@@ -8,7 +8,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/eventspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
@@ -30,20 +29,14 @@ import (
 // account_login is keyed by (account_id, profile)), so the request's profile,
 // not this process's config, is what the event came from.
 //
-// worldRevision is the CALLING world binary's revision.Expected, likewise off
-// the request. A zero value means the world build predates that field, so the
-// event falls back to this login binary's own revision.Expected — the value
-// stamped before the field existed, which is correct for the deployments that
-// have one login server per revision.
+// Its revision is the CALLING world binary's revision.Expected, likewise off
+// the request.
 //
 // owner is the account service's answer with auth_mode: account: the portal
 // account that owns the character, and what the event says about it. nil with
 // auth_mode: local, where there is none.
-func emitLogin(accountID int64, owner *accountpb.VerifyGameLoginResponse, worldID int32, worldRevision uint32, profile, ip string, uid int32) {
-	if worldRevision == 0 {
-		worldRevision = revision.Expected
-	}
-	login := &eventspb.LoginEvent{Ip: ip, Uid: uid}
+func emitLogin(accountID int64, owner *accountpb.VerifyGameLoginResponse, req *loginpb.PlayerLoginRequest, ip string) {
+	login := &eventspb.LoginEvent{Ip: ip, Uid: req.Uid, SessionUuid: req.SessionUuid}
 	if owner != nil {
 		login.AccountAgeDays = owner.AccountAgeDays
 		login.DisposableEmail = owner.DisposableEmail
@@ -55,9 +48,9 @@ func emitLogin(accountID int64, owner *accountpb.VerifyGameLoginResponse, worldI
 		Ts:              timestamppb.Now(),
 		AccountId:       accountID,
 		PortalAccountId: owner.GetPortalAccountId(),
-		WorldId:         worldID,
-		Revision:        worldRevision,
-		Profile:         profile,
+		WorldId:         req.NodeId,
+		Revision:        req.Revision,
+		Profile:         req.Profile,
 		Payload:         &eventspb.AuthEnvelope_Login{Login: login},
 	})
 }
@@ -103,29 +96,25 @@ func loginFailedReason(result loginpb.LoginResult) (eventspb.LoginFailedEvent_Re
 // client typed is never sent (people type passwords into the name field).
 // portalAccountID is the portal account that owns the character named, 0 when
 // none is known (see refusedAccount).
-func emitLoginFailed(accountID, portalAccountID int64, worldID int32, worldRevision uint32, profile, ip string, uid int32, reason eventspb.LoginFailedEvent_Reason) {
-	if worldRevision == 0 {
-		worldRevision = revision.Expected
-	}
+func emitLoginFailed(accountID, portalAccountID int64, req *loginpb.PlayerLoginRequest, reason eventspb.LoginFailedEvent_Reason) {
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
 		SchemaVersion:   1,
 		EventId:         uuid.New().String(),
 		Ts:              timestamppb.Now(),
 		AccountId:       accountID,
 		PortalAccountId: portalAccountID,
-		WorldId:         worldID,
-		Revision:        worldRevision,
-		Profile:         profile,
+		WorldId:         req.NodeId,
+		Revision:        req.Revision,
+		Profile:         req.Profile,
 		Payload: &eventspb.AuthEnvelope_LoginFailed{
-			LoginFailed: &eventspb.LoginFailedEvent{Ip: ip, Uid: uid, Reason: reason},
+			LoginFailed: &eventspb.LoginFailedEvent{Ip: extractIP(req.RemoteAddress), Uid: req.Uid, Reason: reason},
 		},
 	})
 }
 
 // emitAccountDeleted says that a character is gone because its owner's account
-// was deleted. As with a ban (pkg/moderation), no world or profile is behind it, so the
-// envelope carries world 0, an empty profile, and this binary's revision; the
-// owner is no longer on record.
+// was deleted. No world is behind it, so the envelope names none, and no
+// revision or profile; the owner is no longer on record.
 func emitAccountDeleted(accountID int64, deletedAt time.Time) {
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
 		SchemaVersion: 1,
@@ -133,7 +122,7 @@ func emitAccountDeleted(accountID int64, deletedAt time.Time) {
 		Ts:            timestamppb.Now(),
 		AccountId:     accountID,
 		WorldId:       0,
-		Revision:      revision.Expected,
+		Revision:      0,
 		Profile:       "",
 		Payload: &eventspb.AuthEnvelope_AccountDeleted{
 			AccountDeleted: &eventspb.AccountDeletedEvent{DeletedUnixMs: deletedAt.UnixMilli()},

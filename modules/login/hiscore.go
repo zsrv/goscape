@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/playersave"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // updateHiscores exports a logged-out player's enabled-stat XP and levels into
@@ -20,13 +21,14 @@ import (
 //	    return;
 //	}
 //
-// The total (type 0) goes to hiscore_large; per-stat rows (type = stat+1)
+// skills are those of the revision that the character was played in. The total
+// (type 0) goes to hiscore_large; per-stat rows (type = stat+1)
 // go to hiscore only when the base level is >= 15. XP is the ×10
 // fixed-point value read straight from the save (same scaling as TS).
 // Best-effort: PlayerLogout logs any error and still reports success (TS sends
 // the logout response before awaiting this), so a hiscore failure never blocks
 // logout.
-func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, save []byte, profile string) error {
+func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, save []byte, profile string, skills []skill.Skill) error {
 	if account == nil || account.Deleted {
 		return nil
 	}
@@ -40,7 +42,7 @@ func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, sav
 		return nil
 	}
 
-	stats, ok := saveStats(save)
+	xp, ok := playersave.XP(save)
 	if !ok {
 		// Defensive no-op: a valid logout save always contains the stat block,
 		// so a too-short blob means there is nothing to export. Treat it like
@@ -51,12 +53,9 @@ func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, sav
 
 	var totalXp int64
 	var totalLevel int
-	for i := range objtype.PlayerStatCount {
-		if !objtype.PlayerStatEnabled[i] {
-			continue
-		}
-		totalXp += int64(stats[i])
-		totalLevel += objtype.GetLevelByExp(int(stats[i]))
+	for _, s := range skills {
+		totalXp += int64(xp[s.Stat])
+		totalLevel += skill.Level(int(xp[s.Stat]))
 	}
 
 	date := now
@@ -76,15 +75,12 @@ func updateHiscores(ctx context.Context, db *gamedb.DB, account *accountRow, sav
 		return err
 	}
 
-	for stat := range objtype.PlayerStatCount {
-		if !objtype.PlayerStatEnabled[stat] {
-			continue
-		}
-		baseLevel := objtype.GetLevelByExp(int(stats[stat]))
+	for _, s := range skills {
+		baseLevel := skill.Level(int(xp[s.Stat]))
 		if baseLevel < 15 {
 			continue
 		}
-		if err := upsertHiscore(ctx, db, tx, "hiscore", account.ID, profile, stat+1, baseLevel, int64(stats[stat]), date); err != nil {
+		if err := upsertHiscore(ctx, db, tx, "hiscore", account.ID, profile, s.Stat+1, baseLevel, int64(xp[s.Stat]), date); err != nil {
 			return err
 		}
 	}

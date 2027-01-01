@@ -283,6 +283,9 @@ func TestProcessLogins_ShutdownSoon_RejectsWith14(t *testing.T) {
 		if req.Username != "bob" {
 			t.Errorf("PlayerForceLogout username: got %q, want bob", req.Username)
 		}
+		if req.SessionUuid == "" || req.SessionUuid != c.sessionUUID {
+			t.Errorf("PlayerForceLogout is for login %q, want %q", req.SessionUuid, c.sessionUUID)
+		}
 	case <-time.After(2 * time.Second):
 		t.Error("no PlayerForceLogout: the login server still has the account flagged logged in")
 	}
@@ -335,6 +338,9 @@ func TestProcessLogins_WorldFull_RejectsWith7(t *testing.T) {
 	case req := <-fake.forceLogoutReqs:
 		if req.Username != "bob" {
 			t.Errorf("PlayerForceLogout username: got %q, want bob", req.Username)
+		}
+		if req.SessionUuid == "" || req.SessionUuid != c.sessionUUID {
+			t.Errorf("PlayerForceLogout is for login %q, want %q", req.SessionUuid, c.sessionUUID)
 		}
 	case <-time.After(2 * time.Second):
 		t.Error("no PlayerForceLogout for the turned-away login")

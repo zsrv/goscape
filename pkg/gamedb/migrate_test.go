@@ -38,24 +38,6 @@ func TestMigrate_CreatesAllTables(t *testing.T) {
 	}
 }
 
-// TestMigrate_ChatTablesDropped pins migration 000002: chat is
-// Kafka-only (spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md),
-// so a fully-migrated schema has neither public_chat nor private_chat.
-func TestMigrate_ChatTablesDropped(t *testing.T) {
-	db := migratedTestDB(t) // same helper TestMigrate_CreatesAllTables uses
-	for _, tbl := range []string{"public_chat", "private_chat"} {
-		var n int
-		if err := db.QueryRow(
-			`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl,
-		).Scan(&n); err != nil {
-			t.Fatalf("sqlite_master query: %v", err)
-		}
-		if n != 0 {
-			t.Errorf("table %s still exists, want dropped", tbl)
-		}
-	}
-}
-
 // seedAccount inserts a bare account row and returns its id.
 // INSERT ... RETURNING is dialect-portable (SQLite >= 3.35, Postgres).
 func seedAccount(t *testing.T, db *DB, username string) int64 {
@@ -128,7 +110,7 @@ func TestMigrate_FriendlistRejectsUnknownAccount(t *testing.T) {
 
 func TestMigrate_IgnorelistValueIsFreeString(t *testing.T) {
 	// TS lets you ignore usernames that don't exist
-	// (FriendServerRepository.ts:249-294 never resolves the target).
+	// (FriendServerRepository.ts:247-296 never resolves the target).
 	db := migratedTestDB(t)
 	owner := seedAccount(t, db, "owner")
 	if _, err := db.ExecContext(t.Context(),
@@ -203,6 +185,24 @@ func TestMigrate_SecondRunNoChange(t *testing.T) {
 	db := migratedTestDB(t)
 	if err := db.Migrate(t.Context()); err != nil {
 		t.Fatalf("second Migrate: %v (want ErrNoChange swallowed)", err)
+	}
+}
+
+// TestMigrate_ChatTablesDropped pins migration 000002: chat is
+// Kafka-only (spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md),
+// so a fully-migrated schema has neither public_chat nor private_chat.
+func TestMigrate_ChatTablesDropped(t *testing.T) {
+	db := migratedTestDB(t) // same helper TestMigrate_CreatesAllTables uses
+	for _, tbl := range []string{"public_chat", "private_chat"} {
+		var n int
+		if err := db.QueryRow(
+			`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl,
+		).Scan(&n); err != nil {
+			t.Fatalf("sqlite_master query: %v", err)
+		}
+		if n != 0 {
+			t.Errorf("table %s still exists, want dropped", tbl)
+		}
 	}
 }
 

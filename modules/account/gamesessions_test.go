@@ -1,8 +1,10 @@
 package account
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -15,7 +17,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/friendspb"
@@ -30,13 +31,14 @@ type fakeRelay struct {
 	mu   sync.Mutex
 	reqs []*friendspb.RelayKickRequest
 	err  error
+	deaf bool // the world is not connected to it
 }
 
-func (f *fakeRelay) RelayKick(_ context.Context, in *friendspb.RelayKickRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f *fakeRelay) RelayKick(_ context.Context, in *friendspb.RelayKickRequest, _ ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reqs = append(f.reqs, in)
-	return &emptypb.Empty{}, f.err
+	return &friendspb.RelayResponse{Sent: !f.deaf}, f.err
 }
 
 // kicked is the (world, name) pairs relayed so far, in order.
@@ -129,8 +131,9 @@ func TestStore_LiveGameLogins(t *testing.T) {
 	}
 }
 
-// Every character of the account that is in the game is kicked, through
-// every friends service, and nobody else's; the audit log says who.
+// Every character of the account that is in the game is kicked, through the
+// friends service that its world is connected to, and nobody else's; the audit
+// log says who.
 func TestGameSessions_EndKicksTheAccountsCharacters(t *testing.T) {
 	s := openTestStore(t)
 	id := seedVerifiedAccountWithCharacter(t, s, "a@example.com", "zezima")
@@ -142,18 +145,22 @@ func TestGameSessions_EndKicksTheAccountsCharacters(t *testing.T) {
 	putInGame(t, s, "zezima_alt", "main", 4)
 	putInGame(t, s, "durial", "main", 3)
 
-	r1, r2 := &fakeRelay{}, &fakeRelay{err: errors.New("that friends service is down")}
-	g := newTestGameSessions(t, s, r1, r2)
+	down, deaf, good := &fakeRelay{err: errors.New("that friends service is down")}, &fakeRelay{deaf: true}, &fakeRelay{}
+	g := newTestGameSessions(t, s, down, deaf, good)
+	var log bytes.Buffer
+	g.log = slog.New(slog.NewTextHandler(&log, nil))
 	g.end(id, "account disabled")
 	g.wg.Wait()
 
-	// Both sweeps ran; each asked both relays for both characters. A relay
-	// that fails does not stop the others.
-	want := []string{"3:zezima", "4:zezima_alt", "3:zezima", "4:zezima_alt"}
-	for i, r := range []*fakeRelay{r1, r2} {
-		if got := r.kicked(); !slices.Equal(got, want) {
+	// Both sweeps ran; each asked until a world had taken the kick.
+	want := []string{"3:zezima", "3:zezima", "4:zezima_alt", "4:zezima_alt"}
+	for i, r := range []*fakeRelay{down, deaf, good} {
+		if got := slices.Sorted(slices.Values(r.kicked())); !slices.Equal(got, want) {
 			t.Errorf("relay %d kicked %v, want %v", i+1, got, want)
 		}
+	}
+	if strings.Contains(log.String(), "WARN") {
+		t.Errorf("the log complains though everybody was kicked: %s", &log)
 	}
 	// One audit row, though there were two sweeps.
 	audits := gameLogoutAudits(t, s)
@@ -162,6 +169,21 @@ func TestGameSessions_EndKicksTheAccountsCharacters(t *testing.T) {
 	}
 	if a := audits[0]; a.Target != accountTarget(id) || a.Details != "account disabled; characters=zezima,zezima_alt" {
 		t.Errorf("audit row: %+v", a)
+	}
+}
+
+// When no world takes the kick, the log says who is still there.
+func TestGameSessions_NobodyTakesTheKick(t *testing.T) {
+	s := openTestStore(t)
+	id := seedVerifiedAccountWithCharacter(t, s, "a@example.com", "zezima")
+	putInGame(t, s, "zezima", "main", 3)
+	g := newTestGameSessions(t, s, &fakeRelay{deaf: true})
+	var log bytes.Buffer
+	g.log = slog.New(slog.NewTextHandler(&log, nil))
+	g.end(id, "account disabled")
+	g.wg.Wait()
+	if got := log.String(); strings.Count(got, "still in its world") != 2 || !strings.Contains(got, "character=zezima profile=main world=3") {
+		t.Errorf("log: %s", got)
 	}
 }
 
@@ -261,14 +283,14 @@ type kickServer struct {
 	auths []string
 }
 
-func (k *kickServer) RelayKick(ctx context.Context, in *friendspb.RelayKickRequest) (*emptypb.Empty, error) {
+func (k *kickServer) RelayKick(ctx context.Context, in *friendspb.RelayKickRequest) (*friendspb.RelayResponse, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.reqs = append(k.reqs, in)
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		k.auths = append(k.auths, strings.Join(md.Get("authorization"), ","))
 	}
-	return &emptypb.Empty{}, nil
+	return &friendspb.RelayResponse{Sent: true}, nil
 }
 
 func (k *kickServer) count() int {

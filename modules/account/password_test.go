@@ -7,7 +7,7 @@ import (
 
 func testArgon2() Argon2Config {
 	// Small params for test speed; production defaults live in config.
-	return Argon2Config{MemoryKiB: 8 * 1024, Time: 1, Parallelism: 1}
+	return Argon2Config{MemoryKiB: 8 * 1024, Time: 1, Parallelism: 1, MaxConcurrent: 4}
 }
 
 func TestHashVerifyRoundTrip(t *testing.T) {

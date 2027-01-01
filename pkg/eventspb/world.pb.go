@@ -77,7 +77,7 @@ func (x ScriptErrorEvent_Subject) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScriptErrorEvent_Subject.Descriptor instead.
 func (ScriptErrorEvent_Subject) EnumDescriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{9, 0}
+	return file_events_v1_world_proto_rawDescGZIP(), []int{4, 0}
 }
 
 type WorldEnvelope struct {
@@ -85,27 +85,21 @@ type WorldEnvelope struct {
 	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
 	EventId       string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Ts            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ts,proto3" json:"ts,omitempty"`
-	WorldId       int32                  `protobuf:"varint,4,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`       // partition key
-	AccountId     int64                  `protobuf:"varint,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // 0 for world-scoped events
-	// revision is the wire revision of the binary that emitted this event
-	// (the revision.Expected constant). One world_id can be served by
-	// several revisions at once, so revision is part of the event's origin.
-	// 0 means the event was emitted by a build that predates this field.
+	WorldId       int32                  `protobuf:"varint,4,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
+	// partition key; 0 for what concerns no player
+	AccountId int64 `protobuf:"varint,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// revision is the wire revision of the world the event comes from. One
+	// world_id can be served by several revisions at once, so revision is part
+	// of the event's origin.
 	Revision uint32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
-	// profile is the deployment profile the emitting module was configured
-	// with (default "main"). account_id is global across profiles, so
-	// profile is what separates the same account seen under two deployments.
-	// "" means the event was emitted by a build that predates this field.
+	// profile is the deployment profile of the world the event comes from
+	// (default "main"). account_id is global across profiles, so profile is
+	// what separates the same account seen under two deployments.
 	Profile string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*WorldEnvelope_TilePosition
-	//	*WorldEnvelope_Combat
-	//	*WorldEnvelope_Interaction
 	//	*WorldEnvelope_PublicChat
-	//	*WorldEnvelope_NpcSpawn
-	//	*WorldEnvelope_NpcDespawn
-	//	*WorldEnvelope_DoorState
 	//	*WorldEnvelope_PacketReceived
 	//	*WorldEnvelope_ScriptError
 	//	*WorldEnvelope_Experience
@@ -210,55 +204,10 @@ func (x *WorldEnvelope) GetTilePosition() *TilePositionEvent {
 	return nil
 }
 
-func (x *WorldEnvelope) GetCombat() *CombatEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*WorldEnvelope_Combat); ok {
-			return x.Combat
-		}
-	}
-	return nil
-}
-
-func (x *WorldEnvelope) GetInteraction() *InteractionEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*WorldEnvelope_Interaction); ok {
-			return x.Interaction
-		}
-	}
-	return nil
-}
-
 func (x *WorldEnvelope) GetPublicChat() *PublicChatEvent {
 	if x != nil {
 		if x, ok := x.Payload.(*WorldEnvelope_PublicChat); ok {
 			return x.PublicChat
-		}
-	}
-	return nil
-}
-
-func (x *WorldEnvelope) GetNpcSpawn() *NpcSpawnEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*WorldEnvelope_NpcSpawn); ok {
-			return x.NpcSpawn
-		}
-	}
-	return nil
-}
-
-func (x *WorldEnvelope) GetNpcDespawn() *NpcDespawnEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*WorldEnvelope_NpcDespawn); ok {
-			return x.NpcDespawn
-		}
-	}
-	return nil
-}
-
-func (x *WorldEnvelope) GetDoorState() *DoorStateEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*WorldEnvelope_DoorState); ok {
-			return x.DoorState
 		}
 	}
 	return nil
@@ -308,59 +257,29 @@ type WorldEnvelope_TilePosition struct {
 	TilePosition *TilePositionEvent `protobuf:"bytes,100,opt,name=tile_position,json=tilePosition,proto3,oneof"`
 }
 
-type WorldEnvelope_Combat struct {
-	Combat *CombatEvent `protobuf:"bytes,101,opt,name=combat,proto3,oneof"`
-}
-
-type WorldEnvelope_Interaction struct {
-	Interaction *InteractionEvent `protobuf:"bytes,102,opt,name=interaction,proto3,oneof"`
-}
-
 type WorldEnvelope_PublicChat struct {
-	PublicChat *PublicChatEvent `protobuf:"bytes,103,opt,name=public_chat,json=publicChat,proto3,oneof"`
-}
-
-type WorldEnvelope_NpcSpawn struct {
-	NpcSpawn *NpcSpawnEvent `protobuf:"bytes,104,opt,name=npc_spawn,json=npcSpawn,proto3,oneof"`
-}
-
-type WorldEnvelope_NpcDespawn struct {
-	NpcDespawn *NpcDespawnEvent `protobuf:"bytes,105,opt,name=npc_despawn,json=npcDespawn,proto3,oneof"`
-}
-
-type WorldEnvelope_DoorState struct {
-	DoorState *DoorStateEvent `protobuf:"bytes,106,opt,name=door_state,json=doorState,proto3,oneof"`
+	PublicChat *PublicChatEvent `protobuf:"bytes,101,opt,name=public_chat,json=publicChat,proto3,oneof"`
 }
 
 type WorldEnvelope_PacketReceived struct {
-	PacketReceived *PacketReceivedEvent `protobuf:"bytes,107,opt,name=packet_received,json=packetReceived,proto3,oneof"`
+	PacketReceived *PacketReceivedEvent `protobuf:"bytes,102,opt,name=packet_received,json=packetReceived,proto3,oneof"`
 }
 
 type WorldEnvelope_ScriptError struct {
-	ScriptError *ScriptErrorEvent `protobuf:"bytes,108,opt,name=script_error,json=scriptError,proto3,oneof"`
+	ScriptError *ScriptErrorEvent `protobuf:"bytes,103,opt,name=script_error,json=scriptError,proto3,oneof"`
 }
 
 type WorldEnvelope_Experience struct {
-	Experience *ExperienceEvent `protobuf:"bytes,109,opt,name=experience,proto3,oneof"`
+	Experience *ExperienceEvent `protobuf:"bytes,104,opt,name=experience,proto3,oneof"`
 }
 
 type WorldEnvelope_LevelUp struct {
-	LevelUp *LevelUpEvent `protobuf:"bytes,110,opt,name=level_up,json=levelUp,proto3,oneof"`
+	LevelUp *LevelUpEvent `protobuf:"bytes,105,opt,name=level_up,json=levelUp,proto3,oneof"`
 }
 
 func (*WorldEnvelope_TilePosition) isWorldEnvelope_Payload() {}
 
-func (*WorldEnvelope_Combat) isWorldEnvelope_Payload() {}
-
-func (*WorldEnvelope_Interaction) isWorldEnvelope_Payload() {}
-
 func (*WorldEnvelope_PublicChat) isWorldEnvelope_Payload() {}
-
-func (*WorldEnvelope_NpcSpawn) isWorldEnvelope_Payload() {}
-
-func (*WorldEnvelope_NpcDespawn) isWorldEnvelope_Payload() {}
-
-func (*WorldEnvelope_DoorState) isWorldEnvelope_Payload() {}
 
 func (*WorldEnvelope_PacketReceived) isWorldEnvelope_Payload() {}
 
@@ -430,155 +349,26 @@ func (x *TilePositionEvent) GetPlane() int32 {
 	return 0
 }
 
-type CombatEvent struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	TargetAccountId int64                  `protobuf:"varint,1,opt,name=target_account_id,json=targetAccountId,proto3" json:"target_account_id,omitempty"` // or 0 if NPC
-	TargetNpcId     int32                  `protobuf:"varint,2,opt,name=target_npc_id,json=targetNpcId,proto3" json:"target_npc_id,omitempty"`
-	Damage          int32                  `protobuf:"varint,3,opt,name=damage,proto3" json:"damage,omitempty"`
-	CombatStyle     string                 `protobuf:"bytes,4,opt,name=combat_style,json=combatStyle,proto3" json:"combat_style,omitempty"` // melee/ranged/magic
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *CombatEvent) Reset() {
-	*x = CombatEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CombatEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CombatEvent) ProtoMessage() {}
-
-func (x *CombatEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CombatEvent.ProtoReflect.Descriptor instead.
-func (*CombatEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *CombatEvent) GetTargetAccountId() int64 {
-	if x != nil {
-		return x.TargetAccountId
-	}
-	return 0
-}
-
-func (x *CombatEvent) GetTargetNpcId() int32 {
-	if x != nil {
-		return x.TargetNpcId
-	}
-	return 0
-}
-
-func (x *CombatEvent) GetDamage() int32 {
-	if x != nil {
-		return x.Damage
-	}
-	return 0
-}
-
-func (x *CombatEvent) GetCombatStyle() string {
-	if x != nil {
-		return x.CombatStyle
-	}
-	return ""
-}
-
-type InteractionEvent struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	TargetAccountId int64                  `protobuf:"varint,1,opt,name=target_account_id,json=targetAccountId,proto3" json:"target_account_id,omitempty"`
-	TargetNpcId     int32                  `protobuf:"varint,2,opt,name=target_npc_id,json=targetNpcId,proto3" json:"target_npc_id,omitempty"`
-	Action          string                 `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *InteractionEvent) Reset() {
-	*x = InteractionEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *InteractionEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*InteractionEvent) ProtoMessage() {}
-
-func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use InteractionEvent.ProtoReflect.Descriptor instead.
-func (*InteractionEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *InteractionEvent) GetTargetAccountId() int64 {
-	if x != nil {
-		return x.TargetAccountId
-	}
-	return 0
-}
-
-func (x *InteractionEvent) GetTargetNpcId() int32 {
-	if x != nil {
-		return x.TargetNpcId
-	}
-	return 0
-}
-
-func (x *InteractionEvent) GetAction() string {
-	if x != nil {
-		return x.Action
-	}
-	return ""
-}
-
 // PublicChatEvent is the only record of a public-chat utterance — chat
 // is Kafka-only (documented TS divergence: TS persists a public_chat DB
 // row instead; spec docs/superpowers/specs/2026-07-07-chat-kafka-only-design.md).
 type PublicChatEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// WordPack-decoded, UNFILTERED text (TS sets player.logMessage BEFORE
-	// the wordenc filter, MessagePublicHandler.ts:32). Kept on field 2 so
-	// in-flight Kafka messages decode across the rename.
-	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// the wordenc filter, MessagePublicHandler.ts:32).
+	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	// Player.session per-login UUID; 'headless' when unassigned (TS
 	// Player.ts ctor default). No session-validity gate.
-	SessionUuid string `protobuf:"bytes,3,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
+	SessionUuid string `protobuf:"bytes,2,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
 	// coordgrid.PackCoord(level, x, z) at utterance.
-	Coord         int32 `protobuf:"varint,4,opt,name=coord,proto3" json:"coord,omitempty"`
+	Coord         int32 `protobuf:"varint,3,opt,name=coord,proto3" json:"coord,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PublicChatEvent) Reset() {
 	*x = PublicChatEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[4]
+	mi := &file_events_v1_world_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +380,7 @@ func (x *PublicChatEvent) String() string {
 func (*PublicChatEvent) ProtoMessage() {}
 
 func (x *PublicChatEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[4]
+	mi := &file_events_v1_world_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +393,7 @@ func (x *PublicChatEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicChatEvent.ProtoReflect.Descriptor instead.
 func (*PublicChatEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{4}
+	return file_events_v1_world_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *PublicChatEvent) GetText() string {
@@ -627,202 +417,6 @@ func (x *PublicChatEvent) GetCoord() int32 {
 	return 0
 }
 
-type NpcSpawnEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NpcId         int32                  `protobuf:"varint,1,opt,name=npc_id,json=npcId,proto3" json:"npc_id,omitempty"`
-	NpcType       int32                  `protobuf:"varint,2,opt,name=npc_type,json=npcType,proto3" json:"npc_type,omitempty"`
-	X             int32                  `protobuf:"varint,3,opt,name=x,proto3" json:"x,omitempty"`
-	Y             int32                  `protobuf:"varint,4,opt,name=y,proto3" json:"y,omitempty"`
-	Plane         int32                  `protobuf:"varint,5,opt,name=plane,proto3" json:"plane,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *NpcSpawnEvent) Reset() {
-	*x = NpcSpawnEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *NpcSpawnEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*NpcSpawnEvent) ProtoMessage() {}
-
-func (x *NpcSpawnEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use NpcSpawnEvent.ProtoReflect.Descriptor instead.
-func (*NpcSpawnEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *NpcSpawnEvent) GetNpcId() int32 {
-	if x != nil {
-		return x.NpcId
-	}
-	return 0
-}
-
-func (x *NpcSpawnEvent) GetNpcType() int32 {
-	if x != nil {
-		return x.NpcType
-	}
-	return 0
-}
-
-func (x *NpcSpawnEvent) GetX() int32 {
-	if x != nil {
-		return x.X
-	}
-	return 0
-}
-
-func (x *NpcSpawnEvent) GetY() int32 {
-	if x != nil {
-		return x.Y
-	}
-	return 0
-}
-
-func (x *NpcSpawnEvent) GetPlane() int32 {
-	if x != nil {
-		return x.Plane
-	}
-	return 0
-}
-
-type NpcDespawnEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NpcId         int32                  `protobuf:"varint,1,opt,name=npc_id,json=npcId,proto3" json:"npc_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *NpcDespawnEvent) Reset() {
-	*x = NpcDespawnEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *NpcDespawnEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*NpcDespawnEvent) ProtoMessage() {}
-
-func (x *NpcDespawnEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use NpcDespawnEvent.ProtoReflect.Descriptor instead.
-func (*NpcDespawnEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *NpcDespawnEvent) GetNpcId() int32 {
-	if x != nil {
-		return x.NpcId
-	}
-	return 0
-}
-
-type DoorStateEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	LocId         int32                  `protobuf:"varint,1,opt,name=loc_id,json=locId,proto3" json:"loc_id,omitempty"`
-	X             int32                  `protobuf:"varint,2,opt,name=x,proto3" json:"x,omitempty"`
-	Y             int32                  `protobuf:"varint,3,opt,name=y,proto3" json:"y,omitempty"`
-	Plane         int32                  `protobuf:"varint,4,opt,name=plane,proto3" json:"plane,omitempty"`
-	Open          bool                   `protobuf:"varint,5,opt,name=open,proto3" json:"open,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DoorStateEvent) Reset() {
-	*x = DoorStateEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DoorStateEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DoorStateEvent) ProtoMessage() {}
-
-func (x *DoorStateEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DoorStateEvent.ProtoReflect.Descriptor instead.
-func (*DoorStateEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *DoorStateEvent) GetLocId() int32 {
-	if x != nil {
-		return x.LocId
-	}
-	return 0
-}
-
-func (x *DoorStateEvent) GetX() int32 {
-	if x != nil {
-		return x.X
-	}
-	return 0
-}
-
-func (x *DoorStateEvent) GetY() int32 {
-	if x != nil {
-		return x.Y
-	}
-	return 0
-}
-
-func (x *DoorStateEvent) GetPlane() int32 {
-	if x != nil {
-		return x.Plane
-	}
-	return 0
-}
-
-func (x *DoorStateEvent) GetOpen() bool {
-	if x != nil {
-		return x.Open
-	}
-	return false
-}
-
 type PacketReceivedEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Opcode        uint32                 `protobuf:"varint,1,opt,name=opcode,proto3" json:"opcode,omitempty"`
@@ -833,7 +427,7 @@ type PacketReceivedEvent struct {
 
 func (x *PacketReceivedEvent) Reset() {
 	*x = PacketReceivedEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[8]
+	mi := &file_events_v1_world_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -845,7 +439,7 @@ func (x *PacketReceivedEvent) String() string {
 func (*PacketReceivedEvent) ProtoMessage() {}
 
 func (x *PacketReceivedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[8]
+	mi := &file_events_v1_world_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -858,7 +452,7 @@ func (x *PacketReceivedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PacketReceivedEvent.ProtoReflect.Descriptor instead.
 func (*PacketReceivedEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{8}
+	return file_events_v1_world_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *PacketReceivedEvent) GetOpcode() uint32 {
@@ -914,7 +508,7 @@ type ScriptErrorEvent struct {
 
 func (x *ScriptErrorEvent) Reset() {
 	*x = ScriptErrorEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[9]
+	mi := &file_events_v1_world_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -926,7 +520,7 @@ func (x *ScriptErrorEvent) String() string {
 func (*ScriptErrorEvent) ProtoMessage() {}
 
 func (x *ScriptErrorEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[9]
+	mi := &file_events_v1_world_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -939,7 +533,7 @@ func (x *ScriptErrorEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptErrorEvent.ProtoReflect.Descriptor instead.
 func (*ScriptErrorEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{9}
+	return file_events_v1_world_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ScriptErrorEvent) GetSubject() ScriptErrorEvent_Subject {
@@ -1055,7 +649,7 @@ type ExperienceEvent struct {
 
 func (x *ExperienceEvent) Reset() {
 	*x = ExperienceEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[10]
+	mi := &file_events_v1_world_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1067,7 +661,7 @@ func (x *ExperienceEvent) String() string {
 func (*ExperienceEvent) ProtoMessage() {}
 
 func (x *ExperienceEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[10]
+	mi := &file_events_v1_world_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1080,7 +674,7 @@ func (x *ExperienceEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExperienceEvent.ProtoReflect.Descriptor instead.
 func (*ExperienceEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{10}
+	return file_events_v1_world_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ExperienceEvent) GetSkill() string {
@@ -1164,7 +758,7 @@ type LevelUpEvent struct {
 
 func (x *LevelUpEvent) Reset() {
 	*x = LevelUpEvent{}
-	mi := &file_events_v1_world_proto_msgTypes[11]
+	mi := &file_events_v1_world_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1176,7 +770,7 @@ func (x *LevelUpEvent) String() string {
 func (*LevelUpEvent) ProtoMessage() {}
 
 func (x *LevelUpEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_world_proto_msgTypes[11]
+	mi := &file_events_v1_world_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1189,7 +783,7 @@ func (x *LevelUpEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LevelUpEvent.ProtoReflect.Descriptor instead.
 func (*LevelUpEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_world_proto_rawDescGZIP(), []int{11}
+	return file_events_v1_world_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LevelUpEvent) GetSkill() string {
@@ -1252,7 +846,7 @@ var File_events_v1_world_proto protoreflect.FileDescriptor
 
 const file_events_v1_world_proto_rawDesc = "" +
 	"\n" +
-	"\x15events/v1/world.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa4\a\n" +
+	"\x15events/v1/world.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfd\x04\n" +
 	"\rWorldEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -1262,54 +856,24 @@ const file_events_v1_world_proto_rawDesc = "" +
 	"account_id\x18\x05 \x01(\x03R\taccountId\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\rR\brevision\x12\x18\n" +
 	"\aprofile\x18\a \x01(\tR\aprofile\x12C\n" +
-	"\rtile_position\x18d \x01(\v2\x1c.events.v1.TilePositionEventH\x00R\ftilePosition\x120\n" +
-	"\x06combat\x18e \x01(\v2\x16.events.v1.CombatEventH\x00R\x06combat\x12?\n" +
-	"\vinteraction\x18f \x01(\v2\x1b.events.v1.InteractionEventH\x00R\vinteraction\x12=\n" +
-	"\vpublic_chat\x18g \x01(\v2\x1a.events.v1.PublicChatEventH\x00R\n" +
-	"publicChat\x127\n" +
-	"\tnpc_spawn\x18h \x01(\v2\x18.events.v1.NpcSpawnEventH\x00R\bnpcSpawn\x12=\n" +
-	"\vnpc_despawn\x18i \x01(\v2\x1a.events.v1.NpcDespawnEventH\x00R\n" +
-	"npcDespawn\x12:\n" +
+	"\rtile_position\x18d \x01(\v2\x1c.events.v1.TilePositionEventH\x00R\ftilePosition\x12=\n" +
+	"\vpublic_chat\x18e \x01(\v2\x1a.events.v1.PublicChatEventH\x00R\n" +
+	"publicChat\x12I\n" +
+	"\x0fpacket_received\x18f \x01(\v2\x1e.events.v1.PacketReceivedEventH\x00R\x0epacketReceived\x12@\n" +
+	"\fscript_error\x18g \x01(\v2\x1b.events.v1.ScriptErrorEventH\x00R\vscriptError\x12<\n" +
 	"\n" +
-	"door_state\x18j \x01(\v2\x19.events.v1.DoorStateEventH\x00R\tdoorState\x12I\n" +
-	"\x0fpacket_received\x18k \x01(\v2\x1e.events.v1.PacketReceivedEventH\x00R\x0epacketReceived\x12@\n" +
-	"\fscript_error\x18l \x01(\v2\x1b.events.v1.ScriptErrorEventH\x00R\vscriptError\x12<\n" +
-	"\n" +
-	"experience\x18m \x01(\v2\x1a.events.v1.ExperienceEventH\x00R\n" +
+	"experience\x18h \x01(\v2\x1a.events.v1.ExperienceEventH\x00R\n" +
 	"experience\x124\n" +
-	"\blevel_up\x18n \x01(\v2\x17.events.v1.LevelUpEventH\x00R\alevelUpB\t\n" +
+	"\blevel_up\x18i \x01(\v2\x17.events.v1.LevelUpEventH\x00R\alevelUpB\t\n" +
 	"\apayload\"E\n" +
 	"\x11TilePositionEvent\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
 	"\x01y\x18\x02 \x01(\x05R\x01y\x12\x14\n" +
-	"\x05plane\x18\x03 \x01(\x05R\x05plane\"\x98\x01\n" +
-	"\vCombatEvent\x12*\n" +
-	"\x11target_account_id\x18\x01 \x01(\x03R\x0ftargetAccountId\x12\"\n" +
-	"\rtarget_npc_id\x18\x02 \x01(\x05R\vtargetNpcId\x12\x16\n" +
-	"\x06damage\x18\x03 \x01(\x05R\x06damage\x12!\n" +
-	"\fcombat_style\x18\x04 \x01(\tR\vcombatStyle\"z\n" +
-	"\x10InteractionEvent\x12*\n" +
-	"\x11target_account_id\x18\x01 \x01(\x03R\x0ftargetAccountId\x12\"\n" +
-	"\rtarget_npc_id\x18\x02 \x01(\x05R\vtargetNpcId\x12\x16\n" +
-	"\x06action\x18\x03 \x01(\tR\x06action\"d\n" +
+	"\x05plane\x18\x03 \x01(\x05R\x05plane\"^\n" +
 	"\x0fPublicChatEvent\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\x12!\n" +
-	"\fsession_uuid\x18\x03 \x01(\tR\vsessionUuid\x12\x14\n" +
-	"\x05coord\x18\x04 \x01(\x05R\x05coordJ\x04\b\x01\x10\x02\"s\n" +
-	"\rNpcSpawnEvent\x12\x15\n" +
-	"\x06npc_id\x18\x01 \x01(\x05R\x05npcId\x12\x19\n" +
-	"\bnpc_type\x18\x02 \x01(\x05R\anpcType\x12\f\n" +
-	"\x01x\x18\x03 \x01(\x05R\x01x\x12\f\n" +
-	"\x01y\x18\x04 \x01(\x05R\x01y\x12\x14\n" +
-	"\x05plane\x18\x05 \x01(\x05R\x05plane\"(\n" +
-	"\x0fNpcDespawnEvent\x12\x15\n" +
-	"\x06npc_id\x18\x01 \x01(\x05R\x05npcId\"m\n" +
-	"\x0eDoorStateEvent\x12\x15\n" +
-	"\x06loc_id\x18\x01 \x01(\x05R\x05locId\x12\f\n" +
-	"\x01x\x18\x02 \x01(\x05R\x01x\x12\f\n" +
-	"\x01y\x18\x03 \x01(\x05R\x01y\x12\x14\n" +
-	"\x05plane\x18\x04 \x01(\x05R\x05plane\x12\x12\n" +
-	"\x04open\x18\x05 \x01(\bR\x04open\"A\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12!\n" +
+	"\fsession_uuid\x18\x02 \x01(\tR\vsessionUuid\x12\x14\n" +
+	"\x05coord\x18\x03 \x01(\x05R\x05coord\"A\n" +
 	"\x13PacketReceivedEvent\x12\x16\n" +
 	"\x06opcode\x18\x01 \x01(\rR\x06opcode\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\rR\x04size\"\xa7\x03\n" +
@@ -1368,42 +932,32 @@ func file_events_v1_world_proto_rawDescGZIP() []byte {
 }
 
 var file_events_v1_world_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_events_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_events_v1_world_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_events_v1_world_proto_goTypes = []any{
 	(ScriptErrorEvent_Subject)(0), // 0: events.v1.ScriptErrorEvent.Subject
 	(*WorldEnvelope)(nil),         // 1: events.v1.WorldEnvelope
 	(*TilePositionEvent)(nil),     // 2: events.v1.TilePositionEvent
-	(*CombatEvent)(nil),           // 3: events.v1.CombatEvent
-	(*InteractionEvent)(nil),      // 4: events.v1.InteractionEvent
-	(*PublicChatEvent)(nil),       // 5: events.v1.PublicChatEvent
-	(*NpcSpawnEvent)(nil),         // 6: events.v1.NpcSpawnEvent
-	(*NpcDespawnEvent)(nil),       // 7: events.v1.NpcDespawnEvent
-	(*DoorStateEvent)(nil),        // 8: events.v1.DoorStateEvent
-	(*PacketReceivedEvent)(nil),   // 9: events.v1.PacketReceivedEvent
-	(*ScriptErrorEvent)(nil),      // 10: events.v1.ScriptErrorEvent
-	(*ExperienceEvent)(nil),       // 11: events.v1.ExperienceEvent
-	(*LevelUpEvent)(nil),          // 12: events.v1.LevelUpEvent
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(*PublicChatEvent)(nil),       // 3: events.v1.PublicChatEvent
+	(*PacketReceivedEvent)(nil),   // 4: events.v1.PacketReceivedEvent
+	(*ScriptErrorEvent)(nil),      // 5: events.v1.ScriptErrorEvent
+	(*ExperienceEvent)(nil),       // 6: events.v1.ExperienceEvent
+	(*LevelUpEvent)(nil),          // 7: events.v1.LevelUpEvent
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_events_v1_world_proto_depIdxs = []int32{
-	13, // 0: events.v1.WorldEnvelope.ts:type_name -> google.protobuf.Timestamp
-	2,  // 1: events.v1.WorldEnvelope.tile_position:type_name -> events.v1.TilePositionEvent
-	3,  // 2: events.v1.WorldEnvelope.combat:type_name -> events.v1.CombatEvent
-	4,  // 3: events.v1.WorldEnvelope.interaction:type_name -> events.v1.InteractionEvent
-	5,  // 4: events.v1.WorldEnvelope.public_chat:type_name -> events.v1.PublicChatEvent
-	6,  // 5: events.v1.WorldEnvelope.npc_spawn:type_name -> events.v1.NpcSpawnEvent
-	7,  // 6: events.v1.WorldEnvelope.npc_despawn:type_name -> events.v1.NpcDespawnEvent
-	8,  // 7: events.v1.WorldEnvelope.door_state:type_name -> events.v1.DoorStateEvent
-	9,  // 8: events.v1.WorldEnvelope.packet_received:type_name -> events.v1.PacketReceivedEvent
-	10, // 9: events.v1.WorldEnvelope.script_error:type_name -> events.v1.ScriptErrorEvent
-	11, // 10: events.v1.WorldEnvelope.experience:type_name -> events.v1.ExperienceEvent
-	12, // 11: events.v1.WorldEnvelope.level_up:type_name -> events.v1.LevelUpEvent
-	0,  // 12: events.v1.ScriptErrorEvent.subject:type_name -> events.v1.ScriptErrorEvent.Subject
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	8, // 0: events.v1.WorldEnvelope.ts:type_name -> google.protobuf.Timestamp
+	2, // 1: events.v1.WorldEnvelope.tile_position:type_name -> events.v1.TilePositionEvent
+	3, // 2: events.v1.WorldEnvelope.public_chat:type_name -> events.v1.PublicChatEvent
+	4, // 3: events.v1.WorldEnvelope.packet_received:type_name -> events.v1.PacketReceivedEvent
+	5, // 4: events.v1.WorldEnvelope.script_error:type_name -> events.v1.ScriptErrorEvent
+	6, // 5: events.v1.WorldEnvelope.experience:type_name -> events.v1.ExperienceEvent
+	7, // 6: events.v1.WorldEnvelope.level_up:type_name -> events.v1.LevelUpEvent
+	0, // 7: events.v1.ScriptErrorEvent.subject:type_name -> events.v1.ScriptErrorEvent.Subject
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_world_proto_init() }
@@ -1413,12 +967,7 @@ func file_events_v1_world_proto_init() {
 	}
 	file_events_v1_world_proto_msgTypes[0].OneofWrappers = []any{
 		(*WorldEnvelope_TilePosition)(nil),
-		(*WorldEnvelope_Combat)(nil),
-		(*WorldEnvelope_Interaction)(nil),
 		(*WorldEnvelope_PublicChat)(nil),
-		(*WorldEnvelope_NpcSpawn)(nil),
-		(*WorldEnvelope_NpcDespawn)(nil),
-		(*WorldEnvelope_DoorState)(nil),
 		(*WorldEnvelope_PacketReceived)(nil),
 		(*WorldEnvelope_ScriptError)(nil),
 		(*WorldEnvelope_Experience)(nil),
@@ -1430,7 +979,7 @@ func file_events_v1_world_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_world_proto_rawDesc), len(file_events_v1_world_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

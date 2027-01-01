@@ -64,6 +64,7 @@ func (h *Hiscore) starting(ctx context.Context) error {
 	a.testEnvironment(players.store).register(h.serv.HTTP)
 
 	h.db, h.madeUp, h.gate = db, players, a.gate
+	db.CheckProfile(ctx, h.log, "hiscore.profile", h.cfg.Profile)
 	h.log.Info("hiscore api registered", slog.String("profile", h.cfg.Profile))
 	return nil
 }

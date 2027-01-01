@@ -57,7 +57,8 @@ func (s *Store) CancelEmailChange(ctx context.Context, accountID int64) error {
 
 // ApplyEmailChange carries out the request the token was mailed for: the
 // account's address becomes the new one, and counts as verified, since the
-// link was read at it. The request is used up either way.
+// link was read at it. What the old address could still get into the account
+// with ends (endAccess). The request is used up either way.
 //
 // It returns ErrNotFound for a token that matches no request in force, and
 // ErrEmailTaken when another account has the address by now (nothing is
@@ -106,7 +107,7 @@ func (s *Store) ApplyEmailChange(ctx context.Context, tokenHash string) (account
 			}
 			return fmt.Errorf("account: email change: %w", err)
 		}
-		return nil
+		return s.endAccess(ctx, tx, accountID)
 	})
 	if err != nil {
 		return 0, "", "", err

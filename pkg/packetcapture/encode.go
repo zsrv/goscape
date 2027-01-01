@@ -21,6 +21,7 @@ type PacketRecord struct {
 	SessionID string // UUID 36-char string
 	Direction tapper.Direction
 	Opcode    uint8
+	Seq       uint64 // of the session, from 1
 	Payload   []byte
 	TS        time.Time
 }
@@ -66,6 +67,7 @@ func EncodePacket(rec PacketRecord) (*kgo.Record, error) {
 				SessionId: rec.SessionID,
 				Dir:       uint32(rec.Direction),
 				Opcode:    uint32(rec.Opcode),
+				Seq:       rec.Seq,
 				Payload:   rec.Payload,
 			},
 		},

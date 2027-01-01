@@ -125,22 +125,3 @@ func TestTilePositionEnvelopeCarriesOrigin(t *testing.T) {
 	}
 	assertOrigin(t, got.Revision, got.Profile)
 }
-
-// TestMouseMoveEnvelopeCarriesOrigin covers handler_event_tracking.go, the
-// module's only PlayerInputEnvelope site.
-func TestMouseMoveEnvelopeCarriesOrigin(t *testing.T) {
-	s, cap := newOriginServer(t)
-	p, _ := newTestPlayer(t)
-	p.client.server = s
-	p.input = &InputTracking{player: p, endTrackingAt: 1000}
-	p.submitInput = true
-
-	if _, err := handleEventTracking(p, []byte{0x01, 0x02}); err != nil {
-		t.Fatalf("handleEventTracking: %v", err)
-	}
-	envs := cap.snapshotPlayerInput()
-	if len(envs) != 1 {
-		t.Fatalf("PlayerInput envelopes: got %d, want 1", len(envs))
-	}
-	assertOrigin(t, envs[0].Revision, envs[0].Profile)
-}

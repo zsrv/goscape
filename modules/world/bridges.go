@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
@@ -329,7 +330,9 @@ const bridgeCallTimeout = 5 * time.Second
 // which they were given: a mute that is lifted again must not come out as a
 // mute because the first attempt at the one failed and at the other did not.
 type loginGRPCBridgeMod struct {
-	client LoginClient
+	client  LoginClient
+	nodeID  int32
+	profile string
 	// ctx is Server.bridgesCtx, and deliver Server.untilAccepted.
 	ctx     context.Context
 	deliver func(ctx context.Context, what, username string, call func(context.Context) error)
@@ -342,12 +345,18 @@ type loginGRPCBridgeMod struct {
 }
 
 func (b *loginGRPCBridgeMod) NotifyPlayerBan(staff, username string, until time.Time) {
-	req := &loginpb.PlayerBanRequest{Staff: staff, Username: username, Until: timestamppb.New(until)}
+	req := &loginpb.PlayerBanRequest{
+		Staff: staff, Username: username, Until: timestamppb.New(until),
+		NodeId: b.nodeID, Profile: b.profile, Revision: revision.Expected,
+	}
 	b.enqueue("ban", username, func(ctx context.Context) error { return b.client.PlayerBan(ctx, req) })
 }
 
 func (b *loginGRPCBridgeMod) NotifyPlayerMute(staff, username string, until time.Time) {
-	req := &loginpb.PlayerMuteRequest{Staff: staff, Username: username, Until: timestamppb.New(until)}
+	req := &loginpb.PlayerMuteRequest{
+		Staff: staff, Username: username, Until: timestamppb.New(until),
+		NodeId: b.nodeID, Profile: b.profile, Revision: revision.Expected,
+	}
 	b.enqueue("mute", username, func(ctx context.Context) error { return b.client.PlayerMute(ctx, req) })
 }
 
@@ -373,7 +382,10 @@ var _ LoginBridgeMod = (*loginGRPCBridgeMod)(nil)
 // NewServer; broken out for testability without spinning up the full Server.
 func defaultLoginBridgeMod(s *Server) LoginBridgeMod {
 	if s.loginClient != nil {
-		return &loginGRPCBridgeMod{client: s.loginClient, ctx: s.bridgesCtx, deliver: s.untilAccepted, wg: &s.saveWg}
+		return &loginGRPCBridgeMod{
+			client: s.loginClient, nodeID: int32(s.cfg.NodeID), profile: s.cfg.NodeProfile,
+			ctx: s.bridgesCtx, deliver: s.untilAccepted, wg: &s.saveWg,
+		}
 	}
 	return noopBridges{}
 }
@@ -408,6 +420,7 @@ func (b *grpcFriendsBridge) AddFriend(playerUsername string, target uint64) {
 	req := &friendspb.FriendlistAddRequest{
 		WorldId:          b.worldID,
 		Profile:          b.profile,
+		Revision:         revision.Expected,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 	}
@@ -468,6 +481,7 @@ func (b *grpcFriendsBridge) PrivateMessage(playerUsername string, staffLvl int32
 	req := &friendspb.PrivateMessageRequest{
 		WorldId:          b.worldID,
 		Profile:          b.profile,
+		Revision:         revision.Expected,
 		Username37:       jstring.ToBase37(playerUsername),
 		TargetUsername37: target,
 		StaffLvl:         staffLvl,

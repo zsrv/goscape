@@ -129,8 +129,9 @@ func newTestHandler(t *testing.T) *handler {
 	t.Helper()
 	log := noopLogger()
 	return &handler{
-		repos: newRepositories(createTestDB(t)),
-		subs:  newSubscriptions(log),
+		repos:     newRepositories(createTestDB(t)),
+		subs:      newSubscriptions(log),
+		worldSubs: newWorldSubscriptions(log),
 		cfg: Config{
 			WorldPlayerLimit: 10,
 			Profile:          "main",
@@ -337,7 +338,7 @@ func TestHandler_FriendlistDel_RemovesEntry(t *testing.T) {
 	ctx := t.Context()
 	seedAccount(t, h.repos.db, 0xAAAA)
 	seedAccount(t, h.repos.db, 0xBBBB)
-	if err := h.repos.get("main").AddFriend(ctx, 0xAAAA, 0xBBBB); err != nil {
+	if err := h.repos.get("main").AddFriend(ctx, 291, 0xAAAA, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	if _, err := h.FriendlistDel(ctx, &friendspb.FriendlistDelRequest{
@@ -473,12 +474,12 @@ func TestSubscribeUpdates_InitialSnapshots(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 100, 0, 0)
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 200)
-	if err := r.AddFriend(t.Context(), 100, 200); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 200); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	if err := r.AddIgnore(t.Context(), 100, 300); err != nil {
@@ -522,12 +523,12 @@ func TestPlayerLogin_BroadcastsToFollowers(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 200)
 	// Follower 100 friended target 200.
-	if err := r.AddFriend(t.Context(), 100, 200); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 200); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	// 100 is online so the subscription has a presence row to query.
@@ -579,11 +580,11 @@ func TestBroadcast_ChatModeOffHidesWorld(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 200)
-	if err := r.AddFriend(t.Context(), 100, 200); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 200); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	r.Register(1, 100, 0, 0)
@@ -624,11 +625,11 @@ func TestPlayerLogout_BroadcastsZeroWorld(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 200)
-	if err := r.AddFriend(t.Context(), 100, 200); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 200); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	r.Register(1, 100, 0, 0)
@@ -667,13 +668,13 @@ func TestFriendlistAdd_AdderGetsTargetWorldAndFollowersBroadcast(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 50)
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 200)
 	// Pre-existing: adder 100 has a follower 50 who already friended 100.
-	if err := r.AddFriend(t.Context(), 50, 100); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 50, 100); err != nil {
 		t.Fatalf("AddFriend (50->100): %v", err)
 	}
 	r.Register(1, 100, 0, 0)
@@ -739,7 +740,7 @@ func TestPrivateMessage_DeliveredToRecipient(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 200, 0, 0) // recipient online so the subscription can attach
 	seedAccount(t, db, 100)
@@ -802,7 +803,7 @@ func TestPrivateMessage_CrossWorld(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.InitializeWorld(20, 100)
 	r.Register(1, 100, 0, 0)  // sender on world 1
@@ -864,7 +865,7 @@ func TestHandler_PrivateMessage_EmitsBeforeSending(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 200, 0, 0) // recipient online
 	fromID := seedAccount(t, db, 100)
@@ -932,7 +933,7 @@ func TestHandler_PrivateMessage_ResolveErrorBlocksSend(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	r.Register(1, 200, 0, 0)
 	// Seed both endpoints so ResolvePrivateMessageEndpoints' account
@@ -1010,7 +1011,7 @@ func TestPrivateMessage_MissingTarget_DroppedSilently(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 1) // sender exists; target 2 does not
 
@@ -1064,7 +1065,7 @@ func TestPrivateMessage_BothExist_PersistedAndDelivered(t *testing.T) {
 	r := repos.get("main")
 	log := noopLogger()
 	cfg := Config{WorldPlayerLimit: 100, Profile: "main"}
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: cfg, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: cfg, log: log}
 	r.InitializeWorld(1, 100)
 	seedAccount(t, db, 1)
 	seedAccount(t, db, 2)
@@ -1105,9 +1106,7 @@ func TestPrivateMessage_BothExist_PersistedAndDelivered(t *testing.T) {
 
 func TestHandler_RelayKick_RoutesToSubscriber(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 
 	_, err := h.RelayKick(context.Background(), &friendspb.RelayKickRequest{
 		Profile:       "main",
@@ -1117,17 +1116,8 @@ func TestHandler_RelayKick_RoutesToSubscriber(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RelayKick: %v", err)
 	}
-	select {
-	case ev := <-sub.ch:
-		kick := ev.GetKick()
-		if kick == nil {
-			t.Fatalf("got event variant %T, want Kick", ev.Event)
-		}
-		if kick.Username37 != nameToBase37("alice") {
-			t.Fatalf("kick.Username37 = %d, want %d", kick.Username37, nameToBase37("alice"))
-		}
-	default:
-		t.Fatal("expected KickEvent on subscriber channel")
+	if kick := mustRecvWorldEvent(t, sub).GetKick(); kick == nil || kick.Username37 != nameToBase37("alice") {
+		t.Fatalf("got %v, want a kick of alice", kick)
 	}
 }
 
@@ -1146,9 +1136,7 @@ func TestHandler_RelayKick_NoSubscriberSilent(t *testing.T) {
 
 func TestHandler_RelayMute_RoutesPayload(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayMute(context.Background(), &friendspb.RelayMuteRequest{
 		Profile: "main", TargetWorldId: 2, Username37: nameToBase37("bob"), MutedUntilMs: 12345,
 	})
@@ -1164,9 +1152,7 @@ func TestHandler_RelayMute_RoutesPayload(t *testing.T) {
 
 func TestHandler_RelayShutdown_RoutesPayload(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayShutdown(context.Background(), &friendspb.RelayShutdownRequest{
 		Profile: "main", TargetWorldId: 2, DurationTicks: 50,
 	})
@@ -1181,9 +1167,7 @@ func TestHandler_RelayShutdown_RoutesPayload(t *testing.T) {
 
 func TestHandler_RelayBroadcast_RoutesPayload(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayBroadcast(context.Background(), &friendspb.RelayBroadcastRequest{
 		Profile: "main", TargetWorldId: 2, Message: "hello world",
 	})
@@ -1198,9 +1182,7 @@ func TestHandler_RelayBroadcast_RoutesPayload(t *testing.T) {
 
 func TestHandler_RelayTrack_RoutesPayload(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayTrack(context.Background(), &friendspb.RelayTrackRequest{
 		Profile: "main", TargetWorldId: 2, Username37: nameToBase37("carol"), State: 1,
 	})
@@ -1216,9 +1198,7 @@ func TestHandler_RelayTrack_RoutesPayload(t *testing.T) {
 
 func TestHandler_RelayReload_RoutesEmpty(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayReload(context.Background(), &friendspb.RelayReloadRequest{Profile: "main", TargetWorldId: 2})
 	if err != nil {
 		t.Fatalf("RelayReload: %v", err)
@@ -1231,9 +1211,7 @@ func TestHandler_RelayReload_RoutesEmpty(t *testing.T) {
 
 func TestHandler_RelayClearLogins_RoutesEmpty(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayClearLogins(context.Background(), &friendspb.RelayClearLoginsRequest{Profile: "main", TargetWorldId: 2})
 	if err != nil {
 		t.Fatalf("RelayClearLogins: %v", err)
@@ -1245,9 +1223,7 @@ func TestHandler_RelayClearLogins_RoutesEmpty(t *testing.T) {
 
 func TestHandler_RelayClearLogouts_RoutesEmpty(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayClearLogouts(context.Background(), &friendspb.RelayClearLogoutsRequest{Profile: "main", TargetWorldId: 2})
 	if err != nil {
 		t.Fatalf("RelayClearLogouts: %v", err)
@@ -1259,9 +1235,7 @@ func TestHandler_RelayClearLogouts_RoutesEmpty(t *testing.T) {
 
 func TestHandler_RelayQueueScript_RoutesPayload(t *testing.T) {
 	h, _, worldSubs := newTestHandlerWithWorldSubs(t)
-	sub := newWorldSubscriber("main", 2)
-	worldSubs.register(sub)
-	defer worldSubs.deregister(sub)
+	sub := readWorld(t, worldSubs, 2)
 	_, err := h.RelayQueueScript(context.Background(), &friendspb.RelayQueueScriptRequest{
 		Profile: "main", TargetWorldId: 2, ScriptName: "debug:dump", Username37: nameToBase37("dan"),
 	})
@@ -1368,13 +1342,30 @@ func TestHandler_ListWorlds(t *testing.T) {
 	}
 }
 
-// mustRecvWorldEvent reads one event from sub.ch with a short timeout
+// readWorld subscribes a world that reads its events, and returns them.
+func readWorld(t *testing.T, worldSubs *worldSubscriptions, worldId int32) <-chan *friendspb.WorldEvent {
+	t.Helper()
+	sub := newWorldSubscriber("main", worldId)
+	worldSubs.register(sub)
+	got := make(chan *friendspb.WorldEvent, 16)
+	go sub.serve(t.Context(), func(ev *friendspb.WorldEvent) error {
+		got <- ev
+		return nil
+	})
+	t.Cleanup(func() {
+		worldSubs.deregister(sub)
+		<-sub.gone
+	})
+	return got
+}
+
+// mustRecvWorldEvent reads one event with a short timeout
 // (helpers in this file use 1s for similar drains). Fails the test if
 // no event arrives.
-func mustRecvWorldEvent(t *testing.T, sub *worldSubscriber) *friendspb.WorldEvent {
+func mustRecvWorldEvent(t *testing.T, sub <-chan *friendspb.WorldEvent) *friendspb.WorldEvent {
 	t.Helper()
 	select {
-	case ev := <-sub.ch:
+	case ev := <-sub:
 		return ev
 	case <-time.After(time.Second):
 		t.Fatal("timeout waiting for world event")

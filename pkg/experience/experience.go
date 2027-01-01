@@ -145,6 +145,10 @@ func Record(ctx context.Context, db *gamedb.DB, now time.Time, r Report) error {
 	})
 }
 
+// deletedFor is how long ago a player was deleted at most for Tidy to look for
+// what is left of them.
+const deletedFor = 7 * 24 * time.Hour
+
 // Tidy drops what is no longer kept. The login services do it every so often.
 func Tidy(ctx context.Context, db *gamedb.DB, now time.Time) error {
 	now = now.UTC()
@@ -153,8 +157,9 @@ func Tidy(ctx context.Context, db *gamedb.DB, now time.Time) error {
 			return err
 		}
 		// Deleting an account takes its history with it. A world's report of the
-		// last minute can come right then.
-		if _, err := exec("drop deleted players", `DELETE FROM experience_hour WHERE account_id IN (SELECT id FROM account WHERE deleted_at IS NOT NULL)`); err != nil {
+		// last minute can come right then, so it is those that were deleted
+		// lately: all that there ever were would be all of the table.
+		if _, err := exec("drop deleted players", `DELETE FROM experience_hour WHERE account_id IN (SELECT id FROM account WHERE deleted_at > ?)`, now.Add(-deletedFor)); err != nil {
 			return err
 		}
 		_, err := exec("drop old sources", `DELETE FROM experience_source WHERE seen_at <= ?`, now.Add(-sourcesFor))

@@ -252,6 +252,7 @@ func TestAccountDeletion_Flow(t *testing.T) {
 
 	clock = wantDue
 	p.runDeletions(ctx)
+	p.mailWG.Wait()
 	if m := mailer.last(t); mailer.count() != 3 || m.To != "a@example.com" || !strings.Contains(m.Subject, "was deleted") {
 		t.Fatalf("last mail: %+v", m)
 	}

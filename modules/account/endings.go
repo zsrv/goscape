@@ -33,12 +33,19 @@ func (p *portal) tellOfEndings(ctx context.Context) {
 		if !mine {
 			continue
 		}
-		if err := p.mailer.Send(w.Email, endingSubject(w), endingMail(w)); err != nil {
-			log.Warn("mail about the end of an API not sent; it is tried again in an hour", slog.Any("err", err))
-			if err := w.Unclaim(context.WithoutCancel(ctx), p.store.db); err != nil {
-				log.Error("nor will it be", slog.Any("err", err))
-			}
+		err = p.mailer.Send(ctx, w.Email, endingSubject(w), endingMail(w))
+		if err == nil {
+			continue
 		}
+		if mailRefused(err) {
+			log.Warn("mail about the end of an API was refused", slog.Any("err", err))
+			continue
+		}
+		log.Warn("mail about the end of an API not sent; it is tried again in an hour", slog.Any("err", err))
+		if err := w.Unclaim(context.WithoutCancel(ctx), p.store.db); err != nil {
+			log.Error("nor will it be", slog.Any("err", err))
+		}
+		return // the next one would wait for the mail server just as long
 	}
 }
 

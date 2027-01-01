@@ -82,18 +82,13 @@ type ReplayEnvelope struct {
 	EventId       string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Ts            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ts,proto3" json:"ts,omitempty"`
 	WorldId       int32                  `protobuf:"varint,4,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
-	// revision is the wire revision of the binary that emitted this record
-	// (the revision.Expected constant). One world_id can be served by
-	// several revisions at once, so revision is part of the record's origin.
-	// 0 means the record was emitted by a build that predates this field.
+	// revision is the wire revision of the world the record comes from. One
+	// world_id can be served by several revisions at once, so revision is part
+	// of the record's origin.
 	Revision uint32 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
 	// profile is the deployment profile the capturing world was configured
 	// with (default "main"). account_id is global across profiles, so
 	// profile is what separates the same account seen under two deployments.
-	// "" means the record was emitted by a build that predates this field.
-	// Tag 7 is deliberately left unused here: the other four envelopes
-	// carry revision on 6 and profile on 7, while this one already had
-	// revision on 5.
 	Profile string `protobuf:"bytes,6,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
@@ -221,12 +216,18 @@ func (*ReplayEnvelope_Session) isReplayEnvelope_Payload() {}
 // `payload` is the raw packet BODY ONLY — the opcode is in its own field,
 // not prefixed onto `payload`. Same convention for both directions.
 type PacketEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // UUID as 36-char string
-	Dir           uint32                 `protobuf:"varint,3,opt,name=dir,proto3" json:"dir,omitempty"`                             // 0 = inbound, 1 = outbound
-	Opcode        uint32                 `protobuf:"varint,4,opt,name=opcode,proto3" json:"opcode,omitempty"`                       // 0-255
-	Payload       []byte                 `protobuf:"bytes,5,opt,name=payload,proto3" json:"payload,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AccountId int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	SessionId string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // UUID as 36-char string
+	Dir       uint32                 `protobuf:"varint,3,opt,name=dir,proto3" json:"dir,omitempty"`                             // 0 = inbound, 1 = outbound
+	Opcode    uint32                 `protobuf:"varint,4,opt,name=opcode,proto3" json:"opcode,omitempty"`                       // 0-255
+	Payload   []byte                 `protobuf:"bytes,5,opt,name=payload,proto3" json:"payload,omitempty"`
+	// seq is the packet's number in its session, from 1, counting both
+	// directions together. It is the order in which the world read and wrote
+	// the packets, which ts is too coarse for, and a number that is missing is a
+	// packet that was lost on the way: a session has as many as its
+	// packet_count_in and packet_count_out together.
+	Seq           uint64 `protobuf:"varint,6,opt,name=seq,proto3" json:"seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -294,6 +295,13 @@ func (x *PacketEvent) GetPayload() []byte {
 		return x.Payload
 	}
 	return nil
+}
+
+func (x *PacketEvent) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
 }
 
 // SessionEvent: connection lifecycle. STARTED on login OK; ENDED on
@@ -428,7 +436,7 @@ const file_events_v1_replay_proto_rawDesc = "" +
 	"\aprofile\x18\x06 \x01(\tR\aprofile\x120\n" +
 	"\x06packet\x18d \x01(\v2\x16.events.v1.PacketEventH\x00R\x06packet\x123\n" +
 	"\asession\x18e \x01(\v2\x17.events.v1.SessionEventH\x00R\asessionB\t\n" +
-	"\apayload\"\x8f\x01\n" +
+	"\apayload\"\xa1\x01\n" +
 	"\vPacketEvent\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x1d\n" +
@@ -436,7 +444,8 @@ const file_events_v1_replay_proto_rawDesc = "" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x10\n" +
 	"\x03dir\x18\x03 \x01(\rR\x03dir\x12\x16\n" +
 	"\x06opcode\x18\x04 \x01(\rR\x06opcode\x12\x18\n" +
-	"\apayload\x18\x05 \x01(\fR\apayload\"\xef\x03\n" +
+	"\apayload\x18\x05 \x01(\fR\apayload\x12\x10\n" +
+	"\x03seq\x18\x06 \x01(\x04R\x03seq\"\xef\x03\n" +
 	"\fSessionEvent\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x1d\n" +
