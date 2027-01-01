@@ -195,8 +195,18 @@ Where two-factor login is **required** — for staff characters, for admins with
 The owner is mailed when somebody logs in to the website or the game from a
 network the account has not been used from before, and after every change to how
 the account is got into: the password, two-factor login, recovery codes, linked
-identities. The mail says when and from what address, and what to do if it was
-somebody else. There is nothing to configure.
+identities. They are also mailed when somebody gives the right password and then a
+wrong code: at once from a network the account has not been used from, and after the
+fifth wrong code from one that it has. The mail says when and from what address, and
+what to do if it was somebody else. There is nothing to configure.
+
+### Registering somebody else's address
+
+An address can be typed by anybody, so an account is worth nothing until its address is
+verified. If one that is not verified is registered again with another password, the
+first password and every link that was mailed before stop working, and the new mail asks
+its reader to choose the password. So whoever reads the mailbox has the account, and
+not whoever was first.
 
 ### A second factor for game logins: the place
 
@@ -271,6 +281,10 @@ when a link mailed to the **new** address is opened, and is told to the **old**
 address twice: when it is asked for, while there is still time to cancel it,
 and when it has happened. The link lasts an hour; setting a new password
 cancels a change that has not been confirmed.
+
+A new password and a new address both end everything from before: every login on the
+website, what [other software](single-sign-on.md) was given on them, and every link and
+code that has been mailed.
 
 ### Seeing and ending website logins
 
@@ -528,7 +542,7 @@ is refused.
 ## What it records
 
 - **The audit log** (the portal's admin pages) has a row for each of the above:
-  `login.throttled`, `game_login.unconfirmed`, `game_login.approve` /
+  `login.throttled`, `login.2fa_failed`, `game_login.unconfirmed`, `game_login.approve` /
   `refuse` / `forget`, `account.email_change_request` / `email_change` /
   `email_change_cancel`, `account.password_change`, `account.password_reset`,
   `account.game_logout`, `account.session_end` / `session_end_others` /
