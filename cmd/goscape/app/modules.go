@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 
@@ -56,6 +57,17 @@ const (
 	SingleBinary string = "all"
 )
 
+// newLogger returns a logger for one module, which has a level of its own. Every
+// logger that is made here writes to Config.LogOutput: the world logs during
+// its tick, and what it logs to may take its time.
+func (g *App) newLogger(level slog.Level) (*slog.Logger, error) {
+	var w io.Writer = os.Stdout
+	if g.cfg.LogOutput != nil {
+		w = g.cfg.LogOutput
+	}
+	return log.NewLogger(level, g.cfg.LogFormat, w, log.WithSourceFormat(g.cfg.LogSource))
+}
+
 func (g *App) initOnDemand() (services.Service, error) {
 	if !g.cfg.OnDemand.Enable {
 		// arch-29.8: a disabled module contributes no service — returning
@@ -72,7 +84,7 @@ func (g *App) initOnDemand() (services.Service, error) {
 		logLevel = *g.cfg.OnDemand.Server.LogLevel
 	}
 
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create ondemand logger: %w", err)
 	}
@@ -178,7 +190,7 @@ func (g *App) initLogin() (services.Service, error) {
 	if g.cfg.Login.LogLevel != nil {
 		logLevel = slog.Level(*g.cfg.Login.LogLevel)
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create login logger: %w", err)
 	}
@@ -206,7 +218,7 @@ func (g *App) initFriends() (services.Service, error) {
 	if g.cfg.Friends.LogLevel != nil {
 		logLevel = slog.Level(*g.cfg.Friends.LogLevel)
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create friends logger: %w", err)
 	}
@@ -234,7 +246,7 @@ func (g *App) initAccount() (services.Service, error) {
 	if g.cfg.Account.LogLevel != nil {
 		logLevel = slog.Level(*g.cfg.Account.LogLevel)
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create account logger: %w", err)
 	}
@@ -261,7 +273,7 @@ func (g *App) initHiscore() (services.Service, error) {
 	if g.cfg.Hiscore.Server.LogLevel != nil {
 		logLevel = *g.cfg.Hiscore.Server.LogLevel
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create hiscore logger: %w", err)
 	}
@@ -302,7 +314,7 @@ func (g *App) initFeed() (services.Service, error) {
 	if g.cfg.Feed.Server.LogLevel != nil {
 		logLevel = *g.cfg.Feed.Server.LogLevel
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create feed logger: %w", err)
 	}
@@ -342,7 +354,7 @@ func (g *App) initPlayerData() (services.Service, error) {
 	if g.cfg.PlayerData.Server.LogLevel != nil {
 		logLevel = *g.cfg.PlayerData.Server.LogLevel
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create player data logger: %w", err)
 	}
@@ -382,7 +394,7 @@ func (g *App) initWebsite() (services.Service, error) {
 	if g.cfg.Website.Server.LogLevel != nil {
 		logLevel = *g.cfg.Website.Server.LogLevel
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create website logger: %w", err)
 	}
@@ -428,7 +440,7 @@ func (g *App) initDeveloper() (services.Service, error) {
 	if g.cfg.Developer.Server.LogLevel != nil {
 		logLevel = *g.cfg.Developer.Server.LogLevel
 	}
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create developer logger: %w", err)
 	}
@@ -474,7 +486,7 @@ func (g *App) initDatabase() (services.Service, error) {
 		return nil, nil
 	}
 
-	logger, err := log.NewLogger(slog.Level(g.cfg.LogLevel), g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(slog.Level(g.cfg.LogLevel))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create database logger: %w", err)
 	}
@@ -494,7 +506,7 @@ func (g *App) initTelemetry() (services.Service, error) {
 		return nil, nil
 	}
 
-	logger, err := log.NewLogger(slog.Level(g.cfg.LogLevel), g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(slog.Level(g.cfg.LogLevel))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create telemetry logger: %w", err)
 	}
@@ -514,7 +526,7 @@ func (g *App) initTelemetry() (services.Service, error) {
 // and a disabled module hands it the no-op Tapper. Only the SERVICE is
 // withheld when disabled, so nothing starts and no Kafka client is opened.
 func (g *App) initPacketCapture() (services.Service, error) {
-	logger, err := log.NewLogger(slog.Level(g.cfg.LogLevel), g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(slog.Level(g.cfg.LogLevel))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create packetcapture logger: %w", err)
 	}
@@ -548,7 +560,7 @@ func (g *App) initWorld() (services.Service, error) {
 		logLevel = slog.Level(*g.cfg.World.LogLevel)
 	}
 
-	logger, err := log.NewLogger(logLevel, g.cfg.LogFormat, os.Stdout, log.WithSourceFormat(g.cfg.LogSource))
+	logger, err := g.newLogger(logLevel)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create world logger: %w", err)
 	}

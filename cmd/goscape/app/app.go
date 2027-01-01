@@ -300,7 +300,6 @@ func (g *App) Run() error {
 
 	// listen for events from this manager and log them
 	healthy := func() { g.logger.Info("goscape started") }
-	stopped := func() { g.logger.Info("goscape stopped") }
 	serviceFailed := func(service services.Service) {
 		// if any service fails, stop everything
 		sm.StopAsync()
@@ -318,7 +317,7 @@ func (g *App) Run() error {
 			g.logger.Error("module failed", "module", m, "err", err)
 		}
 	}
-	sm.AddListener(services.NewManagerListener(healthy, stopped, serviceFailed))
+	sm.AddListener(services.NewManagerListener(healthy, nil, serviceFailed))
 
 	// Set up signal handler. If signal arrives, we stop the manager, which stops all the services.
 	if g.newSignalHandler == nil {
@@ -369,6 +368,8 @@ func (g *App) Run() error {
 	if err := sm.AwaitStopped(context.Background()); err != nil {
 		return err
 	}
+	// Here and not in the listener, which nobody waits for.
+	g.logger.Info("goscape stopped")
 	return failedServicesError(sm, serviceMap)
 }
 
