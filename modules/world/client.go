@@ -481,10 +481,7 @@ func (c *client) sendLoginError(code byte) error {
 // (LoginServer.ts:334 only sends response 10 when remaining > 0) but
 // keeps a zero/unset RemainingMs from wrapping to 255 via byte(-1).
 func (c *client) sendLoginHopTimer(remainingMs int64) error {
-	secs := min(remainingMs/1000, 255)
-	if secs < 0 {
-		secs = 0
-	}
+	secs := max(min(remainingMs/1000, 255), 0)
 	c.bufw.WriteByte(loginresp.OpHopTimer.Opcode)
 	c.bufw.WriteByte(byte(secs))
 	c.log.Debug("send login hop timer", "opcode", c.opcode, "remaining_ms", remainingMs, "seconds_byte", secs)
