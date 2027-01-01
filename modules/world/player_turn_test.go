@@ -355,16 +355,16 @@ func TestWanderOffset_RoundedUniformDistribution(t *testing.T) {
 	}
 }
 
-// TestApproachEntitySize_LocUsesItsOwnDims pins the source size of the
+// TestApproachTargetSize_LocUsesItsOwnDims pins the source size of the
 // npc-side line-of-sight cast for a Loc target: TS passes `target.width,
 // target.length` (PathingEntity.ts:433 @1d25566c).
-func TestApproachEntitySize_LocUsesItsOwnDims(t *testing.T) {
+func TestApproachTargetSize_LocUsesItsOwnDims(t *testing.T) {
 	big := entitypkg.NewLoc(0, 100, 100, 3, 2, entitypkg.LifecycleForever, 1, 10, 0)
-	if w, l := approachEntitySize(big); w != 3 || l != 2 {
+	if w, l := approachTargetSize(big); w != 3 || l != 2 {
 		t.Errorf("3x2 loc: got %dx%d, want 3x2", w, l)
 	}
 	p, _ := newTestPlayer(t)
-	if w, l := approachEntitySize(p); w != 1 || l != 1 {
+	if w, l := approachTargetSize(p); w != 1 || l != 1 {
 		t.Errorf("player: got %dx%d, want 1x1", w, l)
 	}
 }
