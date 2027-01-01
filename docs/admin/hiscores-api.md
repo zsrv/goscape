@@ -220,7 +220,8 @@ curl http://localhost:8082/v1/skills
 }
 ```
 
-This endpoint lists only the 19 enabled per-stat boards; `overall` (type 0)
+This endpoint lists only the boards of the skills that the revision has: 19, and
+**20 from revision 291 on**, which has Slayer. `overall` (type 0)
 is **not** among them — it is an aggregate over every stat rather than a
 stat itself. It is what `/v1/players/{player}` returns as `overall`, and it
 is still a valid `{skill}` path value for `/v1/leaderboards/{skill}` (see
@@ -229,11 +230,13 @@ below) — a client wanting an overall leaderboard must know the name
 it.
 
 Every listed `type` is the underlying stat index **+ 1** (e.g. `attack` is
-stat index 0, board type 1). The values are not contiguous: `type` 19 and
-20 do not appear — those two 2004-era reserved stat slots are never
-enabled, so the write path never exports them and this endpoint never
-lists them. `runecraft` (stat index 20) is board type 21. Select a
-leaderboard by `name`, not by `type`.
+stat index 0, board type 1). The values are not contiguous: the game has
+slots for two skills between `thieving` and `runecraft`, types 19 and 20.
+On revision 291 the first is there, as
+`{ "type": 19, "name": "slayer" }`; before it, neither is. `runecraft`
+(stat index 20) is board type 21 on every revision. Select a leaderboard by
+`name`, not by `type`, and take the skills from here rather than from a list
+of your own.
 
 ### `GET /v1/players/{player}`
 
@@ -282,8 +285,8 @@ curl http://localhost:8082/v1/players/6f1c0f7e-3a52-4d5b-9a35-1b0d5c2f8e41
 }
 ```
 
-(Only 2 of the 19 `skills` entries are shown above for brevity; a real
-response always lists all 19, in stat order — see
+(Only 2 of the `skills` entries are shown above for brevity; a real
+response always lists every skill of the revision, in stat order — see
 [Sparse skills](#sparse-skills) for why `runecraft` here is `ranked:
 false`.)
 
@@ -310,7 +313,7 @@ See [Errors](#errors).
 
 ### `GET /v1/leaderboards/{skill}`
 
-One page of a board, `{skill}` being any of the 19 names listed by
+One page of a board, `{skill}` being any of the names listed by
 `/v1/skills` plus `overall`, which `/v1/skills` deliberately omits (see the
 note under `GET /v1/skills` above for why).
 
@@ -376,7 +379,7 @@ divide by 10 first, or you will be off by a factor of ten.
 
 ## Sparse skills
 
-`/v1/players/{player}` always lists all 19 enabled skills, in stat order, so
+`/v1/players/{player}` always lists every skill of the revision, in stat order, so
 a consumer can render a fixed table without special-casing absence. But not
 every skill has real data: the write path only exports a per-stat row once
 the skill's **base level reaches 15**. A skill below that threshold has
