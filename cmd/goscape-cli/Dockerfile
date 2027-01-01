@@ -16,13 +16,15 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG IMAGE_TAG=unknown
 ARG GIT_REVISION=unknown
-ARG GIT_BRANCH=unknown
 RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} make goscape-cli \
-      IMAGE_TAG="${IMAGE_TAG}" GIT_REVISION="${GIT_REVISION}" GIT_BRANCH="${GIT_BRANCH}"
+      IMAGE_TAG="${IMAGE_TAG}" GIT_REVISION="${GIT_REVISION}"
+RUN mkdir /licenses && cp LICENSE NOTICE /licenses/ && \
+    go run ./tools/notices -targets linux/amd64,linux/arm64 -o /licenses/THIRD_PARTY_NOTICES ./cmd/goscape-cli
 
 # https://github.com/googlecontainertools/distroless
-FROM gcr.io/distroless/static-debian13:debug-nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
-COPY --from=build /go/src/cmd/goscape-cli/goscape-cli /usr/bin/goscape-cli
+COPY --from=build /go/src/bin/goscape-cli /usr/bin/goscape-cli
+COPY --from=build /licenses /usr/share/doc/goscape
 
 ENTRYPOINT ["/usr/bin/goscape-cli"]

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The shellcheck of tools.lock, for actionlint, which wants a program to run.
+exec "$(dirname "$0")/tool.sh" shellcheck "$@"
