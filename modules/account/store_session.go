@@ -58,18 +58,25 @@ func (s *Store) CreateSession(ctx context.Context, accountID int64, tokenHash, i
 	return nil
 }
 
+// sessionTouch is how old the last use that is written down for a session may
+// get before a request writes it anew. Every page of the website and of the
+// developer portal asks whose the session is, and a write for each would make
+// everybody else who writes wait for reading.
+const sessionTouch = time.Minute
+
 // SessionAccount validates a session token hash and returns the owning
 // account. A hit slides the idle expiry forward, clamped to the
-// absolute expiry (created_at + AbsoluteTTL).
+// absolute expiry (created_at + AbsoluteTTL), once in a sessionTouch.
 func (s *Store) SessionAccount(ctx context.Context, tokenHash string, cfg SessionConfig) (*PortalAccount, error) {
 	var (
 		accountID int64
 		createdAt time.Time
 		expiresAt time.Time
+		lastUsed  time.Time
 	)
 	err := s.db.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT account_id, created_at, expires_at FROM portal_session WHERE token_hash = ?`), tokenHash).
-		Scan(&accountID, &createdAt, &expiresAt)
+		`SELECT account_id, created_at, expires_at, last_used_at FROM portal_session WHERE token_hash = ?`), tokenHash).
+		Scan(&accountID, &createdAt, &expiresAt, &lastUsed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -82,6 +89,9 @@ func (s *Store) SessionAccount(ctx context.Context, tokenHash string, cfg Sessio
 		// Expired: clean up eagerly and report missing.
 		_, _ = s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM portal_session WHERE token_hash = ?`), tokenHash)
 		return nil, ErrNotFound
+	}
+	if now.Sub(lastUsed) < min(sessionTouch, cfg.IdleTTL/10) {
+		return s.AccountByID(ctx, accountID)
 	}
 	newExpiry := now.Add(cfg.IdleTTL)
 	if newExpiry.After(absolute) {
