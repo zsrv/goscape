@@ -44,7 +44,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if opts.version {
-		fmt.Fprintln(stdout, build.String())
+		fmt.Fprintln(stdout, "goscape", build.String())
 		return 0
 	}
 	if opts.health {
