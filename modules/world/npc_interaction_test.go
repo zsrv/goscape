@@ -1369,10 +1369,10 @@ func TestNpcInApproachDistancePlayerFlagIsRespected(t *testing.T) {
 	}
 }
 
-// TestApproachEntitySize verifies the type-switch returns TS-equivalent
+// TestApproachTargetSize verifies the type-switch returns TS-equivalent
 // width/length pairs per concrete entity type. Mirrors TS
 // PathingEntity.width / .length semantics (NAI-18).
-func TestApproachEntitySize(t *testing.T) {
+func TestApproachTargetSize(t *testing.T) {
 	tests := []struct {
 		name       string
 		build      func() entity
@@ -1418,17 +1418,36 @@ func TestApproachEntitySize(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			w, l := approachEntitySize(tc.build())
+			w, l := approachTargetSize(tc.build())
 			if w != tc.wantWidth || l != tc.wantLength {
-				t.Errorf("approachEntitySize: got (%d, %d), want (%d, %d)",
+				t.Errorf("approachTargetSize: got (%d, %d), want (%d, %d)",
 					w, l, tc.wantWidth, tc.wantLength)
 			}
 		})
 	}
 }
 
+// A loc need not be square, and its line of sight starts at the end of its
+// own length (TS passes target.width and target.length). For a loc 1 wide
+// and 2 long that is its second tile, which is blocked here.
+func TestNpcInApproachDistance_LocThatIsNotSquare(t *testing.T) {
+	s := newServerForScriptTest(t)
+	s.gamemap = gamemap.New(discardLogger())
+	s.gamemap.Pathfinder.Flags.AllocateIfAbsent(3094, 3106, 0)
+	s.gamemap.Pathfinder.Flags.Add(3094, 3107, 0, collision.FlagLoc)
+	n := NewNpc(1, 0, 3094, 3109, 0, &objtype.NpcType{Size: 1})
+	n.server = s
+
+	if loc := entitypkg.NewLoc(0, 3094, 3106, 1, 1, entitypkg.LifecycleForever, 42, 10, 0); !n.inApproachDistance(10, loc) {
+		t.Error("loc of 1x1: got false, want true")
+	}
+	if loc := entitypkg.NewLoc(0, 3094, 3106, 1, 2, entitypkg.LifecycleForever, 42, 10, 0); n.inApproachDistance(10, loc) {
+		t.Error("loc of 1x2: got true, want false (its line of sight starts on the blocked tile)")
+	}
+}
+
 // TestNpcInApproachDistanceMultiTileTargetShiftsLoSStartTile guards the
-// target-size flow through approachEntitySize → HasLineOfSight's srcSize
+// target-size flow through approachTargetSize → HasLineOfSight's srcSize
 // arg (NAI-18). Fixture exploits lineCoordinate's size-2 start-tile
 // shift: target-as-src at srcZ=3106 with srcSize=2 starts the ray at
 // startZ=3107 (target's N-edge); with srcSize=1, start=3106.
@@ -1836,14 +1855,14 @@ func TestInApproachDistanceUsesSelfSizeSnapshotNotTyp(t *testing.T) {
 	}
 }
 
-// TestApproachEntitySizeUsesNpcSizeSnapshotNotTyp pins NAI-21 Task (a)
-// target side: after a size-morph, approachEntitySize must read target
+// TestApproachTargetSizeUsesNpcSizeSnapshotNotTyp pins NAI-21 Task (a)
+// target side: after a size-morph, approachTargetSize must read target
 // size from the NAI-20 snapshot (t.size) rather than live config
 // (t.typ.Size). Mirrors TS PathingEntity.width ctor-snapshot semantics.
 //
 // Setup: target NPC at base size=2; morph to size=1. t.size stays 2;
-// t.typ.Size becomes 1. Assert approachEntitySize returns (2, 2).
-func TestApproachEntitySizeUsesNpcSizeSnapshotNotTyp(t *testing.T) {
+// t.typ.Size becomes 1. Assert approachTargetSize returns (2, 2).
+func TestApproachTargetSizeUsesNpcSizeSnapshotNotTyp(t *testing.T) {
 	s := newServerForScriptTest(t)
 
 	baseTyp := &objtype.NpcType{
@@ -1878,10 +1897,10 @@ func TestApproachEntitySizeUsesNpcSizeSnapshotNotTyp(t *testing.T) {
 		t.Fatalf("setup: target.typ.Size should be 1 (post-morph), got %d", target.typ.Size)
 	}
 
-	w, l := approachEntitySize(target)
+	w, l := approachTargetSize(target)
 
 	if w != 2 || l != 2 {
-		t.Errorf("approachEntitySize: got (%d, %d), want (2, 2) — must read "+
+		t.Errorf("approachTargetSize: got (%d, %d), want (2, 2) — must read "+
 			"t.size snapshot, not t.typ.Size live", w, l)
 	}
 }
