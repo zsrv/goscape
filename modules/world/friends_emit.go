@@ -60,10 +60,7 @@ func sendChatFilterSettings(p *Player, publicChat, privateChat, tradeDuel int) {
 // chat is the unpacked text; goscape applies WordEnc.filter (via s.wordenc)
 // and then WordPack.Pack's the result for the wire, as the encoder does.
 func sendMessagePrivate(p *Player, from uint64, pmId uint32, staffLvl int32, chat string) {
-	adjusted := staffLvl
-	if adjusted > 3 {
-		adjusted = 3
-	}
+	adjusted := min(staffLvl, 3)
 	buf := packet.NewPacket(nil)
 	buf.P8(from)
 	buf.P4(uint32(pmId))

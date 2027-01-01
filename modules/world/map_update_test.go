@@ -71,7 +71,7 @@ func TestApplyMapChanges_ReferenceBehaviour(t *testing.T) {
 	show := func(label string) { fmt.Fprintf(&got, "%s: %s\n", label, describeSquare(s)) }
 	edit := func(parts string, from, to func(part string) []byte) {
 		ch := packall.MapChange{X: 50, Z: 50}
-		for _, p := range strings.Split(parts, "") {
+		for p := range strings.SplitSeq(parts, "") {
 			e := &packall.Edit{Old: from(p), New: to(p)}
 			switch p {
 			case "m":

@@ -272,7 +272,7 @@ func runParityStep(t *testing.T, b *Buf, step *parityStep) (got string, ok bool)
 				seenPlayers = append(seenPlayers, other)
 			}
 		}
-		for nid := int32(0); nid < 8192; nid++ {
+		for nid := range int32(8192) {
 			if build.Npcs.Contains(nid) {
 				seenNpcs = append(seenNpcs, nid)
 			}
