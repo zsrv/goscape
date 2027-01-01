@@ -2,6 +2,7 @@ package world
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -492,8 +493,11 @@ func (c *client) queueLogin() error {
 	}
 	c.state = ClientStateGame
 
+	// The id the login service gave this login, which the events of the
+	// session carry too, so that they lead to its recording. Only a login
+	// without the login service has none.
 	if c.tap != nil && c.tap.Enabled() {
-		c.sessionID = uuid.New().String()
+		c.sessionID = cmp.Or(c.sessionUUID, uuid.New().String())
 		c.tap.SessionStarted(c.accountID, c.sessionID, time.Now())
 	}
 
