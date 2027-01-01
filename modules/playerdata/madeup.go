@@ -8,7 +8,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/experience"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // The histories of the test environment, for the players that anybody can
@@ -22,7 +22,10 @@ import (
 // openapi.yaml tells of them, so they have to stay as they are.
 
 // madeUp has them for the one profile.
-type madeUp struct{ profile string }
+type madeUp struct {
+	profile string
+	skills  []string
+}
 
 // madeUpSince is when they begin.
 var madeUpSince = experience.Hour(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
@@ -36,10 +39,10 @@ const (
 	secondHad, secondGains = 1_013_330, 8_002
 )
 
-// madeUpHour is what a player gained in an hour of theirs, ok false for
+// hour is what a player gained in an hour of theirs, ok false for
 // nothing.
-func madeUpHour(p apiaccess.Player, hour int64) (i experience.Interval, ok bool) {
-	n, since := int64(len(skills)), hour-madeUpSince
+func (m madeUp) hour(p apiaccess.Player, hour int64) (i experience.Interval, ok bool) {
+	n, since := int64(len(m.skills)), hour-madeUpSince
 	if since < 0 {
 		return i, false
 	}
@@ -56,8 +59,8 @@ func madeUpHour(p apiaccess.Player, hour int64) (i experience.Interval, ok bool)
 	default:
 		return i, false
 	}
-	total := min(had+gains*(before+1), objtype.MaxXP)
-	return experience.Interval{Place: experience.Place{Hour: hour, Skill: skills[turn]}, Gained: gains, Total: total, Level: objtype.GetLevelByExp(int(total))}, true
+	total := min(had+gains*(before+1), skill.MaxXP)
+	return experience.Interval{Place: experience.Place{Hour: hour, Skill: m.skills[turn]}, Gained: gains, Total: total, Level: skill.Level(int(total))}, true
 }
 
 func (m madeUp) read(_ context.Context, p apiaccess.Player, q experience.Query) (list []experience.Interval, more bool, err error) {
@@ -66,7 +69,7 @@ func (m madeUp) read(_ context.Context, p apiaccess.Player, q experience.Query) 
 	}
 	at := map[experience.Place]int{}
 	for hour := max(q.From, madeUpSince); hour < q.To; hour++ {
-		i, ok := madeUpHour(p, hour)
+		i, ok := m.hour(p, hour)
 		if !ok || (q.Skill != "" && i.Skill != q.Skill) {
 			continue
 		}

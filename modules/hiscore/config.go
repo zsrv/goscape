@@ -60,6 +60,10 @@ type Config struct {
 	// disables it.
 	SharedAppRate int `yaml:"shared_app_rate"`
 
+	// Revision is the revision of the game that is played here: what skills
+	// there are goes by it. The app root sets it.
+	Revision uint32 `yaml:"-"`
+
 	// Meter is where requests are counted (apiaccess.Metrics): the meter of the
 	// telemetry module, or nil, the default, for not at all. The app root
 	// sets it.

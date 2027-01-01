@@ -11,6 +11,7 @@ package feed
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -50,6 +51,9 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger, serv *server.Serv
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if cfg.Revision == 0 {
+		return nil, errors.New("feed: no revision of the game is set")
+	}
 	f := &Feed{cfg: cfg, dbCfg: dbCfg, log: logger, serv: serv}
 	f.Service = services.NewBasicService(f.starting, f.running, f.stopping)
 	return f, nil
@@ -75,7 +79,7 @@ func (f *Feed) prepare(ctx context.Context, db *gamedb.DB) error {
 	if err := f.sayServing(ctx, db); err != nil {
 		return err
 	}
-	apis, err := newAPIs(f.cfg, database{db, now}, newMadeUp(now), f.gate, f.log)
+	apis, err := newAPIs(f.cfg, database{db, now}, newMadeUp(now, f.cfg.Revision), f.gate, f.log)
 	if err != nil {
 		return err
 	}

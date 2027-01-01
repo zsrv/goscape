@@ -24,6 +24,10 @@ const MaxXP = 2_000_000_000
 // maxLevel is the highest level of a skill.
 const maxLevel = 99
 
+// Revisions are the revisions of the game that there are, by the number that
+// a client says when it connects. 245 is the game of 245.2.
+var Revisions = []uint32{225, 244, 245, 254, 274, 289, 291}
+
 // Skill is one that a character can train.
 type Skill struct {
 	// Stat is its place in a save, from 0.

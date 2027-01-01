@@ -9,7 +9,7 @@ import (
 	"uuid"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/skill"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
@@ -39,7 +39,7 @@ type madeUp struct {
 	keep  *sql.Conn // the database is gone once nothing is connected to it
 }
 
-func newMadeUp(ctx context.Context, profile string, log *slog.Logger) (*madeUp, error) {
+func newMadeUp(ctx context.Context, profile string, skills Skills, log *slog.Logger) (*madeUp, error) {
 	db, err := gamedb.Open(gamedb.Config{
 		Backend: gamedb.BackendSQLite,
 		SQLite:  gamedb.SQLiteConfig{DSN: "file:goscape-made-up-" + uuid.New().String() + "?mode=memory&cache=shared"},
@@ -48,7 +48,7 @@ func newMadeUp(ctx context.Context, profile string, log *slog.Logger) (*madeUp, 
 		return nil, err
 	}
 	m := &madeUp{store: NewStore(db), db: db}
-	if err := m.fill(ctx, profile); err != nil {
+	if err := m.fill(ctx, profile, skills); err != nil {
 		m.close()
 		return nil, err
 	}
@@ -71,22 +71,22 @@ func (m *madeUp) close() {
 
 // madeUpLevel is a player's level in a skill: 99 for the first, less for each
 // one after, and a little up or down so that the boards are not all alike.
-func madeUpLevel(player, skill int) int {
+func madeUpLevel(player, typ int) int {
 	if player == 1 {
 		return 99
 	}
-	level := 98 - (player-2)*88/(madeUpPlayers-2) + (player*7+skill*13)%9 - 4
+	level := 98 - (player-2)*88/(madeUpPlayers-2) + (player*7+typ*13)%9 - 4
 	return max(1, min(98, level))
 }
 
 // madeUpValue is the experience for it, in tenths, short of the next level.
-func madeUpValue(player, skill, level int) int64 {
-	have := int64(objtype.GetExpByLevel(level))
+func madeUpValue(player, typ, level int) int64 {
+	have := int64(skill.XP(level))
 	if level >= 99 {
 		return have + 10_000_000
 	}
-	more := int64(objtype.GetExpByLevel(level+1)) - have
-	return have + more*int64((player*37+skill*101)%100)/1000*10
+	more := int64(skill.XP(level+1)) - have
+	return have + more*int64((player*37+typ*101)%100)/1000*10
 }
 
 // Tester is a made-up player as the other APIs' test environments need them:
@@ -97,13 +97,14 @@ type Tester struct {
 	Total    int
 }
 
-// Testers lists the made-up players.
-func Testers() []Tester {
+// Testers lists the made-up players, with the skills of a revision.
+func Testers(revision uint32) []Tester {
+	skills := SkillsOf(revision)
 	out := make([]Tester, madeUpPlayers)
 	for i := range out {
 		n, levels := i+1, map[string]int{}
 		total := 0
-		for _, s := range Skills() {
+		for _, s := range skills.all {
 			level := madeUpLevel(madeUpAs(n), s.Type)
 			total += level
 			if level >= minBoardLevel {
@@ -126,7 +127,7 @@ func madeUpAs(n int) int {
 	return n
 }
 
-func (m *madeUp) fill(ctx context.Context, profile string) error {
+func (m *madeUp) fill(ctx context.Context, profile string, skills Skills) error {
 	if err := m.db.Migrate(ctx); err != nil {
 		return err
 	}
@@ -149,7 +150,7 @@ func (m *madeUp) fill(ctx context.Context, profile string) error {
 				id, profile, typ, level, value, at)
 			return err
 		}
-		for _, s := range Skills() {
+		for _, s := range skills.all {
 			level := madeUpLevel(as, s.Type)
 			value := madeUpValue(as, s.Type, level)
 			total, sum = total+level, sum+value

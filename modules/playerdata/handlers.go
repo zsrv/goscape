@@ -21,9 +21,9 @@ import (
 	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/experience"
 	"github.com/zsrv/goscape/pkg/gamedb"
-	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/problem"
 	"github.com/zsrv/goscape/pkg/ratelimit"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // openAPISpec is the OpenAPI description of this API, served as it is at
@@ -75,6 +75,7 @@ type api struct {
 	env       apiaccess.Environment
 	src       source
 	cfg       Config
+	skills    []string           // in the order of the game
 	proxies   []netip.Prefix     // cfg.TrustedProxies
 	strangers *ratelimit.Limiter // addresses, by the new tokens they send
 	gate      *apiaccess.Gate
@@ -94,9 +95,9 @@ func newAPIs(cfg Config, db *gamedb.DB, gate *apiaccess.Gate, now func() time.Ti
 	if err != nil {
 		return nil, fmt.Errorf("metrics: %w", err)
 	}
-	live := &api{env: apiaccess.Production, src: database{db}, cfg: cfg, proxies: proxies, strangers: ratelimit.New(), gate: gate, metrics: m, now: now, log: log}
+	live := &api{env: apiaccess.Production, src: database{db}, cfg: cfg, skills: skillNames(cfg.Revision), proxies: proxies, strangers: ratelimit.New(), gate: gate, metrics: m, now: now, log: log}
 	test := *live
-	test.env, test.src = apiaccess.Test, madeUp{cfg.Profile}
+	test.env, test.src = apiaccess.Test, madeUp{cfg.Profile, live.skills}
 	return []*api{live, &test}, nil
 }
 
@@ -201,15 +202,13 @@ func (t tenths) MarshalJSON() ([]byte, error) {
 	return fmt.Appendf(nil, "%d.%d", t/10, t%10), nil
 }
 
-// skills are the names of the skills that a player can gain experience in.
-var skills = func() (names []string) {
-	for stat, enabled := range objtype.PlayerStatEnabled {
-		if enabled {
-			names = append(names, objtype.PlayerStatNames[stat])
-		}
+// skillNames are the skills that a player can gain experience in.
+func skillNames(revision uint32) (names []string) {
+	for _, s := range skill.Of(revision) {
+		names = append(names, s.Name)
 	}
 	return names
-}()
+}
 
 func (a *api) handleExperience(w http.ResponseWriter, r *http.Request, p apiaccess.Player) {
 	// A client can write the address so that a part of it would be dropped
@@ -247,8 +246,8 @@ func (a *api) historyQuery(params url.Values) (interval string, q experience.Que
 	if p := params.Get("profile"); p != "" {
 		q.Profile = p
 	}
-	if q.Skill = params.Get("skill"); q.Skill != "" && !slices.Contains(skills, q.Skill) {
-		return "", q, "skill must be one of " + strings.Join(skills, ", ") + "."
+	if q.Skill = params.Get("skill"); q.Skill != "" && !slices.Contains(a.skills, q.Skill) {
+		return "", q, "skill must be one of " + strings.Join(a.skills, ", ") + "."
 	}
 	hours := int64(1)
 	switch interval = params.Get("interval"); interval {
@@ -287,7 +286,7 @@ func (a *api) historyQuery(params url.Values) (interval string, q experience.Que
 		q.Limit = n
 	}
 	if raw := params.Get("cursor"); raw != "" {
-		place, ok := decodeCursor(raw)
+		place, ok := a.decodeCursor(raw)
 		if !ok {
 			return "", q, "cursor must be the nextCursor of an earlier page, unchanged. Start again without it."
 		}
@@ -302,15 +301,15 @@ func encodeCursor(p experience.Place) string {
 	return base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%d %s", p.Hour, p.Skill))
 }
 
-func decodeCursor(raw string) (p experience.Place, ok bool) {
+func (a *api) decodeCursor(raw string) (p experience.Place, ok bool) {
 	b, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
 		return p, false
 	}
-	hour, skill, _ := strings.Cut(string(b), " ")
+	hour, name, _ := strings.Cut(string(b), " ")
 	p.Hour, err = strconv.ParseInt(hour, 10, 64)
-	p.Skill = skill
-	return p, err == nil && slices.Contains(skills, skill)
+	p.Skill = name
+	return p, err == nil && slices.Contains(a.skills, name)
 }
 
 // writeJSON answers with a player's own data, which is for whoever asked and

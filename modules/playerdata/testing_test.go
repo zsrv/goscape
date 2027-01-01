@@ -25,6 +25,7 @@ func noopLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 func defaultConfig() Config {
 	var cfg Config
 	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
+	cfg.Revision = 291
 	return cfg
 }
 

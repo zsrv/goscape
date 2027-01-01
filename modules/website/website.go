@@ -41,6 +41,9 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger, serv *server.Serv
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if cfg.Revision == 0 {
+		return nil, errors.New("website: no revision of the game is set")
+	}
 	w := &Website{cfg: cfg, dbCfg: dbCfg, log: logger, serv: serv}
 	w.Service = services.NewBasicService(w.starting, w.running, w.stopping)
 	return w, nil

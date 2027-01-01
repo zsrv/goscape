@@ -235,7 +235,7 @@ func banUntil(t *testing.T, db *gamedb.DB, username string, until time.Time) err
 // Which skills there were is the revision's: what a save has in the place of
 // one that came later is nothing that counts.
 func TestPlayerLogout_SkillsOfTheRevision(t *testing.T) {
-	for _, revision := range []uint32{225, 244, 245, 254, 274, 289, 291} {
+	for _, revision := range skill.Revisions {
 		h, _ := newTestHandler(t)
 		name := fmt.Sprintf("player%d", revision)
 		id := int(insertTestAccount(t, h.db, name, "pw"))

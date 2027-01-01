@@ -11,6 +11,7 @@ package playerdata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -46,6 +47,9 @@ type PlayerData struct {
 func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger, serv *server.Server) (*PlayerData, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
+	}
+	if cfg.Revision == 0 {
+		return nil, errors.New("playerdata: no revision of the game is set")
 	}
 	p := &PlayerData{cfg: cfg, dbCfg: dbCfg, log: logger, serv: serv}
 	p.Service = services.NewBasicService(p.starting, p.running, p.stopping)

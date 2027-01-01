@@ -74,6 +74,7 @@ func TestSharedLogin(t *testing.T) {
 	var apiCfg hiscore.Config
 	apiCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
 	apiCfg.Enable = true
+	apiCfg.Revision = 291
 	apiCfg.Server.Listener, apiCfg.Server.Log = apiLis, quiet()
 	server.DisableSignalHandling(&apiCfg.Server)
 	apiServ, err := server.New(apiCfg.Server)
@@ -91,6 +92,7 @@ func TestSharedLogin(t *testing.T) {
 	var feedCfg feed.Config
 	feedCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
 	feedCfg.Enable = true
+	feedCfg.Revision = 291
 	feedCfg.Server.Listener, feedCfg.Server.Log = feedLis, quiet()
 	server.DisableSignalHandling(&feedCfg.Server)
 	feedServ, err := server.New(feedCfg.Server)
@@ -107,6 +109,7 @@ func TestSharedLogin(t *testing.T) {
 	var playerCfg playerdata.Config
 	playerCfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
 	playerCfg.Enable = true
+	playerCfg.Revision = 291
 	playerCfg.Server.Listener, playerCfg.Server.Log = playerLis, quiet()
 	server.DisableSignalHandling(&playerCfg.Server)
 	playerServ, err := server.New(playerCfg.Server)

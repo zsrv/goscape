@@ -6,7 +6,7 @@ import (
 )
 
 func TestOf(t *testing.T) {
-	for _, revision := range []uint32{225, 244, 245, 254, 274, 289, 291} {
+	for _, revision := range Revisions {
 		got := Of(revision)
 		want := 19
 		if revision >= 291 {

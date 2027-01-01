@@ -34,6 +34,10 @@ type Config struct {
 	// goes by the address found this way.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 
+	// Revision is the revision of the game that is played here: what skills
+	// there are goes by it. The app root sets it.
+	Revision uint32 `yaml:"-"`
+
 	// Meter is where requests are counted: the meter of the telemetry module,
 	// or nil, the default, for not at all. The app root sets it.
 	Meter metric.Meter `yaml:"-"`

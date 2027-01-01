@@ -13,6 +13,7 @@ import (
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/experience"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // at is a time of the day before clock's.
@@ -192,7 +193,7 @@ func TestMadeUp(t *testing.T) {
 	for _, e := range day.Entries {
 		seen[e.Skill] = true
 	}
-	if len(day.Entries) != 24 || len(seen) != len(skills) {
+	if len(day.Entries) != 24 || len(seen) != len(skillNames(291)) {
 		t.Errorf("the first in a day: %d hours, %d skills", len(day.Entries), len(seen))
 	}
 	week := w.history("Tester 060", "?from=2026-12-21T00:00:00Z")
@@ -230,10 +231,43 @@ func TestMadeUp(t *testing.T) {
 		t.Errorf("on another profile: %d", len(h.Entries))
 	}
 	// They are among the hiscores' and the feed's.
-	testers := hiscore.Testers()
+	testers := hiscore.Testers(291)
 	for _, p := range apiaccess.MadeUpPlayers {
 		if !slices.ContainsFunc(testers, func(h hiscore.Tester) bool { return h.ID == p.ID && h.Name == p.Name }) {
 			t.Errorf("%+v is not in the hiscores", p)
+		}
+	}
+}
+
+// Every revision has its own skills: those that can be asked for, and that the
+// made-up players take their turns in.
+func TestSkills_EveryRevision(t *testing.T) {
+	for _, revision := range skill.Revisions {
+		names := skillNames(revision)
+		if len(names) < 19 || slices.Contains(names, "slayer") != (revision >= 291) {
+			t.Fatalf("%d: %v", revision, names)
+		}
+		a := &api{cfg: defaultConfig(), skills: names, now: func() time.Time { return clock }}
+		for _, name := range append(names, "slayer", "overall") {
+			_, q, problem := a.historyQuery(url.Values{"skill": {name}})
+			if known := slices.Contains(names, name); (problem == "") != known || known && q.Skill != name {
+				t.Errorf("%d: %s: %q", revision, name, problem)
+			}
+			if _, ok := a.decodeCursor(encodeCursor(experience.Place{Hour: 1, Skill: name})); ok != slices.Contains(names, name) {
+				t.Errorf("%d: a cursor of %s: %v", revision, name, ok)
+			}
+		}
+		m := madeUp{profile: "main", skills: names}
+		seen := map[string]bool{}
+		for hour := madeUpSince; hour < madeUpSince+int64(len(names)); hour++ {
+			i, ok := m.hour(apiaccess.MadeUpPlayers[0], hour)
+			if !ok || i.Level != 99 {
+				t.Errorf("%d: %+v, %v", revision, i, ok)
+			}
+			seen[i.Skill] = true
+		}
+		if len(seen) != len(names) {
+			t.Errorf("%d: %d of %d skills in as many hours", revision, len(seen), len(names))
 		}
 	}
 }

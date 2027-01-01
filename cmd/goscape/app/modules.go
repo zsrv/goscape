@@ -26,6 +26,7 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/gamedb"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/world/connhandler"
 )
@@ -279,6 +280,7 @@ func (g *App) initHiscore() (services.Service, error) {
 	}
 
 	cfg := g.cfg.Hiscore
+	cfg.Revision = revision.Expected
 	if g.cfg.Telemetry.Enabled { // as for the world, below
 		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/hiscore")
 	}
@@ -319,6 +321,7 @@ func (g *App) initFeed() (services.Service, error) {
 	}
 
 	cfg := g.cfg.Feed
+	cfg.Revision = revision.Expected
 	if g.cfg.Telemetry.Enabled { // as for the world, below
 		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/feed")
 	}
@@ -358,6 +361,7 @@ func (g *App) initPlayerData() (services.Service, error) {
 	}
 
 	cfg := g.cfg.PlayerData
+	cfg.Revision = revision.Expected
 	if g.cfg.Telemetry.Enabled { // as for the world, below
 		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/playerdata")
 	}
@@ -405,7 +409,9 @@ func (g *App) initWebsite() (services.Service, error) {
 		return nil, err
 	}
 
-	w, err := website.New(g.cfg.Website, g.cfg.Database, logger, serv)
+	cfg := g.cfg.Website
+	cfg.Revision = revision.Expected
+	w, err := website.New(cfg, g.cfg.Database, logger, serv)
 	if err != nil {
 		// server.New already bound the listener; see initHiscore.
 		_ = serv.Close()
