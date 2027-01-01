@@ -322,7 +322,8 @@ func scenarioFight(h *harness) {
 	h.idle(2)
 	rat := -1
 	for _, n := range a.npcs {
-		if !before[n.nid] && n.typ == h.names.id("npc", "rat") && n.x == a.px && n.z == a.pz {
+		// on the player's tile, or one step off it by now (an npc wanders)
+		if !before[n.nid] && n.typ == h.names.id("npc", "rat") && max(abs(n.x-a.px), abs(n.z-a.pz)) <= 1 {
 			rat = n.nid
 		}
 	}
