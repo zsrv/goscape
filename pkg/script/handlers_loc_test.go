@@ -640,7 +640,6 @@ func TestHandleLocParamHappyPathString(t *testing.T) {
 	}
 	pStr := objtype.NewParamType(2)
 	pStr.Type = objtype.ScriptVarTypeString
-	pStr.DefaultString = ""
 
 	s := &ScriptState{
 		IntStack:    make([]int, StackCapacity),
