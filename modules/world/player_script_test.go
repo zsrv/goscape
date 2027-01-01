@@ -1524,11 +1524,11 @@ func TestHintStopPayloadBytes(t *testing.T) {
 	}
 }
 
-// TestPlayerOnScriptFinishedOrAborted_MatchNoMain pins the player-path
-// Finished/Aborted tail where state matches activeScript and no MAIN
+// TestPlayerOnScriptFinished_MatchNoMain pins the player-path
+// tail of a finished script where state matches activeScript and no MAIN
 // modal is open: activeScript is nulled and CloseModal(false) fires.
 // Mirrors TS Player.ts:2143-2148. NAI-54 T1.
-func TestPlayerOnScriptFinishedOrAborted_MatchNoMain(t *testing.T) {
+func TestPlayerOnScriptFinished_MatchNoMain(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	state := &script.ScriptState{Script: &script.ScriptFile{Name: "match-no-main"}}
 	p.activeScript = state
@@ -1536,7 +1536,7 @@ func TestPlayerOnScriptFinishedOrAborted_MatchNoMain(t *testing.T) {
 	p.modalChat = 100
 	p.refreshModalClose = false
 
-	p.OnScriptFinishedOrAborted(state)
+	p.OnScriptFinished(state)
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got non-nil, want nil (state matched and was cleared)")
@@ -1552,11 +1552,11 @@ func TestPlayerOnScriptFinishedOrAborted_MatchNoMain(t *testing.T) {
 	}
 }
 
-// TestPlayerOnScriptFinishedOrAborted_MatchWithMain pins the
+// TestPlayerOnScriptFinished_MatchWithMain pins the
 // MAIN-modal-preserving branch: activeScript clears but CloseModal does
 // NOT fire because (modalState & MAIN) != NONE. Mirrors TS Player.ts:2146.
 // NAI-54 T1.
-func TestPlayerOnScriptFinishedOrAborted_MatchWithMain(t *testing.T) {
+func TestPlayerOnScriptFinished_MatchWithMain(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	state := &script.ScriptState{Script: &script.ScriptFile{Name: "match-with-main"}}
 	p.activeScript = state
@@ -1565,7 +1565,7 @@ func TestPlayerOnScriptFinishedOrAborted_MatchWithMain(t *testing.T) {
 	p.modalChat = 100
 	p.refreshModalClose = false
 
-	p.OnScriptFinishedOrAborted(state)
+	p.OnScriptFinished(state)
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got non-nil, want nil (state matched and was cleared)")
@@ -1585,11 +1585,11 @@ func TestPlayerOnScriptFinishedOrAborted_MatchWithMain(t *testing.T) {
 	}
 }
 
-// TestPlayerOnScriptFinishedOrAborted_Mismatch pins the guard: when the
+// TestPlayerOnScriptFinished_Mismatch pins the guard: when the
 // supplied state is NOT p.activeScript, activeScript is preserved and
 // CloseModal does not fire. Closes the silent Suspended-clobber bug.
 // NAI-54 T1.
-func TestPlayerOnScriptFinishedOrAborted_Mismatch(t *testing.T) {
+func TestPlayerOnScriptFinished_Mismatch(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	stored := &script.ScriptState{Script: &script.ScriptFile{Name: "stored"}}
 	other := &script.ScriptState{Script: &script.ScriptFile{Name: "other"}}
@@ -1598,7 +1598,7 @@ func TestPlayerOnScriptFinishedOrAborted_Mismatch(t *testing.T) {
 	p.modalChat = 100
 	p.refreshModalClose = false
 
-	p.OnScriptFinishedOrAborted(other)
+	p.OnScriptFinished(other)
 
 	if p.activeScript != stored {
 		t.Errorf("activeScript: got %p, want preserved %p", p.activeScript, stored)
@@ -1612,10 +1612,10 @@ func TestPlayerOnScriptFinishedOrAborted_Mismatch(t *testing.T) {
 	}
 }
 
-// TestPlayerOnScriptFinishedOrAborted_NilActive pins the nil-active
+// TestPlayerOnScriptFinished_NilActive pins the nil-active
 // guard: p.activeScript == nil + non-nil arg → no-op (no panic, no
 // state change). NAI-54 T1.
-func TestPlayerOnScriptFinishedOrAborted_NilActive(t *testing.T) {
+func TestPlayerOnScriptFinished_NilActive(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	p.activeScript = nil
 	other := &script.ScriptState{Script: &script.ScriptFile{Name: "other"}}
@@ -1623,7 +1623,7 @@ func TestPlayerOnScriptFinishedOrAborted_NilActive(t *testing.T) {
 	p.modalChat = 100
 	p.refreshModalClose = false
 
-	p.OnScriptFinishedOrAborted(other) // must not panic
+	p.OnScriptFinished(other) // must not panic
 
 	if p.activeScript != nil {
 		t.Errorf("activeScript: got non-nil, want nil")

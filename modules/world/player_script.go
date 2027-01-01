@@ -240,14 +240,12 @@ func (p *Player) ClearActiveScript(state *script.ScriptState) {
 	}
 }
 
-// OnScriptFinishedOrAborted handles the Finished/Aborted post-Execute
-// tail for a player-anchored script. If state is the player's current
-// activeScript, nulls it (and the pending resumeButtons); and if no MAIN
-// modal is open, fires CloseModal(false) to auto-close any open chat /
-// side dialogue.
+// OnScriptFinished handles a script that has finished. If it was paused on the
+// player before, the player has no paused script and no resume buttons any
+// more, and a dialogue in the chat box or the side bar closes; a main window
+// stays.
 //
-// Mirrors TS Player.executeScript Finished/Aborted tail
-// (Player.ts:2224-2231 @2e3bcf43, resumeButtons clear from 2dc4a811):
+// TS Player.executeScript:
 //
 //	} else if (script === this.activeScript) {
 //	    this.activeScript = null;
@@ -258,12 +256,8 @@ func (p *Player) ClearActiveScript(state *script.ScriptState) {
 //	    }
 //	}
 //
-// The match-guard preserves a Suspended / PauseButton / CountDialog
-// activeScript when a different fresh script Finishes on the same player
-// in the same tick.
-//
-// NAI-54 T1; A9 resumeButtons.
-func (p *Player) OnScriptFinishedOrAborted(state *script.ScriptState) {
+// A script that failed does not get here: see resumeOrFinish.
+func (p *Player) OnScriptFinished(state *script.ScriptState) {
 	if p.activeScript != state {
 		return
 	}
