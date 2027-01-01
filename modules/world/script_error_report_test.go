@@ -157,8 +157,8 @@ func scriptErrorMessages(t *testing.T, s *Server, sf *script.ScriptFile) []strin
 	p.username = "p1"
 	seed := [4]uint32{1, 2, 3, 4}
 	p.client.encryptor = io2.New(seed)
-	received := drainConn(t, cc)
 	s.runScript(sf, p, nil, script.TriggerProc, true, nil, nil)
+	received := drainConn(t, cc) // not before the script, which can take longer than drainConn reads
 	p.client.flushWrite()
 	var got []string
 	for _, pk := range decodeGameStream(t, <-received, seed) {
