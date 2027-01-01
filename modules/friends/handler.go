@@ -13,7 +13,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/friendspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -223,7 +222,7 @@ func (h *handler) PrivateMessage(ctx context.Context, req *friendspb.PrivateMess
 		Ts:            timestamppb.Now(),
 		AccountId:     fromID,
 		WorldId:       req.WorldId,
-		Revision:      revision.Expected,
+		Revision:      req.Revision,
 		// The ORIGINATING world's profile (bridges.go sends cfg.NodeProfile
 		// on every PrivateMessageRequest), matching req.WorldId on the line
 		// above — not h.profile(), this friends server's own. WorldConnect
@@ -465,73 +464,71 @@ func (h *handler) sendPlayerWorldUpdate(ctx context.Context, profile string, vie
 //   on the receiving side logs only; slice 5b retires this piecewise as
 //   each opcode's world-state action is wired.
 
-func (h *handler) RelayMute(_ context.Context, req *friendspb.RelayMuteRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayMute(_ context.Context, req *friendspb.RelayMuteRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Mute{Mute: &friendspb.MuteEvent{
 			Username37:   req.Username37,
 			MutedUntilMs: req.MutedUntilMs,
 		}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayKick(_ context.Context, req *friendspb.RelayKickRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayKick(_ context.Context, req *friendspb.RelayKickRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Kick{Kick: &friendspb.KickEvent{Username37: req.Username37}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayShutdown(_ context.Context, req *friendspb.RelayShutdownRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayShutdown(_ context.Context, req *friendspb.RelayShutdownRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Shutdown{Shutdown: &friendspb.ShutdownEvent{DurationTicks: req.DurationTicks}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayBroadcast(_ context.Context, req *friendspb.RelayBroadcastRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayBroadcast(_ context.Context, req *friendspb.RelayBroadcastRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Broadcast{Broadcast: &friendspb.BroadcastEvent{Message: req.Message}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayTrack(_ context.Context, req *friendspb.RelayTrackRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayTrack(_ context.Context, req *friendspb.RelayTrackRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Track{Track: &friendspb.TrackEvent{Username37: req.Username37, State: req.State}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayReload(_ context.Context, req *friendspb.RelayReloadRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayReload(_ context.Context, req *friendspb.RelayReloadRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayClearLogins(_ context.Context, req *friendspb.RelayClearLoginsRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayClearLogins(_ context.Context, req *friendspb.RelayClearLoginsRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_ClearLogins{ClearLogins: &friendspb.ClearLoginsEvent{}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayClearLogouts(_ context.Context, req *friendspb.RelayClearLogoutsRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayClearLogouts(_ context.Context, req *friendspb.RelayClearLogoutsRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_ClearLogouts{ClearLogouts: &friendspb.ClearLogoutsEvent{}},
 	})
-	return &emptypb.Empty{}, nil
 }
 
-func (h *handler) RelayQueueScript(_ context.Context, req *friendspb.RelayQueueScriptRequest) (*emptypb.Empty, error) {
-	h.worldSubs.send(h.profile(), req.TargetWorldId, &friendspb.WorldEvent{
+func (h *handler) RelayQueueScript(_ context.Context, req *friendspb.RelayQueueScriptRequest) (*friendspb.RelayResponse, error) {
+	return h.relay(req.Profile, req.TargetWorldId, &friendspb.WorldEvent{
 		Event: &friendspb.WorldEvent_QueueScript{QueueScript: &friendspb.QueueScriptEvent{
 			ScriptName: req.ScriptName,
 			Username37: req.Username37,
 		}},
 	})
-	return &emptypb.Empty{}, nil
+}
+
+// relay hands ev to the world it is for, and says whether there is one. A
+// world of another profile is another friends service's.
+func (h *handler) relay(profile string, world int32, ev *friendspb.WorldEvent) (*friendspb.RelayResponse, error) {
+	sent := profile == h.profile() && h.worldSubs.send(profile, world, ev)
+	return &friendspb.RelayResponse{Sent: sent}, nil
 }
 
 // ListWorlds names the worlds that a relay reaches.

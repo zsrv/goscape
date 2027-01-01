@@ -117,21 +117,24 @@ func (s *worldSubscriptions) closeAll() {
 	}
 }
 
-// send pushes ev to the subscriber for (profile, worldId) (no-op if none).
-// Non-blocking; on full channel, logs warn and drops the event.
-func (s *worldSubscriptions) send(profile string, worldId int32, ev *friendspb.WorldEvent) {
+// send pushes ev to the subscriber for (profile, worldId), and reports whether
+// there is one that took it. Non-blocking; on full channel, logs warn and
+// drops the event.
+func (s *worldSubscriptions) send(profile string, worldId int32, ev *friendspb.WorldEvent) bool {
 	key := wsubKey{profile: profile, worldId: worldId}
 	s.mu.Lock()
 	sub, ok := s.by[key]
 	s.mu.Unlock()
 	if !ok {
-		return
+		return false
 	}
 	select {
 	case sub.ch <- ev:
+		return true
 	default:
 		s.log.Warn("world events subscriber buffer full; dropping event",
 			slog.String("profile", profile),
 			slog.Int("world_id", int(worldId)))
+		return false
 	}
 }

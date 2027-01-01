@@ -15,7 +15,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/friendspb"
@@ -32,11 +31,11 @@ type fakeRelay struct {
 	err  error
 }
 
-func (f *fakeRelay) RelayKick(_ context.Context, in *friendspb.RelayKickRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f *fakeRelay) RelayKick(_ context.Context, in *friendspb.RelayKickRequest, _ ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reqs = append(f.reqs, in)
-	return &emptypb.Empty{}, f.err
+	return &friendspb.RelayResponse{Sent: true}, f.err
 }
 
 // kicked is the (world, name) pairs relayed so far, in order.
@@ -261,14 +260,14 @@ type kickServer struct {
 	auths []string
 }
 
-func (k *kickServer) RelayKick(ctx context.Context, in *friendspb.RelayKickRequest) (*emptypb.Empty, error) {
+func (k *kickServer) RelayKick(ctx context.Context, in *friendspb.RelayKickRequest) (*friendspb.RelayResponse, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.reqs = append(k.reqs, in)
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		k.auths = append(k.auths, strings.Join(md.Get("authorization"), ","))
 	}
-	return &emptypb.Empty{}, nil
+	return &friendspb.RelayResponse{Sent: true}, nil
 }
 
 func (k *kickServer) count() int {

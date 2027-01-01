@@ -46,14 +46,14 @@ type fakeFriends struct {
 	said   []string
 }
 
-func (f *fakeFriends) say(profile string, world int32, format string, args ...any) (*emptypb.Empty, error) {
+func (f *fakeFriends) say(profile string, world int32, format string, args ...any) (*friendspb.RelayResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down {
 		return nil, status.Error(codes.Unavailable, "down")
 	}
 	f.said = append(f.said, fmt.Sprintf("%s/%d ", profile, world)+fmt.Sprintf(format, args...))
-	return &emptypb.Empty{}, nil
+	return &friendspb.RelayResponse{Sent: true}, nil
 }
 
 // heard is what the worlds were told since the last time.
@@ -65,19 +65,19 @@ func (f *fakeFriends) heard() string {
 	return s
 }
 
-func (f *fakeFriends) RelayKick(_ context.Context, in *friendspb.RelayKickRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f *fakeFriends) RelayKick(_ context.Context, in *friendspb.RelayKickRequest, _ ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return f.say(in.Profile, in.TargetWorldId, "kick %s", util.FromBase37(in.Username37))
 }
 
-func (f *fakeFriends) RelayMute(_ context.Context, in *friendspb.RelayMuteRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f *fakeFriends) RelayMute(_ context.Context, in *friendspb.RelayMuteRequest, _ ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return f.say(in.Profile, in.TargetWorldId, "mute %s %d", util.FromBase37(in.Username37), in.MutedUntilMs)
 }
 
-func (f *fakeFriends) RelayBroadcast(_ context.Context, in *friendspb.RelayBroadcastRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f *fakeFriends) RelayBroadcast(_ context.Context, in *friendspb.RelayBroadcastRequest, _ ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return f.say(in.Profile, in.TargetWorldId, "say %s", in.Message)
 }
 
-func (f *fakeFriends) RelayShutdown(_ context.Context, in *friendspb.RelayShutdownRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f *fakeFriends) RelayShutdown(_ context.Context, in *friendspb.RelayShutdownRequest, _ ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return f.say(in.Profile, in.TargetWorldId, "stop %d", in.DurationTicks)
 }
 
