@@ -209,9 +209,13 @@ func insertSessionTx(ctx context.Context, db *gamedb.DB, ex execer, sessionUUID 
 	return nil
 }
 
+// clearWorldSessions says of everybody who is still in a world that they are
+// not. Only of them: node_id stays when a character leaves, so the condition on
+// logged_in is what keeps a start from rewriting the row of every character
+// that was ever in the world.
 func clearWorldSessions(ctx context.Context, db *gamedb.DB, nodeID int, profile string) error {
 	_, err := db.ExecContext(ctx,
-		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE node_id = ? AND profile = ?`),
+		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE node_id = ? AND profile = ? AND logged_in = 1`),
 		nodeID, profile,
 	)
 	if err != nil {
