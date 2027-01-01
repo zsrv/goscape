@@ -29,6 +29,14 @@ func TestFromBase37ValidNameDecodes(t *testing.T) {
 	}
 }
 
+func TestToTitleCase(t *testing.T) {
+	for in, want := range map[string]string{"": "", "a": "A", "zezima": "Zezima", "x 2nd  y": "X 2nd  Y", "a-b": "A-b"} {
+		if got := ToTitleCase(in); got != want {
+			t.Errorf("ToTitleCase(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestToDisplayName(t *testing.T) {
 	// Trailing-underscore inputs round-trip post-NAI-105 divide-out-37
 	// loop in ToBase37 (TS JString.ts:21-23). "alice_smith_jr" is 14

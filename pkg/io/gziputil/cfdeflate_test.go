@@ -87,15 +87,15 @@ func TestCompressGz_EmptyInput(t *testing.T) {
 
 // TestCompressGz_RefCorpus is an env-gated full corpus check for the CLOUDFLARE
 // fork (CompressCFGz), pinned against the rev<=254 reference cache.
-// Set GOSCAPE_REF254_DIR to the path of Server254-ref/engine to enable it.
+// Set GOSCAPE_REF_DIR to the path of Server254-ref/engine to enable it.
 // It iterates every entry in data/pack/ondemand.zip (strip last 2 bytes for gz)
 // plus every file under data/pack/client/maps/, decompresses with stdlib,
 // recompresses with CompressCFGz, and byte-compares.
 // (The rev-274 stock-zlib acceptance gate is TestCompressSZGz_OrigCorpus.)
 func TestCompressGz_RefCorpus(t *testing.T) {
-	refDir := os.Getenv("GOSCAPE_REF254_DIR")
+	refDir := os.Getenv("GOSCAPE_REF_DIR")
 	if refDir == "" {
-		t.Skip("GOSCAPE_REF254_DIR not set; skipping corpus check")
+		t.Skip("GOSCAPE_REF_DIR not set; skipping corpus check")
 	}
 
 	totalOK := 0

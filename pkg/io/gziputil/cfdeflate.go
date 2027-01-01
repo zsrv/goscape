@@ -294,7 +294,6 @@ func longestMatch(s *deflateState, curMatch uint32) uint32 {
 				// count trailing zero bytes — cf-zlib deflate.c:1205
 				matchByte := bits.TrailingZeros64(x) / 8
 				scanOff += uint32(matchByte)
-				matchOff += uint32(matchByte)
 				break
 			}
 			scanOff += 8
@@ -503,10 +502,9 @@ func deflateSlow(s *deflateState, src []byte, srcOff *int) {
 		if s.prevLength >= actualMin && s.matchLength <= s.prevLength {
 			maxInsert := s.strstart + s.lookahead - actualMin
 
-			var bflush bool
 			// cf-zlib deflate.c:1675-1676: _tr_tally_dist(s, dist, prev_length - MIN_MATCH, bflush)
 			// sym_buf stores length - MIN_MATCH (not the actual length).
-			bflush = trTallyDist(s, s.strstart-1-s.prevMatch, s.prevLength-minMatch)
+			bflush := trTallyDist(s, s.strstart-1-s.prevMatch, s.prevLength-minMatch)
 
 			s.lookahead -= s.prevLength - 1
 			movFwd := s.prevLength - 2

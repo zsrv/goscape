@@ -12,7 +12,7 @@ import (
 )
 
 // origCacheDir returns the path of the ORIGINAL (acceptance-target) r274 cache,
-// taken from GOSCAPE_ORIG_CACHE_DIR (mirrors the GOSCAPE_REF*_DIR convention).
+// taken from GOSCAPE_ORIG_CACHE_DIR (mirrors the GOSCAPE_REF_DIR convention).
 // It is the oracle for the stock-zlib gzip port: every gzip member in it was
 // produced by stock zlib 1.3.1 level 6 with the gzip OS byte zeroed. Returns ""
 // when the env var is unset.
@@ -58,7 +58,7 @@ func TestCompressSZGz_OrigCorpus(t *testing.T) {
 		aOK, aFail := 0, 0
 		for f := range cnt {
 			member := fs.Read(idx, f, false)
-			if member == nil || len(member) < 2 {
+			if len(member) < 2 {
 				continue
 			}
 			// member = gzip stream + 2-byte version trailer.
