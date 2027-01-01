@@ -118,7 +118,8 @@ func (n *newSave) done() {
 	n.root.Close()
 }
 
-// drop ends the use of n. What was written and not kept is deleted.
+// drop ends the use of n. What was written and not kept is deleted. After done
+// it does nothing.
 func (n *newSave) drop() {
 	if n.tmp != "" {
 		_ = n.root.Remove(n.tmp)
@@ -197,28 +198,42 @@ func (d saveDir) wouldResetSave(profile, file string, save []byte) (bool, error)
 	return ok && ok2 && before > now, nil
 }
 
-// persistSave writes the save of a character if it is one and would not roll
-// back the player's progress, and reports whether it did. TS
+// judge writes the save of a character, for whoever calls it to put in place,
+// if it is one and would not roll back the player's progress. TS
 // LoginServer.writeSave (LoginServer.ts:168-185 @fba2f4a3).
 //
-// One that is refused is no error. The world drops its copy after the logout,
-// so it is kept beside the good one, for somebody to look at.
+// One that is refused is no error, and nil. The world drops its copy after the
+// logout, so it is kept beside the good one, for somebody to look at.
 //
 // file is what the character's save files are called, without the ending: its
 // name, or the one it had when it was created (accountRow.SaveName).
-func (h *handler) persistSave(profile, file string, save []byte) (bool, error) {
+func (h *handler) judge(profile, file string, save []byte) (*newSave, error) {
 	problem := ""
 	if !verifySave(save) {
 		problem = "the save is invalid"
 	} else if reset, err := h.saves().wouldResetSave(profile, file+".sav", save); err != nil {
-		return false, err
+		return nil, err
 	} else if reset {
 		problem = "it would reset progress"
 	}
 	if problem != "" {
-		return false, h.rejectSave(profile, file, save, problem)
+		return nil, h.rejectSave(profile, file, save, problem)
 	}
-	return true, h.saves().replace(profile, file+".sav", save)
+	return h.saves().write(profile, file+".sav", save)
+}
+
+// persistSave is judge, and puts the save in place.
+func (h *handler) persistSave(profile, file string, save []byte) error {
+	n, err := h.judge(profile, file, save)
+	if err != nil || n == nil {
+		return err
+	}
+	if err := n.keep(); err != nil {
+		n.drop()
+		return err
+	}
+	n.done()
+	return nil
 }
 
 // rejectSave keeps a save that is not to be the character's as

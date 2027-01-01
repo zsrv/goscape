@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/loginpb"
@@ -183,7 +184,7 @@ func TestPlayerLogin_AccountMode_DeletedCharacterIsRefused(t *testing.T) {
 	h.acct = stubAccountClient(t, &stubAccountService{resp: &accountpb.VerifyGameLoginResponse{
 		Result: accountpb.VerifyResult_VERIFY_RESULT_OK, GameAccountId: int64(row.ID), PortalAccountId: 9}})
 	markDeleted(t, h, "gone")
-	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{NodeId: 1, Profile: "main", Username: "gone", Password: "pw", RemoteAddress: "192.0.2.1:1"})
+	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{SessionUuid: uuid.New().String(), NodeId: 1, Profile: "main", Username: "gone", Password: "pw", RemoteAddress: "192.0.2.1:1"})
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
 		t.Errorf("%v %v", resp, err)
 	}

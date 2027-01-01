@@ -6,6 +6,7 @@ import (
 	"flag"
 	"net"
 	"testing"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -105,7 +106,8 @@ func TestPlayerLogin_AccountMode(t *testing.T) {
 
 	req := func() *loginpb.PlayerLoginRequest {
 		return &loginpb.PlayerLoginRequest{
-			NodeId: 10, Profile: "main", Username: "zezima",
+			SessionUuid: uuid.New().String(),
+			NodeId:      10, Profile: "main", Username: "zezima",
 			Password: "MixedCase!", RemoteAddress: "9.9.9.9:1", Uid: 7,
 		}
 	}

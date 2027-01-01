@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -40,6 +41,7 @@ func newClientWithFakeLoginServer(t *testing.T, fake *fakeLoginClient) (*client,
 func sampleLoginReq(t *testing.T, c *client) *loginpb.PlayerLoginRequest {
 	t.Helper()
 	return &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        int32(c.server.cfg.NodeID),
 		Profile:       c.server.cfg.NodeProfile,
 		NodeMembers:   c.server.cfg.NodeMembers,
@@ -178,7 +180,6 @@ func TestCallPlayerLoginRPC_ReplyByteMapping(t *testing.T) {
 				StaffModLevel: 2,
 				Members:       true,
 				Save:          []byte("SAVE-BYTES"),
-				SessionUuid:   "test-uuid-123",
 			}
 			c, _ := newClientWithFakeLoginServer(t, fake)
 			// A production world: the account's stored staff level is used
@@ -196,7 +197,7 @@ func TestCallPlayerLoginRPC_ReplyByteMapping(t *testing.T) {
 			}
 
 			if tc.caches {
-				if c.staffModLevel != 2 || !c.members || c.username != "test" || string(c.savePayload) != "SAVE-BYTES" || c.sessionUUID != "test-uuid-123" {
+				if c.staffModLevel != 2 || !c.members || c.username != "test" || string(c.savePayload) != "SAVE-BYTES" || c.sessionUUID != req.SessionUuid || req.SessionUuid == "" {
 					t.Errorf("expected session cached: got staffModLevel=%d members=%v username=%q savePayload=%q sessionUUID=%q",
 						c.staffModLevel, c.members, c.username, c.savePayload, c.sessionUUID)
 				}
@@ -517,7 +518,6 @@ func TestCallPlayerLoginRPC_NonProductionMakesEveryoneADeveloper(t *testing.T) {
 		fake.playerLoginResp = &loginpb.PlayerLoginResponse{
 			Result:        loginpb.LoginResult_LOGIN_RESULT_OK,
 			StaffModLevel: 0,
-			SessionUuid:   "u",
 		}
 		c, _ := newClientWithFakeLoginServer(t, fake)
 		c.server.cfg.NodeProduction = production

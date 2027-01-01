@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -92,7 +93,8 @@ func TestPlayerLogin_RefusalEmitsLoginFailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cap := capture(t)
 			resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-				NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true,
+				SessionUuid: uuid.New().String(),
+				NodeId:      9, Profile: "beta", Revision: 254, NodeMembers: true,
 				Username: tc.username, Password: "wrongpw", Uid: 42, RemoteAddress: tc.remote,
 			})
 			if err != nil {
@@ -131,7 +133,8 @@ func TestPlayerLogin_OnlyRefusalsEmitLoginFailed(t *testing.T) {
 	h, _ := newTestHandler(t)
 	cap := capture(t)
 	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "fresh", Password: "pw", Uid: 1, RemoteAddress: "192.168.1.1:1",
 	}); err != nil {
 		t.Fatalf("PlayerLogin: %v", err)
@@ -145,7 +148,8 @@ func TestPlayerLogin_OnlyRefusalsEmitLoginFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", Username: "other", Password: "pw", RemoteAddress: "192.168.1.1:1",
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", Username: "other", Password: "pw", RemoteAddress: "192.168.1.1:1",
 	}); err == nil {
 		t.Fatal("PlayerLogin answered with the database closed; the test needs it to fail")
 	}
@@ -273,7 +277,8 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 		cap := capture(t)
 		var err error
 		reply, err = h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      9, Profile: "beta", Revision: 254, NodeMembers: true,
 			Username: name, Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
 		})
 		if err != nil {
@@ -304,7 +309,8 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 	// So is a world that asks on behalf of a client that reconnects. That
 	// reply is built on its own path and leaves no login event.
 	reply, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true, Reconnecting: true, HasSave: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      9, Profile: "beta", Revision: 254, NodeMembers: true, Reconnecting: true, HasSave: true,
 		Username: "zezima", Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
 	})
 	if err != nil || reply.Result != loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK || reply.PortalAccountId != portalID {
@@ -378,7 +384,8 @@ func TestLocalMode_LoginEventsNameNoOwner(t *testing.T) {
 
 	cap := capture(t)
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 9, Profile: "beta", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      9, Profile: "beta", NodeMembers: true,
 		Username: "zezima", Password: "wrongpw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
 	})
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {

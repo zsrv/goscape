@@ -441,9 +441,10 @@ type LoginEvent struct {
 	Ip    string                 `protobuf:"bytes,1,opt,name=ip,proto3" json:"ip,omitempty"`
 	// uid is the raw client login-protocol UID (random.dat identifier).
 	Uid int32 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`
-	// session_uuid is this login's own id. The world uses it for everything it
-	// says about the stay: the recording of the session, the logout, public chat
-	// and script errors carry it too. A player who reconnects gets a new one.
+	// session_uuid is this login's own id, which the world gave it and puts on
+	// everything that it says about the stay: the recording of the session, the
+	// logout, public chat and script errors. A player who reconnects gets a new
+	// one.
 	SessionUuid string `protobuf:"bytes,3,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
 	// account_age_days is how many whole days ago the portal account was
 	// registered. Unset: not known.

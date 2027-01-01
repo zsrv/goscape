@@ -842,13 +842,8 @@ func TestFriendsClient_E2E_RelayShutdownAppliesAction(t *testing.T) {
 }
 
 // TestLoginClient_E2E_PlayerSessionIsUUID pins slice 7 end-to-end:
-// driving a PlayerLogin RPC against a real in-process modules/login
-// server returns a SessionUuid that (a) is a valid UUID v4 and (b)
-// matches the row stored in the login server's session table.
-//
-// This is the persistence-and-propagation gate for the slice: it
-// proves login UUID → response → world client end-to-end on real
-// DB + real proto + real gRPC.
+// the id that the world gives a login reaches the login server's session table,
+// on a real DB, real proto and real gRPC.
 func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	port := testport.Free(t)
 	dbPath := filepath.Join(t.TempDir(), "login.db")
@@ -904,7 +899,9 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = loginClient.Close() })
 
+	session := uuid.New().String()
 	resp, err := loginClient.PlayerLogin(ctx, &loginpb.PlayerLoginRequest{
+		SessionUuid:   session,
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -915,19 +912,6 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("PlayerLogin: %v", err)
-	}
-
-	if resp.SessionUuid == "" {
-		t.Fatal("SessionUuid: got empty, want a UUID v4")
-	}
-	u, err := uuid.Parse(resp.SessionUuid)
-	if err != nil {
-		t.Fatalf("uuid.Parse(%q): %v", resp.SessionUuid, err)
-	}
-	// RFC 9562 4.2: the version is the high nibble of octet 6. The stdlib
-	// uuid.UUID is a [16]byte with no Version accessor.
-	if v := u[6] >> 4; v != 4 {
-		t.Errorf("uuid version: got %d, want 4", v)
 	}
 
 	// Cross-check against the session-table row.
@@ -944,8 +928,8 @@ func TestLoginClient_E2E_PlayerSessionIsUUID(t *testing.T) {
 	).Scan(&stored); err != nil {
 		t.Fatalf("SELECT session_uuid: %v", err)
 	}
-	if stored != resp.SessionUuid {
-		t.Errorf("session table session_uuid = %q, response SessionUuid = %q; want equal", stored, resp.SessionUuid)
+	if stored != session {
+		t.Errorf("session table session_uuid = %q, want the world's %q", stored, session)
 	}
 }
 

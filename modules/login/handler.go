@@ -84,8 +84,7 @@ func (h *handler) PlayerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	if err == nil && resp != nil {
 		if reason, refused := loginFailedReason(resp.Result); refused {
 			accountID, portalAccountID := h.refusedAccount(ctx, req.Username, int64(resp.AccountId))
-			emitLoginFailed(accountID, portalAccountID, req.NodeId, req.GetRevision(), req.Profile,
-				extractIP(req.RemoteAddress), req.Uid, reason)
+			emitLoginFailed(accountID, portalAccountID, req, reason)
 		}
 	}
 	return resp, err
@@ -126,6 +125,11 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	if !validProfile(req.Profile) {
 		return nil, errProfile(req.Profile)
 	}
+	// The world gives each login its id, as in TS (client.uuid), so that it
+	// has it whether or not it hears the answer.
+	if _, err := uuid.Parse(req.SessionUuid); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "session_uuid: %v", err)
+	}
 
 	// 1. Duplicate in-flight check.
 	if _, loaded := h.loginRequests.LoadOrStore(req.Username, struct{}{}); loaded {
@@ -134,11 +138,6 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		}, nil
 	}
 	defer h.loginRequests.Delete(req.Username)
-
-	// Per-login UUID. Used for the session-table insert and stamped on
-	// every positive response so the world can assign Player.session =
-	// <uuid>. Mirrors TS crypto.randomUUID().
-	sessionUUID := uuid.New().String()
 
 	// 2. IP ban check.
 	ip := extractIP(req.RemoteAddress)
@@ -310,7 +309,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 
 	// 5. Ban check (account-level).
 	if account.BannedUntil.Valid && time.Now().Before(account.BannedUntil.Time) {
-		return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_ACCOUNT_DISABLED, account, nil, sessionUUID), nil
+		return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_ACCOUNT_DISABLED, account, nil), nil
 	}
 
 	// 6. Members check.
@@ -321,7 +320,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 			}
 			account.Members = 1
 		} else {
-			return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_NOT_A_MEMBER, account, nil, sessionUUID), nil
+			return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_NOT_A_MEMBER, account, nil), nil
 		}
 	}
 
@@ -339,7 +338,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		if account.NodeID == int(req.NodeId) && req.Reconnecting {
 			reconnect = true
 		} else {
-			return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_ALREADY_LOGGED_IN, account, nil, sessionUUID), nil
+			return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_ALREADY_LOGGED_IN, account, nil), nil
 		}
 	} else if account.StaffModLevel < 2 &&
 		account.LoggedOut != 0 &&
@@ -379,7 +378,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	// reconnects fell through to the full-login path and returned OK, not
 	// RECONNECT_OK, and never re-served a lost save.
 	if reconnect {
-		if err := insertSession(ctx, h.db, sessionUUID, account.ID, req.Profile, int(req.NodeId), int(req.Uid), ip); err != nil {
+		if err := insertSession(ctx, h.db, h.db, req.SessionUuid, account.ID, req.Profile, int(req.NodeId), int(req.Uid), ip); err != nil {
 			return nil, status.Errorf(codes.Internal, "insertSession (reconnect): %v", err)
 		}
 		var saveBytes []byte
@@ -395,11 +394,18 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 				return nil, status.Errorf(codes.DataLoss, "reconnect save verify failed for %q", req.Username)
 			}
 			saveBytes = b
+			// The world asked for the save because the player is not in it
+			// (any more), so it is by this login that they are from here on.
+			// With has_save they are there, and stay there by the login they
+			// have, whatever becomes of this one.
+			if err := reconnected(ctx, h.db, h.db, account.ID, req.Profile, int(req.NodeId), req.SessionUuid); err != nil {
+				return nil, status.Errorf(codes.Internal, "%v", err)
+			}
 		}
 		// 2e3bcf43: messageCount is the literal 0 on every reply — TS
 		// deleted Messages.ts/getUnreadMessageCount and the message
 		// tables (LoginServer.ts reconnect reply sends `messageCount: 0`).
-		resp := buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes, sessionUUID)
+		resp := buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK, account, saveBytes)
 		resp.PortalAccountId = owner.GetPortalAccountId()
 		resp.MessageCount = 0
 		return resp, nil
@@ -432,7 +438,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		}, nil
 	}
 
-	if err := insertSessionTx(ctx, h.db, tx, sessionUUID, account.ID, req.Profile, int(req.NodeId), int(req.Uid), ip); err != nil {
+	if err := insertSession(ctx, h.db, tx, req.SessionUuid, account.ID, req.Profile, int(req.NodeId), int(req.Uid), ip); err != nil {
 		return nil, status.Errorf(codes.Internal, "insertSession: %v", err)
 	}
 
@@ -468,8 +474,11 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	}
 
 	// 11. Upsert login row.
-	if err := upsertAccountLoginTx(ctx, h.db, tx, account.ID, req.Profile, int(req.NodeId)); err != nil {
-		return nil, status.Errorf(codes.Internal, "upsertAccountLogin: %v", err)
+	if in, err := upsertAccountLogin(ctx, h.db, tx, account.ID, req.Profile, int(req.NodeId), req.SessionUuid); err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	} else if !in {
+		// Through another login service, since step 7.
+		return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_ALREADY_LOGGED_IN, account, nil), nil
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -477,12 +486,12 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	}
 	committed = true
 
-	emitLogin(int64(account.ID), owner, req.NodeId, req.GetRevision(), req.Profile, ip, req.Uid)
+	emitLogin(int64(account.ID), owner, req, ip)
 
 	// 2e3bcf43: messageCount is the literal 0 on every reply (TS deleted
 	// Messages.ts/getUnreadMessageCount; LoginServer success replies send
 	// `messageCount: 0`).
-	resp := buildLoginResponse(result, account, saveBytes, sessionUUID)
+	resp := buildLoginResponse(result, account, saveBytes)
 	resp.PortalAccountId = owner.GetPortalAccountId()
 	if result == loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		// TS LoginServer.ts:357-366 @1d25566c: the reply for an account
@@ -548,19 +557,33 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 		return nil, err
 	}
 	defer unlock()
-	if account != nil && account.LoggedIn == 1 && (account.NodeID != int(req.NodeId) || account.Username != req.Username) {
-		if err := h.rejectSave(req.Profile, account.SaveName, req.Save, "the character has gone into the game again since"); err != nil {
-			return nil, status.Errorf(codes.Internal, "write save: %v", err)
+	const since = "the character has gone into the game again since"
+	late := func() (*loginpb.PlayerLogoutResponse, error) {
+		if err := h.rejectSave(req.Profile, account.SaveName, req.Save, since); err != nil {
+			return nil, status.Errorf(codes.Internal, "%v", err)
 		}
 		return &loginpb.PlayerLogoutResponse{Success: true}, nil
 	}
-
-	saved, err := h.persistSave(req.Profile, account.SaveName, req.Save)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "%v", err)
+	if account.LoggedIn == 1 && (account.NodeID != int(req.NodeId) || account.Username != req.Username) {
+		return late()
 	}
-	if err := setLoggedOut(ctx, h.db, account.ID, req.Profile, int(req.NodeId)); err != nil {
-		return nil, status.Errorf(codes.Internal, "setLoggedOut: %v", err)
+
+	// Nothing is kept of a deleted character (deleted.go). It can have been in
+	// the game when it was deleted.
+	var save *newSave
+	if !account.Deleted {
+		// Before the transaction, because it takes as long as the disk takes.
+		if save, err = h.judge(req.Profile, account.SaveName, req.Save); err != nil {
+			return nil, status.Errorf(codes.Internal, "%v", err)
+		}
+	}
+	if save != nil {
+		defer save.drop()
+	}
+	if out, err := h.logOut(ctx, account, req, save); err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	} else if !out {
+		return late()
 	}
 
 	// Export the logged-out player's enabled-stat XP/levels to the hiscore
@@ -570,7 +593,8 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 	// log it and still report success (login-server-9 / gap-db-datastruct-9).
 	// A save that was refused does not count for the hiscores either
 	// (LoginServer.ts:496-498 @fba2f4a3).
-	if saved {
+	if save != nil {
+		save.done()
 		if err := updateHiscores(ctx, h.db, account, req.Save, req.Profile); err != nil {
 			h.log.Warn("updateHiscores failed; logout unaffected",
 				slog.String("username", req.Username),
@@ -582,7 +606,40 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 	return &loginpb.PlayerLogoutResponse{Success: true}, nil
 }
 
+// logOut records that a character has left the world that says so, and puts its
+// save in place, both or neither. It does neither, and returns false, when the
+// character is in another world by then. save is nil when there is none to keep.
+func (h *handler) logOut(ctx context.Context, account *accountRow, req *loginpb.PlayerLogoutRequest, save *newSave) (bool, error) {
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("log out: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	out, err := setLoggedOut(ctx, h.db, tx, account.ID, req.Profile, int(req.NodeId))
+	if err != nil {
+		return false, err
+	}
+	// Without a row it has never been in a world of this profile.
+	if !out && account.HasLoginRow {
+		return false, nil
+	}
+	if save != nil {
+		if err := save.keep(); err != nil {
+			return false, err
+		}
+	}
+	// If this fails the save is there already, and the world says it again.
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("log out: %w", err)
+	}
+	return true, nil
+}
+
 // PlayerAutosave writes the save blob to disk (best-effort; failures log and return success).
+//
+// Only the world that the character is in has something to save. An autosave
+// that was held up can arrive when it has left, and then the save of its
+// logout is the one that counts, or what the next world holds of it.
 func (h *handler) PlayerAutosave(ctx context.Context, req *loginpb.PlayerAutosaveRequest) (*emptypb.Empty, error) {
 	if !validProfile(req.Profile) {
 		return nil, errProfile(req.Profile)
@@ -590,12 +647,12 @@ func (h *handler) PlayerAutosave(ctx context.Context, req *loginpb.PlayerAutosav
 	account, unlock, err := h.hold(ctx, req.Username, req.Profile)
 	if err == nil {
 		defer unlock()
-		if account.Username != req.Username {
-			// Renamed since, so it has left the game since, and the save of
-			// that is the one that counts.
+		if account.Deleted || account.Username != req.Username || account.LoggedIn != 1 || account.NodeID != int(req.NodeId) {
+			h.log.Debug("an autosave of a character that is not in that world",
+				slog.String("profile", req.Profile), slog.String("username", req.Username), slog.Int("world", int(req.NodeId)))
 			return &emptypb.Empty{}, nil
 		}
-		_, err = h.persistSave(req.Profile, account.SaveName, req.Save)
+		err = h.persistSave(req.Profile, account.SaveName, req.Save)
 	}
 	if err != nil {
 		h.log.Warn("autosave write failed",
@@ -614,7 +671,17 @@ func (h *handler) PlayerAutosave(ctx context.Context, req *loginpb.PlayerAutosav
 // the player can reconnect cleanly; stamping logout_time would arm the M25
 // "save missing but logout_time set" safety reject on the next login.
 // [login-server-2]
+//
+// The login that is taken back can still be on its way here: the world has
+// stopped waiting for it. It has to be over first, so the world is asked to
+// try again.
 func (h *handler) PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForceLogoutRequest) (*emptypb.Empty, error) {
+	if req.SessionUuid == "" {
+		return nil, status.Error(codes.InvalidArgument, "session_uuid is not set")
+	}
+	if _, loading := h.loginRequests.Load(req.Username); loading {
+		return nil, status.Errorf(codes.Unavailable, "a login of %q is being handled", req.Username)
+	}
 	account, err := accountByUsername(ctx, h.db, req.Username, req.Profile)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "accountByUsername: %v", err)
@@ -622,7 +689,7 @@ func (h *handler) PlayerForceLogout(ctx context.Context, req *loginpb.PlayerForc
 	if account == nil {
 		return nil, status.Errorf(codes.NotFound, "account %q not found", req.Username)
 	}
-	if err := clearLoggedInFlag(ctx, h.db, account.ID, req.Profile); err != nil {
+	if err := clearLoggedInFlag(ctx, h.db, account.ID, req.Profile, req.SessionUuid); err != nil {
 		return nil, status.Errorf(codes.Internal, "clearLoggedInFlag: %v", err)
 	}
 	return &emptypb.Empty{}, nil
@@ -680,13 +747,12 @@ func errProfile(profile string) error {
 }
 
 // buildLoginResponse constructs a PlayerLoginResponse with account-derived fields populated.
-func buildLoginResponse(result loginpb.LoginResult, account *accountRow, save []byte, sessionUUID string) *loginpb.PlayerLoginResponse {
+func buildLoginResponse(result loginpb.LoginResult, account *accountRow, save []byte) *loginpb.PlayerLoginResponse {
 	resp := &loginpb.PlayerLoginResponse{
 		Result:        result,
 		AccountId:     int32(account.ID),
 		StaffModLevel: int32(account.StaffModLevel),
 		Members:       account.Members == 1,
-		SessionUuid:   sessionUUID,
 	}
 	if len(save) > 0 {
 		resp.Save = save

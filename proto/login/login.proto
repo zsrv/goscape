@@ -74,6 +74,10 @@ message PlayerLoginRequest {
   // revision, and where the game's login differs between them (the time to
   // wait between two worlds) it goes by this.
   uint32 revision = 10;
+  // This login's own id, a UUID that the world makes up. It is the session's
+  // from then on: the world has it whether or not it hears the answer, and a
+  // PlayerForceLogout names it. TS: `socket`, the client's uuid.
+  string session_uuid = 11;
 }
 
 message PlayerLoginResponse {
@@ -84,17 +88,16 @@ message PlayerLoginResponse {
   optional google.protobuf.Timestamp muted_until = 5;
   bool members = 6;
   int32 message_count = 7;
-  string session_uuid = 8;
   // From revision 254: hop-timer remainder in milliseconds. Set ONLY when
   // result == LOGIN_RESULT_HOP_TIMER. Mirrors TS LoginServer response 10
   // `remaining` (LoginServer.ts:333-344 @2e3bcf43: logout_time -
   // (now - NODE_HOP_TIME)); the world renders it as wire reply
   // [21, min(255, remaining/1000)] (World.ts:1861-1867 @2e3bcf43).
-  int64 remaining_ms = 9;
+  int64 remaining_ms = 8;
   // goscape extension (auth_mode: account): the portal account that owns the
   // character, 0 when there is none. The world puts it on the logout event
   // and uses it for nothing else.
-  int64 portal_account_id = 10;
+  int64 portal_account_id = 9;
 }
 
 message PlayerLogoutRequest {
@@ -124,6 +127,10 @@ message PlayerForceLogoutRequest {
   int32 node_id = 1;
   string profile = 2;
   string username = 3;
+  // The login that is taken back. Nothing happens if the character has logged
+  // in again since, so that the world can send this until it arrives, and can
+  // send it for a login whose answer it never heard.
+  string session_uuid = 4;
 }
 
 message PlayerBanRequest {

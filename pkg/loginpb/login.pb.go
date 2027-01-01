@@ -192,7 +192,11 @@ type PlayerLoginRequest struct {
 	// The wire revision of the world. One login service serves worlds of any
 	// revision, and where the game's login differs between them (the time to
 	// wait between two worlds) it goes by this.
-	Revision      uint32 `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision uint32 `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	// This login's own id, a UUID that the world makes up. It is the session's
+	// from then on: the world has it whether or not it hears the answer, and a
+	// PlayerForceLogout names it. TS: `socket`, the client's uuid.
+	SessionUuid   string `protobuf:"bytes,11,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -297,6 +301,13 @@ func (x *PlayerLoginRequest) GetRevision() uint32 {
 	return 0
 }
 
+func (x *PlayerLoginRequest) GetSessionUuid() string {
+	if x != nil {
+		return x.SessionUuid
+	}
+	return ""
+}
+
 type PlayerLoginResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Result        LoginResult            `protobuf:"varint,1,opt,name=result,proto3,enum=login.v1.LoginResult" json:"result,omitempty"`
@@ -306,17 +317,16 @@ type PlayerLoginResponse struct {
 	MutedUntil    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=muted_until,json=mutedUntil,proto3,oneof" json:"muted_until,omitempty"`
 	Members       bool                   `protobuf:"varint,6,opt,name=members,proto3" json:"members,omitempty"`
 	MessageCount  int32                  `protobuf:"varint,7,opt,name=message_count,json=messageCount,proto3" json:"message_count,omitempty"`
-	SessionUuid   string                 `protobuf:"bytes,8,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
 	// From revision 254: hop-timer remainder in milliseconds. Set ONLY when
 	// result == LOGIN_RESULT_HOP_TIMER. Mirrors TS LoginServer response 10
 	// `remaining` (LoginServer.ts:333-344 @2e3bcf43: logout_time -
 	// (now - NODE_HOP_TIME)); the world renders it as wire reply
 	// [21, min(255, remaining/1000)] (World.ts:1861-1867 @2e3bcf43).
-	RemainingMs int64 `protobuf:"varint,9,opt,name=remaining_ms,json=remainingMs,proto3" json:"remaining_ms,omitempty"`
+	RemainingMs int64 `protobuf:"varint,8,opt,name=remaining_ms,json=remainingMs,proto3" json:"remaining_ms,omitempty"`
 	// goscape extension (auth_mode: account): the portal account that owns the
 	// character, 0 when there is none. The world puts it on the logout event
 	// and uses it for nothing else.
-	PortalAccountId int64 `protobuf:"varint,10,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
+	PortalAccountId int64 `protobuf:"varint,9,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -398,13 +408,6 @@ func (x *PlayerLoginResponse) GetMessageCount() int32 {
 		return x.MessageCount
 	}
 	return 0
-}
-
-func (x *PlayerLoginResponse) GetSessionUuid() string {
-	if x != nil {
-		return x.SessionUuid
-	}
-	return ""
 }
 
 func (x *PlayerLoginResponse) GetRemainingMs() int64 {
@@ -614,10 +617,14 @@ func (x *PlayerAutosaveRequest) GetSave() []byte {
 }
 
 type PlayerForceLogoutRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        int32                  `protobuf:"varint,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Profile       string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
-	Username      string                 `protobuf:"bytes,3,opt,name=username,proto3" json:"username,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	NodeId   int32                  `protobuf:"varint,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Profile  string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
+	Username string                 `protobuf:"bytes,3,opt,name=username,proto3" json:"username,omitempty"`
+	// The login that is taken back. Nothing happens if the character has logged
+	// in again since, so that the world can send this until it arrives, and can
+	// send it for a login whose answer it never heard.
+	SessionUuid   string `protobuf:"bytes,4,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -669,6 +676,13 @@ func (x *PlayerForceLogoutRequest) GetProfile() string {
 func (x *PlayerForceLogoutRequest) GetUsername() string {
 	if x != nil {
 		return x.Username
+	}
+	return ""
+}
+
+func (x *PlayerForceLogoutRequest) GetSessionUuid() string {
+	if x != nil {
+		return x.SessionUuid
 	}
 	return ""
 }
@@ -1321,7 +1335,7 @@ const file_login_login_proto_rawDesc = "" +
 	"\x13WorldStartupRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x1a\n" +
-	"\brevision\x18\x03 \x01(\rR\brevision\"\xb6\x02\n" +
+	"\brevision\x18\x03 \x01(\rR\brevision\"\xd9\x02\n" +
 	"\x12PlayerLoginRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12!\n" +
@@ -1333,7 +1347,8 @@ const file_login_login_proto_rawDesc = "" +
 	"\freconnecting\x18\b \x01(\bR\freconnecting\x12\x19\n" +
 	"\bhas_save\x18\t \x01(\bR\ahasSave\x12\x1a\n" +
 	"\brevision\x18\n" +
-	" \x01(\rR\brevision\"\xb0\x03\n" +
+	" \x01(\rR\brevision\x12!\n" +
+	"\fsession_uuid\x18\v \x01(\tR\vsessionUuid\"\x8d\x03\n" +
 	"\x13PlayerLoginResponse\x12-\n" +
 	"\x06result\x18\x01 \x01(\x0e2\x15.login.v1.LoginResultR\x06result\x12\x1d\n" +
 	"\n" +
@@ -1344,10 +1359,8 @@ const file_login_login_proto_rawDesc = "" +
 	"mutedUntil\x88\x01\x01\x12\x18\n" +
 	"\amembers\x18\x06 \x01(\bR\amembers\x12#\n" +
 	"\rmessage_count\x18\a \x01(\x05R\fmessageCount\x12!\n" +
-	"\fsession_uuid\x18\b \x01(\tR\vsessionUuid\x12!\n" +
-	"\fremaining_ms\x18\t \x01(\x03R\vremainingMs\x12*\n" +
-	"\x11portal_account_id\x18\n" +
-	" \x01(\x03R\x0fportalAccountIdB\a\n" +
+	"\fremaining_ms\x18\b \x01(\x03R\vremainingMs\x12*\n" +
+	"\x11portal_account_id\x18\t \x01(\x03R\x0fportalAccountIdB\a\n" +
 	"\x05_saveB\x0e\n" +
 	"\f_muted_until\"\x94\x01\n" +
 	"\x13PlayerLogoutRequest\x12\x17\n" +
@@ -1362,11 +1375,12 @@ const file_login_login_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x1a\n" +
 	"\busername\x18\x03 \x01(\tR\busername\x12\x12\n" +
-	"\x04save\x18\x04 \x01(\fR\x04save\"i\n" +
+	"\x04save\x18\x04 \x01(\fR\x04save\"\x8c\x01\n" +
 	"\x18PlayerForceLogoutRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x1a\n" +
-	"\busername\x18\x03 \x01(\tR\busername\"\xc5\x01\n" +
+	"\busername\x18\x03 \x01(\tR\busername\x12!\n" +
+	"\fsession_uuid\x18\x04 \x01(\tR\vsessionUuid\"\xc5\x01\n" +
 	"\x10PlayerBanRequest\x12\x14\n" +
 	"\x05staff\x18\x01 \x01(\tR\x05staff\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x120\n" +

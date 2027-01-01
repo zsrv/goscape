@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/grpc/codes"
 
@@ -44,7 +45,7 @@ func TestProfileIsAFolder(t *testing.T) {
 		requireCode(t, err, codes.InvalidArgument)
 		_, err = h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{NodeId: 1, Profile: profile, Username: "zezima", Save: save})
 		requireCode(t, err, codes.InvalidArgument)
-		_, err = h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{NodeId: 1, Profile: profile, Username: "zezima", Password: "pw"})
+		_, err = h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{SessionUuid: uuid.New().String(), NodeId: 1, Profile: profile, Username: "zezima", Password: "pw"})
 		requireCode(t, err, codes.InvalidArgument)
 		_, err = h.WorldStartup(t.Context(), &loginpb.WorldStartupRequest{NodeId: 1, Profile: profile})
 		requireCode(t, err, codes.InvalidArgument)

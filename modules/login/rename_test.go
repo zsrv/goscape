@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -38,7 +39,8 @@ func TestRenamedCharacter(t *testing.T) {
 	login := func(username string) (loginpb.LoginResult, []byte) {
 		t.Helper()
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true, Username: username, Password: "pw", RemoteAddress: "192.168.1.1:1"})
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true, Username: username, Password: "pw", RemoteAddress: "192.168.1.1:1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +55,7 @@ func TestRenamedCharacter(t *testing.T) {
 	}
 	autosave := func(username string, save []byte) {
 		t.Helper()
-		if _, err := h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{Profile: "main", Username: username, Save: save}); err != nil {
+		if _, err := h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{NodeId: 1, Profile: "main", Username: username, Save: save}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -173,7 +175,8 @@ func TestPlayerLogin_RenamedMeanwhile(t *testing.T) {
 		t.Skip("this is SQLite's way to do it: ", err)
 	}
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true, Username: "alice", Password: "pw", RemoteAddress: "192.168.1.1:1"})
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true, Username: "alice", Password: "pw", RemoteAddress: "192.168.1.1:1"})
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
 		t.Errorf("%v, %v", resp, err)
 	}
