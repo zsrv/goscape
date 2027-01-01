@@ -22,7 +22,7 @@ var servicePackages = []string{
 	"pkg/accountpb", "pkg/eventspb", "pkg/friendspb", "pkg/loginpb", "pkg/staffpb",
 	"pkg/admin", "pkg/apiaccess", "pkg/charname", "pkg/clientip", "pkg/dskit", "pkg/experience", "pkg/feed",
 	"pkg/gamedb", "pkg/grpcauth", "pkg/kafkaotel", "pkg/moderation", "pkg/openapitest", "pkg/packetcapture",
-	"pkg/playersave", "pkg/portallogin", "pkg/problem", "pkg/ratelimit", "pkg/skill",
+	"pkg/playersave", "pkg/portallogin", "pkg/problem", "pkg/ratelimit", "pkg/shipper", "pkg/skill",
 	"pkg/tapper", "pkg/telemetry", "pkg/webhook",
 	"pkg/util/jstring", "pkg/util/log", "pkg/util/pemtoken", "pkg/util/testport",
 }

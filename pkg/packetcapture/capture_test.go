@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/zsrv/goscape/pkg/shipper"
 	"github.com/zsrv/goscape/pkg/tapper"
 )
 
@@ -28,7 +29,7 @@ func newTestCapture(enabled bool, capacity int) *Capture {
 	m, _ := NewMetrics(noop.NewMeterProvider().Meter("test"))
 	return &Capture{
 		enabled:  enabled,
-		ring:     NewRingBuffer(capacity),
+		ring:     shipper.NewBuffer(capacity),
 		metrics:  m,
 		worldID:  1,
 		revision: 225,
@@ -74,7 +75,7 @@ func TestCapture_EvictedSessionMarkersAreCounted(t *testing.T) {
 	// push is the one that finds it full.
 	c := &Capture{
 		enabled:    true,
-		ring:       NewRingBuffer(1),
+		ring:       shipper.NewBuffer(1),
 		metrics:    m,
 		worldID:    1,
 		revision:   225,

@@ -1,4 +1,4 @@
-package telemetry_test
+package shipper_test
 
 import (
 	"strconv"
@@ -6,15 +6,15 @@ import (
 	"testing"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"github.com/zsrv/goscape/pkg/telemetry"
+	"github.com/zsrv/goscape/pkg/shipper"
 )
 
 func mkRec(i int) *kgo.Record {
 	return &kgo.Record{Topic: "t", Value: []byte(strconv.Itoa(i))}
 }
 
-func TestRingBuffer_PushPopWithinCapacity(t *testing.T) {
-	rb := telemetry.NewRingBuffer(8)
+func TestBuffer_PushPopWithinCapacity(t *testing.T) {
+	rb := shipper.NewBuffer(8)
 	for i := 0; i < 5; i++ {
 		if dropped := rb.Push(mkRec(i)); dropped {
 			t.Fatalf("unexpected drop at i=%d", i)
@@ -34,8 +34,8 @@ func TestRingBuffer_PushPopWithinCapacity(t *testing.T) {
 	}
 }
 
-func TestRingBuffer_DropOldestOnOverflow(t *testing.T) {
-	rb := telemetry.NewRingBuffer(3)
+func TestBuffer_DropOldestOnOverflow(t *testing.T) {
+	rb := shipper.NewBuffer(3)
 	for i := 0; i < 5; i++ {
 		rb.Push(mkRec(i))
 	}
@@ -53,10 +53,10 @@ func TestRingBuffer_DropOldestOnOverflow(t *testing.T) {
 	}
 }
 
-func TestRingBuffer_ConcurrentPushSingleDrain(t *testing.T) {
+func TestBuffer_ConcurrentPushSingleDrain(t *testing.T) {
 	const writers = 16
 	const perWriter = 100
-	rb := telemetry.NewRingBuffer(writers * perWriter)
+	rb := shipper.NewBuffer(writers * perWriter)
 
 	var wg sync.WaitGroup
 	for w := 0; w < writers; w++ {
@@ -79,8 +79,8 @@ func TestRingBuffer_ConcurrentPushSingleDrain(t *testing.T) {
 	}
 }
 
-func TestRingBuffer_Len(t *testing.T) {
-	rb := telemetry.NewRingBuffer(4)
+func TestBuffer_Len(t *testing.T) {
+	rb := shipper.NewBuffer(4)
 	if rb.Len() != 0 {
 		t.Errorf("empty Len = %d, want 0", rb.Len())
 	}

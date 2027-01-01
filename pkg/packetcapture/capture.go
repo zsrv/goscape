@@ -1,3 +1,6 @@
+// Package packetcapture implements the wire-tap data path: the Tap /
+// SessionStarted / SessionEnded API (the pkg/tapper seam) that modules/world
+// calls, whose records go into a pkg/shipper Buffer and on to Kafka.
 package packetcapture
 
 import (
@@ -9,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/zsrv/goscape/pkg/shipper"
 	"github.com/zsrv/goscape/pkg/tapper"
 )
 
@@ -22,7 +26,7 @@ import (
 // constructing the client too).
 type Capture struct {
 	enabled  bool
-	ring     *RingBuffer
+	ring     *shipper.Buffer
 	metrics  *Metrics
 	worldID  int32
 	revision uint16
@@ -60,7 +64,7 @@ func New(opts CaptureOpts) *Capture {
 	}
 	return &Capture{
 		enabled:    true,
-		ring:       NewRingBuffer(opts.RingCapacity),
+		ring:       shipper.NewBuffer(opts.RingCapacity),
 		metrics:    opts.Metrics,
 		worldID:    opts.WorldID,
 		revision:   opts.Revision,
@@ -71,7 +75,7 @@ func New(opts CaptureOpts) *Capture {
 }
 
 // Ring returns the underlying ring buffer (consumed by the shipper).
-func (c *Capture) Ring() *RingBuffer { return c.ring }
+func (c *Capture) Ring() *shipper.Buffer { return c.ring }
 
 // SessionStarted records the start of a session. Safe when disabled.
 func (c *Capture) SessionStarted(accountID int64, sessionID string, ts time.Time) {

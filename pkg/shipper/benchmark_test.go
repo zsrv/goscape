@@ -1,4 +1,4 @@
-package telemetry_test
+package shipper_test
 
 import (
 	"sort"
@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"github.com/zsrv/goscape/pkg/telemetry"
+	"github.com/zsrv/goscape/pkg/shipper"
 )
 
 func nowNano() int64 { return time.Now().UnixNano() }
 
-func BenchmarkEmit_BrokerHealthy(b *testing.B) {
-	rb := telemetry.NewRingBuffer(b.N + 1)
+func BenchmarkPush(b *testing.B) {
+	rb := shipper.NewBuffer(b.N + 1)
 	rec := &kgo.Record{Topic: "events.auth", Value: make([]byte, 128)}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -20,8 +20,8 @@ func BenchmarkEmit_BrokerHealthy(b *testing.B) {
 	}
 }
 
-func BenchmarkEmit_BufferFull(b *testing.B) {
-	rb := telemetry.NewRingBuffer(1024)
+func BenchmarkPush_Full(b *testing.B) {
+	rb := shipper.NewBuffer(1024)
 	rec := &kgo.Record{Topic: "events.auth", Value: make([]byte, 128)}
 	for i := 0; i < 1024; i++ {
 		rb.Push(rec)
@@ -32,12 +32,12 @@ func BenchmarkEmit_BufferFull(b *testing.B) {
 	}
 }
 
-// TestEmitLatency_P99 measures wall-clock latency of Push when the buffer is
+// TestPushLatency_P99 measures wall-clock latency of Push when the buffer is
 // saturated and asserts p99 stays under 10 microseconds — the design's
 // "world tick loop is sacred" load-bearing claim.
-func TestEmitLatency_P99(t *testing.T) {
+func TestPushLatency_P99(t *testing.T) {
 	const samples = 100_000
-	rb := telemetry.NewRingBuffer(1024)
+	rb := shipper.NewBuffer(1024)
 	rec := &kgo.Record{Topic: "events.auth", Value: make([]byte, 128)}
 	for i := 0; i < 1024; i++ {
 		rb.Push(rec)
@@ -53,6 +53,6 @@ func TestEmitLatency_P99(t *testing.T) {
 	sort.Slice(durs, func(i, j int) bool { return durs[i] < durs[j] })
 	p99 := durs[int(float64(samples)*0.99)]
 	if p99 > 10_000 {
-		t.Errorf("p99 emit latency = %d ns, want <= 10000 (10us)", p99)
+		t.Errorf("p99 push latency = %d ns, want <= 10000 (10us)", p99)
 	}
 }

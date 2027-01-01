@@ -1,12 +1,17 @@
 package packetcapture
 
 import (
+	"context"
 	"fmt"
+	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/zsrv/goscape/pkg/shipper"
 )
 
-// Metrics holds the eight replay-domain instruments. Names and attribute keys
+// Metrics holds the replay-domain instruments. Names and attribute keys
 // follow OpenTelemetry semantic conventions (general/naming.md, no _total
 // suffix, dot-namespaced, direction as attribute).
 //
@@ -25,6 +30,8 @@ type Metrics struct {
 	SessionEnded         metric.Int64Counter
 	ProduceErrors        metric.Int64Counter
 	ShipperBatchDuration metric.Float64Histogram
+
+	meter metric.Meter
 }
 
 // Attribute key constants — kept in one place so handlers don't drift.
@@ -60,7 +67,7 @@ const (
 )
 
 func NewMetrics(meter metric.Meter) (*Metrics, error) {
-	var m Metrics
+	m := Metrics{meter: meter}
 	var err error
 
 	m.PacketRecorded, err = meter.Int64Counter(
@@ -136,4 +143,39 @@ func NewMetrics(meter metric.Meter) (*Metrics, error) {
 	}
 
 	return &m, nil
+}
+
+// ShipperOptions has a shipper count into m.
+func (m *Metrics) ShipperOptions(o shipper.Options) shipper.Options {
+	// A promise runs when whatever began it may be over already.
+	ctx := context.Background()
+	o.Failed = func(topic string) {
+		m.ProduceErrors.Add(ctx, 1, metric.WithAttributes(attribute.String(AttrTopic, topic)))
+	}
+	o.Abandoned = func(n int) {
+		m.PacketDropped.Add(ctx, int64(n), metric.WithAttributes(attribute.String(AttrDropReason, DropReasonShutdownAbandoned)))
+	}
+	o.Emptied = func(took time.Duration) { m.ShipperBatchDuration.Record(ctx, took.Seconds()) }
+	return o
+}
+
+// ObserveWaiting adds the gauge of what Kafka has not acknowledged yet, in the
+// buffer and in the client, until the returned function is called.
+func (m *Metrics) ObserveWaiting(client shipper.Client, buf *shipper.Buffer) (stop func() error, err error) {
+	waiting, err := m.meter.Int64ObservableGauge(
+		"goscape.replay.waiting",
+		metric.WithDescription("Number of captured records that Kafka has not acknowledged yet."),
+		metric.WithUnit("{packet}"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("waiting: %w", err)
+	}
+	reg, err := m.meter.RegisterCallback(func(_ context.Context, o metric.Observer) error {
+		o.ObserveInt64(waiting, shipper.Waiting(client, buf))
+		return nil
+	}, waiting)
+	if err != nil {
+		return nil, fmt.Errorf("waiting callback: %w", err)
+	}
+	return reg.Unregister, nil
 }

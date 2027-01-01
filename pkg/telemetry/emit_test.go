@@ -1,9 +1,11 @@
 package telemetry_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/zsrv/goscape/pkg/shipper"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -34,3 +36,26 @@ func (r *recorderEmitter) EmitAuth(*eventspb.AuthEnvelope)               { r.aut
 func (r *recorderEmitter) EmitWorld(*eventspb.WorldEnvelope)             {}
 func (r *recorderEmitter) EmitPlayerInput(*eventspb.PlayerInputEnvelope) {}
 func (r *recorderEmitter) EmitWealth(*eventspb.WealthEnvelope)           {}
+
+// The events of a character go to one partition, in order; those of a world
+// are spread; what is about nobody goes anywhere.
+func TestEmitter_Keys(t *testing.T) {
+	buf := shipper.NewBuffer(16)
+	e := telemetry.NewEmitter(buf)
+	for _, account := range []int64{7, 8} {
+		e.EmitAuth(&eventspb.AuthEnvelope{AccountId: account, WorldId: 1})
+		e.EmitWorld(&eventspb.WorldEnvelope{AccountId: account, WorldId: 1})
+		e.EmitPlayerInput(&eventspb.PlayerInputEnvelope{AccountId: account, WorldId: 1})
+		e.EmitWealth(&eventspb.WealthEnvelope{AccountId: account, WorldId: 1})
+	}
+	e.EmitWorld(&eventspb.WorldEnvelope{WorldId: 1})
+	recs := buf.PopBatch(16)
+	if len(recs) != 9 || recs[8].Key != nil {
+		t.Fatalf("%d records, the last with the key %x", len(recs), recs[len(recs)-1].Key)
+	}
+	for i, r := range recs[:8] {
+		if want := recs[i/4*4].Key; len(r.Key) != 8 || !bytes.Equal(r.Key, want) || bytes.Equal(r.Key, recs[(i+4)%8].Key) {
+			t.Errorf("%s: key %x, want %x", r.Topic, r.Key, want)
+		}
+	}
+}

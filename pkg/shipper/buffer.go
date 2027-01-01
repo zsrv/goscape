@@ -1,4 +1,4 @@
-package telemetry
+package shipper
 
 import (
 	"sync"
@@ -7,9 +7,9 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-// RingBuffer is a bounded MPSC queue with drop-oldest semantics.
+// Buffer is a bounded MPSC queue with drop-oldest semantics.
 // Push is safe from many goroutines; PopBatch is for a single drainer.
-type RingBuffer struct {
+type Buffer struct {
 	mu      sync.Mutex
 	buf     []*kgo.Record
 	head    int // next read index
@@ -19,15 +19,15 @@ type RingBuffer struct {
 	dropped atomic.Uint64
 }
 
-func NewRingBuffer(capacity int) *RingBuffer {
+func NewBuffer(capacity int) *Buffer {
 	if capacity < 1 {
 		capacity = 1
 	}
-	return &RingBuffer{buf: make([]*kgo.Record, capacity), cap: capacity}
+	return &Buffer{buf: make([]*kgo.Record, capacity), cap: capacity}
 }
 
 // Push always succeeds. Returns true if it had to drop the oldest record.
-func (r *RingBuffer) Push(rec *kgo.Record) (dropped bool) {
+func (r *Buffer) Push(rec *kgo.Record) (dropped bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.count == r.cap {
@@ -43,7 +43,7 @@ func (r *RingBuffer) Push(rec *kgo.Record) (dropped bool) {
 }
 
 // PopBatch removes up to max records, preserving FIFO order.
-func (r *RingBuffer) PopBatch(max int) []*kgo.Record {
+func (r *Buffer) PopBatch(max int) []*kgo.Record {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.count == 0 || max < 1 {
@@ -51,7 +51,7 @@ func (r *RingBuffer) PopBatch(max int) []*kgo.Record {
 	}
 	n := min(r.count, max)
 	out := make([]*kgo.Record, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		out[i] = r.buf[r.head]
 		r.buf[r.head] = nil
 		r.head = (r.head + 1) % r.cap
@@ -60,11 +60,11 @@ func (r *RingBuffer) PopBatch(max int) []*kgo.Record {
 	return out
 }
 
-func (r *RingBuffer) DroppedTotal() uint64 {
+func (r *Buffer) DroppedTotal() uint64 {
 	return r.dropped.Load()
 }
 
-func (r *RingBuffer) Len() int {
+func (r *Buffer) Len() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.count

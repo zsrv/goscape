@@ -2,6 +2,8 @@ package telemetry_test
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/zsrv/goscape/pkg/shipper"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -45,8 +48,8 @@ func TestShipperMetrics_CountsShippedDroppedAndProduceErrors(t *testing.T) {
 	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
 
 	// Capacity 2 with three pushes forces exactly one drop-oldest.
-	rb := telemetry.NewRingBuffer(2)
-	m, err := telemetry.NewMetrics(mp.Meter("test"), rb)
+	rb, fc := shipper.NewBuffer(2), &fakeClient{failNext: true} // the first record fails
+	m, err := telemetry.NewMetrics(mp.Meter("test"), fc, rb)
 	if err != nil {
 		t.Fatalf("NewMetrics: %v", err)
 	}
@@ -56,9 +59,7 @@ func TestShipperMetrics_CountsShippedDroppedAndProduceErrors(t *testing.T) {
 		rb.Push(&kgo.Record{Topic: "events.auth", Value: []byte{byte(i)}})
 	}
 
-	// fakeClient (shipper_test.go) fails exactly the first record, then acks.
-	fc := &fakeClient{failNext: true}
-	s := telemetry.NewShipper(fc, rb, time.Millisecond, 10, telemetry.WithMetrics(m))
+	s := shipper.New(fc, rb, m.ShipperOptions(shipper.Options{Every: time.Millisecond, Batch: 10}))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -95,8 +96,8 @@ func TestShipperMetrics_TopicAttributeIsSet(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
 
-	rb := telemetry.NewRingBuffer(4)
-	m, err := telemetry.NewMetrics(mp.Meter("test"), rb)
+	rb, fc := shipper.NewBuffer(4), &fakeClient{}
+	m, err := telemetry.NewMetrics(mp.Meter("test"), fc, rb)
 	if err != nil {
 		t.Fatalf("NewMetrics: %v", err)
 	}
@@ -104,8 +105,7 @@ func TestShipperMetrics_TopicAttributeIsSet(t *testing.T) {
 
 	rb.Push(&kgo.Record{Topic: "events.wealth", Value: []byte{1}})
 
-	fc := &fakeClient{}
-	s := telemetry.NewShipper(fc, rb, time.Millisecond, 10, telemetry.WithMetrics(m))
+	s := shipper.New(fc, rb, m.ShipperOptions(shipper.Options{Every: time.Millisecond, Batch: 10}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()
@@ -154,8 +154,8 @@ func TestMetricNames_AreTheDashboardContract(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
 
-	rb := telemetry.NewRingBuffer(2)
-	m, err := telemetry.NewMetrics(mp.Meter("test"), rb)
+	rb, fc := shipper.NewBuffer(2), &fakeClient{}
+	m, err := telemetry.NewMetrics(mp.Meter("test"), fc, rb)
 	if err != nil {
 		t.Fatalf("NewMetrics: %v", err)
 	}
@@ -174,11 +174,71 @@ func TestMetricNames_AreTheDashboardContract(t *testing.T) {
 		"goscape.telemetry.produce_errors",        // -> goscape_telemetry_produce_errors_total
 		"goscape.telemetry.shipped_total",         // -> goscape_telemetry_shipped_total
 		"goscape.telemetry.ringbuf_dropped_total", // -> goscape_telemetry_ringbuf_dropped_total
+		"goscape.telemetry.waiting",               // -> goscape_telemetry_waiting
 	} {
 		if !collected(&rm, name) {
 			t.Errorf("instrument %q is not published under that exact name", name)
 		}
 	}
+}
+
+// What waits is what is in the buffer and what the client has not got rid of.
+func TestMetrics_Waiting(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	rb := shipper.NewBuffer(8)
+	m, err := telemetry.NewMetrics(mp.Meter("test"), &fakeClient{held: 3}, rb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	rb.Push(&kgo.Record{})
+	rb.Push(&kgo.Record{})
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	for _, mm := range rm.ScopeMetrics[0].Metrics {
+		if g, ok := mm.Data.(metricdata.Gauge[int64]); ok && mm.Name == "goscape.telemetry.waiting" {
+			if len(g.DataPoints) != 1 || g.DataPoints[0].Value != 5 {
+				t.Errorf("waiting: %+v, want 5", g.DataPoints)
+			}
+			return
+		}
+	}
+	t.Error("not there")
+}
+
+// fakeClient acknowledges every record at once, but for the first where it is
+// to fail.
+type fakeClient struct {
+	mu       sync.Mutex
+	produced []*kgo.Record
+	failNext bool
+	held     int64
+}
+
+func (f *fakeClient) Produce(_ context.Context, rec *kgo.Record, promise func(*kgo.Record, error)) {
+	f.mu.Lock()
+	f.produced = append(f.produced, rec)
+	fail := f.failNext
+	f.failNext = false
+	f.mu.Unlock()
+	if fail {
+		promise(rec, context.DeadlineExceeded)
+		return
+	}
+	promise(rec, nil)
+}
+
+func (f *fakeClient) Flush(context.Context) error   { return nil }
+func (f *fakeClient) BufferedProduceRecords() int64 { return f.held }
+
+func (f *fakeClient) Snapshot() []*kgo.Record {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.produced)
 }
 
 // collected reports whether an instrument of that exact name was exported.
