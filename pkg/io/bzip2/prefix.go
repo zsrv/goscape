@@ -38,7 +38,9 @@ var encSel, decSel = func() (e prefix.Encoder, d prefix.Decoder) {
 		selCodes[i] = prefix.PrefixCode{Sym: uint32(i), Len: uint32(i + 1)}
 	}
 	selCodes[maxNumTrees] = prefix.PrefixCode{Sym: maxNumTrees, Len: maxNumTrees}
-	prefix.GeneratePrefixes(selCodes[:])
+	if err := prefix.GeneratePrefixes(selCodes[:]); err != nil {
+		panic(err) // the lengths are the ones above
+	}
 	e.Init(selCodes[:])
 	d.Init(selCodes[:])
 	return
@@ -120,7 +122,6 @@ func (pw *prefixWriter) WriteBitsBE64(v uint64, nb uint) {
 	v1 := dscommon.ReverseUint32(uint32(v))
 	pw.WriteBits(uint(v0), 32)
 	pw.WriteBits(uint(v1), nb-32)
-	return
 }
 
 func (pw *prefixWriter) WritePrefixCodes(codes []prefix.PrefixCodes, trees []prefix.Encoder) {
