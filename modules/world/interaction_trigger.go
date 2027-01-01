@@ -82,18 +82,7 @@ func fireOpTriggerNpc(p *Player, srv *Server, npc *Npc) {
 		return
 	}
 
-	state := script.Init(sf, p, true, nil, nil)
-	state.Trigger = trigger
-	state.NodeDebug = srv.cfg.NodeDebug
-	state.ActiveNpc = npc
-	state.Pointers |= script.PtrActiveNpc
-	state.Provider = srv.scriptProvider
-	state.World = srv.worldVars
-	state.Configs = srv.configsView
-	state.Inv = srv.invLookup
-	state.LocOps = srv.locOps
-	state.Npcs = srv.npcLookup
-	state.LineValidator = srv.scriptLineValidator()
+	state := srv.buildPlayerScriptState(sf, p, npc, trigger, true, nil, nil)
 
 	// TS Player.ts:1129-1134 OP save/clear/exec/capture/restore. NAI-68.
 	savedTarget := p.target
@@ -166,18 +155,7 @@ func fireOpTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 		return
 	}
 
-	state := script.Init(sf, p, true, nil, nil)
-	state.Trigger = trigger
-	state.NodeDebug = srv.cfg.NodeDebug
-	state.ActiveLoc = loc
-	state.Pointers |= script.PtrActiveLoc
-	state.Provider = srv.scriptProvider
-	state.World = srv.worldVars
-	state.Configs = srv.configsView
-	state.Inv = srv.invLookup
-	state.LocOps = srv.locOps
-	state.Npcs = srv.npcLookup
-	state.LineValidator = srv.scriptLineValidator()
+	state := srv.buildPlayerScriptState(sf, p, loc, trigger, true, nil, nil)
 
 	// TS Player.ts:1129-1134 OP save/clear/exec/capture/restore.
 	// NAI-68 closes NAI-44-D-IMMEDIATE-POP-VS-NEXTTARGET.
@@ -353,18 +331,7 @@ func fireApTriggerNpc(p *Player, srv *Server, npc *Npc) {
 	// persist the interaction.
 	p.apRangeCalled = false
 
-	state := script.Init(sf, p, true, nil, nil)
-	state.Trigger = trigger
-	state.NodeDebug = srv.cfg.NodeDebug
-	state.ActiveNpc = npc
-	state.Pointers |= script.PtrActiveNpc
-	state.Provider = srv.scriptProvider
-	state.World = srv.worldVars
-	state.Configs = srv.configsView
-	state.Inv = srv.invLookup
-	state.LocOps = srv.locOps
-	state.Npcs = srv.npcLookup
-	state.LineValidator = srv.scriptLineValidator()
+	state := srv.buildPlayerScriptState(sf, p, npc, trigger, true, nil, nil)
 
 	// TS Player.ts:1144-1168 AP save/clear/exec/capture/restore. The
 	// player's apRange for NPC combat is set by the WEAPON's range via
@@ -459,18 +426,7 @@ func fireApTriggerLoc(p *Player, srv *Server, loc *entitypkg.Loc) {
 	// persist the interaction.
 	p.apRangeCalled = false
 
-	state := script.Init(sf, p, true, nil, nil)
-	state.Trigger = trigger
-	state.NodeDebug = srv.cfg.NodeDebug
-	state.ActiveLoc = loc
-	state.Pointers |= script.PtrActiveLoc
-	state.Provider = srv.scriptProvider
-	state.World = srv.worldVars
-	state.Configs = srv.configsView
-	state.Inv = srv.invLookup
-	state.LocOps = srv.locOps
-	state.Npcs = srv.npcLookup
-	state.LineValidator = srv.scriptLineValidator()
+	state := srv.buildPlayerScriptState(sf, p, loc, trigger, true, nil, nil)
 
 	// TS Player.ts:1145-1162 AP save/clear/exec/capture/restore +
 	// nextTarget-conditional waypoint clear. NAI-68.
@@ -711,18 +667,7 @@ func fireOpTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 		return
 	}
 
-	state := script.Init(sf, p, true, nil, nil)
-	state.Trigger = trigger
-	state.NodeDebug = srv.cfg.NodeDebug
-	state.ActiveObj = obj
-	state.Pointers |= script.PtrActiveObj
-	state.Provider = srv.scriptProvider
-	state.World = srv.worldVars
-	state.Configs = srv.configsView
-	state.Inv = srv.invLookup
-	state.LocOps = srv.locOps
-	state.Npcs = srv.npcLookup
-	state.LineValidator = srv.scriptLineValidator()
+	state := srv.buildPlayerScriptState(sf, p, obj, trigger, true, nil, nil)
 
 	// TS Player.ts:1129-1134 OP save/clear/exec/capture/restore. NAI-68.
 	savedTarget := p.target
@@ -779,18 +724,7 @@ func fireApTriggerObj(p *Player, srv *Server, obj *entitypkg.Obj) {
 
 	p.apRangeCalled = false
 
-	state := script.Init(sf, p, true, nil, nil)
-	state.Trigger = trigger
-	state.NodeDebug = srv.cfg.NodeDebug
-	state.ActiveObj = obj
-	state.Pointers |= script.PtrActiveObj
-	state.Provider = srv.scriptProvider
-	state.World = srv.worldVars
-	state.Configs = srv.configsView
-	state.Inv = srv.invLookup
-	state.LocOps = srv.locOps
-	state.Npcs = srv.npcLookup
-	state.LineValidator = srv.scriptLineValidator()
+	state := srv.buildPlayerScriptState(sf, p, obj, trigger, true, nil, nil)
 
 	// TS Player.ts:1145-1162 AP save/clear/exec/capture/restore +
 	// nextTarget-conditional waypoint clear. NAI-68.
