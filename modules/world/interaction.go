@@ -1000,9 +1000,9 @@ func (p *Player) approachHasLineOfSight(tx, tz, tw, tl int) bool {
 		p.level, p.x, p.z, tx, tz, p.Width(), tw, tl, collision.FlagBlockNpcAndPlayers)
 }
 
-// approachTargetSize returns the target's tile footprint for approach-distance
-// math. Distinct from targetWidthLength (face-coord helper, returns 1×1 for
-// NPCs) and approachEntitySize (LOS helper, doesn't handle Locs). A footprint
+// approachTargetSize returns the target's tile footprint, TS target.width and
+// target.length, for distances and lines of sight. Distinct from
+// targetWidthLength (face-coord helper, returns 1×1 for NPCs). A footprint
 // is always at least 1×1 — a 0 dimension (e.g. an un-sized test-fixture NPC)
 // is clamped so the edge-distance / intersect math stays well-formed.
 func approachTargetSize(target entity) (width, length int) {
