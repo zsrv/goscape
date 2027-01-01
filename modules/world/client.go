@@ -273,7 +273,7 @@ func (c *client) bufferData(data []byte) bool {
 	if c.in.Len()+len(data) > maxClientInBufSize {
 		return false
 	}
-	c.in.Write(data)
+	_, _ = c.in.Write(data) // it grows, and never fails
 	return true
 }
 
@@ -421,6 +421,6 @@ func (c *client) queueLogin() error {
 func (c *client) sendLoginError(code byte) error {
 	c.bufw.WriteByte(code)
 	c.log.Debug("send login error", "opcode", c.opcode, "num_bytes", c.in.Len(), "data", code)
-	c.flushWrite() // best-effort; connection is closing regardless
+	_ = c.flushWrite() // best-effort; connection is closing regardless
 	return errCloseConn
 }

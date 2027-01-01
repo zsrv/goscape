@@ -203,7 +203,9 @@ func worldServiceFns(
 		shutdown()
 
 		// if not closed yet, wait until the server stops
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			log.Warn("server stopped with an error", slog.Any("err", err))
+		}
 		log.Info("world server stopped")
 
 		if lcClose != nil {
