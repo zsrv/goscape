@@ -309,7 +309,7 @@ packetcapture:
 | Topic | What is in it | Message |
 |---|---|---|
 | `events.auth` | Logins, logouts and refused logins; bans and mutes; characters that were deleted | `AuthEnvelope` |
-| `events.world` | Where players are, public chat, experience and levels, scripts that failed | `WorldEnvelope` |
+| `events.world` | Where players are (when they have moved, and once a minute), public chat, experience and levels, scripts that failed | `WorldEnvelope` |
 | `events.wealth` | Trades, stakes, items dropped and picked up | `WealthEnvelope` |
 | `events.player_input` | Private chat | `PlayerInputEnvelope` |
 | `events.replay_packets` | With `packetcapture`: every packet of every session, in both directions | `ReplayEnvelope` |

@@ -24,7 +24,7 @@ It reads the central database (the `database:` block shared with `login`), so
 with the SQLite backend it has to run where that file is. It is meant to face
 the internet, behind a reverse proxy that terminates TLS. List that proxy in
 `website.trusted_proxies`: the limit on how many pages one address may ask for
-(`request_limit`, 120 a minute) goes by the visitor's address, and without the
+(`request_limit`, 120 a minute) goes by the visitor's address (with IPv6, one `/64`), and without the
 setting every visitor has the proxy's.
 
 ## News
