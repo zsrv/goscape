@@ -1,6 +1,7 @@
 package log_test
 
 import (
+	"io"
 	"log/slog"
 	"testing"
 
@@ -57,5 +58,19 @@ func TestLevelTraceMarshalsAsTRACE(t *testing.T) {
 	}
 	if string(b) != "TRACE" {
 		t.Errorf("MarshalText = %q, want TRACE", b)
+	}
+}
+
+func TestTraceEnabled(t *testing.T) {
+	at := func(level slog.Level) *slog.Logger {
+		return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: level}))
+	}
+	for _, tc := range []struct {
+		l    *slog.Logger
+		want bool
+	}{{nil, false}, {at(slog.LevelDebug), false}, {at(log.LevelTrace), true}} {
+		if got := log.TraceEnabled(tc.l); got != tc.want {
+			t.Errorf("TraceEnabled = %v, want %v", got, tc.want)
+		}
 	}
 }

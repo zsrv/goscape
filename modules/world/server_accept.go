@@ -277,8 +277,9 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 
 		msg := buf[:n]
 		// LOG-1: per-packet, demoted to trace (firehose).
-		applog.Trace(c.log, "received data", "num_bytes", len(msg))
-		applog.Trace(c.log, "received data payload", "data", fmt.Sprintf("%v", msg))
+		if applog.TraceEnabled(c.log) {
+			applog.Trace(c.log, "received data", "num_bytes", len(msg), "data", fmt.Sprintf("%v", msg))
+		}
 
 		switch c.state {
 		case ClientStateLogin:
