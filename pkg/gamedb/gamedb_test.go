@@ -53,6 +53,13 @@ func TestOpen_SQLitePragmasApplied(t *testing.T) {
 	if fk != 1 {
 		t.Errorf("foreign_keys: got %d, want 1", fk)
 	}
+	var synchronous int
+	if err := db.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		t.Fatalf("synchronous: %v", err)
+	}
+	if synchronous != 1 {
+		t.Errorf("synchronous: got %d, want 1 (normal): a commit must not wait for the disk", synchronous)
+	}
 	var mode string
 	if err := db.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil {
 		t.Fatalf("journal_mode: %v", err)
@@ -243,5 +250,61 @@ func TestRebind_PostgresNumbersPlaceholders(t *testing.T) {
 	// No '?' anywhere: identity even on postgres.
 	if q := d.Rebind(`DELETE FROM t`); q != `DELETE FROM t` {
 		t.Errorf("Rebind(no placeholders): got %q", q)
+	}
+}
+
+// Each service has a pool of its own. A transaction that reads before it
+// writes must not fail because another service has written in between.
+func TestOpen_SQLiteTransactionsTakeTurns(t *testing.T) {
+	c := defaultConfig()
+	c.SQLite.DSN = filepath.Join(t.TempDir(), "goscape.db")
+	open := func() *DB {
+		db, err := Open(c, noopLogger())
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		t.Cleanup(func() { db.Close() })
+		return db
+	}
+	one, other := open(), open()
+	if _, err := one.Exec(`CREATE TABLE n (v INTEGER); INSERT INTO n VALUES (1)`); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := one.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var v int
+	if err := tx.QueryRow(`SELECT v FROM n`).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	wrote := make(chan error, 1)
+	go func() {
+		_, err := other.Exec(`UPDATE n SET v = v + 10`)
+		wrote <- err
+	}()
+	select {
+	case err := <-wrote:
+		t.Logf("the other service has written in between: %v", err)
+	case <-time.After(100 * time.Millisecond): // it waits for its turn
+	}
+	if _, err := tx.Exec(`UPDATE n SET v = ?`, v+1); err != nil {
+		t.Fatalf("write after a read: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-wrote:
+		if err != nil {
+			t.Fatalf("the other service: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the other service still waits")
+	}
+	if err := one.QueryRow(`SELECT v FROM n`).Scan(&v); err != nil || v != 12 {
+		t.Errorf("v = %d, %v; want both changes, 12", v, err)
 	}
 }

@@ -314,6 +314,11 @@ database:
     dsn: ""
     # Max open connections per service pool.
     max_open_conns: 8
+    # How long a query may take before it is given up, and how long a server
+    # that does not answer is waited for. It is set as the connections'
+    # statement_timeout, unless the DSN has one; set 0 (no limit) for a
+    # connection pooler that does not know that.
+    query_timeout: 30s
 
 
 # ----------------------------------------------------------------------------
