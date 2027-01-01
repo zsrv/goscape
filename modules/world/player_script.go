@@ -1112,11 +1112,15 @@ func (p *Player) AddXP(id int, xp int, allowMulti bool) {
 // guard the slice dereferences. 244 changed strict `>` to `>=`, meaning
 // equal nonzero priority now overwrites. Closes deviation NAI-56-D1.
 func (p *Player) PlayAnim(seqID, delay int) {
-	if seqID >= p.seqTypes.Count() || p.animProtect != 0 {
+	var seqs *objtype.SeqTypeConfigs
+	if p.client.server != nil {
+		seqs = p.client.server.seqTypes
+	}
+	if seqID >= seqs.Count() || p.animProtect != 0 {
 		return // TS Player.ts:1853
 	}
 	if seqID == -1 || p.animID == -1 ||
-		p.seqTypes.Configs[seqID].Priority >= p.seqTypes.Configs[p.animID].Priority {
+		seqs.Configs[seqID].Priority >= seqs.Configs[p.animID].Priority {
 		p.animID = seqID
 		p.animDelay = delay
 		p.masks |= rsbuf.MaskAnim
