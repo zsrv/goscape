@@ -733,6 +733,10 @@ func defaultOp(p *Player, opTrigger, apTrigger *script.ScriptFile) {
 	p.waypointIndex = -1 // TS Player.ts:1096 — clearWaypoints()
 }
 
+// targetSubjectText is what TS says for a component or an obj that it does not
+// know: it prints the object that holds the number, not the number.
+const targetSubjectText = "[object Object]"
+
 // defaultOpDebugname mirrors TS Player.ts:1077-1090 fan-out, returning
 // a human-readable name for the player's current target. Used only by
 // defaultOp's NodeDebug-gated chat. Internal — not exported.
@@ -762,8 +766,7 @@ func defaultOpDebugname(p *Player, s *Server) string {
 
 	// T-trigger com-branch (TS L1086). The `com != -1` guard applies
 	// only to APNPCT in TS; APPLAYERT/APLOCT/APOBJT enter the com
-	// branch unconditionally and fall through to the numeric
-	// targetSubject form when com is -1.
+	// branch unconditionally.
 	if (p.targetSubject.com != -1 && p.targetOp == targetOpNpcT) ||
 		p.targetOp == targetOpPlayerT || p.targetOp == targetOpLocT ||
 		p.targetOp == targetOpObjT {
@@ -773,7 +776,7 @@ func defaultOpDebugname(p *Player, s *Server) string {
 				return ct.ComName
 			}
 		}
-		return strconv.Itoa(com)
+		return targetSubjectText
 	}
 
 	// targetSubject.typ override branch (TS L1088 — TS field name `type`,
@@ -785,7 +788,7 @@ func defaultOpDebugname(p *Player, s *Server) string {
 				return ot.DebugName
 			}
 		}
-		return strconv.Itoa(typ)
+		return targetSubjectText
 	}
 
 	return "_"
