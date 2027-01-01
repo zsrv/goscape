@@ -15,16 +15,10 @@ package command
 //   - For each argument: emits PushConstantString("expr="), then visits the expr,
 //     then converts to string if needed, and emits separator ","  for non-last args.
 //   - Emits JoinString(parts).
-//
-// NAI-207-D-COHORT-B-DUMP-MINIMAL: TS DumpCommandHandler uses ExpressionGenerator
-// (an AstVisitor<string>) and rootTable.find(CommandTrigger) to look up `escape`
-// and `toString` conversion commands. Goscape cannot use AstVisitor (see
-// NAI-204-D-AST-NO-VISITOR); instead a local dumpExprText switch generates the
-// expression text. rootTable lookup is ported faithfully via cgc.SymbolTable.
 
 import (
 	"fmt"
-	"strings"
+	"strconv"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
@@ -47,11 +41,11 @@ const (
 // DumpCommandHandler implements DynamicCommandHandler for the `dump` debug command.
 type DumpCommandHandler struct{}
 
-// TypeCheck ports DumpCommandHandler.ts typeCheck verbatim.
 // DumpNoTypeError is the TypeError the reference's dump handler ends the
 // compile with for an argument that has no type, as node words it.
 const DumpNoTypeError = "Cannot read properties of null (reading 'baseType')"
 
+// TypeCheck ports DumpCommandHandler.ts typeCheck verbatim.
 func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 	args := ctx.Arguments()
 	if len(args) == 0 {
@@ -93,10 +87,6 @@ func (h *DumpCommandHandler) TypeCheck(ctx *semantics.TypeCheckingContext) {
 // Emits: LineInstruction + per-arg (PushConstantString("name=") + expr + toString) +
 // separator + JoinString(parts).
 // Mirrors TS L44-L70.
-//
-// NAI-207-D-COHORT-B-DUMP-MINIMAL: dumpExprText replaces the TS ExpressionGenerator
-// AstVisitor. The rootTable symbol lookup for `escape`/`toString` is ported faithfully
-// via cgc.SymbolTable.Find(SymbolTypeServerScript(CommandTrigger), name).
 func (h *DumpCommandHandler) GenerateCode(ctx semantics.CodeGenContext) bool {
 	cgc := ctx.(*codegen.CodeGeneratorContext)
 
@@ -164,72 +154,40 @@ func (h *DumpCommandHandler) typeToString(cgc *codegen.CodeGeneratorContext, t t
 	}
 }
 
-// dumpExprText generates the text representation of an expression for use as the
-// debug label in dump output. Mirrors TS ExpressionGenerator (a visitor<string>).
+// dumpExprText is what dump calls an expression: ExpressionGenerator.ts.
 //
-// NAI-207-D-COHORT-B-DUMP-MINIMAL: goscape uses a Go type-switch in place of the
-// AstVisitor<string> because NAI-204-D-AST-NO-VISITOR eliminated the visitor pattern.
-// The type-switch mirrors ExpressionGenerator.ts method-by-method.
+// Its visit method calls the one for the node and does not return what that
+// gives, so that everything inside of another expression is "undefined":
+// `dump($i)` gives "$undefined=1". What it has no method for ends the
+// compile. RUN: fixture vectors r-dump-decl-*.
 func dumpExprText(expr ast.Expression) string {
-	if expr == nil {
-		return ""
-	}
 	switch e := expr.(type) {
 	case *ast.ArithmeticExpression:
-		// TS: visitBinaryExpression — `${left} ${op} ${right}`
-		op := ""
-		if e.Operator != nil {
-			op = e.Operator.Text
-		}
-		return dumpExprText(e.Left) + " " + op + " " + dumpExprText(e.Right)
+		return dumpInner(e.Left) + " " + e.Operator.Text + " " + dumpInner(e.Right)
 	case *ast.CalcExpression:
-		// TS: visitCalcExpression — `calc${inner}`
-		return "calc" + dumpExprText(e.Expression)
+		return "calc" + dumpInner(e.Expression)
 	case *ast.CommandCallExpression:
-		// TS: visitCommandCallExpression — `~name(args...)`
-		name := ""
-		if e.Name != nil {
-			name = e.Name.Text
+		name := "~undefined"
+		if len(e.Arguments) == 0 {
+			return name
 		}
-		result := "~" + name
-		if len(e.Arguments) > 0 {
-			parts := make([]string, 0, len(e.Arguments))
-			for _, a := range e.Arguments {
-				parts = append(parts, dumpExprText(a))
-			}
-			result += "(" + strings.Join(parts, "") + ")"
+		for _, arg := range e.Arguments {
+			dumpInner(arg)
 		}
-		return result
+		return name + "()" // joining what is undefined gives nothing
 	case *ast.LocalVariableExpression:
-		// TS: visitLocalVariableExpression — `$name`
-		if e.Name != nil {
-			return "$" + e.Name.Text
-		}
-		return "$"
+		return "$undefined"
 	case *ast.GameVariableExpression:
-		// TS: visitGameVariableExpression — `%name`
-		if e.Name != nil {
-			return "%" + e.Name.Text
-		}
-		return "%"
+		return "%undefined"
 	case *ast.ConstantVariableExpression:
-		// TS: visitConstantVariableExpression — `^name`
-		if e.Name != nil {
-			return "^" + e.Name.Text
-		}
-		return "^"
+		return "^undefined"
 	case *ast.CharacterLiteral:
-		// TS: visitCharacterLiteral — `'x'`
 		return "'" + e.Value + "'"
 	case *ast.NullLiteral:
-		// TS: visitNullLiteral — `null`
 		return "null"
 	case *ast.StringLiteral:
-		// TS: visitStringLiteral — `"value"`
 		return `"` + e.Value + `"`
 	case *ast.IntegerLiteral:
-		// TS ExpressionGenerator.visitIntegerLiteral (runescript 0.9.7,
-		// RuneScriptTS a9c2aad): the literal as written, prefix restored.
 		switch e.Radix {
 		case ast.RadixHexadecimal:
 			return "0x" + e.Value
@@ -238,34 +196,34 @@ func dumpExprText(expr ast.Expression) string {
 		}
 		return e.Value
 	case *ast.CoordLiteral:
-		// TS: visitLiteral — `String(value)`
-		return fmt.Sprintf("%d", e.Value)
+		return strconv.Itoa(int(e.Value))
 	case *ast.BooleanLiteral:
-		// TS: visitLiteral — `String(value)` (true/false)
-		if e.Value {
-			return "true"
-		}
-		return "false"
+		return strconv.FormatBool(e.Value)
 	case *ast.JoinedStringExpression:
-		// TS: visitJoinedStringExpression — `"parts..."`
-		var sb strings.Builder
-		sb.WriteByte('"')
-		for _, p := range e.Parts {
-			switch part := p.(type) {
-			case *ast.BasicStringPart:
-				sb.WriteString(part.Value)
-			case *ast.ExpressionStringPart:
-				sb.WriteByte('<')
-				sb.WriteString(dumpExprText(part.Expression))
-				sb.WriteByte('>')
+		text := `"`
+		for _, part := range e.Parts {
+			if inner, ok := part.(*ast.ExpressionStringPart); ok {
+				dumpInner(inner.Expression)
 			}
+			text += "undefined"
 		}
-		sb.WriteByte('"')
-		return sb.String()
+		return text + `"`
 	case *ast.Identifier:
-		// TS: visitIdentifier — `identifier.text`
 		return e.Text
-	default:
-		return ""
+	case *ast.ProcCallExpression:
+		panic(dumpNotImplemented + "De")
+	case *ast.ParenthesizedExpression:
+		panic(dumpNotImplemented + "St")
 	}
+	panic(fmt.Sprintf(dumpNotImplemented+"%T", expr))
+}
+
+// dumpNotImplemented begins the text of AstVisitor.visitNode's Error; the
+// name of the node's class follows, as it is in the released compiler.
+const dumpNotImplemented = "Not implemented: "
+
+// dumpInner is ExpressionGenerator.ts's visit.
+func dumpInner(expr ast.Expression) string {
+	dumpExprText(expr)
+	return "undefined"
 }
