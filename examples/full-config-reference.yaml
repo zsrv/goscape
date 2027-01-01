@@ -245,7 +245,7 @@ ondemand:
   # true, pub_pem (below) MUST be set and parse as an RSA public key.
   # CLI: --ondemand.websocket-token-protection (default: false)
   ws_token_protection: false
-  # RSA public key (PKIX PEM bytes) used to derive the per-deployment token when
+  # RSA public key (PKIX PEM) used to derive the per-deployment token when
   # ws_token_protection is true. yaml-only; omit unless you enable protection.
   #pub_pem: |
   #  -----BEGIN PUBLIC KEY-----
@@ -259,14 +259,10 @@ ondemand:
   #log_level: info
   # HTTP server read-header timeout (default: 0 = no separate header timeout).
   #http_server_read_header_timeout: 0s
-  # Log connections closed before any response was written.
-  #http_log_closed_connections_without_response_enabled: false
   # Request-header logging / level / exclusions.
   #log_request_headers: false
   #log_request_at_info_level_enabled: false
   #log_request_exclude_headers_list: ""
-  # Strip this prefix from incoming request paths before routing.
-  #http_path_prefix: ""
 
 
 # ----------------------------------------------------------------------------
@@ -839,6 +835,10 @@ account:
     discord:
       client_id: ""
       client_secret: ""
+      # Empty = Discord's own addresses. For a stand-in when testing.
+      auth_url: ""
+      token_url: ""
+      api_base: ""
 
 
 # ----------------------------------------------------------------------------
@@ -919,6 +919,13 @@ hiscore:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1010,6 +1017,13 @@ feed:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1077,6 +1091,13 @@ playerdata:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1163,6 +1184,13 @@ website:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
@@ -1285,6 +1313,13 @@ developer:
   # Per-module log level override (yaml-only; no CLI flag); falls back to the
   # top-level log_level. Valid levels: trace, debug, info, warn, error.
   #log_level: info
+  # How long a client may take to send its request headers (0 = as long as the
+  # whole request), and what the request log says: the headers too, all
+  # requests at level info, and which headers never. YAML-only.
+  #http_server_read_header_timeout: 0s
+  #log_request_headers: false
+  #log_request_at_info_level_enabled: false
+  #log_request_exclude_headers_list: ""
 
 
 # ----------------------------------------------------------------------------
