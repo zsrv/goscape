@@ -677,8 +677,7 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.varpTypes = varpTypes
 	s.varsTypes = varsTypes
 	s.varnTypes = varnTypes
-	s.vars = make([]int32, len(varsTypes.Configs))
-	s.varsStrings = make([]string, len(varsTypes.Configs))
+	s.vars, s.varsStrings = resizeVarShared(nil, nil, varsTypes.Configs)
 	s.worldVars = worldVarsView{s: s}
 
 	enumTypes, err := objtype.LoadEnumTypes(cfg.CachePath)
