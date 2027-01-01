@@ -405,6 +405,7 @@ type Player struct {
 	requestLogout, requestIdleLogout, loggingOut     bool
 	logoutReason                                     eventspb.LogoutEvent_Reason // why loggingOut was set; see markLoggingOut
 	enteredAt                                        time.Time                   // when processLogins let the player into the world
+	positionReport                                   positionReport              // the last place that an event told: see emitPosition
 	preventLogoutMessage                             string
 	preventLogoutUntil                               int
 	reconnecting, lowMemory                          bool
@@ -1431,7 +1432,7 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 	// NAI-Phase2: emit PacketReceivedEvent for every inbound game packet,
 	// regardless of whether a handler is registered (TS-parity audit need).
 	// Guarded against nil-server (tests use newTestPlayer without a Server).
-	if c.server != nil {
+	if c.server != nil && telemetry.Enabled() {
 		telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
 			SchemaVersion: 1,
 			EventId:       uuid.New().String(),

@@ -56,7 +56,7 @@ func (s *Server) requestedLogoutReason(p *Player) eventspb.LogoutEvent_Reason {
 //
 // goscape extension: TS writes a "Logged out" session log and nothing else.
 func (s *Server) emitLogout(p *Player) {
-	if p.accountID == 0 {
+	if p.accountID == 0 || !telemetry.Enabled() {
 		return
 	}
 	var stay time.Duration
