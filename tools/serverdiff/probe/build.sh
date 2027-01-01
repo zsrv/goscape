@@ -26,7 +26,7 @@ import json, sys
 c = json.load(open(sys.argv[1])); c['build']['srcDir'] = sys.argv[2]
 json.dump(c, open(sys.argv[1], 'w'), indent=4)
 PY
-rm -rf "${T:?}/data/pack/server"; cp -r "$SERVERDIFF_REF/data/pack/server" "$T/data/pack/server"
+rm -rf "${T:?}/data/pack/server"; cp -R "$SERVERDIFF_REF/data/pack/server" "$T/data/pack/server"
 # The reference packs the whole tree; its scripts are taken. Nothing but scripts
 # is added by the probes, so the rest is the reference's pack as it was.
 cp "$SD/probe/probepointers.ts" "$SD/probe/probebuild.ts" "$T/"

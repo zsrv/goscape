@@ -1,0 +1,6 @@
+# For `make lint-workflows`.
+rules:
+  # The other way to write ./.github/workflows/x.yml is one that actionlint
+  # does not know yet.
+  self-repository:
+    disable: true
