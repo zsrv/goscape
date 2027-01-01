@@ -33,10 +33,8 @@ the upstream packer makes; the exact commits are pinned per revision in
 This build documents revision **{{ revision }}**. All revisions write **compiled
 cache version 27**, the version byte in the script archive header
 (`script.dat`). goscape's server reads that byte on load and refuses a cache of
-another version. Until December 2026, rev-225, rev-244 and rev-245.2 were ports
-of older compilers (the Kotlin RuneScriptKt for the last two) and wrote version
-26: **a cache of those revisions packed before then has to be packed again.**
-The value is a build product of the revision, not something you set.
+another version. It comes with the
+compiler, and is not something you set.
 
 !!! note "You do not install a compiler"
     Because the compiler is built into `goscape-cli`, there is no separate npm
@@ -151,13 +149,14 @@ ClientInterface    OK      36ms     129    3201884
 ...
 Worldmap           OK      21ms     140    5127713
 
-Result: 14 OK, 0 ERR, 0 SKIP  total elapsed: 1.2s
+Result: 15 OK, 0 ERR, 0 SKIP  total elapsed: 1.2s
 ```
 
 The stages run in pipeline order: `PackConfigs`, `ClientInterface`,
 `CompilerSymbols`, `RunServerCompiler` (this is where the scripts compile),
 `Title`, `Media`, `Texture`, `Wordenc`, `Sound`, `Graphics`, `Midi`, `Maps`,
-`VersionList`, and a standalone `Worldmap` re-run. `PackConfigs` is special: it
+`ModelFlags`, `VersionList`, and a standalone `Worldmap` re-run. (Revision 225 has no
+`ModelFlags` and no `VersionList`.) `PackConfigs` is special: it
 produces the registry every later stage consumes, so if it fails every
 downstream stage reports `SKIP`.
 

@@ -131,10 +131,9 @@ pipeline:
   record a case where a single map-iteration-order bug masked four separate
   parity bugs until the output was made stable.
 - **The cache version byte is pinned to the reference.** goscape writes the
-  script-archive version byte the reference compiler for the revision emits (26
-  through rev-245.2, 27 from rev-254 on — see the
-  [Toolchain compiler table](toolchain.md#the-runescript-compiler)); the server
-  rejects a cache whose version does not match.
+  script-archive version byte that the reference compiler emits, `27` on every
+  revision (see [the RuneScript compiler](toolchain.md#the-runescript-compiler));
+  the server rejects a cache whose version does not match.
 
 For the durable version of this philosophy and the full set of pipeline gotchas,
 see the [Porting lessons](../contributor/porting-lessons.md).
