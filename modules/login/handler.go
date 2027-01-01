@@ -45,6 +45,11 @@ type handler struct {
 	saving saveLocks
 }
 
+// accountTimeout is how long the account service has to say whether a password
+// is right. A world waits for 5 seconds for the whole login, so this has to be
+// over before, for the world to hear what was wrong.
+const accountTimeout = 3 * time.Second
+
 // hopTimerSince is the first revision in which a player who changes worlds has
 // to wait.
 const hopTimerSince = 254
@@ -77,6 +82,7 @@ func (h *handler) WorldStartup(ctx context.Context, req *loginpb.WorldStartupReq
 	if err := clearWorldSessions(ctx, h.db, int(req.NodeId), req.Profile); err != nil {
 		return nil, status.Errorf(codes.Internal, "clearWorldSessions: %v", err)
 	}
+	h.db.CheckProfile(ctx, h.log.With(slog.Int("world", int(req.NodeId))), "world.node_profile", req.Profile)
 	return &emptypb.Empty{}, nil
 }
 
@@ -167,7 +173,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		// 3/4 (account mode): delegate credential verification to the
 		// account module. Password travels VERBATIM — the TS lowercase
 		// quirk is local-mode-only (spec: config-gated divergence).
-		vctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		vctx, cancel := context.WithTimeout(ctx, accountTimeout)
 		vresp, verr := h.acct.VerifyGameLogin(vctx, &accountpb.VerifyGameLoginRequest{
 			CharacterName: req.Username,
 			Password:      req.Password,

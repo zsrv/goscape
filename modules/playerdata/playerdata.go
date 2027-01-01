@@ -62,6 +62,7 @@ func (p *PlayerData) starting(ctx context.Context) error {
 		db.Close()
 		return fmt.Errorf("playerdata: %w", err)
 	}
+	db.CheckProfile(ctx, p.log, "playerdata.profile", p.cfg.Profile)
 	p.db = db
 	return nil
 }
