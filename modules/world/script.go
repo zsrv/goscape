@@ -11,12 +11,11 @@ import (
 )
 
 // scriptLineValidator returns the LineValidator wired into all script
-// state-init sites and into serverNpcLookup's huntvisGate (Prong B of
-// the NAI-33-D1 retire). Lookup order: lineValidatorOverride (test
+// state-init sites. Lookup order: lineValidatorOverride (test
 // seam) → gamemap.Pathfinder.LineValidator → nil. Production callers
 // always have gamemap set via New(); the test seam is for fixtures
 // that need a stub validator without a real gamemap. Distance + HuntAll
-// passesFilter and huntvisGate all pessimistically allow on a nil
+// passesFilter both pessimistically allow on a nil
 // return, so the test path degrades gracefully. NAI-35-T3.
 func (s *Server) scriptLineValidator() script.LineValidator {
 	if s.lineValidatorOverride != nil {

@@ -212,3 +212,11 @@ func TestFriendsMutationsRouteThroughDispatcher(t *testing.T) {
 		t.Errorf("dispatcher depth after drain: got %d, want 0", got)
 	}
 }
+
+// depth returns the current queue length. The tests go by it while no worker
+// runs: a call that went through enqueue makes it grow by one.
+func (d *friendsMutationDispatcher) depth() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.queue)
+}
