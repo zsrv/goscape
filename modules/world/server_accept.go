@@ -11,9 +11,9 @@ import (
 	"runtime/debug"
 	"time"
 
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/io/protocol"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/util/random"
 )
 

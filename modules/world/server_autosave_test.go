@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 )
 
 // drainAutosaveReqs reads up to `want` requests from the fake's channel

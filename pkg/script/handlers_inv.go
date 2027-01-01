@@ -7,12 +7,12 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/telemetry"
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/telemetry"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // resolveInv looks up the inventory for typeID via the script's

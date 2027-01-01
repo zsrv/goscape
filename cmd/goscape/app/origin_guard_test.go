@@ -15,7 +15,7 @@ import (
 )
 
 // eventspbPath is the import path whose envelope literals this guard covers.
-const eventspbPath = "github.com/zsrv/goscape/pkg/eventspb"
+const eventspbPath = "github.com/goscape/goscape-services/pkg/eventspb"
 
 // originRequired maps each envelope type to the origin fields every literal
 // of it must set. All five carry both: revision says which game revision

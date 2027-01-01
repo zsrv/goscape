@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/dskit/modules"
-	"github.com/zsrv/goscape/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/dskit/modules"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
 )
 
 func runManagerToStopped(t *testing.T, svc services.Service) *services.Manager {

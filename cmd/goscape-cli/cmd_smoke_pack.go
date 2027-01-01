@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/pack"
 	"github.com/zsrv/goscape/pkg/pack/audio"
 	"github.com/zsrv/goscape/pkg/pack/clientinterface"
@@ -21,7 +22,6 @@ import (
 	"github.com/zsrv/goscape/pkg/pack/sprites"
 	"github.com/zsrv/goscape/pkg/pack/wordenc"
 	"github.com/zsrv/goscape/pkg/pack/worldmap"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 // runSmokePack implements the `smoke-pack` verb: a best-effort driver

@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/netip"
 
-	"github.com/zsrv/goscape/pkg/dskit/middleware"
-	"github.com/zsrv/goscape/pkg/dskit/server"
+	"github.com/goscape/goscape-services/pkg/dskit/middleware"
+	"github.com/goscape/goscape-services/pkg/dskit/server"
 	"github.com/zsrv/goscape/pkg/world/connhandler"
 )
 

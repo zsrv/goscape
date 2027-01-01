@@ -3,7 +3,7 @@ package world
 import (
 	"testing"
 
-	util "github.com/zsrv/goscape/pkg/util/jstring"
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 )
 
 // TestHeroPoints_KeyedByAccountNotSession pins the key of the hero-point

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	"github.com/zsrv/goscape/pkg/objtype"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 

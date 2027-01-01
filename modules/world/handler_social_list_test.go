@@ -3,7 +3,7 @@ package world
 import (
 	"testing"
 
-	util "github.com/zsrv/goscape/pkg/util/jstring"
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 )
 
 // commonSocialListSetup wires a player against a server with recording

@@ -12,10 +12,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/goscape/goscape-services/pkg/tapper"
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/tapper"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // errCloseConn signals that the connection should be closed cleanly after a

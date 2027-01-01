@@ -3,11 +3,11 @@ package world
 import (
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/gamemap"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
 // originProfile is deliberately NOT the "main" default, so a site that

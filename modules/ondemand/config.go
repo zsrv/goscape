@@ -5,8 +5,8 @@ import (
 	"flag"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/dskit/server"
-	"github.com/zsrv/goscape/pkg/util/pemtoken"
+	"github.com/goscape/goscape-services/pkg/dskit/server"
+	"github.com/goscape/goscape-services/pkg/util/pemtoken"
 )
 
 type Config struct {

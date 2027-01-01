@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 )
 
 // recordingBridges captures every bridge call into typed slices for

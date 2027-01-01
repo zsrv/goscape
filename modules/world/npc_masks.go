@@ -1,9 +1,9 @@
 package world
 
 import (
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // Animate schedules sequence id with the given client-side delay on the

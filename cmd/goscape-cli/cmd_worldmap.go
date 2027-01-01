@@ -7,8 +7,8 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/pack/worldmap"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 // runWorldmap implements the `worldmap` verb: parses flags, calls

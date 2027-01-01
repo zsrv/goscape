@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/telemetry"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/script"
-	"github.com/zsrv/goscape/pkg/telemetry"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // logouts returns the captured envelopes that carry a LogoutEvent.

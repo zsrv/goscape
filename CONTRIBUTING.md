@@ -28,6 +28,14 @@ Two rules about moving code between branches:
   gained does not belong on an earlier branch, even when the code would apply
   cleanly. Each branch is a faithful port of *its* revision.
 
+## Accounts, logins, websites and APIs
+
+None of these are here. They are the same for every revision and live in
+[goscape-services](https://github.com/goscape/goscape-services), a Go module
+that each branch names the version of in its `go.mod`. A change that needs both
+starts there; `go work init ./goscape ./goscape-services`, outside of the two
+clones, lets you try it before anything is released.
+
 ## Fidelity, and how to record a deliberate difference
 
 `PORTING-LESSONS.md` on `main` describes the translation philosophy; read
@@ -66,8 +74,6 @@ Run whatever your change touches:
 |---|---|
 | any Go code | `make check-format lint-go test` |
 | concurrency | `CGO_ENABLED=1 go test -race ./<packages>` |
-| `proto/` | `make proto-lint check-generated-files`, and commit the `.pb.go` files it changes |
-| an `openapi.yaml` | `make api-lint api-breaking` |
 | a shell script, a workflow | `make lint-scripts lint-workflows` |
 | `go.mod` | `make check-notices vulncheck` |
 | `examples/*.yaml`, a configuration option | `make validate-example-configs` |

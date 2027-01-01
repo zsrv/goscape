@@ -3,8 +3,8 @@ package world
 import (
 	"fmt"
 
+	"github.com/goscape/goscape-services/pkg/eventspb"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
-	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/gamemap"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/packall"

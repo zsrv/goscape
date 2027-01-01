@@ -11,9 +11,9 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	"github.com/goscape/goscape-services/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/cache"
-	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
 // feedLoginServer is a login service at the other end of a real call.
