@@ -40,6 +40,8 @@ var verbs = []verb{
 	{"items", runItems, "Write the items of a packed cache as JSON."},
 	{"packets", runPackets, "Write the packets of this revision's game protocol as JSON."},
 	{"rsa", runRSA, "Generate or inspect RSA login keys (gen | info)."},
+	{"backup", runBackup, "Copy the database and the players' saves while the server runs."},
+	{"restore", runRestore, "Put such a copy back while the server is stopped."},
 	{"account", runAccount, "Administer portal accounts (search | show | approve | disable | unlink | reset-password | ...)."},
 }
 
