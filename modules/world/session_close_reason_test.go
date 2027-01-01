@@ -17,6 +17,7 @@ type recordingTapper struct {
 	mu      sync.Mutex
 	packets []tappedPacket
 	reasons []string
+	started func(sessionID string) // called by SessionStarted if set
 }
 
 type tappedPacket struct {
@@ -25,8 +26,13 @@ type tappedPacket struct {
 	payload []byte
 }
 
-func (r *recordingTapper) Enabled() bool                           { return true }
-func (r *recordingTapper) SessionStarted(int64, string, time.Time) {}
+func (r *recordingTapper) Enabled() bool { return true }
+
+func (r *recordingTapper) SessionStarted(_ int64, sessionID string, _ time.Time) {
+	if r.started != nil {
+		r.started(sessionID)
+	}
+}
 
 func (r *recordingTapper) Tap(_ int64, _ string, dir tapper.Direction, opcode uint8, payload []byte, _ time.Time) {
 	// payload aliases a live connection buffer, so copy it exactly as a real
