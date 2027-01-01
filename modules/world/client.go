@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"sync"
@@ -24,6 +23,11 @@ import (
 // real I/O error and should not be logged as one.
 var errCloseConn = errors.New("close connection")
 
+// connBufSize is what a connection's buffers begin with, one for each
+// direction. Most ticks need a few hundred bytes. What comes in may grow up to
+// maxClientInBufSize, and what goes out is handed on when the buffer is full.
+const connBufSize = 4 << 10
+
 // maxClientInBufSize caps the incoming buffer to match the client's own limit,
 // preventing unbounded memory growth from a misbehaving or malicious client.
 const maxClientInBufSize = 65535
@@ -39,7 +43,6 @@ const (
 type client struct {
 	conn      net.Conn
 	log       *slog.Logger
-	bufr      *bufio.Reader
 	bufw      *bufio.Writer
 	in        *packet.Packet
 	inMu      sync.Mutex // guards in, opcode, waiting between reader goroutine and tick goroutine
@@ -112,17 +115,6 @@ type client struct {
 	// sessionUUID, if the login service gave one. Empty while nothing is
 	// recorded, and again after SessionEnded.
 	sessionID string
-	// teardownRefs counts the goroutines that may still touch this
-	// client's pooled buffers: the conn goroutine (always, from
-	// newClient) and the tick goroutine (from successful login in
-	// queueLogin until removePlayerOnTick). The last owner out
-	// returns the buffers to their pools — releasing on the conn
-	// goroutine alone recycled bufw into a NEW connection while the
-	// tick was still flushing the old player's frames into it
-	// (arch-28.4b).
-	teardownRefs atomic.Int32
-	connRefOnce  sync.Once
-	tickRefOnce  sync.Once
 	// closeReason records WHY this connection is ending. The goroutine that
 	// decides to end it writes the reason; handleTCPConn's teardown defer
 	// reads it and hands it to the tap. Zero means "nobody decided", which
@@ -136,7 +128,7 @@ type client struct {
 	// pkg/tapper string because a string header is two words and cannot be
 	// stored atomically, and because the write sits on paths that must not
 	// allocate. An atomic word is also what client already uses for its other
-	// cross-goroutine field (teardownRefs), so this adds no lock and no lock
+	// cross-goroutine field (adopted), so this adds no lock and no lock
 	// ordering to reason about.
 	//
 	// Written at most once — first reason wins, via CompareAndSwap from
@@ -184,40 +176,17 @@ func newClient(conn net.Conn, writeTimeout time.Duration /*server *World,*/, log
 
 		//server: server,
 		conn: conn,
-		bufr: getBufioReader64k(conn), // Wrap the connection with a buffered reader
-		bufw: getBufioWriter64k(out),  // Wrap the outbound writer with a buffered writer
+		bufw: bufio.NewWriterSize(out, connBufSize),
 		out:  out,
 
-		in: packet.Alloc(65536),
+		in: packet.NewPacket(make([]byte, 0, connBufSize)),
 
 		state: ClientStateLogin,
 
 		opcode: -1,
 	}
-	// The conn goroutine is always an owner of the pooled buffers, from
-	// construction until its handleTCPConn defer runs (arch-28.4b).
-	c.teardownRefs.Store(1)
 	return c
 }
-
-// dropRef releases one buffer owner; the last one returns the pooled
-// buffers. Callers use dropConnRef/dropTickRef (idempotent per side).
-func (c *client) dropRef() {
-	if c.teardownRefs.Add(-1) == 0 {
-		c.in.Release()
-		putBufioReader64k(c.bufr)
-		putBufioWriter64k(c.bufw)
-	}
-}
-
-// dropConnRef releases the conn goroutine's ref on the pooled buffers.
-// Idempotent — safe to call more than once for the same client.
-func (c *client) dropConnRef() { c.connRefOnce.Do(c.dropRef) }
-
-// dropTickRef releases the tick goroutine's ref on the pooled buffers.
-// Idempotent — safe to call more than once for the same client (the idle-
-// logout and disconnect paths can both land on the same player).
-func (c *client) dropTickRef() { c.tickRefOnce.Do(c.dropRef) }
 
 // closeReasonCode enumerates the reasons a connection can end. It exists so
 // the reason fits in one atomic word (see client.closeReason); the wire value
@@ -425,8 +394,6 @@ func (c *client) queueLogin() error {
 		if c.out != nil {
 			c.out.player.Store(true)
 		}
-		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
-		c.teardownRefs.Add(1)
 	}
 	c.state = ClientStateGame
 
@@ -453,51 +420,4 @@ func (c *client) sendLoginError(code byte) error {
 	c.log.Debug("send login error", "opcode", c.opcode, "num_bytes", c.in.Len(), "data", code)
 	c.flushWrite() // best-effort; connection is closing regardless
 	return errCloseConn
-}
-
-/////////////
-
-var (
-	bufioReader64kPool sync.Pool
-	bufioWriter64kPool sync.Pool
-)
-
-func getBufioReader64k(r io.Reader) *bufio.Reader {
-	if v := bufioReader64kPool.Get(); v != nil {
-		br := v.(*bufio.Reader)
-		br.Reset(r)
-		return br
-	}
-	return bufio.NewReaderSize(r, 64<<10)
-}
-
-func putBufioReader64k(b *bufio.Reader) {
-	b.Reset(nil)
-	bufioReader64kPool.Put(b)
-}
-
-func getBufioWriter64k(w io.Writer) *bufio.Writer {
-	if v := bufioWriter64kPool.Get(); v != nil {
-		bw := v.(*bufio.Writer)
-		bw.Reset(w)
-		return bw
-	}
-	return bufio.NewWriterSize(w, 64<<10)
-}
-
-func putBufioWriter64k(b *bufio.Writer) {
-	b.Reset(nil)
-	bufioWriter64kPool.Put(b)
-}
-
-var readBuf64kPool = sync.Pool{
-	New: func() any { return make([]byte, 64<<10) },
-}
-
-func getReadBuf64k() []byte {
-	return readBuf64kPool.Get().([]byte)
-}
-
-func putReadBuf64k(b []byte) {
-	readBuf64kPool.Put(b)
 }

@@ -214,9 +214,8 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		// to a plain disconnect when the socket simply went away.
 		c.reportSessionEnded(time.Now())
 		if c.player != nil {
-			// Post-login: the tick co-owns bufw/c.in — no flush here (it
-			// would race the tick's own flushWrite) and no pool return
-			// (dropConnRef defers that to whichever owner exits last).
+			// Post-login: bufw is the tick's, and a flush here would race
+			// the tick's own flushWrite.
 			//
 			// The player is NOT removed. TS's socket 'close' handler only
 			// does `client.player.client = new NullClientSocket()`
@@ -235,7 +234,6 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			s.logNet.Log(context.Background(), c.peerLevel(slog.LevelWarn), "failed to flush on connection close", "error", err, "remote_addr", conn.RemoteAddr())
 		}
 		c.closeConn()
-		c.dropConnRef()
 		s.logNet.Debug("connection closed", "remote_addr", conn.RemoteAddr())
 	}()
 
@@ -258,8 +256,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		return
 	}
 
-	buf := getReadBuf64k()
-	defer putReadBuf64k(buf)
+	buf := make([]byte, connBufSize)
 	for {
 		// Fix 6: skip the read deadline in debug-socket mode so long-running
 		// bot/integration tests aren't killed by the normal timeout.
@@ -270,7 +267,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			}
 		}
 
-		n, err := c.bufr.Read(buf)
+		n, err := c.conn.Read(buf)
 		if err != nil {
 			if err != io.EOF {
 				s.logNet.Log(context.Background(), c.peerLevel(connEndLevel(err)), "connection read error", "error", err)
