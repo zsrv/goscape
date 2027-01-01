@@ -3,6 +3,7 @@ package app
 import (
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -30,6 +31,7 @@ type Config struct {
 	LogFormat string           `yaml:"log_format,omitempty"`
 	LogLevel  log.Level        `yaml:"log_level,omitempty"`  // global log level, default for modules too
 	LogSource log.SourceFormat `yaml:"log_source,omitempty"` // how the `source` attribute is rendered
+	LogOutput io.Writer        `yaml:"-"`                    // where the modules log to, set by the program; nil is stdout
 
 	// Admin is the optional supervisor HTTP listener (GET /healthz, GET
 	// /readyz). Empty admin.listen — the default — binds nothing.
