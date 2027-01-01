@@ -1476,10 +1476,7 @@ func handleClientCheat(p *Player, payload []byte) (bool, error) {
 func clampCount(args []string, idx int) int {
 	count := 1
 	if len(args) > idx {
-		count = max(parseIntOr(args[idx], 1), 1)
-		if count > 0x7fffffff {
-			count = 0x7fffffff
-		}
+		count = min(max(parseIntOr(args[idx], 1), 1), 0x7fffffff)
 	}
 	return count
 }
@@ -1493,10 +1490,7 @@ func clampCount(args []string, idx int) int {
 // index differs between the two callers (setvar reads args[1], setvarother
 // reads args[2]), hence idx is a parameter rather than hardcoded.
 func clampInt32(args []string, idx int) int {
-	value := min(parseIntOr(args[idx], 0), 0x7fffffff)
-	if value < -0x80000000 {
-		value = -0x80000000
-	}
+	value := max(min(parseIntOr(args[idx], 0), 0x7fffffff), -0x80000000)
 	return value
 }
 

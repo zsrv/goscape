@@ -207,7 +207,7 @@ func TestSlogBridgeWealthEvent(t *testing.T) {
 	b := NewSlogLoggerBridge(parent, 10, "main")
 
 	b.SubmitWealthEvents([]WealthTransaction{
-		{Timestamp: 1234, Coord: 77, WealthEvent: script.WealthEvent{
+		{Timestamp: 1234, Coord: 77,
 			EventType:        script.WealthEventTypeStake,
 			SessionUUID:      "s",
 			AccountItems:     []script.WealthItem{{ID: 995, Name: "coins", Count: 5}},
@@ -215,13 +215,13 @@ func TestSlogBridgeWealthEvent(t *testing.T) {
 			RecipientSession: "r",
 			RecipientItems:   []script.WealthItem{},
 			RecipientValue:   0,
-		}},
-		{Timestamp: 1235, Coord: 78, WealthEvent: script.WealthEvent{
+		},
+		{Timestamp: 1235, Coord: 78,
 			EventType:    script.WealthEventTypeLowAlch,
 			SessionUUID:  "s",
 			AccountItems: []script.WealthItem{{ID: 1, Name: "x", Count: 1}},
 			AccountValue: 3,
-		}},
+		},
 	})
 
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")

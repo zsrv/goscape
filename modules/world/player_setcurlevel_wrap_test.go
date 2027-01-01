@@ -38,7 +38,7 @@ func TestSetCurLevelWrapsLikeUint8Array(t *testing.T) {
 // (pkg/script/testdata/ts245_npcops_vectors.txt, NPC_STATHEAL with
 // stats=60:50 and 3,-100,0). SetNpcStat used to keep the negative number.
 func TestSetNpcStatWrapsLikeUint16Array(t *testing.T) {
-	n := NewNpc(1, 7, 3222, 3222, 0, &objtype.NpcType{ConfigType: objtype.ConfigType{ID: 7}})
+	n := NewNpc(1, 7, 3222, 3222, 0, &objtype.NpcType{ID: 7})
 	for _, tc := range []struct{ in, want int }{
 		{50, 50}, {0, 0}, {65535, 65535}, {-50, 65486}, {-1, 65535},
 	} {

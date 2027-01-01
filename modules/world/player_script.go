@@ -1040,10 +1040,7 @@ func (p *Player) AddXP(id int, xp int, allowMulti bool) {
 	// and the cap never sees it. That is upstream's behaviour (reachable
 	// only with a very large xp rate or grant); goscape used to clamp in
 	// 64 bits.
-	next := int32(uint32(int64(p.stats[id]) + int64(xp)))
-	if next > objtype.MaxXP {
-		next = objtype.MaxXP
-	}
+	next := min(int32(uint32(int64(p.stats[id])+int64(xp))), objtype.MaxXP)
 	beforeBase := int(p.baseLevels[id])
 	p.stats[id] = next
 	newBase := objtype.GetLevelByExp(int(p.stats[id]))
