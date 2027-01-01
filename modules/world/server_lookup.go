@@ -25,6 +25,7 @@ func (s *Server) retryBridgeRegistration(name string, call func(context.Context)
 			err := call(ctx)
 			cancel()
 			if err == nil {
+				s.log.Info("bridge registration done", slog.String("call", name))
 				return
 			}
 			if s.bridgesCtx.Err() != nil {
