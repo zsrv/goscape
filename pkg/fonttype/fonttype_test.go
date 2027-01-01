@@ -8,14 +8,14 @@ import (
 
 // ref289PackDir resolves the Server289-ref cache-pack directory (the dir
 // that contains client/title) for the rev-274 *_full 256-glyph fonts from
-// GOSCAPE_REF289_DIR (pointing at .../engine, pack derived as data/pack).
+// GOSCAPE_REF_DIR (pointing at .../engine, pack derived as data/pack).
 // Returns "" when the env var is unset or its pack lacks client/title.
 //
 // The local repo data/pack is still 254-era (p11.dat etc., NO *_full)
 // until plan T21 refreshes it, so the real-cache Load tests must point at
 // the 274 ref cache to exercise the new contract.
 func ref289PackDir() string {
-	if ref := os.Getenv("GOSCAPE_REF289_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		dir := filepath.Join(ref, "data", "pack")
 		if _, err := os.Stat(filepath.Join(dir, "client", "title")); err == nil {
 			return dir
@@ -28,7 +28,7 @@ func load289(t *testing.T) []*FontType {
 	t.Helper()
 	dir := ref289PackDir()
 	if dir == "" {
-		t.Skip("Server289-ref cache not available (set GOSCAPE_REF289_DIR or provision the worktree)")
+		t.Skip("Server289-ref cache not available (set GOSCAPE_REF_DIR or provision the worktree)")
 	}
 	fonts, err := Load(dir)
 	if err != nil {

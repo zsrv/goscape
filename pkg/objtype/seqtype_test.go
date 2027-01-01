@@ -521,13 +521,13 @@ func TestLoadSeqTypes_FromPack(t *testing.T) {
 	// has the server/seq.dat and main_file_cache.dat (FileStream) required
 	// for LoadAnimFrames. Skip when neither is available.
 	var refPack string
-	if ref := os.Getenv("GOSCAPE_REF289_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		refPack = filepath.Join(ref, "data", "pack")
 	}
 	cacheDir := filepath.Join("..", "..", "data", "pack")
 	if _, err := os.Stat(filepath.Join(cacheDir, "server", "seq.dat")); err != nil {
 		if refPack == "" {
-			t.Skipf("no pack data: %v; GOSCAPE_REF289_DIR not set for reference cache", err)
+			t.Skipf("no pack data: %v; GOSCAPE_REF_DIR not set for reference cache", err)
 		}
 		if _, err2 := os.Stat(filepath.Join(refPack, "server", "seq.dat")); err2 != nil {
 			t.Skipf("no pack data: %v; reference cache also unavailable: %v", err, err2)

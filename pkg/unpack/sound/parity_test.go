@@ -8,10 +8,10 @@ import (
 )
 
 // TestSoundParity is the env-gated full sound-family parity test.
-// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
+// It requires GOSCAPE_REF_DIR to point at the engine directory of a
 // Server289-ref checkout.  Run with:
 //
-//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
+//	GOSCAPE_REF_DIR=/path/to/Server289-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/sound/ -run TestSoundParity -v -count=1 -timeout 900s
 //
