@@ -56,7 +56,7 @@ type Config struct {
 	// per-deployment token when WsTokenProtection is true. Loaded from the
 	// same RSA public key file that the world module uses for login RSA.
 	// YAML-only (no CLI flag — PEM path is operator configuration).
-	PubPEM []byte `yaml:"pub_pem,omitempty"`
+	PubPEM string `yaml:"pub_pem,omitempty"`
 }
 
 // WebSocketConfig configures the OnDemand module's WebSocket → world bridge.
@@ -146,7 +146,7 @@ func (c *Config) Validate() error {
 		}
 		// Pre-parse by calling Token with a throwaway hostname; if the PEM is
 		// malformed the error surfaces at startup, not at first request.
-		if _, err := pemtoken.Token(c.PubPEM, ""); err != nil {
+		if _, err := pemtoken.Token([]byte(c.PubPEM), ""); err != nil {
 			return errors.New("ondemand: WsTokenProtection pub_pem is invalid: " + err.Error())
 		}
 	}
