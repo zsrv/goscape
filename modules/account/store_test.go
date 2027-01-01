@@ -173,3 +173,18 @@ func TestStore_Audit(t *testing.T) {
 		t.Fatalf("only empty targets must mean the whole log: n=%d err=%v", len(all), err)
 	}
 }
+
+// What somebody looks for means itself.
+func TestSearchAccounts_Literally(t *testing.T) {
+	s := openTestStore(t)
+	for _, email := range []string{"a_b@example.com", "axb@example.com", "a%b@example.com"} {
+		if _, err := s.CreateAccount(t.Context(), email, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for query, want := range map[string]int{"a_b": 1, "A%B": 1, "axb": 1, "example": 3, `\`: 0} {
+		if got, err := s.SearchAccounts(t.Context(), query); err != nil || len(got) != want {
+			t.Errorf("%q: %d found, %v; want %d", query, len(got), err, want)
+		}
+	}
+}

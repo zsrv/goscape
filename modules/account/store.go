@@ -254,19 +254,20 @@ func (s *Store) GroupsByAccount(ctx context.Context, accountID int64) ([]string,
 	return out, rows.Err()
 }
 
-// SearchAccounts finds accounts by email substring (case-insensitive),
+// SearchAccounts finds accounts by email substring (case-insensitive; the
+// text means itself, % and _ included),
 // exact character name, or exact linked provider user id. Admin-only
 // surface; capped at 50 rows.
 func (s *Store) SearchAccounts(ctx context.Context, query string) ([]PortalAccount, error) {
-	pattern := "%" + strings.ToLower(strings.TrimSpace(query)) + "%"
 	exact := strings.ToLower(strings.TrimSpace(query))
+	pattern := "%" + likeEscaper.Replace(exact) + "%"
 	rows, err := s.db.QueryContext(ctx, s.db.Rebind(
 		`SELECT DISTINCT pa.id, pa.email, pa.email_verified, pa.password_hash, pa.status, pa.created_at, pa.updated_at
 		 FROM portal_account pa
 		 LEFT JOIN portal_character pc ON pc.account_id = pa.id
 		 LEFT JOIN portal_identity pi ON pi.account_id = pa.id
 		 LEFT JOIN former_name fn ON fn.account_id = pc.game_account_id
-		 WHERE pa.email LIKE ? OR pc.username = ? OR pi.provider_user_id = ? OR fn.name = ?
+		 WHERE pa.email LIKE ? ESCAPE '\' OR pc.username = ? OR pi.provider_user_id = ? OR fn.name = ?
 		 ORDER BY pa.id LIMIT 50`), pattern, exact, query, exact)
 	if err != nil {
 		return nil, fmt.Errorf("account: search: %w", err)

@@ -78,6 +78,7 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOptio
 			PermitWithoutStream: true,
 		}),
 		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken, cfg.StaffToken)),
+		grpc.StreamInterceptor(streamAuthInterceptor(cfg.AdminToken, cfg.StaffToken)),
 	)
 	h := &grpcHandler{
 		cfg: cfg, store: store, log: log,
@@ -149,6 +150,29 @@ func adminAuthInterceptor(adminToken, internalToken, staffToken string) grpc.Una
 			return nil, status.Errorf(codes.Unauthenticated, "invalid %s token", whose)
 		}
 		return handler(ctx, req)
+	}
+}
+
+// streamAuthInterceptor is the same for streams: the health service's is for
+// everybody, and any other, which is reflection, for whoever holds the key of a
+// service that it describes.
+func streamAuthInterceptor(tokens ...string) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		if strings.HasPrefix(info.FullMethod, healthMethodPrefix) {
+			return handler(srv, ss)
+		}
+		md, _ := metadata.FromIncomingContext(ss.Context())
+		vals := md.Get("authorization")
+		ok := false
+		for _, token := range tokens {
+			if token != "" && len(vals) == 1 && subtle.ConstantTimeCompare([]byte(vals[0]), []byte("Bearer "+token)) == 1 {
+				ok = true
+			}
+		}
+		if !ok {
+			return status.Error(codes.Unauthenticated, "invalid token")
+		}
+		return handler(srv, ss)
 	}
 }
 
