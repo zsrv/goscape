@@ -159,7 +159,7 @@ func (m *FlagMap) IsZoneAllocated(absoluteX int, absoluteZ int, level int) bool 
 // reports FALSE here. The blocked-vs-open distinction for movement is
 // enforced separately by CanMove, which treats FlagNull as impassable for
 // movement purposes (TestFlagNullStillBlocksMovement); the IsFlagged
-// contract is a LineValidator/LineRouteFinder probe whose canonical meaning
+// contract is a LineValidator probe whose canonical meaning
 // is "is this tile EXPLICITLY flagged" — and off-map tiles are not
 // explicitly flagged. Pre-fix this returned true for every off-map probe
 // (because FlagNull = 0x7FFFFFFF AND any non-zero flag mask is non-zero),
