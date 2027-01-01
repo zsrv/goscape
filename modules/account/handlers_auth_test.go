@@ -168,13 +168,14 @@ func TestRegister_DoesNotRevealARegisteredEmail(t *testing.T) {
 		t.Errorf("the owner of a verified address gets a note and no link, got %+v", mail)
 	}
 
-	// An address whose account is still waiting: the same reply, a new link.
+	// An address whose account is still waiting: the same reply, and a link to
+	// choose a password with, since this one is not the one before.
 	code, loc, body = register("waiting@example.com")
 	if code != newCode || loc != newLoc || body != newBody {
 		t.Errorf("an unverified registered address is answered differently: %d %s", code, loc)
 	}
-	if mail := mailer.last(t); mail.To != "waiting@example.com" || !strings.Contains(mail.Body, "/verify-email?token=") {
-		t.Errorf("an account that is waiting gets a new verification link, got %+v", mail)
+	if mail := mailer.last(t); mail.To != "waiting@example.com" || !strings.Contains(mail.Body, "/reset-password?token=") {
+		t.Errorf("an account that is waiting gets a link to choose its password, got %+v", mail)
 	}
 
 	// The password typed into the second form is never applied.
@@ -186,6 +187,56 @@ func TestRegister_DoesNotRevealARegisteredEmail(t *testing.T) {
 		if ok, _ := VerifyPassword("another33!", acct.PasswordHash); ok {
 			t.Errorf("%s: the second registration replaced the password", email)
 		}
+	}
+}
+
+// Somebody registers an address that is not theirs, and then its owner does.
+// The owner reads the mails, and whichever link they open, the account is not
+// one that the other person knows the password of.
+func TestRegister_AfterSomebodyElse(t *testing.T) {
+	p, _ := newTestPortal(t)
+	mailer := p.mailer.(*recordingMailer)
+	srv, client := portalClient(t, p)
+	register := func(pw string) string {
+		t.Helper()
+		postForm(t, client, srv.URL+"/register", url.Values{"email": {"owner@example.com"}, "password": {pw}, "password2": {pw}}).Body.Close()
+		p.mailWG.Wait()
+		return mailer.last(t).Body
+	}
+	token := func(mail, path string) string {
+		t.Helper()
+		return strings.TrimPrefix(extractLink(t, mail, "http://portal.test"+path+"?token="), "http://portal.test"+path+"?token=")
+	}
+	works := func(pw string) bool {
+		t.Helper()
+		resp := postForm(t, client, srv.URL+"/login", url.Values{"email": {"owner@example.com"}, "password": {pw}})
+		defer resp.Body.Close()
+		return resp.StatusCode == http.StatusFound
+	}
+
+	first := token(register("walrus-teapot-4"), "/verify-email")
+	// The same password again is the same person, who lost the mail.
+	again := token(register("walrus-teapot-4"), "/verify-email")
+	// The owner, who is asked again when they ask for another mail.
+	choose := token(register("plinth-otter-9"), "/reset-password")
+	postForm(t, client, srv.URL+"/verify-email/resend", url.Values{"email": {"owner@example.com"}}).Body.Close()
+	p.mailWG.Wait()
+	token(mailer.last(t).Body, "/reset-password")
+
+	for _, old := range []string{first, again} {
+		if body := readBody(t, postForm(t, client, srv.URL+"/verify-email", url.Values{"token": {old}})); !strings.Contains(body, "invalid or expired") {
+			t.Errorf("a link from before verifies the account: %q", body)
+		}
+	}
+	readBody(t, postForm(t, client, srv.URL+"/reset-password", url.Values{"token": {choose}, "password": {"marble-heron-7"}, "password2": {"marble-heron-7"}}))
+	for pw, want := range map[string]bool{"walrus-teapot-4": false, "plinth-otter-9": false, "marble-heron-7": true} {
+		if works(pw) != want {
+			t.Errorf("logged in with %s: %v, want %v", pw, !want, want)
+		}
+	}
+	// Now that it is verified, a registration changes nothing any more.
+	if register("walrus-teapot-4"); !works("marble-heron-7") {
+		t.Error("a registration for a verified address changed its password")
 	}
 }
 

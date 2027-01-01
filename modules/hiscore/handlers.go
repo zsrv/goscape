@@ -20,6 +20,7 @@ import (
 	"github.com/zsrv/goscape/pkg/apiaccess"
 	"github.com/zsrv/goscape/pkg/clientip"
 	"github.com/zsrv/goscape/pkg/problem"
+	"github.com/zsrv/goscape/pkg/ratelimit"
 	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
@@ -51,7 +52,7 @@ const (
 )
 
 // api holds the HTTP surface. now is injectable so tests can freeze the
-// clock that drives the visibility filter and the limiter. It must
+// clock that drives the visibility filter. It must
 // always yield UTC: modernc.org/sqlite serializes time.Time via
 // t.String() with no zone conversion, so a non-UTC clock would corrupt
 // every comparison against stored (UTC) timestamps.
@@ -59,9 +60,9 @@ type api struct {
 	cfg     Config
 	env     apiaccess.Environment
 	store   *Store
-	proxies []netip.Prefix  // cfg.TrustedProxies
-	limiter *backstop       // for callers without a token
-	gate    *apiaccess.Gate // for registered software
+	proxies []netip.Prefix     // cfg.TrustedProxies
+	limiter *ratelimit.Limiter // for callers without a token
+	gate    *apiaccess.Gate    // for registered software
 	metrics *apiaccess.Metrics
 	now     func() time.Time
 	log     *slog.Logger
@@ -81,7 +82,7 @@ func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
 		env:     apiaccess.Production,
 		store:   store,
 		proxies: proxies,
-		limiter: newBackstop(cfg.BackstopRate),
+		limiter: ratelimit.New(),
 		gate:    apiaccess.NewGate(store.db, apiaccess.HiscoresV1, cfg.SharedAppRate, log),
 		metrics: m,
 		now:     func() time.Time { return time.Now().UTC() },
@@ -122,11 +123,17 @@ func (a *api) register(mux *http.ServeMux) {
 
 // identify is who sent r.
 func (a *api) identify(r *http.Request) caller {
-	c := caller{IP: clientip.From(r, a.proxies)}
+	c := caller{IP: clientip.From(r, a.proxies), key: clientip.LimitKey(r, a.proxies)}
 	if app, ok := r.Context().Value(appKey{}).(*apiaccess.App); ok {
 		c.App = app.ID
 	}
 	return c
+}
+
+// allow counts a request without a good token, and says whether its sender may
+// ask for more this minute.
+func (a *api) allow(c caller) bool {
+	return a.cfg.BackstopRate == 0 || a.limiter.Allow(c.key, a.cfg.BackstopRate, time.Minute)
 }
 
 // appKey is the context key of the app a request comes from.
@@ -153,7 +160,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 				a.refuse(w, over)
 				return
 			}
-			ok := a.limiter.allow(c.IP, a.now())
+			ok := a.allow(c)
 			a.metrics.Request(r.Context(), a.env, false, ok)
 			if !ok {
 				a.log.Warn("hiscore: rate limited", c.attrs()...)
@@ -166,7 +173,7 @@ func (a *api) guard(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		app, err := a.gate.Admit(r.Context(), token, a.env, func() bool {
-			return a.limiter.allow(c.IP, a.now())
+			return a.allow(c)
 		})
 		if refusal, ok := errors.AsType[*apiaccess.Refusal](err); ok {
 			a.metrics.Request(r.Context(), a.env, true, false)

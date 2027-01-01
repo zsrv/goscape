@@ -16,6 +16,7 @@ package gamedb
 import (
 	"flag"
 	"fmt"
+	"time"
 )
 
 const (
@@ -39,8 +40,9 @@ type SQLiteConfig struct {
 }
 
 type PostgresConfig struct {
-	DSN          string `yaml:"dsn"`
-	MaxOpenConns int    `yaml:"max_open_conns"`
+	DSN          string        `yaml:"dsn"`
+	MaxOpenConns int           `yaml:"max_open_conns"`
+	QueryTimeout time.Duration `yaml:"query_timeout"`
 }
 
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
@@ -48,6 +50,7 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.StringVar(&c.SQLite.DSN, "database.sqlite-dsn", "data/goscape.db", "Central database SQLite DSN (file path).")
 	f.StringVar(&c.Postgres.DSN, "database.postgres-dsn", "", "Central database PostgreSQL DSN, e.g. postgres://user:pass@host:5432/goscape?sslmode=disable. Required when database.backend=postgres.")
 	f.IntVar(&c.Postgres.MaxOpenConns, "database.postgres-max-open-conns", 8, "Max open connections per service pool (postgres backend only; sqlite is always 1).")
+	f.DurationVar(&c.Postgres.QueryTimeout, "database.postgres-query-timeout", 30*time.Second, "How long a query may take before it is given up, and how long a server that does not answer is waited for (postgres backend only). It is set as the connections' statement_timeout, unless the DSN has one. 0 is no limit, and what a connection pooler needs that does not know statement_timeout.")
 }
 
 // Validate enforces backend invariants. Errors self-prefix "database: "
@@ -65,6 +68,9 @@ func (c *Config) Validate() error {
 		}
 		if c.Postgres.MaxOpenConns < 1 {
 			return fmt.Errorf("database: postgres.max_open_conns must be >= 1, got %d", c.Postgres.MaxOpenConns)
+		}
+		if c.Postgres.QueryTimeout < 0 {
+			return fmt.Errorf("database: postgres.query_timeout must be >= 0, got %v", c.Postgres.QueryTimeout)
 		}
 	default:
 		return fmt.Errorf("database: backend must be one of [sqlite, postgres], got %q", c.Backend)

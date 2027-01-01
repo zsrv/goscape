@@ -163,7 +163,7 @@ func who(r *http.Request) *portallogin.Session {
 // address asks for, and the question who is looking at it.
 func (s *site) page(h http.HandlerFunc) http.Handler {
 	return s.headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.RequestLimit > 0 && !s.rl.Allow(clientip.From(r, s.proxies), s.cfg.RequestLimit, time.Minute) {
+		if s.cfg.RequestLimit > 0 && !s.rl.Allow(clientip.LimitKey(r, s.proxies), s.cfg.RequestLimit, time.Minute) {
 			w.Header().Set("Retry-After", "60")
 			http.Error(w, "Too many requests. Wait a minute and try again.", http.StatusTooManyRequests)
 			return

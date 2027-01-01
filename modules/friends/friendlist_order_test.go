@@ -23,7 +23,7 @@ func TestInitialFriendlist_Order_TS(t *testing.T) {
 	repos := newRepositories(db)
 	r := repos.get("main")
 	log := noopLogger()
-	h := &handler{repos: repos, subs: newSubscriptions(log), cfg: Config{WorldPlayerLimit: 5, Profile: "main"}, log: log}
+	h := &handler{repos: repos, subs: newSubscriptions(log), worldSubs: newWorldSubscriptions(log), cfg: Config{WorldPlayerLimit: 5, Profile: "main"}, log: log}
 
 	b := jstring.ToBase37
 	// The viewer's friend list, oldest first.
@@ -34,7 +34,7 @@ func TestInitialFriendlist_Order_TS(t *testing.T) {
 	}
 	seedAccount(t, db, b("stranger"))
 	for _, name := range friends {
-		if err := r.AddFriend(t.Context(), b("viewer"), b(name)); err != nil {
+		if err := r.AddFriend(t.Context(), 291, b("viewer"), b(name)); err != nil {
 			t.Fatalf("AddFriend(%s): %v", name, err)
 		}
 	}

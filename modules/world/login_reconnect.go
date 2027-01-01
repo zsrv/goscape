@@ -58,6 +58,8 @@ func (s *Server) forceLogoutQueuedLogin(p *Player, reply byte) {
 			NodeId:   int32(s.cfg.NodeID),
 			Profile:  s.cfg.NodeProfile,
 			Username: p.username,
+
+			SessionUuid: p.session,
 		}
 		// Off the tick: the RPC blocks. saveWg so a shutdown waits for it —
 		// an account left flagged logged-in cannot log in anywhere.

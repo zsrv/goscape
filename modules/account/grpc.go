@@ -27,13 +27,14 @@ import (
 type grpcHandler struct {
 	accountpb.UnimplementedAccountServiceServer
 
-	cfg   Config
-	store *Store
-	log   *slog.Logger
-	guard *loginGuard   // every check of a password goes through it; see throttle.go
-	gate  *addressGate  // whether a game login may come from where it does; see gameaddress.go
-	games *gameSessions // logs an account's characters out of the game; nil-safe
-	staff *staffHandler // StaffService; nil: not served
+	cfg     Config
+	store   *Store
+	log     *slog.Logger
+	hashing *hashing      // the portal's, so that there is one bound for both
+	guard   *loginGuard   // every check of a password goes through it; see throttle.go
+	gate    *addressGate  // whether a game login may come from where it does; see gameaddress.go
+	games   *gameSessions // logs an account's characters out of the game; nil-safe
+	staff   *staffHandler // StaffService; nil: not served
 }
 
 // grpcOption adjusts the handler newGRPCServer builds.
@@ -57,6 +58,11 @@ func withApprovalNotice(notify func(approvalNotice)) grpcOption {
 	return func(h *grpcHandler) { h.gate.notify = notify }
 }
 
+// withHashing has the handler hash passwords within the bound of another's.
+func withHashing(hs *hashing) grpcOption {
+	return func(h *grpcHandler) { h.hashing = hs }
+}
+
 // withGameSessions gives the handler the means to log a disabled account's
 // characters out of the game.
 func withGameSessions(g *gameSessions) grpcOption {
@@ -72,11 +78,13 @@ func newGRPCServer(cfg Config, store *Store, log *slog.Logger, opts ...grpcOptio
 			PermitWithoutStream: true,
 		}),
 		grpc.UnaryInterceptor(adminAuthInterceptor(cfg.AdminToken, cfg.InternalToken, cfg.StaffToken)),
+		grpc.StreamInterceptor(streamAuthInterceptor(cfg.AdminToken, cfg.StaffToken)),
 	)
 	h := &grpcHandler{
 		cfg: cfg, store: store, log: log,
-		guard: newLoginGuard(cfg, store, log),
-		gate:  newAddressGate(cfg, store, log),
+		hashing: newHashing(cfg.Argon2),
+		guard:   newLoginGuard(cfg, store, log),
+		gate:    newAddressGate(cfg, store, log),
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -145,6 +153,29 @@ func adminAuthInterceptor(adminToken, internalToken, staffToken string) grpc.Una
 	}
 }
 
+// streamAuthInterceptor is the same for streams: the health service's is for
+// everybody, and any other, which is reflection, for whoever holds the key of a
+// service that it describes.
+func streamAuthInterceptor(tokens ...string) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		if strings.HasPrefix(info.FullMethod, healthMethodPrefix) {
+			return handler(srv, ss)
+		}
+		md, _ := metadata.FromIncomingContext(ss.Context())
+		vals := md.Get("authorization")
+		ok := false
+		for _, token := range tokens {
+			if token != "" && len(vals) == 1 && subtle.ConstantTimeCompare([]byte(vals[0]), []byte("Bearer "+token)) == 1 {
+				ok = true
+			}
+		}
+		if !ok {
+			return status.Error(codes.Unauthenticated, "invalid token")
+		}
+		return handler(srv, ss)
+	}
+}
+
 // VerifyGameLogin resolves character name → portal account and checks
 // the account password. Password is verified BEFORE account-state
 // checks so a caller without valid credentials cannot probe account
@@ -168,6 +199,11 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "character lookup: %v", err)
 	}
+	leave, err := h.hashing.enter(ctx, gamePatience)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	defer leave()
 	attempt, err := h.guard.begin(ctx, acct.ID, req.RemoteAddress, viaGame)
 	if errors.Is(err, errLoginThrottled) {
 		return fail(accountpb.VerifyResult_VERIFY_RESULT_THROTTLED), nil
@@ -176,6 +212,7 @@ func (h *grpcHandler) VerifyGameLogin(ctx context.Context, req *accountpb.Verify
 		return nil, status.Errorf(codes.Internal, "login guard: %v", err)
 	}
 	ok, err := VerifyPassword(req.Password, acct.PasswordHash)
+	leave()
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "password verify: %v", err)
 	}

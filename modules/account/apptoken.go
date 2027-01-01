@@ -25,7 +25,7 @@ const (
 )
 
 func (p *portal) handleAppToken(w http.ResponseWriter, r *http.Request, fail func(oidcError), internal func(string, error)) {
-	if !p.rl.Allow("apptoken:"+p.clientIP(r), appTokenLimit, appTokenWindow) {
+	if !p.rl.Allow("apptoken:"+p.limitKey(r), appTokenLimit, appTokenWindow) {
 		p.tooManyTokens(w)
 		return
 	}

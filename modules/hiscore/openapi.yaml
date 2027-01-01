@@ -29,7 +29,7 @@ info:
     ## Tokens and limits
 
     Without a token, the requests of one address are counted together, up to
-    120 a minute. For more, register your software in the deployment's
+    120 a minute, and with IPv6 those of its network (/64). For more, register your software in the deployment's
     developer portal and get access to `hiscores:read` there. Then:
 
     1. Get a token with your client ID and secret, by OAuth 2.0's client

@@ -301,7 +301,7 @@ func TestStore_LoginApprovals(t *testing.T) {
 		t.Fatalf("the request outlived its approval: %+v", reqs)
 	}
 
-	// Bounded per account; DeleteLoginApproval and DeleteLoginApprovals.
+	// Bounded per account; DeleteLoginApproval, and a new password.
 	for i := range maxLoginApprovals + 3 {
 		if _, err := s.RecordLoginApproval(ctx, id, fmt.Sprintf("10.1.%d.0/24", i), "10.1.0.1", "zezima", late.Add(time.Duration(i)*time.Second), ttl); err != nil {
 			t.Fatal(err)
@@ -320,7 +320,7 @@ func TestStore_LoginApprovals(t *testing.T) {
 	if _, err := s.RecordLoginApproval(ctx, other, awayNet, "203.0.113.9", "durial", late, ttl); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteLoginApprovals(ctx, id); err != nil {
+	if err := s.SetPassword(ctx, id, "x"); err != nil {
 		t.Fatal(err)
 	}
 	if reqs, _ := s.LoginApprovals(ctx, id, late.Add(time.Minute)); len(reqs) != 0 {

@@ -174,7 +174,7 @@ func TestRecord_NotOf(t *testing.T) {
 	w.record(gain(2, "mining", clock, 5000), gain(1, "mining", clock, 5000), gain(99, "mining", clock, 5000))
 	w.want("staff", experience.Query{AccountID: 2}, "")
 	w.want("the rest of the report", experience.Query{}, "0 mining 100 5000 5")
-	w.exec(`UPDATE account SET deleted_at = ? WHERE id = 1`, clock)
+	w.exec(`UPDATE account SET deleted_at = ? WHERE id = 1`, w.now.Add(-24*time.Hour))
 	w.record(gain(1, "attack", clock, 5000))
 	w.want("deleted", experience.Query{Skill: "attack"}, "")
 	w.exec(`UPDATE account SET deleted_at = NULL WHERE id = 1`)
@@ -264,7 +264,7 @@ func TestTidy(t *testing.T) {
 	if h, s := rows("experience_hour"), rows("experience_source"); h != 2 || s != 0 {
 		t.Errorf("a year later: %d hours, %d sources", h, s)
 	}
-	w.exec(`UPDATE account SET deleted_at = ? WHERE id = 1`, clock)
+	w.exec(`UPDATE account SET deleted_at = ? WHERE id = 1`, w.now.Add(-24*time.Hour))
 	w.ok(experience.Tidy(t.Context(), w.db, w.now))
 	w.want("deleted", experience.Query{}, "")
 	w.want("the other", experience.Query{AccountID: 2}, "1 mining 100 2000 2")
