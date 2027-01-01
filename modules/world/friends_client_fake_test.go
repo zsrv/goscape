@@ -168,16 +168,6 @@ func (f *fakeFriendsClient) Close() error {
 	return nil
 }
 
-// snapshotWorldConnectCalls returns a copy of the recorded WorldConnect
-// invocations under mu.
-func (f *fakeFriendsClient) snapshotWorldConnectCalls() []worldConnectCall {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]worldConnectCall, len(f.worldConnectCalls))
-	copy(out, f.worldConnectCalls)
-	return out
-}
-
 // fakeSubscribeStream is a controllable test impl of
 // friendspb.FriendsService_SubscribeUpdatesClient. Tests push updates
 // onto recv; Recv drains and returns them. Close ctx (passed to

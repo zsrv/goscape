@@ -314,8 +314,6 @@ type Player struct {
 	baseLevels [21]uint8
 	lastStats  [21]int32
 	lastLevels [21]uint8
-	vars       []int32
-	varsString []string
 
 	// === move-click path (NAI-77 T3) ===
 	// userPath is the most recent move-click path packed via
@@ -409,7 +407,7 @@ type Player struct {
 	enteredAt                                        time.Time                   // when processLogins let the player into the world
 	preventLogoutMessage                             string
 	preventLogoutUntil                               int
-	reconnecting, lowMemory, webClient               bool
+	reconnecting, lowMemory                          bool
 	afkEventReady, moveClickRequest, decodedThisTick bool
 	opcalled                                         bool
 

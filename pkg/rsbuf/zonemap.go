@@ -26,10 +26,6 @@ func (s *idSet) remove(id int32) {
 	}
 }
 
-func (s *idSet) has(id int32) bool { return slices.Contains(s.ids, id) }
-
-func (s *idSet) len() int { return len(s.ids) }
-
 // zone holds the player + npc id sets for a single 8x8-tile zone.
 // Mirrors TS rsbuf Zone (rsbuf/grid.ts:1-20 @1d25566c).
 //

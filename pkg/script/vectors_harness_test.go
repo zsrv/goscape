@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/zsrv/goscape/pkg/util/random"
 	"log/slog"
 	"maps"
 	"net/url"
@@ -15,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/util/random"
 
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/fonttype"
@@ -83,11 +84,6 @@ func (f *vecFile) tok(t *testing.T, s string) int {
 		t.Fatalf("unknown token %q", s)
 	}
 	return n
-}
-
-// sibling returns the row that differs from r only in its set-up.
-func (f *vecFile) sibling(r *vecRow, setup string) *vecRow {
-	return f.bySetup[r.key()+"|"+setup]
 }
 
 func parseVectors(t *testing.T, data string) *vecFile {
@@ -1273,8 +1269,7 @@ var vecPtrTables *ptrTables
 // settle whether the run-time guard of DEVIATION SYNC289-D5 can refuse a
 // compiled script. The guard is three tests Engine-TS does not make:
 //
-//  1. requireActivePlayer / requireActivePlayer2 want the pointer BIT as well
-//     as the bound player. TS's getter throws on a null player and knows no
+//  1. requireActivePlayer wants the pointer BIT as well as the bound player. TS's getter throws on a null player and knows no
 //     bit, so the test is the reference's as long as a bound player always
 //     has its bit: checked here after every call. (The npc, loc and obj
 //     commands test the bound entity only, as the reference's getters do.)

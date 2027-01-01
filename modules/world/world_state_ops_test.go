@@ -20,17 +20,6 @@ import (
 // constructed and bound through the interface.
 var _ WorldStateOps = (*Server)(nil)
 
-// TestWorldStateOps_InterfaceBindsToServer pins that *Server satisfies
-// WorldStateOps at construction time. Method behavior is verified in
-// the per-method tests below.
-func TestWorldStateOps_InterfaceBindsToServer(t *testing.T) {
-	s := newTestServer(t)
-	var ops WorldStateOps = s
-	if ops == nil {
-		t.Fatal("WorldStateOps binding returned nil")
-	}
-}
-
 // TestRelayActionQueue_DrainExecutesOnTick pins that an action enqueued
 // via enqueueRelayAction runs exactly once when drainRelayActions is
 // invoked, and runs on the caller's goroutine (tick semantics).

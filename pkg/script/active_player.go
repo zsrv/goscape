@@ -51,32 +51,12 @@ func (s *ScriptState) activePlayer() ActivePlayer {
 //	    return player;
 //	}
 //
-// Callers gate on requireActivePlayer2 first (goscape's typed-error
-// equivalent of the TS null-throw).
+// Callers check for nil, which is the TS getter's throw.
 func (s *ScriptState) activePlayer2() ActivePlayer {
 	if s.intOperand() == 0 {
 		return s.Self2
 	}
 	return s.Self
-}
-
-// requireActivePlayer2 is the secondary-slot dual of requireActivePlayer:
-// it checks PtrActivePlayer2 / s.Self2 (primary-slot convention — see the
-// requireActivePlayer rationale in handlers_player.go; the operand-1
-// inversion is handled by activePlayer2()). Reintroduced at the 254
-// pin-advance for HINT_PL (its only production caller, mirroring the
-// restored TS activePlayer2 getter).
-func requireActivePlayer2(s *ScriptState, op string) error {
-	if s.Self2 == nil {
-		return errNullActivePlayer(ErrNoActivePlayer2)
-	}
-	if s.Pointers&PtrActivePlayer2 == 0 {
-		// bound, but the pointer bit is not set: goscape's guard only
-		// (DEVIATION SYNC289-D5), in its own words
-		guardRefusals.Add(1)
-		return ErrNoActivePlayer2
-	}
-	return nil
 }
 
 // activePlayerPointer returns the pointer-flag bit for the operand-resolved
@@ -87,19 +67,6 @@ func (s *ScriptState) activePlayerPointer() Pointer {
 		return PtrActivePlayer
 	}
 	return PtrActivePlayer2
-}
-
-// setActivePlayer writes p into the operand-resolved primary slot and sets the
-// matching pointer flag. Mirrors TS ScriptState.activePlayer setter
-// (ScriptState.ts:235-241). Used by FINDUID/P_FINDUID.
-func (s *ScriptState) setActivePlayer(p ActivePlayer) {
-	if s.intOperand() == 0 {
-		s.Self = p
-		s.Pointers |= PtrActivePlayer
-	} else {
-		s.Self2 = p
-		s.Pointers |= PtrActivePlayer2
-	}
 }
 
 // activeNpc returns the operand-resolved active npc: ActiveNpc for operand 0,
