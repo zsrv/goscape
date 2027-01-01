@@ -21,7 +21,7 @@ GO_VERSION := 1.27.5
 IMAGE_TAG    ?= $(shell tools/version.sh)
 GIT_REVISION ?= $(shell git rev-parse --short=7 HEAD)
 
-BUILD_PACKAGE := github.com/zsrv/goscape/pkg/util/build
+BUILD_PACKAGE := github.com/goscape/goscape-services/pkg/util/build
 GO_LDFLAGS    := -X $(BUILD_PACKAGE).Version=$(IMAGE_TAG) -X $(BUILD_PACKAGE).Revision=$(GIT_REVISION)
 GO_BUILD      := CGO_ENABLED=0 go build -trimpath
 
