@@ -792,13 +792,13 @@ func TestSplitInitMesanimPrefixResolves(t *testing.T) {
 }
 
 // ref274FontPackDir resolves the Server274-ref cache-pack dir holding the
-// rev-274 *_full 256-glyph fonts from GOSCAPE_REF274_DIR (pointing at
+// rev-274 *_full 256-glyph fonts from GOSCAPE_REF_DIR (pointing at
 // .../engine, pack derived as data/pack). The local repo data/pack is still
 // 254-era (p11.dat, NO *_full) until plan T21 refreshes it, so a real-glyph
 // font-wrap test must use the 274 ref cache. Returns "" when the env var is
 // unset or its pack lacks client/title.
 func ref274FontPackDir() string {
-	if ref := os.Getenv("GOSCAPE_REF274_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		dir := filepath.Join(ref, "data", "pack")
 		if _, err := os.Stat(filepath.Join(dir, "client", "title")); err == nil {
 			return dir
@@ -813,7 +813,7 @@ func TestSplitInitFontWrap_BreaksOnMaxWidth(t *testing.T) {
 	// cache. See pkg/fonttype tests for the same convention.
 	packDir := ref274FontPackDir()
 	if packDir == "" {
-		t.Skip("Server274-ref cache not available (set GOSCAPE_REF274_DIR or provision the worktree)")
+		t.Skip("Server274-ref cache not available (set GOSCAPE_REF_DIR or provision the worktree)")
 	}
 	fonts, err := fonttype.Load(packDir)
 	if err != nil {

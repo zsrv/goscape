@@ -31,10 +31,10 @@ import (
 // removes the cross-revision hazard; the pinned worktree is the same
 // byte-parity baseline the pack gates use.
 //
-// Resolved from GOSCAPE_REF274_DIR (pointing at .../engine, pack derived as
+// Resolved from GOSCAPE_REF_DIR (pointing at .../engine, pack derived as
 // data/pack); returns "" when the env var is unset.
 func ref274Cache() string {
-	if ref := os.Getenv("GOSCAPE_REF274_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		return filepath.Join(ref, "data", "pack")
 	}
 	return ""
@@ -48,22 +48,22 @@ func ref274Cache() string {
 // pkg/pack/maps packer (see packTestServerMapsLoose). The non-map cache data
 // (loc.dat, script.dat, …) still resolves from ref274Cache, which has it.
 //
-// Resolved from GOSCAPE_REF274_DIR (content derived as a sibling of
+// Resolved from GOSCAPE_REF_DIR (content derived as a sibling of
 // .../engine); returns "" when the env var is unset.
 func ref274Content() string {
-	if ref := os.Getenv("GOSCAPE_REF274_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		return filepath.Join(ref, "..", "content")
 	}
 	return ""
 }
 
 // ref274CacheDir returns the reference cache-pack dir, skipping the test when
-// GOSCAPE_REF274_DIR is unset or the reference checkout is not present.
+// GOSCAPE_REF_DIR is unset or the reference checkout is not present.
 func ref274CacheDir(t *testing.T) string {
 	t.Helper()
 	cache := ref274Cache()
 	if cache == "" {
-		t.Skip("Server274-ref cache unavailable: GOSCAPE_REF274_DIR not set")
+		t.Skip("Server274-ref cache unavailable: GOSCAPE_REF_DIR not set")
 	}
 	if _, err := os.Stat(cache); err != nil {
 		t.Skipf("Server274-ref cache unavailable: %v", err)
@@ -104,7 +104,7 @@ func packTestServerMapsLoose(t *testing.T) string {
 	t.Helper()
 	content := ref274Content()
 	if content == "" {
-		t.Skip("Server274-ref content unavailable: GOSCAPE_REF274_DIR not set")
+		t.Skip("Server274-ref content unavailable: GOSCAPE_REF_DIR not set")
 	}
 	if _, err := os.Stat(filepath.Join(content, "maps")); err != nil {
 		t.Skipf("Server274-ref content maps unavailable: %v", err)
