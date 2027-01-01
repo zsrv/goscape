@@ -1,4 +1,4 @@
-// Package compiler — extended in NAI-202 to host BuildSymbols and its
+// Package compiler — extended in NAI-202 to host the symbols and their
 // supporting helpers. NAI-200 introduced TypeInfo + Load family.
 // NAI-202 introduces the runServerCompiler driver port that consumes
 // them.
@@ -487,29 +487,10 @@ func loadConfigs(dataPackDir string) (*configLoaders, error) {
 	}, nil
 }
 
-// BuildSymbols ports TS runServerCompiler (Compiler.ts:109-329) up to —
-// but not including — the final CompileServerScript({symbols}) call,
-// which is deferred to NAI-203+.
-//
-// srcDir: path containing scripts/ and pack/ subdirs.
-// dataPackDir: path containing client/ and server/ subdirs with cache
-// .dat/.idx for InvType, Component, VarP, VarN, VarS, Param,
-// DbTableType.
-//
-// Returns the 33-key symbol-category dict the bytecode compiler's
-// typechecker consumes: the symbols of compile() in
-// tools/pack/script/Compiler.ts @8a984057.
-func BuildSymbols(srcDir, dataPackDir string) (map[string]*TypeInfo, error) {
-	loaders, err := loadConfigs(dataPackDir)
-	if err != nil {
-		return nil, fmt.Errorf("BuildSymbols: %w", err)
-	}
-	return buildSymbolsCore(srcDir, loaders)
-}
-
-// buildSymbolsCore is the testable seam under BuildSymbols. Takes
-// pre-loaded *configLoaders so unit tests can construct synthetic
-// configs without writing binary cache fixtures.
+// buildSymbolsCore assembles the symbols the compiler is given, by category,
+// as TS runServerCompiler does (tools/pack/Compiler.ts): from the pack files and
+// constants under srcDir and from the configs in loaders. It takes those loaded,
+// so that a test can make some up instead of writing binary files.
 func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeInfo, error) {
 	packDir := filepath.Join(srcDir, "pack")
 	scriptsDir := filepath.Join(srcDir, "scripts")
@@ -521,7 +502,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	// 2. constantInfo from <srcDir>/scripts/**/*.constant.
 	constants, err := loadCompilerConstants(scriptsDir)
 	if err != nil {
-		return nil, fmt.Errorf("BuildSymbols: constants: %w", err)
+		return nil, fmt.Errorf("symbols: constants: %w", err)
 	}
 	constantInfo := LoadRecords(constants, false)
 
@@ -566,7 +547,7 @@ func buildSymbolsCore(srcDir string, loaders *configLoaders) (map[string]*TypeIn
 	// TypeInfo with its own .Protect map enriched below).
 	writeinvInfo := loadOrFail("inv")
 	if loadErr != nil {
-		return nil, fmt.Errorf("BuildSymbols: %w", loadErr)
+		return nil, fmt.Errorf("symbols: %w", loadErr)
 	}
 
 	// 4. writeinv (InvType.Protect).

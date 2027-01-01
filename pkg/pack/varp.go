@@ -81,14 +81,12 @@ func parseVarpConfig(key, value string) (ConfigValue, bool, error) {
 // TS author note at VarpConfig.ts — "// todo: maybe this was
 // opcode 10?" — preserved here as a TS-author uncertainty about the
 // 250 trailer opcode, not a goscape deviation.
-// modelFlags is accepted for TS ConfigPackCallback parity
-// (PackShared.ts:137-141); varp does not write any model flags.
 //
 // rev-254 (VarpConfig.ts:79-110 @2e3bcf43, T30 audit catch): scope=perm
 // varps must have a persistable type — int/coord/boolean/obj/namedobj —
 // or the pack fails with packStepError. Scope defaults to SCOPE_TEMP and
 // type to INT when the keys are absent (matching the TS locals).
-func packVarpConfigs(configs map[string][]ConfigLine, pf *PackFile, modelFlags []int) (server, client *PackedData, err error) {
+func packVarpConfigs(configs map[string][]ConfigLine, pf *PackFile) (server, client *PackedData, err error) {
 	server = NewPackedData(pf.Max)
 	client = NewPackedData(pf.Max)
 

@@ -32,7 +32,7 @@ func TestPackDbRowConfigs_MidiValueResolvesViaMidiPack(t *testing.T) {
 			{Key: "data", Value: "track,advance attack"},
 		},
 	}
-	pd, err := packDbRowConfigs(configs, pf, dbtableTypes, lk, nil)
+	pd, err := packDbRowConfigs(configs, pf, dbtableTypes, lk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestPackDbRowConfigs_MidiUnknownNameErrors(t *testing.T) {
 			{Key: "data", Value: "track,no_such_song"},
 		},
 	}
-	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err == nil {
 		t.Fatal("want error for unknown midi name, got nil")
 	}
@@ -88,7 +88,7 @@ func TestPackDbRowConfigs_UnknownColumnErrors(t *testing.T) {
 			{Key: "data", Value: "nosuchcol,1"},
 		},
 	}
-	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err == nil {
 		t.Fatal("want error for unknown data column, got nil")
 	}
@@ -179,7 +179,7 @@ func TestPackDbRow_RealLevelupContent(t *testing.T) {
 	if _, ok := tableCfgs["levelup"]; !ok {
 		t.Fatal("levelup.dbtable did not yield a [levelup] config block")
 	}
-	tablePD, err := packDbTableConfigs(tableCfgs, dbtablePF, lk, nil)
+	tablePD, err := packDbTableConfigs(tableCfgs, dbtablePF, lk)
 	if err != nil {
 		t.Fatalf("packDbTableConfigs(levelup): %v — the A14 midi column type must pack", err)
 	}
@@ -231,7 +231,7 @@ func TestPackDbRow_RealLevelupContent(t *testing.T) {
 	if _, ok := rowCfgs["levelup_attack"]; !ok {
 		t.Fatal("levelup.dbrow did not yield a [levelup_attack] config block")
 	}
-	rowPD, err := packDbRowConfigs(rowCfgs, dbrowPF, dbtableTypes, lk, nil)
+	rowPD, err := packDbRowConfigs(rowCfgs, dbrowPF, dbtableTypes, lk)
 	if err != nil {
 		t.Fatalf("packDbRowConfigs: %v — [levelup_attack] must no longer error (A14 proof)", err)
 	}

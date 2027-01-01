@@ -125,11 +125,6 @@ type ctData struct {
 	Len  uint16 // dl.len  (also dl.dad)
 }
 
-// Freq and Dad are aliases that use the same fields as Code/Len.
-// We alias as methods to match naming used in the port without extra structs.
-func (c *ctData) Freq() *uint16 { return &c.Code }
-func (c *ctData) Dad() *uint16  { return &c.Len }
-
 // dCode maps distance to distance code.
 // cf-zlib deflate.h:299-303
 func dCode(dist uint) uint {
