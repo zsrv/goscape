@@ -1232,7 +1232,7 @@ func handleInvDropSlot(s *ScriptState) error {
 			AccountItems: []WealthItem{{ID: objID, Name: objType.DebugName, Count: count}},
 			AccountValue: count * objType.Cost,
 		})
-		if s.NodeDebug && s.Log != nil {
+		if s.NodeDebug && applog.TraceEnabled(s.Log) {
 			applog.Trace(s.Log, "nai162.wealth.invdropslot",
 				"event_type", WealthEventTypeDrop,
 				"value", count*objType.Cost,
@@ -1927,7 +1927,7 @@ func handleBothMoveInv(s *ScriptState) error {
 					},
 				},
 			})
-			if s.NodeDebug && s.Log != nil {
+			if s.NodeDebug && applog.TraceEnabled(s.Log) {
 				applog.Trace(s.Log, "nai162.wealth.bothmoveinv_stake",
 					"event_type", WealthEventTypeStake,
 					"value", fromTotal,
@@ -1999,7 +1999,7 @@ func handleBothMoveInv(s *ScriptState) error {
 					},
 				},
 			})
-			if s.NodeDebug && s.Log != nil {
+			if s.NodeDebug && applog.TraceEnabled(s.Log) {
 				applog.Trace(s.Log, "nai162.wealth.bothmoveinv_trade",
 					"event_type", WealthEventTypeTrade,
 					"value", fromTotal,
@@ -2304,7 +2304,7 @@ func handleBothDropSlot(s *ScriptState) error {
 			AccountValue:     count * objType.Cost,
 			RecipientSession: toPlayer.RecipientSession(),
 		})
-		if s.NodeDebug && s.Log != nil {
+		if s.NodeDebug && applog.TraceEnabled(s.Log) {
 			applog.Trace(s.Log, "nai162.wealth.bothdropslot",
 				"event_type", WealthEventTypePVP,
 				"value", count*objType.Cost,
@@ -2515,7 +2515,7 @@ func handleInvDropAll(s *ScriptState) error {
 			AccountItems: items,
 			AccountValue: totalValue,
 		})
-		if s.NodeDebug && s.Log != nil {
+		if s.NodeDebug && applog.TraceEnabled(s.Log) {
 			applog.Trace(s.Log, "nai162.wealth.invdropall",
 				"event_type", WealthEventTypeDeath,
 				"value", totalValue,

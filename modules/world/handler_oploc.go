@@ -103,7 +103,7 @@ func handleOpLoc(p *Player, payload []byte, op int) (bool, error) {
 	p.targetSubject.level = loc.Level
 
 	// NAI-79 Stage 1 — handler frame for H1/H2 evidence channel.
-	if s.cfg.NodeDebug && s.log != nil {
+	if s.cfg.NodeDebug && applog.TraceEnabled(s.log) {
 		applog.Trace(s.log, "oploc handler",
 			"tick", s.currentTick,
 			"player_uid", p.uid,
