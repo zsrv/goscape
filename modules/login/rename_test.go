@@ -74,7 +74,9 @@ func TestRenamedCharacter(t *testing.T) {
 		}
 		var got string
 		for _, e := range entries {
-			got += e.Name() + " "
+			if !e.IsDir() {
+				got += e.Name() + " "
+			}
 		}
 		if got != want {
 			t.Errorf("files: %q, want %q", got, want)

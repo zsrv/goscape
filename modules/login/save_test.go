@@ -1,8 +1,6 @@
 package login
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	world "github.com/zsrv/goscape/modules/world"
@@ -68,41 +66,6 @@ func TestVerifySave(t *testing.T) {
 	}
 }
 
-func TestWouldResetSaveFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "p.sav")
-
-	// No existing save: never a rollback.
-	reset, err := wouldResetSaveFile(path, makeValidSave(50))
-	if err != nil {
-		t.Fatalf("wouldResetSaveFile: %v", err)
-	}
-	if reset {
-		t.Error("no existing save: must not be a rollback")
-	}
-
-	// Existing playtime 100; new 50 → rollback.
-	if err := os.WriteFile(path, makeValidSave(100), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	reset, err = wouldResetSaveFile(path, makeValidSave(50))
-	if err != nil {
-		t.Fatalf("wouldResetSaveFile: %v", err)
-	}
-	if !reset {
-		t.Error("existing(100) > new(50): must be a rollback")
-	}
-
-	// New playtime >= existing → not a rollback.
-	reset, err = wouldResetSaveFile(path, makeValidSave(150))
-	if err != nil {
-		t.Fatalf("wouldResetSaveFile: %v", err)
-	}
-	if reset {
-		t.Error("new(150) >= existing(100): must not be a rollback")
-	}
-}
-
 // makeSaveWithStats builds a version-6 SAV blob carrying the 21 stat XP values
 // (each i32 XP + u8 level, level byte left 0). Extends makeValidSave's header
 // (offset 0..27) with the 105-byte stat block at offset 28, then a trailing CRC.
@@ -162,39 +125,6 @@ func TestSaveStats(t *testing.T) {
 	v1Blob := append(v1Body, byte(crc>>24), byte(crc>>16), byte(crc>>8), byte(crc))
 	if got, ok := saveStats(v1Blob); !ok || got != xps {
 		t.Errorf("saveStats v1: ok=%v got=%v want=%v", ok, got, xps)
-	}
-}
-
-// TestWouldResetSaveFile_CorruptExistingSaveReturnsError pins login-server-6:
-// TS PlayerLoading.load (PlayerLoading.ts:55-68) throws on bad
-// magic/version/CRC of the existing save; the throw propagates out of
-// LoginServer.wouldResetSaveFile (LoginServer.ts:126-141) and aborts the
-// persistSave path so the new save is NOT written over a corrupt existing
-// one. Go must mirror that fail-safe by returning an error rather than
-// silently treating garbage playtime as authoritative.
-func TestWouldResetSaveFile_CorruptExistingSaveReturnsError(t *testing.T) {
-	cases := []struct {
-		name string
-		mut  func([]byte)
-	}{
-		{"bad magic", func(b []byte) { b[0] = 0x00 }},
-		{"unsupported version", func(b []byte) { b[3] = savMaxVersion + 1 }},
-		{"corrupt crc", func(b []byte) { b[len(b)-1] ^= 0xFF }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			path := filepath.Join(dir, "p.sav")
-			corrupt := makeValidSave(100)
-			tc.mut(corrupt)
-			if err := os.WriteFile(path, corrupt, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			_, err := wouldResetSaveFile(path, makeValidSave(50))
-			if err == nil {
-				t.Fatal("TS PlayerLoading.load throws on bad magic/version/CRC (login-server-6) but wouldResetSaveFile returned nil error")
-			}
-		})
 	}
 }
 

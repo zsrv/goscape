@@ -120,8 +120,8 @@ func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, erro
 }
 
 // sweepDeleted runs deleteSaves, announces the deleted characters and keeps
-// the public event feed and the experience history tidy, now and then every so
-// often, until ctx ends.
+// the save folder, the public event feed and the experience history tidy, now
+// and then every so often, until ctx ends.
 func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog.Logger, every time.Duration) {
 	tick := time.Tick(every)
 	notices := deletionNotices{}
@@ -135,6 +135,11 @@ func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog
 		}
 		if gone > 0 {
 			log.Info("deleted the saves of deleted characters", slog.Int("files", gone))
+		}
+		if gone, err := saveDir(savePath).tidy(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn("saves that were never finished", slog.Any("err", err))
+		} else if gone > 0 {
+			log.Info("deleted saves that were never finished", slog.Int("files", gone))
 		}
 		if err := feed.Tidy(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn("the event feed was not tidied", slog.Any("err", err))

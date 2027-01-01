@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +58,9 @@ func extractIP(remoteAddr string) string {
 
 // WorldStartup clears all login sessions for the given node+profile.
 func (h *handler) WorldStartup(ctx context.Context, req *loginpb.WorldStartupRequest) (*emptypb.Empty, error) {
+	if !validProfile(req.Profile) {
+		return nil, errProfile(req.Profile)
+	}
 	// PORTING-EXCEPTION (rev244-b5-startup-profile, world_startup keeps
 	// profile): TS 244 dropped `profile` from the world_startup message
 	// (LoginClient.ts:13-27) but LoginServer.ts:161-170 still filters the
@@ -121,6 +123,10 @@ func (h *handler) refusedAccount(ctx context.Context, username string, known int
 // playerLogin is the PlayerLogin RPC: the port of the reference's
 // player_login handler. PlayerLogin wraps it only to report refusals.
 func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginRequest) (*loginpb.PlayerLoginResponse, error) {
+	if !validProfile(req.Profile) {
+		return nil, errProfile(req.Profile)
+	}
+
 	// 1. Duplicate in-flight check.
 	if _, loaded := h.loginRequests.LoadOrStore(req.Username, struct{}{}); loaded {
 		return &loginpb.PlayerLoginResponse{
@@ -378,7 +384,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		}
 		var saveBytes []byte
 		if !req.HasSave {
-			b, err := os.ReadFile(filepath.Join(h.cfg.SavePath, req.Profile, account.SaveName+".sav"))
+			b, err := h.saves().read(req.Profile, account.SaveName+".sav")
 			if err != nil {
 				// TS rejectLoginForSafety (LoginServer.ts:288-290): a reconnecting
 				// client lost its save and we cannot read it back — reject rather
@@ -431,11 +437,10 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	}
 
 	// 10. Read save file (idempotent file I/O; safe inside the tx window).
-	savePath := filepath.Join(h.cfg.SavePath, req.Profile, account.SaveName+".sav")
-	saveBytes, err := os.ReadFile(savePath)
+	saveBytes, err := h.saves().read(req.Profile, account.SaveName+".sav")
 	result := loginpb.LoginResult_LOGIN_RESULT_OK
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
 			// M25 (TS LoginServer.ts:397-403): a missing save is only benign for
 			// an account that never logged in on THIS profile. If the per-profile
 			// logout_time is set the player logged out before, so a save SHOULD
@@ -492,60 +497,24 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 	return resp, nil
 }
 
-// persistSave writes save to disk if it passes verifySave and would not roll
-// back the player's progress (wouldResetSaveFile), and reports whether it did.
-// The world drops its copy after the logout, so a save that is refused is kept
-// next to the good one, as <file>.sav.rejected, for somebody to look at.
-// Being refused is not an error; a failed write is. TS LoginServer.writeSave
-// (LoginServer.ts:168-185 @fba2f4a3).
-//
-// file is what the character's save files are called, without the ending: its
-// name, or the one it had when it was created (accountRow.SaveName).
-func (h *handler) persistSave(profile, file string, save []byte) (bool, error) {
-	var problem string
-	if !verifySave(save) {
-		problem = "the save is invalid"
-	} else if reset, err := wouldResetSaveFile(filepath.Join(h.cfg.SavePath, profile, file+".sav"), save); err != nil {
-		return false, fmt.Errorf("wouldResetSaveFile: %w", err)
-	} else if reset {
-		problem = "it would reset progress"
-	}
-	if problem == "" {
-		return true, writeSave(h.cfg.SavePath, profile, file+".sav", save)
-	}
-	return false, h.rejectSave(profile, file, save, problem)
-}
-
-// rejectSave keeps a save that is not to be the character's as
-// <file>.sav.rejected, and says why in the log.
-func (h *handler) rejectSave(profile, file string, save []byte, problem string) error {
-	file += ".sav.rejected"
-	if err := writeSave(h.cfg.SavePath, profile, file, save); err != nil {
-		return fmt.Errorf("keep the rejected save: %w", err)
-	}
-	h.log.Error("rejected a save and kept a copy of it",
-		slog.String("problem", problem), slog.String("profile", profile), slog.String("copy", filepath.Join(h.cfg.SavePath, profile, file)))
-	return nil
-}
-
 // hold finds the character that a world means by username, and has whoever
 // wants to do something with its save wait until unlock is called. The world
-// may be late, and the character renamed since. file is what its save files
-// are called. account is nil when there is no such character.
-func (h *handler) hold(ctx context.Context, username, profile string) (account *accountRow, file string, unlock func(), err error) {
+// may be late, and the character renamed since. When there is no such
+// character the error is codes.NotFound, and the world gives up.
+func (h *handler) hold(ctx context.Context, username, profile string) (account *accountRow, unlock func(), err error) {
 	id, _, err := charname.Find(ctx, h.db, username, time.Now())
 	if errors.Is(err, charname.ErrNotFound) {
-		return nil, username, h.saving.lock(profile, username), nil
+		return nil, nil, status.Errorf(codes.NotFound, "account %q not found", username)
 	}
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, status.Errorf(codes.Internal, "look up character: %v", err)
 	}
 	account, err = accountByID(ctx, h.db, id, profile)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, status.Errorf(codes.Internal, "look up character: %v", err)
 	}
 	if account == nil {
-		return nil, "", nil, fmt.Errorf("account %d is gone", id)
+		return nil, nil, status.Errorf(codes.Internal, "account %d is gone", id)
 	}
 	unlock = h.saving.lock(profile, account.SaveName)
 	// Whoever had it before may have changed something. Not the files' name.
@@ -555,9 +524,9 @@ func (h *handler) hold(ctx context.Context, username, profile string) (account *
 	}
 	if err != nil {
 		unlock()
-		return nil, "", nil, err
+		return nil, nil, status.Errorf(codes.Internal, "look up character: %v", err)
 	}
-	return account, account.SaveName, unlock, nil
+	return account, unlock, nil
 }
 
 // PlayerLogout writes the final save blob to disk and marks the account as logged out.
@@ -571,24 +540,24 @@ func (h *handler) hold(ctx context.Context, username, profile string) (account *
 // name than the world says: a character is renamed only when it is not in the
 // game, so it has been out of it since.
 func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutRequest) (*loginpb.PlayerLogoutResponse, error) {
-	account, file, unlock, err := h.hold(ctx, req.Username, req.Profile)
+	if !validProfile(req.Profile) {
+		return nil, errProfile(req.Profile)
+	}
+	account, unlock, err := h.hold(ctx, req.Username, req.Profile)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "look up character: %v", err)
+		return nil, err
 	}
 	defer unlock()
 	if account != nil && account.LoggedIn == 1 && (account.NodeID != int(req.NodeId) || account.Username != req.Username) {
-		if err := h.rejectSave(req.Profile, file, req.Save, "the character has gone into the game again since"); err != nil {
+		if err := h.rejectSave(req.Profile, account.SaveName, req.Save, "the character has gone into the game again since"); err != nil {
 			return nil, status.Errorf(codes.Internal, "write save: %v", err)
 		}
 		return &loginpb.PlayerLogoutResponse{Success: true}, nil
 	}
 
-	saved, err := h.persistSave(req.Profile, file, req.Save)
+	saved, err := h.persistSave(req.Profile, account.SaveName, req.Save)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "write save: %v", err)
-	}
-	if account == nil {
-		return nil, status.Errorf(codes.NotFound, "account %q not found", req.Username)
+		return nil, status.Errorf(codes.Internal, "%v", err)
 	}
 	if err := setLoggedOut(ctx, h.db, account.ID, req.Profile, int(req.NodeId)); err != nil {
 		return nil, status.Errorf(codes.Internal, "setLoggedOut: %v", err)
@@ -615,15 +584,18 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 
 // PlayerAutosave writes the save blob to disk (best-effort; failures log and return success).
 func (h *handler) PlayerAutosave(ctx context.Context, req *loginpb.PlayerAutosaveRequest) (*emptypb.Empty, error) {
-	account, file, unlock, err := h.hold(ctx, req.Username, req.Profile)
+	if !validProfile(req.Profile) {
+		return nil, errProfile(req.Profile)
+	}
+	account, unlock, err := h.hold(ctx, req.Username, req.Profile)
 	if err == nil {
 		defer unlock()
-		if account != nil && account.Username != req.Username {
+		if account.Username != req.Username {
 			// Renamed since, so it has left the game since, and the save of
 			// that is the one that counts.
 			return &emptypb.Empty{}, nil
 		}
-		_, err = h.persistSave(req.Profile, file, req.Save)
+		_, err = h.persistSave(req.Profile, account.SaveName, req.Save)
 	}
 	if err != nil {
 		h.log.Warn("autosave write failed",
@@ -702,50 +674,9 @@ func (h *handler) moderate(ctx context.Context, kind moderation.Kind, staff, use
 	return nil
 }
 
-// writeSave atomically and durably writes save bytes to
-// {basePath}/{profile}/{file}. It writes to a temp file, fsyncs it,
-// renames it into place (atomic), then fsyncs the directory so both the file
-// contents and the rename survive a power loss / kernel panic — not just a
-// graceful process exit.
-func writeSave(basePath, profile, file string, save []byte) error {
-	dir := filepath.Join(basePath, profile)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("mkdir %s: %w", dir, err)
-	}
-	tmp, err := os.CreateTemp(dir, "."+file+".tmp*")
-	if err != nil {
-		return fmt.Errorf("create temp save: %w", err)
-	}
-	tmpName := tmp.Name()
-	if _, err = tmp.Write(save); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return fmt.Errorf("write temp save: %w", err)
-	}
-	// fsync the temp file so its contents are on stable storage before the
-	// rename publishes it as the live save (otherwise a crash could leave the
-	// renamed file pointing at unflushed/zeroed data).
-	if err = tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return fmt.Errorf("fsync temp save: %w", err)
-	}
-	if err = tmp.Close(); err != nil {
-		os.Remove(tmpName)
-		return fmt.Errorf("close temp save: %w", err)
-	}
-	if err = os.Rename(tmpName, filepath.Join(dir, file)); err != nil {
-		os.Remove(tmpName)
-		return fmt.Errorf("rename save: %w", err)
-	}
-	// fsync the directory so the rename (the new directory entry) is durable.
-	// Best-effort: the save is already written and renamed, so a fsync failure
-	// here only weakens power-loss durability — it must not fail the save.
-	if d, derr := os.Open(dir); derr == nil {
-		_ = d.Sync()
-		_ = d.Close()
-	}
-	return nil
+// errProfile is the answer to a caller whose profile is none.
+func errProfile(profile string) error {
+	return status.Errorf(codes.InvalidArgument, "%q cannot be a profile", profile)
 }
 
 // buildLoginResponse constructs a PlayerLoginResponse with account-derived fields populated.
