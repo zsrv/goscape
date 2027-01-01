@@ -30,6 +30,17 @@ func connEndLevel(err error) slog.Level {
 	return slog.LevelError
 }
 
+// peerLevel is the level for something the other end of this connection did
+// wrong. Anybody can connect and send anything: until a login has been
+// accepted it is logged for debugging only, or a port scanner fills the log
+// with errors.
+func (c *client) peerLevel(level slog.Level) slog.Level {
+	if c.player == nil {
+		return slog.LevelDebug
+	}
+	return level
+}
+
 // trackConn registers an accepted connection so Shutdown can close it.
 // The read loop re-arms its deadline on every read, so without an
 // explicit close a chatty client keeps its goroutine alive and
@@ -146,23 +157,13 @@ func (s *Server) serveTCP() error {
 // serveConn runs handleTCPConn for one accepted connection and accounts for it
 // against tcpWg (which Shutdown waits on).
 //
-// gap-login-wire-1: the RS2 packet read methods (G1/G2/G4/GData/GJStrLF) panic
-// on under-read rather than returning errors, so an unauthenticated, malformed
-// packet can drive packet decoding into a slice-out-of-range / io.EOF panic.
-// arch-29.7 closed the specific short/truncated-RSA-block case (RSADec now
-// bounds-checks and returns a clean error — see
-// req.TestUnmarshalBinary_TruncatedRSABlockReturnsError — which UnmarshalRSA's
-// existing error check turns into an OpClientOutOfDate reply + close, not a
-// panic), but other malformed-packet shapes still reach a panic (e.g. a G1/G2/
-// G4/GSmart EOF elsewhere in decoding, or GData's now-explicit short-dest
-// panic). Without per-connection isolation any such panic crosses the
-// goroutine boundary and crashes the entire world process, dropping every
-// connected player. The recover() below contains any such panic to the single
-// offending connection: handleTCPConn's own defer
-// has already run the connection teardown (player removal, flush, socket close)
-// during unwinding, so this is the Go equivalent of TS's per-connection
-// try/catch -> client.terminate() (TcpServer.ts:29-41). tcpWg.Done() is
-// deferred so Shutdown's tcpWg.Wait() can never hang on a panicked connection.
+// The read methods of a packet panic when it is too short. Decoding a login
+// turns that into an error (pkg/io/protocol/login/req), but a panic that
+// nobody expected must not cross the goroutine's boundary: it would end the
+// world for every player. recover() confines it to this connection, like the
+// reference's try/catch around a socket (TcpServer.ts:29-41); by then the
+// defer in handleTCPConn has torn the connection down. tcpWg.Done() is
+// deferred so Shutdown's tcpWg.Wait() can never hang on it.
 //
 // The caller must have already registered conn via trackConn, synchronously
 // with its tcpWg.Add(1) (serveTCP's accept loop; HandleConn's admission
@@ -234,7 +235,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			// less escape from combat.
 		} else if c.shouldFlushOnTeardown() {
 			if err := c.flushWrite(); err != nil {
-				s.logNet.Warn("failed to flush on connection close", "error", err, "remote_addr", conn.RemoteAddr())
+				s.logNet.Log(context.Background(), c.peerLevel(slog.LevelWarn), "failed to flush on connection close", "error", err, "remote_addr", conn.RemoteAddr())
 			}
 		}
 		c.closeConn()
@@ -255,7 +256,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		// bot/integration tests aren't killed by the normal timeout.
 		if !s.cfg.NodeDebugSocket {
 			if err := c.conn.SetReadDeadline(time.Now().Add(s.cfg.TCPServerReadTimeout)); err != nil {
-				s.logNet.Log(context.Background(), connEndLevel(err), "failed to set read deadline", "error", err)
+				s.logNet.Log(context.Background(), c.peerLevel(connEndLevel(err)), "failed to set read deadline", "error", err)
 				return
 			}
 		}
@@ -263,7 +264,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		n, err := c.bufr.Read(buf)
 		if err != nil {
 			if err != io.EOF {
-				s.logNet.Log(context.Background(), connEndLevel(err), "connection read error", "error", err)
+				s.logNet.Log(context.Background(), c.peerLevel(connEndLevel(err)), "connection read error", "error", err)
 			}
 			// logger-transport-4: TS TcpServer.ts:44-67 emits an ENGINE
 			// session log on every disconnect kind (close / error / timeout)
@@ -285,7 +286,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 		switch c.state {
 		case ClientStateLogin:
 			if !c.bufferData(msg) {
-				c.log.Warn("incoming buffer overflow, closing connection", "remote_addr", conn.RemoteAddr())
+				c.log.Log(context.Background(), c.peerLevel(slog.LevelWarn), "incoming buffer overflow, closing connection", "remote_addr", conn.RemoteAddr())
 				return
 			}
 			err = c.handleData()
@@ -296,7 +297,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 				if errors.Is(err, errCloseConn) {
 					return
 				}
-				c.log.Error("handleData error, closing connection", "error", err)
+				c.log.Log(context.Background(), c.peerLevel(slog.LevelError), "handleData error, closing connection", "error", err)
 				return
 			}
 		case ClientStateGame:
@@ -304,7 +305,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 			ok := c.bufferData(msg)
 			c.inMu.Unlock()
 			if !ok {
-				c.log.Warn("incoming buffer overflow, closing connection", "remote_addr", conn.RemoteAddr())
+				c.log.Log(context.Background(), c.peerLevel(slog.LevelWarn), "incoming buffer overflow, closing connection", "remote_addr", conn.RemoteAddr())
 				return
 			}
 		case ClientStateOndemand:
@@ -321,7 +322,7 @@ func (s *Server) handleTCPConn(conn net.Conn) {
 				return
 			}
 			if !c.bufferData(msg) {
-				c.log.Warn("ondemand buffer overflow, closing connection", "remote_addr", conn.RemoteAddr())
+				c.log.Log(context.Background(), c.peerLevel(slog.LevelWarn), "ondemand buffer overflow, closing connection", "remote_addr", conn.RemoteAddr())
 				return
 			}
 			adapter := &clientODAdapter{c: c}
