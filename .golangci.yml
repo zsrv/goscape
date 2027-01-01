@@ -1,0 +1,40 @@
+# What `make lint` and CI check beside gofmt and go vet.
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  settings:
+    errcheck:
+      exclude-functions:
+        # These keep their first error and give it again at Flush.
+        - (*bufio.Writer).Write
+        - (*bufio.Writer).WriteByte
+        - (*bufio.Writer).WriteString
+        # A caller who has gone away is no error of ours.
+        - (net/http.ResponseWriter).Write
+    govet:
+      disable:
+        - inline # a suggestion, not a fault
+    staticcheck:
+      # Faults and needless code. Style (ST) and rewrites (QF) are a matter of
+      # taste, and much here keeps the shape of the TypeScript it is a port of;
+      # so do expressions like `x | 0` (SA4016).
+      checks: ["all", "-ST*", "-QF*", "-SA4016"]
+  exclusions:
+    generated: strict
+    presets:
+      - std-error-handling # Close, Flush, fmt.Fprint and the like
+    rules:
+      # A test that goes on after an unchecked error fails at what it is about.
+      - path: _test\.go$
+        linters: [errcheck]
+      # Sums that are written out to show where they come from.
+      - path: _test\.go$
+        text: "SA4000|SA4025"
+      # Development tools, run by hand.
+      - path: ^tools/
+        linters: [errcheck]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
