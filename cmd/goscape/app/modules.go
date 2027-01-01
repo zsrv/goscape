@@ -9,25 +9,25 @@ import (
 
 	"go.opentelemetry.io/otel"
 
-	"github.com/zsrv/goscape/modules/account"
-	"github.com/zsrv/goscape/modules/developer"
-	"github.com/zsrv/goscape/modules/feed"
-	"github.com/zsrv/goscape/modules/friends"
-	"github.com/zsrv/goscape/modules/hiscore"
-	"github.com/zsrv/goscape/modules/login"
+	"github.com/goscape/goscape-services/modules/account"
+	"github.com/goscape/goscape-services/modules/developer"
+	"github.com/goscape/goscape-services/modules/feed"
+	"github.com/goscape/goscape-services/modules/friends"
+	"github.com/goscape/goscape-services/modules/hiscore"
+	"github.com/goscape/goscape-services/modules/login"
+	packetcapturemodule "github.com/goscape/goscape-services/modules/packetcapture"
+	"github.com/goscape/goscape-services/modules/playerdata"
+	telemetrymodule "github.com/goscape/goscape-services/modules/telemetry"
+	"github.com/goscape/goscape-services/modules/website"
+	"github.com/goscape/goscape-services/pkg/dskit/modules"
+	"github.com/goscape/goscape-services/pkg/dskit/server"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/gamedb"
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/modules/ondemand"
-	packetcapturemodule "github.com/zsrv/goscape/modules/packetcapture"
-	"github.com/zsrv/goscape/modules/playerdata"
-	telemetrymodule "github.com/zsrv/goscape/modules/telemetry"
-	"github.com/zsrv/goscape/modules/website"
 	"github.com/zsrv/goscape/modules/world"
 	"github.com/zsrv/goscape/pkg/cache"
-	"github.com/zsrv/goscape/pkg/dskit/modules"
-	"github.com/zsrv/goscape/pkg/dskit/server"
-	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/world/connhandler"
 )
 
@@ -282,7 +282,7 @@ func (g *App) initHiscore() (services.Service, error) {
 	cfg := g.cfg.Hiscore
 	cfg.Revision = revision.Expected
 	if g.cfg.Telemetry.Enabled { // as for the world, below
-		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/hiscore")
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/goscape/goscape-services/modules/hiscore")
 	}
 	h, err := hiscore.New(cfg, g.cfg.Database, logger, serv)
 	if err != nil {
@@ -323,7 +323,7 @@ func (g *App) initFeed() (services.Service, error) {
 	cfg := g.cfg.Feed
 	cfg.Revision = revision.Expected
 	if g.cfg.Telemetry.Enabled { // as for the world, below
-		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/feed")
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/goscape/goscape-services/modules/feed")
 	}
 	f, err := feed.New(cfg, g.cfg.Database, logger, serv)
 	if err != nil {
@@ -363,7 +363,7 @@ func (g *App) initPlayerData() (services.Service, error) {
 	cfg := g.cfg.PlayerData
 	cfg.Revision = revision.Expected
 	if g.cfg.Telemetry.Enabled { // as for the world, below
-		cfg.Meter = otel.GetMeterProvider().Meter("github.com/zsrv/goscape/modules/playerdata")
+		cfg.Meter = otel.GetMeterProvider().Meter("github.com/goscape/goscape-services/modules/playerdata")
 	}
 	p, err := playerdata.New(cfg, g.cfg.Database, logger, serv)
 	if err != nil {

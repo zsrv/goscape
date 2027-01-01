@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/dskit/modules"
+	"github.com/goscape/goscape-services/pkg/dskit/modules"
 )
 
 // arch-28.4c: BasicService legally runs stoppingFn WITHOUT ever calling

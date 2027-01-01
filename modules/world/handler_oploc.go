@@ -1,9 +1,9 @@
 package world
 
 import (
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	"github.com/zsrv/goscape/pkg/objtype"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // handleOpLoc is the shared implementation for OPLOC1..OPLOC5.

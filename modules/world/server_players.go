@@ -5,10 +5,10 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/zsrv/goscape/pkg/eventspb"
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/io/protocol/revision"
-	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
 func (s *Server) addPlayer(p *Player) error {

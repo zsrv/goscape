@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
 	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/rsbuf"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/zone"
 )
 

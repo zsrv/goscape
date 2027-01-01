@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/goscape/goscape-services/pkg/friendspb"
 )
 
 // fakeFriendsClient is a test-only implementation of FriendsClient that

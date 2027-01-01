@@ -1,9 +1,0 @@
-{{define "title"}}{{.Data.Label}} API{{end}}
-{{define "content"}}{{$a := .Data}}
-<p class="crumbs"><a href="/apis">APIs</a></p>
-<h1>{{$a.Label}} API (Retired)</h1>
-<div class="text">
-<p>Version {{$a.Version.Major}} of this API ended on {{template "date" $a.Ending.Ends}} and is not coming back. Every request to it is answered with <code>410</code> and the code <code>VersionRetired</code>.</p>
-<p>{{$a.Ending.Instead}}</p>
-</div>
-{{end}}

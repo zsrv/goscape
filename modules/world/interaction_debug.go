@@ -1,8 +1,8 @@
 package world
 
 import (
+	applog "github.com/goscape/goscape-services/pkg/util/log"
 	entitypkg "github.com/zsrv/goscape/pkg/entity"
-	applog "github.com/zsrv/goscape/pkg/util/log"
 )
 
 // targetTypeID extracts the type/config ID from an interaction target for

@@ -3,8 +3,8 @@ package world
 import (
 	"time"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // handleReportAbuse handles client packet REPORT_ABUSE, payload

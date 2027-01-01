@@ -8,7 +8,6 @@
 # checkout — CRLF in a script breaks its shebang line.
 *.sh text eol=lf
 tools/shellcheck text eol=lf
-tools/protoc-gen-go-grpc text eol=lf
 
 # Byte-exact fixtures and blobs git must never touch. The gzip testdata backs
 # a byte-parity gate against the reference pack pipeline, and the player saves

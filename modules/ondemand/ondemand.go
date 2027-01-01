@@ -7,10 +7,10 @@ import (
 	"net/netip"
 	"sync"
 
+	"github.com/goscape/goscape-services/pkg/dskit/middleware"
+	"github.com/goscape/goscape-services/pkg/dskit/server"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/cache"
-	"github.com/zsrv/goscape/pkg/dskit/middleware"
-	"github.com/zsrv/goscape/pkg/dskit/server"
-	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/io/filestream"
 	"github.com/zsrv/goscape/pkg/world/connhandler"
 )
