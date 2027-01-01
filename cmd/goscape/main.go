@@ -58,7 +58,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	logger, err := log.NewLogger(slog.Level(config.LogLevel), config.LogFormat, stdout, log.WithSourceFormat(config.LogSource))
+	// The world logs during its tick: what takes the log must not stop it.
+	logs, err := log.NewQueue(stdout, config.LogFormat)
+	if err != nil {
+		fmt.Fprintf(stderr, "failed to create logger: %v\n", err)
+		return 1
+	}
+	defer logs.Close(logTimeout)
+	config.LogOutput = logs
+	logger, err := log.NewLogger(slog.Level(config.LogLevel), config.LogFormat, logs, log.WithSourceFormat(config.LogSource))
 	if err != nil {
 		fmt.Fprintf(stderr, "failed to create logger: %v\n", err)
 		return 1
@@ -92,6 +100,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	return 0
 }
+
+// logTimeout is how long the end of the program waits for the rest of its log.
+const logTimeout = 5 * time.Second
 
 // healthTimeout is for the whole of --health. What asks (Docker, for one) has a
 // limit of its own, usually a longer one.
