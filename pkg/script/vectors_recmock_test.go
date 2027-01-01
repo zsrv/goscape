@@ -44,9 +44,9 @@ func (r *recPlayer) StoreActiveScript(a0 *ScriptState) {
 	r.mockPlayer.StoreActiveScript(a0)
 }
 
-func (r *recPlayer) ClearActiveScript() {
+func (r *recPlayer) ClearActiveScript(_ *ScriptState) {
 	r.rec.call(r.label, "ClearActiveScript", false)
-	r.mockPlayer.ClearActiveScript()
+	r.mockPlayer.ClearActiveScript(nil)
 }
 
 func (r *recPlayer) OnScriptFinishedOrAborted(a0 *ScriptState) {
@@ -861,9 +861,9 @@ func (r *recNpc) StoreActiveScript(a0 *ScriptState) {
 	r.mockNpc.StoreActiveScript(a0)
 }
 
-func (r *recNpc) ClearActiveScript() {
+func (r *recNpc) ClearActiveScript(_ *ScriptState) {
 	r.rec.call(r.label, "ClearActiveScript", false)
-	r.mockNpc.ClearActiveScript()
+	r.mockNpc.ClearActiveScript(nil)
 }
 
 func (r *recNpc) OnScriptFinishedOrAborted(a0 *ScriptState) {

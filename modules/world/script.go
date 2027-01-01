@@ -310,18 +310,12 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// queue. Pop the wakeup-tick (pushed before WORLD_DELAY — see
 		// handlers_server.go:87-108) and enqueue.
 		//
-		// Clear p.activeScript (via self.ClearActiveScript) BEFORE
-		// enqueue. TS Player.executeScript:2135-2136 does NOT assign
-		// script.activePlayer.activeScript in the WORLD_SUSPENDED arm —
-		// neither does it set this.protect — so the player's protect
-		// boolean remains false during the world-queue wait window.
-		// Goscape's NAI-44 divergence (hold the pointer for "safe
-		// resume") was incorrect: it made protectedScriptActive() return
-		// true for the entire wait window, blocking CanAccess and all
-		// interactions. The resume gate (tick.go:281) is doubly guarded
-		// (non-nil AND Execution==Suspended), so a nil activeScript
-		// produces no false-resume. Retiring NAI-44-D-WORLDSUSPENDED-HOLD.
-		self.ClearActiveScript()
+		// TS Player.executeScript only queues it here. A script that had
+		// paused before and now waits in the world's queue is the world's:
+		// holding on to it would block CanAccess, and it goes back to the
+		// pool from there. Another script that is paused on the player is
+		// not touched; it may be their death.
+		self.ClearActiveScript(state)
 		delay := state.PopInt()
 		s.EnqueueWorldScript(state, delay)
 	case script.NpcSuspended:
@@ -357,7 +351,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		// PauseButton/CountDialog all have explicit arms above.
 		s.logScript.Warn("script in unsupported execution state",
 			"script", state.Script.Name, "execution", state.Execution)
-		self.ClearActiveScript()
+		self.ClearActiveScript(state)
 	}
 }
 

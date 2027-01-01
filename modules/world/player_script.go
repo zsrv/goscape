@@ -232,10 +232,11 @@ func (p *Player) StoreActiveScript(state *script.ScriptState) {
 	p.activeScript = state
 }
 
-// ClearActiveScript discards any stored ScriptState. Called after
-// Finished/Aborted runs and on logout cleanup.
-func (p *Player) ClearActiveScript() {
-	p.activeScript = nil
+// ClearActiveScript forgets state if it is the script paused on the player.
+func (p *Player) ClearActiveScript(state *script.ScriptState) {
+	if p.activeScript == state {
+		p.activeScript = nil
+	}
 }
 
 // OnScriptFinishedOrAborted handles the Finished/Aborted post-Execute
