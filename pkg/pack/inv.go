@@ -87,11 +87,8 @@ func parseInvConfigFor(objPack *PackFile) ParseFn {
 //   - stockN index >= size → packStepError (TS:130-132).
 //   - Holes emit p2(-1) p2(0) p4(0) filler rows (TS:167-172).
 //
-// modelFlags is accepted for TS ConfigPackCallback parity
-// (PackShared.ts:137-141); inv does not write any model flags.
-//
 // TS source: tools/pack/config/InvConfig.ts:94-197 (2e3bcf43).
-func packInvConfigs(configs map[string][]ConfigLine, pf *PackFile, modelFlags []int) (*PackedData, error) {
+func packInvConfigs(configs map[string][]ConfigLine, pf *PackFile) (*PackedData, error) {
 	pd := NewPackedData(pf.Max)
 	for id := range pf.Max {
 		name := pf.GetByID(id)

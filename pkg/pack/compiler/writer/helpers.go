@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
+	"github.com/zsrv/goscape/pkg/pack/compiler/lexer"
 	"github.com/zsrv/goscape/pkg/pack/compiler/symbol"
 	typ "github.com/zsrv/goscape/pkg/pack/compiler/type"
 )
@@ -24,8 +25,10 @@ func GenerateLineNumberTable(script *codegen.RuneScript) (map[int]int, []int) {
 	prevLine := -1
 	for _, block := range script.Blocks {
 		for _, ins := range block.Instructions {
-			line := ins.Source.Line
-			if line != 0 && line != prevLine {
+			// An instruction may have no source (TS: undefined). One whose line
+			// is 0 has a source: what is parsed out of a constant that is used
+			// on the first line starts a line earlier.
+			if line := ins.Source.Line; ins.Source != (lexer.NodeSourceLocation{}) && line != prevLine {
 				tbl[index] = line
 				order = append(order, index)
 				prevLine = line

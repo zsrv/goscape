@@ -102,11 +102,9 @@ func TestTypeCheckingContext_CheckArgumentTypes_UntypedArg_NoCrash(t *testing.T)
 	}
 
 	ctx := newTypeCheckingContext(tc, tc.typeManager, cmd, tc.diagnostics)
-	// Must not panic; must return false; must emit a diagnostic.
-	if ctx.CheckArgumentTypes(typ.PrimitiveInt, true, false) {
-		// (Match might be true if visit-on-untyped resolves IntegerLiteral
-		// to int — that's fine. Either outcome is non-crashing.)
-	}
+	// Must not panic. Whether it matches depends on whether the visit gives the
+	// literal its type, and is not what this is about.
+	_ = ctx.CheckArgumentTypes(typ.PrimitiveInt, true, false)
 }
 
 // TestTypeCheckingContext_CheckArgumentTypes_MismatchSilent verifies that

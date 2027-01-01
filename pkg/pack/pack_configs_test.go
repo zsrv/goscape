@@ -66,43 +66,6 @@ func TestPackConfigs_EndToEnd_VarnAndVars(t *testing.T) {
 	}
 }
 
-func TestPackConfigs_FreshnessGateSkipsSecondRun(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "scripts", "n.varn"),
-		"[npctier]\ntype=int\n")
-	writeFile(t, filepath.Join(dir, "pack", "varn.pack"),
-		"0=npctier\n")
-	ClearFsCache()
-
-	outDir := filepath.Join(dir, "out")
-	if err := PackConfigs(dir, outDir, NoVerify()); err != nil {
-		t.Fatal(err)
-	}
-	datPath := filepath.Join(outDir, "server", "varn.dat")
-	info1, err := os.Stat(datPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mtime1 := info1.ModTime()
-
-	// Sleep slightly to ensure mtime resolution can distinguish writes.
-	time.Sleep(20 * time.Millisecond)
-
-	// Re-run — ShouldBuild should return false because varn.dat is
-	// fresher than the source files.
-	ClearFsCache()
-	if err := PackConfigs(dir, outDir, NoVerify()); err != nil {
-		t.Fatal(err)
-	}
-	info2, err := os.Stat(datPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !info2.ModTime().Equal(mtime1) {
-		t.Fatalf("file rewritten unexpectedly: mtime1=%v mtime2=%v", mtime1, info2.ModTime())
-	}
-}
-
 func TestPackConfigs_NoSourceFilesReturnsNoError(t *testing.T) {
 	dir := t.TempDir()
 	// No scripts at all.
@@ -110,7 +73,7 @@ func TestPackConfigs_NoSourceFilesReturnsNoError(t *testing.T) {
 	if err := PackConfigs(dir, filepath.Join(dir, "out"), NoVerify()); err != nil {
 		t.Fatal(err)
 	}
-	// Freshness-gated outputs (varn, vars, enum, inv, mesanim, struct) not written;
+	// Server-only kinds without a source (varn, vars, enum, inv, mesanim, struct) have no output;
 	// unconditional branches (param, loc, npc, obj, varp + client/config jagfile)
 	// are written with empty bodies.
 	if _, err := os.Stat(filepath.Join(dir, "out", "server", "varn.dat")); !os.IsNotExist(err) {
@@ -197,7 +160,7 @@ func TestPackConfigs_NoVarpSource_ClientJagfileAlwaysWritten(t *testing.T) {
 	srcDir := t.TempDir()
 	outDir := t.TempDir()
 
-	// .varn only. No .varp source. Per NAI-196-D-UNCONDITIONAL-CLIENT-PACK
+	// .varn only. No .varp source. Per
 	// the client jagfile is ALWAYS saved (with empty entries for the five
 	// unconditional client-side branches) regardless of source presence.
 	writeFile(t, filepath.Join(srcDir, "scripts", "b.varn"),
@@ -444,14 +407,14 @@ func TestPackConfigs_ParamNoSrc_WritesEmptyOutputs(t *testing.T) {
 	writeFile(t, filepath.Join(srcDir, "pack", "varn.pack"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "")
 	// Intentionally omit param.pack and all 12 typed-id .pack files.
-	// loadParamLookups still runs (NAI-196-D-UNCONDITIONAL-CLIENT-PACK)
+	// loadParamLookups still runs
 	// but with empty registries — pack succeeds and writes empty
 	// .dat/.idx pairs.
 
 	if err := PackConfigs(srcDir, outDir, NoVerify()); err != nil {
 		t.Fatalf("PackConfigs: %v", err)
 	}
-	// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: .param always runs, so
+	//: .param always runs, so
 	// server/param.dat exists (empty when no source).
 	if _, err := os.Stat(filepath.Join(outDir, "server", "param.dat")); err != nil {
 		t.Errorf("server/param.dat should exist (empty): %v", err)
@@ -683,7 +646,7 @@ func TestPackConfigsModelFlagsPlumbing_SharedBackingArray(t *testing.T) {
 		t.Fatalf("NewPackFile npc: %v", err)
 	}
 	// Empty configs: no writes happen yet (T6 wires the actual flag writes).
-	_, _, err = packNpcConfigs(map[string][]ConfigLine{}, npcPack, localFlags)
+	_, _, err = packNpcConfigs(map[string][]ConfigLine{}, npcPack)
 	if err != nil {
 		t.Fatalf("packNpcConfigs stub: %v", err)
 	}
@@ -703,8 +666,7 @@ func TestPackConfigsModelFlagsPlumbing_SharedBackingArray(t *testing.T) {
 // the .pack but absent from all source files) must cause PackConfigs to
 // return an error containing the TS-shaped phrase "was not found in any".
 //
-// Test uses .varp (unconditional branch — fires on every PackConfigs call
-// regardless of freshness gate) so the check is guaranteed to run.
+// Test uses .varp (unconditional branch — fires on every PackConfigs call) so the check is guaranteed to run.
 func TestPackConfigs_OrphanPackNameRejected(t *testing.T) {
 	srcDir := t.TempDir()
 	outDir := t.TempDir()

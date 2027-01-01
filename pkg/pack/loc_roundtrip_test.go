@@ -72,7 +72,7 @@ func TestPackLocRoundTrip(t *testing.T) {
 // violations. Per-test overrides (e.g. npc.pack=0=rat in TestPackNpcRoundTrip)
 // must write both the pack entry AND a matching source stub.
 //
-// Freshness-gated packs (varn, vars, hunt) may carry entries safely because
+// Packs of kinds without a source (varn, vars, hunt) may carry entries safely because
 // their packAndSave* branches only fire when GetLatestModified > 0, which
 // requires at least one matching source file in scripts/ — absent source
 // means the branch is skipped entirely and no validation runs.
@@ -89,7 +89,7 @@ func setupPackRoots(t *testing.T, srcDir string) {
 	// ValidateConfigPackNames has nothing to check. Per-test fixtures that
 	// need varp names write both the pack entry and a .varp source stub.
 	writeFile(t, filepath.Join(srcDir, "pack", "varp.pack"), "")
-	// varn/vars are freshness-gated → safe to carry entries without source.
+	// varn/vars without a source have no output → safe to carry entries.
 	writeFile(t, filepath.Join(srcDir, "pack", "varn.pack"), "0=npc_state\n")
 	writeFile(t, filepath.Join(srcDir, "pack", "vars.pack"), "0=login_msg\n")
 	// entity packs (loadParamLookups + pack*For helpers).
@@ -97,7 +97,7 @@ func setupPackRoots(t *testing.T, srcDir string) {
 	// supply both pack entries and matching source stubs.
 	writeFile(t, filepath.Join(srcDir, "pack", "obj.pack"), "")
 	writeFile(t, filepath.Join(srcDir, "pack", "npc.pack"), "")
-	// hunt is freshness-gated → safe to carry entries without source.
+	// hunt without a source has no output → safe to carry entries.
 	writeFile(t, filepath.Join(srcDir, "pack", "hunt.pack"), "0=default_hunt\n")
 	// remaining loadParamLookups stubs (not provided per-test)
 	writeFile(t, filepath.Join(srcDir, "pack", "enum.pack"), "")

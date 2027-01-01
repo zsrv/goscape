@@ -8,10 +8,10 @@ import (
 )
 
 // TestConfigParity is the env-gated full config-family parity test.
-// It requires GOSCAPE_REF274_DIR to point at the engine directory of a
+// It requires GOSCAPE_REF_DIR to point at the engine directory of a
 // Server274-ref checkout. Run with:
 //
-//	GOSCAPE_REF274_DIR=/path/to/Server274-ref/engine \
+//	GOSCAPE_REF_DIR=/path/to/Server274-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/config/ -run TestConfigParity -v -count=1 -timeout 600s
 //
