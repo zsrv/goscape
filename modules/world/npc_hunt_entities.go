@@ -1,6 +1,8 @@
 package world
 
 import (
+	"slices"
+
 	"github.com/zsrv/goscape/pkg/objtype"
 )
 
@@ -30,7 +32,7 @@ func (n *Npc) huntNpcs(s *Server, hunt *objtype.HuntType) []entity {
 	zoneRadius := 1 + n.huntRange/8
 	hunted := s.huntScratch[:0] // PERF-2: scratch reuse, see Server.huntScratch
 	for zn := range s.zoneMap.NearbyZonesSeq(n.level, n.x, n.z, zoneRadius) {
-		for nl := range zn.NpcsSafe(false) {
+		for nl := range zn.NpcsSafe(true) { // newest first, as TS getAllNpcsSafe(true)
 			// Type-assertion guard for the NpcLike cyclic-import boundary
 			// (pkg/zone defines NpcLike; modules/world/*Npc satisfies it).
 			// Production EnterNpc only ever receives *Npc, so ok=false is
@@ -113,7 +115,7 @@ func (n *Npc) huntObjs(s *Server, hunt *objtype.HuntType) []entity {
 	zoneRadius := 1 + n.huntRange/8
 	hunted := s.huntScratch[:0] // PERF-2: scratch reuse, see Server.huntScratch
 	for zn := range s.zoneMap.NearbyZonesSeq(n.level, n.x, n.z, zoneRadius) {
-		for _, o := range zn.Objs {
+		for _, o := range slices.Backward(zn.Objs) { // newest first, as TS getAllObjsSafe(true)
 			if o == nil {
 				continue
 			}
@@ -201,7 +203,7 @@ func (n *Npc) huntLocs(s *Server, hunt *objtype.HuntType) []entity {
 	zoneRadius := 1 + n.huntRange/8
 	hunted := s.huntScratch[:0] // PERF-2: scratch reuse, see Server.huntScratch
 	for zn := range s.zoneMap.NearbyZonesSeq(n.level, n.x, n.z, zoneRadius) {
-		for _, l := range zn.Locs {
+		for _, l := range slices.Backward(zn.Locs) { // newest first, as TS getAllLocsSafe(true)
 			if l == nil {
 				continue
 			}
