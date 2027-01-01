@@ -20,8 +20,8 @@ import (
 
 // TestPackAll_Ref274FullTreeParity is the full-tree byte-parity acceptance
 // gate. It runs PackAll over the real 274 content and asserts that the output
-// matches the reference cache built by Engine-TS fba2f4a3 from Content
-// cc79618bf.
+// matches the reference cache built by Engine-TS 23a77b95 from Content
+// 3df1439d3.
 //
 // The test is skipped unless GOSCAPE_REF274_DIR is set to the engine directory
 // of a Server274-ref checkout, e.g.:
@@ -199,7 +199,7 @@ func copyContentTree(src, dst string) error {
 
 // readBlobStore reads the records of an upstream BlobStore file: a log of
 // puts (1) and deletes (2), each with the length of its key (2 bytes) and of
-// its value (4 bytes) before them (src/io/BlobStore.ts @fba2f4a3).
+// its value (4 bytes) before them (src/io/BlobStore.ts @23a77b95).
 func readBlobStore(file string) (map[string][]byte, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
