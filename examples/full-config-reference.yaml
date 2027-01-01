@@ -1317,7 +1317,7 @@ developer:
 # global OTel meter / tracer / logger providers and, when `kafka.brokers` is
 # non-empty, installs the buffering Emitter that the engine's emit call sites
 # (login, world, wealth) write to. With `brokers` left empty the module is
-# otlp-only: metrics, traces and logs are exported, no Kafka client is created,
+# otlp-only: metrics and traces are exported, no Kafka client is created,
 # and events keep landing in the built-in no-op sink. Disabled — the default —
 # there are no providers, no Emitter and no Kafka client at all.
 #
