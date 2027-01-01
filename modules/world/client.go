@@ -277,8 +277,9 @@ func (c *client) bufferData(data []byte) bool {
 	return true
 }
 
+// write puts data into the buffer. An error stays in the buffer, and the next
+// flushWrite returns it.
 func (c *client) write(data []byte) {
-	// TODO: return error?
 	c.bufw.Write(data)
 	if applog.TraceEnabled(c.log) {
 		applog.Trace(c.log, "sent data", "opcode", c.opcode, "num_bytes", len(data), "data", fmt.Sprintf("%v", data))

@@ -15,18 +15,14 @@ import (
 	"github.com/zsrv/goscape/pkg/tapper"
 )
 
-// TODO: tracer
-
 // World represents an instance of a game world.
 type World struct {
 	services.Service
-	log                *slog.Logger
-	subservices        *services.Manager
-	subservicesWatcher *services.FailureWatcher
-	Server             *Server
-	loginClient        LoginClient
-	friendsClient      FriendsClient
-	cfg                Config
+	log           *slog.Logger
+	Server        *Server
+	loginClient   LoginClient
+	friendsClient FriendsClient
+	cfg           Config
 }
 
 func New(cfg Config, logger *slog.Logger, tap tapper.Tapper) (*World, error) {
@@ -34,21 +30,10 @@ func New(cfg Config, logger *slog.Logger, tap tapper.Tapper) (*World, error) {
 		return nil, err
 	}
 
-	//subservices := []services.Service(nil)
-
 	w := &World{
 		cfg: cfg,
 		log: logger.With("component", compWorld),
 	}
-
-	// NOTE: World server doesn't have any subservices
-	//var err error
-	//w.subservices, err = services.NewManager(subservices...)
-	//if err != nil {
-	//	return nil, fmt.Errorf("failed to create subservices: %w", err)
-	//}
-	//w.subservicesWatcher = services.NewFailureWatcher()
-	//w.subservicesWatcher.WatchManager(w.subservices)
 
 	var loginClient LoginClient
 	if cfg.LoginServerEnabled {

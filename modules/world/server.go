@@ -975,7 +975,6 @@ func (s *Server) Run() error {
 		}
 	}()
 
-	// TODO: WS support
 	go func() {
 		err := s.serveTCP()
 		// net.ErrClosed from Accept only arises when Shutdown closes the

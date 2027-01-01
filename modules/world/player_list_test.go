@@ -267,3 +267,10 @@ func TestIPv4LoopKeyIsUnsigned(t *testing.T) {
 		t.Errorf("playerLoopKey(255.0.0.1) = %#x, want %#x", got, want)
 	}
 }
+
+// set is add with the headless 127.0.0.1 loop key (TS World.ts:914-917).
+// The world's logins go through Server.addPlayer → add with the
+// client-derived key.
+func (l *playerList) set(slot int, p *Player) {
+	l.add(slot, playerLoopHeadlessKey, p)
+}

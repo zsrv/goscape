@@ -35,7 +35,6 @@ func (v StepValidator) CanTravel(level, x, z, offsetX, offsetZ, size, extraFlag 
 	} else if offsetX == 1 && offsetZ == 1 {
 		blocked = v.isBlockedNorthEast(level, x, z, size, extraFlag, collision)
 	} else {
-		// TODO: Error? or panic and recover at the root pathfinding func
 		panic(fmt.Sprintf("invalid step tile offset: %d, %d", offsetX, offsetZ))
 	}
 	return !blocked

@@ -158,14 +158,6 @@ func (l *playerList) add(slot int, key uint64, p *Player) {
 	p.loopBucket = b + 1
 }
 
-// set is add with the headless 127.0.0.1 loop key (TS World.ts:914-917).
-// Production logins go through Server.addPlayer → add with the
-// client-derived key; set is the shorthand used by tests and matches
-// the no-client login path exactly.
-func (l *playerList) set(slot int, p *Player) {
-	l.add(slot, playerLoopHeadlessKey, p)
-}
-
 // remove clears p's slot and unlinks it from its playerLoop bucket.
 // TS World.removePlayer (World.ts:1586-1589): `delete this.players[slot]`
 // followed by `player.unlink()`.

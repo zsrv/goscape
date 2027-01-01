@@ -12,8 +12,6 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/internal"
 )
 
-// TODO: write the rest of the routefinder tests (and benchmarks)
-
 func TestRouteFinderEnsureRouteWaypointsMatchRequestLevel(t *testing.T) {
 	srcX := 3200
 	srcZ := 3200
@@ -25,10 +23,6 @@ func TestRouteFinderEnsureRouteWaypointsMatchRequestLevel(t *testing.T) {
 
 	type args struct {
 		level int
-		srcX  int
-		srcZ  int
-		destX int
-		destZ int
 	}
 	tests := []struct {
 		name string
