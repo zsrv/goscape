@@ -20,6 +20,10 @@ the portable URL / branch / commit do.
 | Engine | engine reference (Java) | https://github.com/LostCityRS/Engine | `main` | `5b5584280d910511ac5635e1025b9fd2912a8264` |
 | Server | runnable meta-repo whose `engine/` checkout is Engine-TS at the pinned commit; the TS-packed-cache **byte-parity baseline** for the pack pipeline | https://github.com/LostCityRS/Server | `main` | `326bb4a3b24fbf7a1bf503ec598a4c2cab118ee1` |
 
+**The commit of Client-Java is no longer on GitHub**, and neither is its branch: upstream's
+`225` is an older state of the same work. goscape's maintainers hold a copy. A claim about
+the 225 client that cites this commit cannot be checked against upstream by anybody else.
+
 (Commits captured 2026-06-03 from the goscape-client `REFERENCES.md` 225 pins
 plus the local reference checkouts. The local working copies have since moved
 to 244 branches — the pins above are what the rev-225 port corresponds to,
