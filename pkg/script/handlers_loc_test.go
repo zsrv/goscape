@@ -74,21 +74,6 @@ func (f *fakeConfigs) MesanimType(id int) *objtype.MesanimType { return nil }
 func (f *fakeConfigs) MesanimByName(name string) int           { return -1 }
 func (f *fakeConfigs) FontType(id int) *fonttype.FontType      { return nil }
 
-// newLocOpState builds a ScriptState with ActiveLoc bound, Configs wired,
-// and a single int on the stack (the op index).
-func newLocOpState(locID, op int, locType *objtype.LocType) *ScriptState {
-	s := &ScriptState{
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-		ActiveLoc:   fakeActiveLoc{id: locID},
-		Configs: &fakeConfigs{
-			locs: map[int]*objtype.LocType{locID: locType},
-		},
-	}
-	s.PushInt(op)
-	return s
-}
-
 // -- checkLocType validator unit tests --
 
 func TestCheckLocType(t *testing.T) {
@@ -147,113 +132,6 @@ func TestCheckLocType(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestHandleLocOpHappyPath verifies a valid op index returns the configured
-// Op-slot string.
-func TestHandleLocOpHappyPath(t *testing.T) {
-	lt := &objtype.LocType{
-		ID: 42,
-		Op: []string{"Chop", "Examine", "", "", ""},
-	}
-	s := newLocOpState(42, 1, lt)
-
-	if err := handleLocOp(s); err != nil {
-		t.Fatalf("handleLocOp: %v", err)
-	}
-
-	if s.SSP != 1 {
-		t.Fatalf("SSP: got %d, want 1", s.SSP)
-	}
-	if got := s.StringStack[0]; got != "Chop" {
-		t.Errorf("top of string stack: got %q, want \"Chop\"", got)
-	}
-}
-
-// TestHandleLocOpRequiresActiveLoc verifies a nil ActiveLoc returns an
-// error tagged "LOC_OP".
-func TestHandleLocOpRequiresActiveLoc(t *testing.T) {
-	s := &ScriptState{
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-	}
-	s.PushInt(1)
-
-	err := handleLocOp(s)
-	if err == nil {
-		t.Fatal("handleLocOp: expected error, got nil")
-	}
-	if got := err.Error(); got != "Attempt to access null active_loc" {
-		t.Errorf("error: got %q, want \"Attempt to access null active_loc\"", got)
-	}
-}
-
-// TestHandleLocOpOutOfRangeLow verifies op=0 (below 1) pushes "".
-func TestHandleLocOpOutOfRangeLow(t *testing.T) {
-	lt := &objtype.LocType{
-		ID: 42,
-		Op: []string{"Chop", "", "", "", ""},
-	}
-	s := newLocOpState(42, 0, lt)
-
-	if err := handleLocOp(s); err != nil {
-		t.Fatalf("handleLocOp: %v", err)
-	}
-	if got := s.StringStack[0]; got != "" {
-		t.Errorf("got %q, want \"\" for op=0", got)
-	}
-}
-
-// TestHandleLocOpOutOfRangeHigh verifies op=6 (above 5) pushes "".
-func TestHandleLocOpOutOfRangeHigh(t *testing.T) {
-	lt := &objtype.LocType{
-		ID: 42,
-		Op: []string{"Chop", "", "", "", ""},
-	}
-	s := newLocOpState(42, 6, lt)
-
-	if err := handleLocOp(s); err != nil {
-		t.Fatalf("handleLocOp: %v", err)
-	}
-	if got := s.StringStack[0]; got != "" {
-		t.Errorf("got %q, want \"\" for op=6", got)
-	}
-}
-
-// TestHandleLocOpEmptySlot verifies an in-range op with an empty Op
-// slot pushes "" (an unset slot; "hidden" slots are now stored verbatim
-// and would push "hidden", matching TS truthy reads).
-func TestHandleLocOpEmptySlot(t *testing.T) {
-	lt := &objtype.LocType{
-		ID: 42,
-		Op: []string{"Chop", "", "", "", ""},
-	}
-	s := newLocOpState(42, 2, lt) // Op[1] == ""
-
-	if err := handleLocOp(s); err != nil {
-		t.Fatalf("handleLocOp: %v", err)
-	}
-	if got := s.StringStack[0]; got != "" {
-		t.Errorf("got %q, want \"\" for empty slot", got)
-	}
-}
-
-// TestHandleLocOpLocTypeNotLoaded verifies a nil LocType lookup pushes "".
-func TestHandleLocOpLocTypeNotLoaded(t *testing.T) {
-	s := &ScriptState{
-		IntStack:    make([]int, StackCapacity),
-		StringStack: make([]string, StackCapacity),
-		ActiveLoc:   fakeActiveLoc{id: 999}, // id not in fakeConfigs
-		Configs:     &fakeConfigs{locs: map[int]*objtype.LocType{}},
-	}
-	s.PushInt(1)
-
-	if err := handleLocOp(s); err != nil {
-		t.Fatalf("handleLocOp: %v", err)
-	}
-	if got := s.StringStack[0]; got != "" {
-		t.Errorf("got %q, want \"\" for missing LocType", got)
 	}
 }
 

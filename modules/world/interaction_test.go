@@ -243,17 +243,6 @@ func TestProcessInteractionDelayedPlayerSkipped(t *testing.T) {
 	}
 }
 
-func TestSetInteractionResetsInteractionFired(t *testing.T) {
-	p := &Player{}
-	npc := &Npc{nid: 0, typeId: 7}
-	p.SetInteraction(InteractionEngine, npc, 1, -1)
-}
-
-func TestClearInteractionResetsInteractionFired(t *testing.T) {
-	p := &Player{}
-	p.ClearInteraction()
-}
-
 // TestInOperableDistanceCheb_DefensiveFallback pins the goscape-defensive
 // Chebyshev≤1 (excluding same-tile) predicate retained for the nil-gamemap
 // test-fixture paths in inOperableDistance / (*Npc).inOperableDistance.

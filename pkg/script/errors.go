@@ -92,8 +92,7 @@ var (
 	ErrNoActivePlayer = errors.New("no active player")
 
 	// ErrNoActivePlayer2 is the secondary-slot dual of ErrNoActivePlayer,
-	// returned by requireActivePlayer2 when PtrActivePlayer2 / s.Self2 is
-	// unbound. NAI-39.
+	// returned when s.Self2 is unbound.
 	ErrNoActivePlayer2 = errors.New("no active player2")
 
 	// ErrScriptNotProtected is returned by requireProtectedActivePlayer

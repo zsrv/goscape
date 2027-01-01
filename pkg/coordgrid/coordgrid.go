@@ -30,14 +30,6 @@ func ZoneOrigin(pos int) int {
 	return ZoneCenter(pos) << 3
 }
 
-func MapSquare(pos uint16) uint16 {
-	return pos >> 6
-}
-
-func Local(pos int, origin int) int {
-	return pos - (ZoneCenter(origin) << 3)
-}
-
 func Face(srcX, srcZ, dstX, dstZ int) Direction {
 	if srcX == dstX {
 		if srcZ > dstZ {
@@ -141,13 +133,6 @@ func DistanceToSW(posX, posZ, otherX, otherZ int) int {
 	dx := math.Abs(float64(posX - otherX))
 	dz := math.Abs(float64(posZ - otherZ))
 	return int(max(dx, dz))
-}
-
-func IsWithinDistanceSW(posX, posZ, otherX, otherZ, distance int) bool {
-	if int(math.Abs(float64(posX-otherX))) > distance || int(math.Abs(float64(posZ-otherZ))) > distance {
-		return false
-	}
-	return true
 }
 
 type Position struct {

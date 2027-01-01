@@ -468,7 +468,7 @@ func TestReload_PreStep3LoaderError_LeavesRegistriesUnmutated(t *testing.T) {
 	}
 }
 
-func TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin(t *testing.T) {
+func TestReload_MidPipelineLoaderError_LeavesHalfSwapped(t *testing.T) {
 	s := newTestServerWithCachePath(t, ref274CacheDir(t))
 	if err := s.Reload(true); err != nil {
 		t.Fatalf("priming reload: %v", err)
@@ -486,15 +486,9 @@ func TestReload_MidPipelineLoaderError_LeavesHalfSwapped_SkipPin(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected mid-pipeline error")
 	}
-	// Per memory skip_pin_full_struct_capture: capture verbatim, not inferred.
-	t.Logf("DEVIATION-NAI-190-D2-HALF-SWAP captured state post-error:\n"+
-		"  s.objTypes=%p (before=%p)\n"+
-		"  err: %v",
-		s.objTypes, objBefore, err)
 	if s.objTypes == objBefore {
 		t.Errorf("expected post-step-3 swap to have taken effect before step-5 failure")
 	}
-	t.Skip("DEVIATION-NAI-190-D2-HALF-SWAP: half-swap is the documented contract; this test pins the observed shape but does not enforce it across future refactors.")
 }
 
 // --- NAI-190 T9: ::reload cheat integration tests ---

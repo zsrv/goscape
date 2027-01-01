@@ -110,7 +110,7 @@ func TestInvSlotOps_OutOfRangeSlotAborts(t *testing.T) {
 			}
 
 			// INV_DELSLOT — reads through Player.invGetSlot first (InvOps.ts:153).
-			lookup, mc, main = slotFixture()
+			lookup, mc, _ = slotFixture()
 			_, err = execInvOp(OpInvDelSlot, []int{testInvMain, v.slot}, lookup, mc, nil)
 			if !v.valid {
 				wantErrContains(t, err, fmt.Sprintf("invGetSlot: Invalid slot: %d", v.slot))
