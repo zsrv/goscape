@@ -49,27 +49,35 @@ func (s *Server) rejectQueuedLogin(p *Player, reply byte) {
 
 // forceLogoutQueuedLogin is TS World.forceLogout(player, response)
 // (World.ts:1632-1645 @1d25566c) for a login that is being turned away after
-// the login server accepted it: the login server is told to drop the
-// logged-in flag it set (no save is written — the player never loaded into
-// the world), then the client gets the reply byte and is closed.
+// the login server accepted it: the login is taken back, then the client gets
+// the reply byte and is closed.
 func (s *Server) forceLogoutQueuedLogin(p *Player, reply byte) {
-	if s.loginClient != nil && p.username != "" {
-		req := &loginpb.PlayerForceLogoutRequest{
-			NodeId:   int32(s.cfg.NodeID),
-			Profile:  s.cfg.NodeProfile,
-			Username: p.username,
-
-			SessionUuid: p.session,
-		}
-		// Off the tick: the RPC blocks. saveWg so a shutdown waits for it —
-		// an account left flagged logged-in cannot log in anywhere.
-		s.saveWg.Go(func() {
-			ctx, cancel := context.WithTimeout(s.bridgesCtx, bridgeCallTimeout)
-			defer cancel()
-			s.loginClient.PlayerForceLogout(ctx, req)
-		})
-	}
+	s.takeLoginBack(p.username, p.session)
 	s.rejectQueuedLogin(p, reply)
+}
+
+// takeLoginBack tells the login service that a login it has accepted, or may
+// have accepted, came to nothing: the player never loaded into the world, and
+// no save is written. A character who stays logged in there can log in nowhere,
+// so it is told until it has accepted it. It goes by the session, so a login
+// of the same character that came later is not touched.
+//
+// TS tells it once, and only of a login that the world turned away.
+func (s *Server) takeLoginBack(username, session string) {
+	if s.loginClient == nil || username == "" {
+		return
+	}
+	req := &loginpb.PlayerForceLogoutRequest{
+		NodeId:      int32(s.cfg.NodeID),
+		Profile:     s.cfg.NodeProfile,
+		Username:    username,
+		SessionUuid: session,
+	}
+	s.saveWg.Go(func() {
+		s.untilAccepted(s.bridgesCtx, "a login that came to nothing", username, func(ctx context.Context) error {
+			return s.loginClient.PlayerForceLogout(ctx, req)
+		})
+	})
 }
 
 // reconnectPlayer hands the session of other — a player who is still in the
