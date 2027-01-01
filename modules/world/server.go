@@ -478,23 +478,10 @@ type Server struct {
 	// s.tickOnce.
 	tickBodyFn func()
 
-	// relayActionQueue carries closures enqueued by WorldStateOps
-	// methods (the impl of which lives on *Server, world_state_ops.go).
-	// Drained at the top of the tick loop body so all field mutations
-	// run on the tick goroutine — preserves single-writer semantics
-	// on Player state. Buffer 64; drop-newest on full per
-	// NAI-S5A-D-WORLDEVENTS-DROP-ON-FULL posture (slice 5b adopts the
-	// same posture client-side).
-	relayActionQueue chan func()
-
-	// removalQueue/removalMu back enqueueRemoval/drainRemovals: an
-	// unbounded, guaranteed-delivery queue for lifecycle-critical
-	// closures (player removal on disconnect). Unlike
-	// relayActionQueue this never drops — a dropped removal ghosts a
-	// player in-world for the 100-tick no-response timeout while the
-	// tick keeps writing into a dead connection's buffers (arch-28.4a).
-	removalQueue []func()
-	removalMu    sync.Mutex
+	// relayActions is what the services' streams want done by the tick: see
+	// enqueueRelayAction. Guarded by relayMu.
+	relayMu      sync.Mutex
+	relayActions []func()
 
 	// cycleStats/lastCycleStats mirror TS World.cycleStats /
 	// lastCycleStats (Uint16Array(12), World.ts — both pins; the surface
@@ -536,20 +523,19 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 		tap:           tap,
 		quit:          make(chan struct{}),
 
-		log:              logger.With("component", compServer),
-		invs:             make(map[int]*inventory.Inventory),
-		zoneMap:          zone.NewZoneMap(),
-		zonesTracking:    map[*zone.Zone]struct{}{},
-		locObjTracker:    newLocObjTracker(),
-		rsbuf:            rsbuf.New(),
-		shutdownTick:     -1,
-		mapUpdateTick:    -1,
-		tickRate:         defaultTickRate,
-		gracefulExit:     make(chan struct{}),
-		rebuildReq:       make(chan struct{}, 1),
-		rebuildResult:    make(chan rebuildResult, 1),
-		relayActionQueue: make(chan func(), 64),
-		players:          newPlayerList(2048),
+		log:           logger.With("component", compServer),
+		invs:          make(map[int]*inventory.Inventory),
+		zoneMap:       zone.NewZoneMap(),
+		zonesTracking: map[*zone.Zone]struct{}{},
+		locObjTracker: newLocObjTracker(),
+		rsbuf:         rsbuf.New(),
+		shutdownTick:  -1,
+		mapUpdateTick: -1,
+		tickRate:      defaultTickRate,
+		gracefulExit:  make(chan struct{}),
+		rebuildReq:    make(chan struct{}, 1),
+		rebuildResult: make(chan rebuildResult, 1),
+		players:       newPlayerList(2048),
 		// ready.go's boot grace is measured from here: module init, which
 		// is ≈ process start and precedes the slow startingFn work (cache
 		// load, Listen, WorldStartup) the grace is meant to cover.

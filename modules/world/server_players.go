@@ -242,14 +242,8 @@ func (s *Server) removePlayerOnTick(p *Player) {
 	// has no slot, so removal is a complete no-op — no save, no logout
 	// RPCs, no session log. goscape must ALSO skip the tick's dropRef
 	// here, and for the same reason: the tick is not done with this
-	// connection. drainRemovals runs at the top of the tick body and
-	// processLogins later in the same body, so a socket that dies inside
-	// that window lands here while the Player is still queued; dropping
-	// the tick's buffer ref would return c.bufw/c.bufr/c.in to their
-	// pools (bufio.Writer.Reset(nil)) and processLogins would then
-	// register the player anyway — the next processClientsOut wrote into
-	// and flushed a pooled writer with a nil underlying writer and
-	// panicked inside bufio.(*Writer).Flush.
+	// connection. processLogins would register the player anyway and the
+	// next processClientsOut would write into a pooled writer.
 	//
 	// The dead-socket player instead enters the world normally and leaves
 	// through the ordinary timeoutNoConnection / timeoutNoResponse logout

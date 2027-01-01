@@ -76,7 +76,7 @@ type LoggerBridge interface {
 // updates received over the SubscribeUpdates stream. Sole impl is
 // emitFriendsDispatcher (NAI-182-D5, 2026-05-19) which enqueues the
 // real ServerGameProt packet emit on the tick-goroutine via
-// s.relayActionQueue.
+// Server.enqueueRelayAction.
 //
 // Retired tags:
 //
@@ -92,7 +92,7 @@ type FriendsDispatcher interface {
 }
 
 // emitFriendsDispatcher is the production FriendsDispatcher. Each
-// method enqueues a closure on s.relayActionQueue so the writeOut on
+// method hands a closure to Server.enqueueRelayAction so the writeOut on
 // the resolved Player runs on the tick goroutine (the only goroutine
 // allowed to touch Player.client.bufw + ISAAC stream). The recipient
 // is resolved inside the closure (not at enqueue time) so a player who
@@ -213,7 +213,7 @@ type WorldEventsDispatcher interface {
 // implements it (world_state_ops.go). Tests bind recordingWorldStateOps.
 //
 // All methods are safe to call from any goroutine. Production *Server
-// impls enqueue a closure on relayActionQueue and return immediately;
+// impls enqueue a closure for the tick and return immediately;
 // the tick goroutine drains the queue at the top of each iteration
 // (see Server.drainRelayActions in world_state_ops.go).
 //
