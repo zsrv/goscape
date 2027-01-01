@@ -3,6 +3,7 @@ package world
 import (
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,32 +57,19 @@ func TestRelayActionQueue_DrainExecutesOnTick(t *testing.T) {
 	}
 }
 
-// TestRelayActionQueue_DropsOnFull pins that enqueueRelayAction is
-// non-blocking and drops the action when the queue is at capacity.
-// Mirrors slice-4a NAI-S4A-D-DROP-ON-FULL posture (drop-newest).
-func TestRelayActionQueue_DropsOnFull(t *testing.T) {
+// However much arrives between two ticks, all of it is done, and in its
+// order: a dropped friend list would stay empty until the next login.
+func TestRelayActions_NoneIsDropped(t *testing.T) {
 	s := newTestServer(t)
-
-	// Fill the queue to capacity with no-op closures.
-	for i := 0; i < cap(s.relayActionQueue); i++ {
-		s.enqueueRelayAction(func() {})
+	const n = 10_000
+	var got []int
+	for i := range n {
+		s.enqueueRelayAction(func() { got = append(got, i) })
 	}
-
-	// The next enqueue must NOT block. If the implementation blocks,
-	// the test will hang and fail on test timeout.
-	var dropped atomic.Bool
-	dropped.Store(true) // assume dropped; flipped to false if executed.
-	s.enqueueRelayAction(func() { dropped.Store(false) })
-
-	// Drain everything; only the first cap(queue) closures should run.
-	// The over-cap closure was dropped, so dropped stays true.
 	s.drainRelayActions()
-
-	if dropped.Load() {
-		// Got dropped — correct behavior.
-		return
+	if len(got) != n || !slices.IsSorted(got) {
+		t.Fatalf("%d of %d actions ran, in order: %v", len(got), n, slices.IsSorted(got))
 	}
-	t.Fatal("over-cap enqueue was NOT dropped — drainRelayActions executed the over-cap closure")
 }
 
 // registerActivePlayer wires a Player into s.players
@@ -375,7 +363,7 @@ func TestWorldStateOps_QueueScript_ScriptNameNotFoundIsNoOp(t *testing.T) {
 
 // TestWorldStateOps_QueueScript_BridgesRelayActionQueue pins the
 // goroutine-safe seam: calling QueueScript from a non-tick goroutine
-// posts a closure on relayActionQueue; the work happens only when
+// posts a closure for the tick; the work happens only when
 // drainRelayActions runs on the tick goroutine.
 func TestWorldStateOps_QueueScript_BridgesRelayActionQueue(t *testing.T) {
 	s := newTestServer(t)
@@ -393,7 +381,7 @@ func TestWorldStateOps_QueueScript_BridgesRelayActionQueue(t *testing.T) {
 	}()
 	<-done
 
-	// Before drain: nothing in p.queue. The closure is sitting in relayActionQueue.
+	// Before drain: nothing in p.queue. The closure is waiting for the tick.
 	if len(p.queue) != 0 {
 		t.Fatalf("pre-drain: p.queue len: got %d, want 0 (action must wait for drain)", len(p.queue))
 	}

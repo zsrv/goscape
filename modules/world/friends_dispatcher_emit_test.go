@@ -61,10 +61,8 @@ func TestEmitFriendsDispatcher_OnFriendlistUpdate_MissingPlayerNoEmit(t *testing
 	s.drainRelayActions() // closure runs, lookup returns nil, no-op.
 
 	// No panic, no error — just verify the queue is now empty.
-	select {
-	case <-s.relayActionQueue:
-		t.Fatal("relayActionQueue should be drained")
-	default:
+	if n := len(s.relayActions); n != 0 {
+		t.Fatalf("%d actions left after the drain", n)
 	}
 }
 
@@ -178,9 +176,7 @@ func TestEmitFriendsDispatcher_OnPrivateMessage_MissingTargetNoEmit(t *testing.T
 	d.OnPrivateMessage(0xDEAD, 0xBEEF, 0, 0, "hi")
 	s.drainRelayActions()
 
-	select {
-	case <-s.relayActionQueue:
-		t.Fatal("relayActionQueue should be drained")
-	default:
+	if n := len(s.relayActions); n != 0 {
+		t.Fatalf("%d actions left after the drain", n)
 	}
 }
