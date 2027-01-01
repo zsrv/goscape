@@ -1100,8 +1100,9 @@ func (p *Player) AddXP(id int, xp int, allowMulti bool) {
 		}
 
 		p.advanceStat(id)
-		p.recomputeCombatLevel(true) // TS Player.ts:1810-1813
 	}
+	// Also without a level-up (TS Player.addXp).
+	p.recomputeCombatLevel(true)
 }
 
 // PlayAnim schedules sequence seqID with the given client-side delay on

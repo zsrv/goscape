@@ -2355,11 +2355,7 @@ func TestAddXP_LevelUp_RecomputesCombatLevel(t *testing.T) {
 	}
 }
 
-func TestAddXP_NoLevelUp_NoRecompute(t *testing.T) {
-	// Adding XP without crossing a level threshold must NOT trigger
-	// recomputeCombatLevel — the guard short-circuits on no-change.
-	// More importantly, the AddXP code only calls recompute inside the
-	// afterBase > beforeBase branch.
+func TestAddXP_NoLevelUp_CombatLevelStays(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	for i := range objtype.PlayerStatCount {
 		p.baseLevels[i] = 1
@@ -2380,7 +2376,7 @@ func TestAddXP_NoLevelUp_NoRecompute(t *testing.T) {
 			p.baseLevels[objtype.PlayerStatStrength])
 	}
 	if p.combatLevel != 3 {
-		t.Errorf("combatLevel: got %d, want 3 (no level-up → no recompute)", p.combatLevel)
+		t.Errorf("combatLevel: got %d, want 3 (no level-up)", p.combatLevel)
 	}
 	if p.masks&rsbuf.MaskAppearance != 0 {
 		t.Errorf("masks: MaskAppearance unexpectedly set without level-up")
@@ -2544,5 +2540,29 @@ func TestAddXP_Int32WrapBeforeCap(t *testing.T) {
 		if p.stats[0] != tc.want {
 			t.Errorf("stats %d + xp %d: got %d, want %d", tc.cur, tc.xp, p.stats[0], tc.want)
 		}
+	}
+}
+
+// The combat level follows every gain, not only a level-up (TS Player.addXp).
+// It shows when the sum wraps: the stat falls to level 1 and so does what
+// the combat level makes of it.
+func TestAddXP_CombatLevelFollowsAWrap(t *testing.T) {
+	p, _ := newTestPlayer(t)
+	for i := range objtype.PlayerStatCount {
+		p.baseLevels[i] = 1
+		p.levels[i] = 1
+	}
+	p.stats[objtype.PlayerStatStrength] = 2_000_000_000
+	p.baseLevels[objtype.PlayerStatStrength] = 99
+	p.levels[objtype.PlayerStatStrength] = 99
+	p.recomputeCombatLevel(false)
+	before := p.combatLevel
+	p.masks = 0
+	p.AddXP(objtype.PlayerStatStrength, 200_000_000, false)
+	if got, want := p.combatLevel, p.calcCombatLevel(); got != want || got >= before {
+		t.Errorf("combatLevel: got %d, want %d (%d before)", got, want, before)
+	}
+	if p.masks&rsbuf.MaskAppearance == 0 {
+		t.Error("the new combat level is not shown to others")
 	}
 }
