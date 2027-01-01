@@ -2,18 +2,11 @@ package login
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"log/slog"
 	"maps"
-	"os"
-	"path"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/charname"
-	"github.com/zsrv/goscape/pkg/experience"
-	"github.com/zsrv/goscape/pkg/feed"
 	"github.com/zsrv/goscape/pkg/gamedb"
 )
 
@@ -64,10 +57,10 @@ func (n deletionNotices) send(ctx context.Context, db *gamedb.DB, now time.Time)
 	return rows.Err()
 }
 
-// deleteSaves deletes the save files of deleted characters under savePath, of
-// every profile, and returns how many files went.
-func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, error) {
-	rows, err := db.QueryContext(ctx, `SELECT `+charname.SaveName+` FROM account a WHERE a.deleted_at IS NOT NULL`)
+// deleteSaves deletes the save files of the characters that were deleted since
+// a time, of every profile, and returns how many files went.
+func deleteSaves(ctx context.Context, db *gamedb.DB, saves saveDir, since time.Time) (int, error) {
+	rows, err := db.QueryContext(ctx, db.Rebind(`SELECT `+charname.SaveName+` FROM account a WHERE a.deleted_at > ?`), since.UTC())
 	if err != nil {
 		return 0, fmt.Errorf("deleted characters: %w", err)
 	}
@@ -83,74 +76,5 @@ func deleteSaves(ctx context.Context, db *gamedb.DB, savePath string) (int, erro
 	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("deleted characters: %w", err)
 	}
-	if len(names) == 0 {
-		return 0, nil
-	}
-	// A Root cannot be left by a name with a path in it.
-	root, err := os.OpenRoot(savePath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil // nobody has saved here yet
-	}
-	if err != nil {
-		return 0, err
-	}
-	defer root.Close()
-	profiles, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return 0, err
-	}
-	gone := 0
-	var errs []error
-	for _, profile := range profiles {
-		if !profile.IsDir() {
-			continue
-		}
-		for _, name := range names {
-			for _, file := range []string{name + ".sav", name + ".sav.rejected"} {
-				switch err := root.Remove(path.Join(profile.Name(), file)); {
-				case err == nil:
-					gone++
-				case !errors.Is(err, fs.ErrNotExist):
-					errs = append(errs, err)
-				}
-			}
-		}
-	}
-	return gone, errors.Join(errs...)
-}
-
-// sweepDeleted runs deleteSaves, announces the deleted characters and keeps
-// the save folder, the public event feed and the experience history tidy, now
-// and then every so often, until ctx ends.
-func sweepDeleted(ctx context.Context, db *gamedb.DB, savePath string, log *slog.Logger, every time.Duration) {
-	tick := time.Tick(every)
-	notices := deletionNotices{}
-	for {
-		if err := notices.send(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
-			log.Warn("deleted characters not announced", slog.Any("err", err))
-		}
-		gone, err := deleteSaves(ctx, db, savePath)
-		if err != nil && ctx.Err() == nil {
-			log.Warn("saves of deleted characters", slog.Any("err", err))
-		}
-		if gone > 0 {
-			log.Info("deleted the saves of deleted characters", slog.Int("files", gone))
-		}
-		if gone, err := saveDir(savePath).tidy(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			log.Warn("saves that were never finished", slog.Any("err", err))
-		} else if gone > 0 {
-			log.Info("deleted saves that were never finished", slog.Int("files", gone))
-		}
-		if err := feed.Tidy(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
-			log.Warn("the event feed was not tidied", slog.Any("err", err))
-		}
-		if err := experience.Tidy(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
-			log.Warn("the experience history was not tidied", slog.Any("err", err))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick:
-		}
-	}
+	return saves.remove(names)
 }

@@ -57,7 +57,7 @@ func TestDeleteSaves(t *testing.T) {
 	write("main/gone.sav", "main/gone.sav.rejected", "beta/gone.sav", "main/gone_too.sav", "main/stays.sav", "gone.sav")
 	run := func(want int, left ...string) {
 		t.Helper()
-		if n, err := deleteSaves(t.Context(), h.db, dir); n != want || err != nil {
+		if n, err := deleteSaves(t.Context(), h.db, saveDir(dir), time.Time{}); n != want || err != nil {
 			t.Errorf("deleted %d (%v), want %d", n, err, want)
 		}
 		if got := files(); !slices.Equal(got, left) {
@@ -68,11 +68,11 @@ func TestDeleteSaves(t *testing.T) {
 	run(0, all...) // nobody is deleted
 	markDeleted(t, h, "gone")
 	run(3, "gone.sav", "main/gone_too.sav", "main/stays.sav")
-	// A world that still had the character saves it once more.
-	write("main/gone.sav")
-	run(1, "gone.sav", "main/gone_too.sav", "main/stays.sav")
+	if n, err := deleteSaves(t.Context(), h.db, saveDir(dir), time.Now().Add(time.Hour)); n != 0 || err != nil {
+		t.Errorf("of those deleted later there are %d, %v", n, err)
+	}
 
-	if n, err := deleteSaves(t.Context(), h.db, filepath.Join(dir, "not-there")); n != 0 || err != nil {
+	if n, err := deleteSaves(t.Context(), h.db, saveDir(filepath.Join(dir, "not-there")), time.Time{}); n != 0 || err != nil {
 		t.Errorf("no save directory yet: %d %v", n, err)
 	}
 
@@ -80,7 +80,7 @@ func TestDeleteSaves(t *testing.T) {
 	markDeleted(t, h, "gone_too")
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { sweepDeleted(ctx, h.db, dir, noopLogger(), time.Millisecond); close(done) }()
+	go func() { newHousekeeping(h.db, h.cfg, noopLogger()).run(ctx, time.Millisecond); close(done) }()
 	for end := time.Now().Add(5 * time.Second); slices.Contains(files(), "main/gone_too.sav"); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the sweep did not delete the file")
@@ -188,5 +188,77 @@ func TestPlayerLogin_AccountMode_DeletedCharacterIsRefused(t *testing.T) {
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{SessionUuid: uuid.New().String(), NodeId: 1, Profile: "main", Username: "gone", Password: "pw", RemoteAddress: "192.0.2.1:1"})
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
 		t.Errorf("%v %v", resp, err)
+	}
+}
+
+// Each round looks for the files of those who were deleted since the last one
+// that went well.
+func TestHousekeeping_Forget(t *testing.T) {
+	h, dir := newTestHandler(t)
+	for _, name := range []string{"first", "second"} {
+		insertTestAccount(t, h.db, name, "pw")
+		if err := saveDir(dir).replace("main", name+".sav", []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := newHousekeeping(h.db, h.cfg, noopLogger())
+	now := time.Now()
+	deleted := func(name string, at time.Time) {
+		t.Helper()
+		if _, err := h.db.Exec(h.db.Rebind(`UPDATE account SET deleted_at = ? WHERE username = ?`), at.UTC(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	round := func(at time.Time, want ...string) {
+		t.Helper()
+		k.tidy(t.Context(), at)
+		if got := files(t, dir); !slices.Equal(got, want) {
+			t.Errorf("left %q, want %q", got, want)
+		}
+	}
+	deleted("first", now.Add(-365*24*time.Hour)) // while no login service ran
+	round(now, "main/second.sav")
+	if !k.forgotten.Equal(now) {
+		t.Errorf("forgotten = %v", k.forgotten)
+	}
+	deleted("second", now.Add(30*time.Minute))
+	round(now.Add(time.Hour))
+}
+
+// The record of a login is kept as long as the operator says.
+func TestHousekeeping_Sessions(t *testing.T) {
+	h, _ := newTestHandler(t)
+	id := int(insertTestAccount(t, h.db, "zezima", "pw"))
+	now := time.Now().UTC()
+	for _, ago := range []time.Duration{0, 29 * 24 * time.Hour, 31 * 24 * time.Hour} {
+		session := uuid.New().String()
+		if err := insertSession(t.Context(), h.db, h.db, session, id, "main", 1, 1, "192.0.2.1"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.Exec(h.db.Rebind(`UPDATE session SET login_time = ? WHERE session_uuid = ?`), now.Add(-ago), session); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		retention time.Duration
+		want      int
+	}{{0, 3}, {30 * 24 * time.Hour, 2}, {24 * time.Hour, 1}} {
+		h.cfg.SessionRetention = c.retention
+		newHousekeeping(h.db, h.cfg, noopLogger()).tidy(t.Context(), now)
+		var n int
+		if err := h.db.QueryRow(`SELECT COUNT(*) FROM session`).Scan(&n); err != nil || n != c.want {
+			t.Errorf("kept for %v: %d (%v), want %d", c.retention, n, err, c.want)
+		}
+	}
+}
+
+func TestConfig_SessionRetention(t *testing.T) {
+	for retention, good := range map[time.Duration]bool{0: true, 24 * time.Hour: true, time.Hour: false, -time.Hour: false} {
+		cfg := NewTestConfig()
+		cfg.Enable = true
+		cfg.SessionRetention = retention
+		if err := cfg.Validate(); (err == nil) != good {
+			t.Errorf("%v: %v", retention, err)
+		}
 	}
 }

@@ -31,7 +31,6 @@ func newTestHandler(t *testing.T) (*handler, string) {
 		db: db,
 		cfg: Config{
 			SavePath:             savePath,
-			NodeProfile:          "main",
 			AutoRegister:         true,
 			AutoSubscribeMembers: true,
 			BCryptCost:           4,
@@ -493,7 +492,6 @@ func TestPlayerLogout_SaveWriteFailure(t *testing.T) {
 		db: db,
 		cfg: Config{
 			SavePath:     savePathFile, // file, not dir
-			NodeProfile:  "main",
 			AutoRegister: true,
 			BCryptCost:   4,
 		},

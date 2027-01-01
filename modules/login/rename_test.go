@@ -155,7 +155,7 @@ func TestRenamedCharacter(t *testing.T) {
 	if _, err := h.db.Exec(h.db.Rebind(`UPDATE account SET deleted_at = ? WHERE username = 'carol'`), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := deleteSaves(t.Context(), h.db, h.cfg.SavePath); err != nil || n != 2 {
+	if n, err := deleteSaves(t.Context(), h.db, h.saves(), time.Time{}); err != nil || n != 2 {
 		t.Errorf("deleted %d, %v", n, err)
 	}
 	other, err := accountByUsername(t.Context(), h.db, "alice", "main")

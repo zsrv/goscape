@@ -145,6 +145,44 @@ func (d saveDir) replace(profile, file string, save []byte) error {
 	return nil
 }
 
+// remove deletes the files of characters, by what their files are called, in
+// every profile, and returns how many went.
+func (d saveDir) remove(names []string) (int, error) {
+	if len(names) == 0 {
+		return 0, nil
+	}
+	root, err := os.OpenRoot(string(d))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil // nobody has saved here yet
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	profiles, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return 0, err
+	}
+	gone := 0
+	var errs []error
+	for _, profile := range profiles {
+		if !profile.IsDir() {
+			continue
+		}
+		for _, name := range names {
+			for _, file := range []string{name + ".sav", name + ".sav.rejected"} {
+				switch err := root.Remove(path.Join(profile.Name(), file)); {
+				case err == nil:
+					gone++
+				case !errors.Is(err, fs.ErrNotExist):
+					errs = append(errs, err)
+				}
+			}
+		}
+	}
+	return gone, errors.Join(errs...)
+}
+
 // tidy deletes the saves that were being written when a login service was
 // stopped, in every profile, and returns how many there were.
 func (d saveDir) tidy(ctx context.Context, now time.Time) (int, error) {
