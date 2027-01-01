@@ -43,7 +43,7 @@ func (p *portal) sendVerificationEmail(ctx context.Context, acct *PortalAccount)
 	}
 	link := p.cfg.PublicURL + "/verify-email?token=" + raw
 	body := fmt.Sprintf("Welcome to goscape!\r\n\r\nVerify your email address by opening:\r\n\r\n%s\r\n\r\nThe link expires in 24 hours. If you didn't register, ignore this mail.\r\n", link)
-	return p.mailer.Send(acct.Email, "Verify your goscape account", body)
+	return p.mailer.Send(ctx, acct.Email, "Verify your goscape account", body)
 }
 
 func (p *portal) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +150,7 @@ func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAcc
 		return p.sendVerificationEmail(ctx, acct)
 	}
 	body := fmt.Sprintf("Someone tried to create a goscape account with this email address, which already has one.\r\n\r\nIf that was you, log in here:\r\n\r\n%s/login\r\n\r\nor set a new password here:\r\n\r\n%s/forgot-password\r\n\r\nIf it wasn't you, ignore this mail: nothing has changed.\r\n", p.cfg.PublicURL, p.cfg.PublicURL)
-	return p.mailer.Send(acct.Email, "You already have a goscape account", body)
+	return p.mailer.Send(ctx, acct.Email, "You already have a goscape account", body)
 }
 
 func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
@@ -305,7 +305,7 @@ func (p *portal) notifyLoginLock(accountID int64, via string) {
 			"If it was you, wait and try again, or set a new password here:\r\n\r\n%s/forgot-password\r\n\r\n"+
 			"If it was not you, your password has not been guessed and nothing has changed. Turning on two-factor login under Settings protects the account further.\r\n",
 			t.Threshold, where, t.BaseDelay, t.MaxDelay, p.cfg.PublicURL)
-		return p.mailer.Send(acct.Email, "Wrong passwords were entered for your goscape account", body)
+		return p.mailer.Send(ctx, acct.Email, "Wrong passwords were entered for your goscape account", body)
 	})
 }
 
@@ -414,7 +414,7 @@ func (p *portal) sendResetEmail(ctx context.Context, acct *PortalAccount) error 
 	}
 	link := p.cfg.PublicURL + "/reset-password?token=" + raw
 	body := fmt.Sprintf("A password reset was requested for your goscape account.\r\n\r\nSet a new password here:\r\n\r\n%s\r\n\r\nThe link expires in 1 hour and can be used once. If you didn't request this, ignore this mail.\r\n", link)
-	return p.mailer.Send(acct.Email, "Reset your goscape password", body)
+	return p.mailer.Send(ctx, acct.Email, "Reset your goscape password", body)
 }
 
 func (p *portal) handleForgotForm(w http.ResponseWriter, r *http.Request) {

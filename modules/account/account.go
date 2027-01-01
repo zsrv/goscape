@@ -70,9 +70,15 @@ func (a *Account) starting(ctx context.Context) error {
 	}
 	store := NewStore(db)
 
-	var mailer Mailer = newLogMailer(a.log)
+	mailer := newLogMailer(a.log)
 	if a.cfg.SMTP.Host != "" {
-		mailer = newSMTPMailer(a.cfg.SMTP)
+		if mailer, err = newSMTPMailer(a.cfg.SMTP); err != nil {
+			db.Close()
+			return err
+		}
+	} else {
+		a.log.Warn("account.smtp.host is not set: no mail goes out, and what would be in it is written to this log, " +
+			"the links that verify an address, set a new password or approve a login included. That is for trying things out")
 	}
 	p, err := newPortal(a.cfg, store, mailer, a.log)
 	if err != nil {

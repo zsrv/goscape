@@ -834,14 +834,22 @@ account:
     #     # Whether it may be told people's email address.
     #     email: true
   # SMTP relay for verification/reset email. Empty host disables outbound
-  # mail (links are logged instead).
+  # mail. What would be in it is logged instead, links to set a password
+  # included, so that is for trying things out.
   smtp:
     # CLI: --account.smtp-host (default: "")
     host: ""
     # CLI: --account.smtp-port (default: 587)
     port: 587
+    # Who the mail is from: no-reply@example.com, or
+    # "Example <no-reply@example.com>". Needed with a host.
     # CLI: --account.smtp-from (default: "")
     from: ""
+    # How the connection is encrypted: "auto" (TLS from the start on port 465,
+    # elsewhere STARTTLS when the relay offers it), "starttls" (no mail without
+    # it) or "implicit" (TLS from the start on any port).
+    # CLI: --account.smtp-tls (default: auto)
+    tls: auto
     # YAML-only (secret); no CLI flag.
     username: ""
     # YAML-only (secret); no CLI flag.

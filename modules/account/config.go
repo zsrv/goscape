@@ -175,12 +175,15 @@ type SessionConfig struct {
 	CookieDomain string `yaml:"cookie_domain"`
 }
 
-// SMTPConfig configures the mailer. net/smtp negotiates STARTTLS
-// automatically when the server advertises it.
+// SMTPConfig configures the mailer.
 type SMTPConfig struct {
-	Host     string `yaml:"host"`
-	Port     int    `yaml:"port"`
-	From     string `yaml:"from"`
+	Host string `yaml:"host"`
+	Port int    `yaml:"port"`
+	// From is who the portal's mail is from: an address, or Name <address>.
+	From string `yaml:"from"`
+	// TLS is how the connection is encrypted: SMTPTLSAuto, SMTPTLSStart or
+	// SMTPTLSImplicit.
+	TLS      string `yaml:"tls"`
 	Username string `yaml:"username"` // YAML-only (secret)
 	Password string `yaml:"password"` // YAML-only (secret)
 }
@@ -233,7 +236,8 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.DurationVar(&c.Rename.Hold, "account.rename-hold", 90*24*time.Hour, "How long nobody else can have the name that a renamed character had.")
 	f.StringVar(&c.SMTP.Host, "account.smtp-host", "", "SMTP relay host for verification/reset email. Empty disables outbound mail.")
 	f.IntVar(&c.SMTP.Port, "account.smtp-port", 587, "SMTP relay port.")
-	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "From address for portal email.")
+	f.StringVar(&c.SMTP.From, "account.smtp-from", "", "Who portal email is from: an address, or Name <address>. Needed with smtp-host.")
+	f.StringVar(&c.SMTP.TLS, "account.smtp-tls", SMTPTLSAuto, "How the connection to the SMTP relay is encrypted: \"auto\" (TLS from the start on port 465, STARTTLS elsewhere when it is offered), \"starttls\" (always) or \"implicit\" (TLS from the start).")
 
 	f.StringVar(&c.Session.CookieDomain, "account.session-cookie-domain", "", "Domain of the portal's session cookie: its own host or a parent of it. A parent domain lets the game website's server on a sibling host see the session. Empty: the portal's host alone.")
 	// YAML-only (no flags): website.origins, trusted_proxies, two_factor.encryption_key, admin_token, staff_token, gate.providers, disposable_email, oidc, smtp
@@ -281,6 +285,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Session.IdleTTL > c.Session.AbsoluteTTL {
 		return fmt.Errorf("account: session idle_ttl (%v) must be <= absolute_ttl (%v)", c.Session.IdleTTL, c.Session.AbsoluteTTL)
+	}
+	if err := c.SMTP.validate(); err != nil {
+		return err
 	}
 	if _, err := clientip.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return fmt.Errorf("account: %w", err)
