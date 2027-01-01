@@ -101,9 +101,9 @@ type ActivePlayer interface {
 	// can resume it when the player's delay expires.
 	StoreActiveScript(state *ScriptState)
 
-	// ClearActiveScript discards any stored ScriptState. Called after
-	// Finished/Aborted runs and on logout/cleanup.
-	ClearActiveScript()
+	// ClearActiveScript forgets state if it is the stored script. Called
+	// when the script goes on somewhere else than on this entity.
+	ClearActiveScript(state *ScriptState)
 
 	// OnScriptFinishedOrAborted is the post-Execute tail for the
 	// Finished or Aborted execution states. If state matches the
@@ -988,9 +988,9 @@ type ActiveNpc interface {
 	// ActivePlayer.StoreActiveScript at active.go:22-24.
 	StoreActiveScript(state *ScriptState)
 
-	// ClearActiveScript discards any stored ScriptState. Called after
-	// Finished/Aborted runs. Mirrors ActivePlayer.ClearActiveScript.
-	ClearActiveScript()
+	// ClearActiveScript forgets state if it is the stored script. Called
+	// when the script goes on somewhere else than on this entity.
+	ClearActiveScript(state *ScriptState)
 
 	// OnScriptFinishedOrAborted is the post-Execute tail for the
 	// Finished or Aborted execution states. Nulls activeScript only

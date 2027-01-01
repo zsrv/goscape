@@ -481,13 +481,9 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 		// NAI-37 / NAI-156: npc-bound script suspended to world queue.
 		// Symmetric to resumeOrFinish (player path, NAI-155).
 		//
-		// Clear n.activeScript BEFORE enqueue. TS Npc.executeScript
-		// (Npc.ts:219-220) does NOT assign script.activeNpc.activeScript
-		// in the WORLD_SUSPENDED arm — only NPC_SUSPENDED (L227-228) does.
-		// The resume gate (tick.go processActiveScripts) is doubly
-		// guarded (non-nil AND Execution==Suspended), so a nil
-		// activeScript produces no false-resume.
-		npc.ClearActiveScript()
+		// TS Npc.executeScript only queues it here. Another script that is
+		// paused on the npc is not touched.
+		npc.ClearActiveScript(state)
 		delay := state.PopInt()
 		s.EnqueueWorldScript(state, delay)
 	default:
@@ -519,7 +515,7 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 			// defensively. Genuinely unreachable.
 			s.logScript.Warn("npc script suspended with no active player to hold the continuation; dropping",
 				"script", state.Script.Name, "execution", state.Execution)
-			npc.ClearActiveScript()
+			npc.ClearActiveScript(state)
 		}
 	}
 
