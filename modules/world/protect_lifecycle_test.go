@@ -46,7 +46,7 @@ func TestProtectedAccess_ReferenceLifeCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := 0
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if line == "" || line[0] == '#' {
 			continue
 		}
@@ -165,7 +165,7 @@ func (fx *protectFixture) assemble(t *testing.T, code string) *script.ScriptFile
 		"PROT2": protectProtVarp + 1<<16, "UIDP": fx.p.uid, "UIDQ": fx.q.uid,
 	}
 	sf := &script.ScriptFile{Name: "[proc,lift]", SourceFile: "lift/protect.rs2", FileName: "protect.rs2", PCs: []uint32{0}, Lines: []uint32{1}}
-	for _, ins := range strings.Split(code, "; ") {
+	for ins := range strings.SplitSeq(code, "; ") {
 		name, operand, _ := strings.Cut(ins, " ")
 		op, ok := script.ScriptOpcodeMap[name]
 		if !ok {
