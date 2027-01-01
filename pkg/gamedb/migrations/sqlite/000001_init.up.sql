@@ -2,23 +2,17 @@
 -- retired modules/login/migrations + modules/friends/migrations chains).
 -- Spec: docs/superpowers/specs/2026-07-05-central-db-consolidation-postgres-design.md
 --
--- rev-225 login surface is PRE-B5 (login-server-7 not yet closed on this
--- branch): logout_time still lives on `account` itself, and
--- `account_login` has no logged_out/logout_time columns at all — see the
--- account/account_login definitions below. This mirrors this branch's
--- own modules/login/migrations/000001-000004 lineage (account.logout_time,
--- account_login sans logged_out/logout_time), not rev-254/274's post-B5
--- shape.
---
 -- FK posture: account-referencing columns that goscape itself
 -- reads/writes carry REFERENCES account(id) ON DELETE CASCADE — a
--- goscape extension over TS (the prisma schemas @e1dea19f declare zero
+-- goscape extension over TS (the 274 prisma schemas declare zero
 -- @relation fields). Deliberate exceptions:
 --   * ignorelist.value — raw username string, NO FK: TS addIgnore
---     (FriendServerRepository.ts:249-294) never checks the target, so
+--     (FriendServerRepository.ts:247-296) never checks the target, so
 --     you can ignore usernames that don't exist.
 --   * public_chat.session_uuid — NO FK: headless players emit uuids
 --     with no session row (world sends p.sessionOrHeadless()).
+--   * message_* / account_session / wealth_event — dormant landing
+--     tables, NO FKs, mirroring their prisma-generated DDL.
 --
 -- DATETIME decltype is load-bearing: modernc.org/sqlite only maps
 -- driver values to time.Time when sqlite3_column_decltype is
@@ -34,15 +28,16 @@ CREATE TABLE account (
     staff_mod_level INTEGER NOT NULL DEFAULT 0,
     members INTEGER NOT NULL DEFAULT 0,
     banned_until DATETIME,
-    muted_until DATETIME,
-    logout_time DATETIME
+    muted_until DATETIME
 );
 
 CREATE TABLE account_login (
-    account_id INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
-    profile    TEXT    NOT NULL,
-    node_id    INTEGER NOT NULL DEFAULT 0,
-    logged_in  INTEGER NOT NULL DEFAULT 0,
+    account_id  INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    profile     TEXT    NOT NULL,
+    node_id     INTEGER NOT NULL DEFAULT 0,
+    logged_in   INTEGER NOT NULL DEFAULT 0,
+    logged_out  INTEGER NOT NULL DEFAULT 0,
+    logout_time DATETIME,
     PRIMARY KEY (account_id, profile)
 );
 
@@ -87,13 +82,85 @@ CREATE TABLE hiscore_large (
     PRIMARY KEY (profile, type, account_id)
 );
 
--- ==== friends tables: TS shape @e1dea19f + goscape FK extensions ====
--- addFriend's cap (FriendServerRepository.ts:222-233 @e1dea19f) is a flat
--- `const limit = 100` (:231) applied identically to friends and ignores —
--- NOT the members-aware `account.members ? 200 : 100` split rev-254/274's
--- own TS pins have. The owner-resolution select at :222 does fetch
--- `account.members` alongside `id`, but the function never reads it back
--- (dead code at this pin) — no members-aware behavior to port here.
+CREATE TABLE login (
+    uuid       TEXT    NOT NULL PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    world      INTEGER NOT NULL,
+    timestamp  DATETIME NOT NULL,
+    uid        INTEGER NOT NULL DEFAULT 0,
+    ip         TEXT
+);
+
+CREATE INDEX idx_login_account_ip_time ON login (account_id, ip, timestamp);
+
+CREATE TABLE message_thread (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    to_account_id     INTEGER,
+    from_account_id   INTEGER NOT NULL,
+    last_message_from INTEGER NOT NULL,
+    subject           TEXT    NOT NULL,
+    created           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    messages          INTEGER NOT NULL DEFAULT 1,
+    closed            DATETIME,
+    closed_by         INTEGER,
+    marked_spam       DATETIME,
+    marked_spam_by    INTEGER
+);
+
+CREATE TABLE message (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id  INTEGER NOT NULL,
+    sender_id  INTEGER NOT NULL,
+    sender_ip  TEXT    NOT NULL,
+    content    TEXT    NOT NULL,
+    created    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    edited     DATETIME,
+    edited_by  INTEGER,
+    deleted    DATETIME,
+    deleted_by INTEGER
+);
+
+CREATE TABLE message_status (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id  INTEGER NOT NULL,
+    account_id INTEGER NOT NULL,
+    "read"     DATETIME,
+    deleted    DATETIME
+);
+
+CREATE TABLE account_session (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id   INTEGER NOT NULL,
+    world        INTEGER NOT NULL DEFAULT 0,
+    profile      TEXT    NOT NULL DEFAULT 'main',
+    session_uuid TEXT    NOT NULL,
+    timestamp    DATETIME NOT NULL,
+    coord        INTEGER NOT NULL,
+    event        TEXT    NOT NULL,
+    event_type   INTEGER NOT NULL DEFAULT -1
+);
+
+CREATE TABLE wealth_event (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp         DATETIME NOT NULL,
+    coord             INTEGER NOT NULL,
+    world             INTEGER NOT NULL DEFAULT 0,
+    profile           TEXT    NOT NULL DEFAULT 'main',
+    event_type        INTEGER NOT NULL DEFAULT -1,
+    account_id        INTEGER NOT NULL,
+    account_session   TEXT    NOT NULL,
+    account_items     TEXT    NOT NULL,
+    account_value     INTEGER NOT NULL,
+    recipient_id      INTEGER,
+    recipient_session TEXT,
+    recipient_items   TEXT,
+    recipient_value   INTEGER
+);
+
+CREATE INDEX idx_wealth_event_recipient ON wealth_event (recipient_id);
+
+-- ==== friends tables: TS 274 shape + goscape FK extensions ====
 
 CREATE TABLE friendlist (
     profile           TEXT    NOT NULL,

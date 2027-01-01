@@ -17,7 +17,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/zsrv/goscape/pkg/loginpb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/playersave/playersavetest"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // newTestHandler creates a handler with an in-memory DB and a temp save directory.
@@ -30,10 +31,10 @@ func newTestHandler(t *testing.T) (*handler, string) {
 		db: db,
 		cfg: Config{
 			SavePath:             savePath,
-			NodeProfile:          "main",
 			AutoRegister:         true,
 			AutoSubscribeMembers: true,
 			BCryptCost:           4,
+			NodeHopTime:          45 * time.Second, // registered default (TS NODE_HOP_TIME 45000)
 		},
 		log: noopLogger(),
 	}
@@ -44,6 +45,7 @@ func TestPlayerLogin_NewPlayer_AutoRegister(t *testing.T) {
 	h, _ := newTestHandler(t)
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -85,6 +87,7 @@ func TestPlayerLogin_ExistingPlayer(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -109,6 +112,7 @@ func TestPlayerLogin_InvalidCredentials(t *testing.T) {
 	insertTestAccount(t, h.db, "creduser", "rightpw")
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -139,6 +143,7 @@ func TestPlayerLogin_PortalSentinelPassword_LocalMode(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -181,6 +186,7 @@ func TestPlayerLogin_ExistingPlayer_CaseInsensitivePassword(t *testing.T) {
 
 	// Login with uppercased password — the load-bearing case.
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -207,6 +213,7 @@ func TestPlayerLogin_AutoRegister_StoresLowercaseHash(t *testing.T) {
 	h, _ := newTestHandler(t)
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -248,6 +255,7 @@ func TestPlayerLogin_IPBanned(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -278,6 +286,7 @@ func TestPlayerLogin_AccountDisabled(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -307,6 +316,7 @@ func TestPlayerLogin_AlreadyLoggedIn(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1, // different from the 2 stored above
 		Profile:       "main",
 		NodeMembers:   true,
@@ -332,6 +342,7 @@ func TestPlayerLogin_DuplicateInFlight(t *testing.T) {
 	defer h.loginRequests.Delete("dupuser")
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -361,6 +372,7 @@ func TestPlayerLogin_Reconnect(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -400,6 +412,7 @@ func TestPlayerLogin_SameNodeNotReconnecting_AlreadyLoggedIn(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1, // SAME node as the stored login row
 		Profile:       "main",
 		NodeMembers:   true,
@@ -423,6 +436,7 @@ func TestPlayerLogout_HappyPath(t *testing.T) {
 
 	// Log in first so account exists and login row is set
 	_, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        1,
 		Profile:       "main",
 		NodeMembers:   true,
@@ -478,7 +492,6 @@ func TestPlayerLogout_SaveWriteFailure(t *testing.T) {
 		db: db,
 		cfg: Config{
 			SavePath:     savePathFile, // file, not dir
-			NodeProfile:  "main",
 			AutoRegister: true,
 			BCryptCost:   4,
 		},
@@ -507,12 +520,9 @@ func TestWorldStartup(t *testing.T) {
 	h, _ := newTestHandler(t)
 	id := insertTestAccount(t, h.db, "wsuser", "pw")
 	// Pre-insert login row as logged_in=1 on node 7
-	err := upsertAccountLogin(t.Context(), h.db, int(id), "main", 7)
-	if err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
-	}
+	playing(t, h.db, int(id), "main", 7)
 
-	_, err = h.WorldStartup(t.Context(), &loginpb.WorldStartupRequest{
+	_, err := h.WorldStartup(t.Context(), &loginpb.WorldStartupRequest{
 		NodeId:  7,
 		Profile: "main",
 	})
@@ -585,33 +595,38 @@ func TestPlayerMute(t *testing.T) {
 	}
 }
 
+// A world takes back a login that it cannot use, or whose answer it has not
+// heard. It can say so late, so it is about that login and no other.
 func TestPlayerForceLogout(t *testing.T) {
 	h, _ := newTestHandler(t)
-	id := insertTestAccount(t, h.db, "forceout", "pw")
-	err := upsertAccountLogin(t.Context(), h.db, int(id), "main", 1)
-	if err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
+	id := int(insertTestAccount(t, h.db, "forceout", "pw"))
+	session := playing(t, h.db, id, "main", 1)
+	in := func() (in int) {
+		t.Helper()
+		if err := h.db.QueryRowContext(t.Context(), h.db.Rebind(`SELECT logged_in FROM account_login WHERE account_id = ?`), id).Scan(&in); err != nil {
+			t.Fatal(err)
+		}
+		return in
 	}
-
-	_, err = h.PlayerForceLogout(t.Context(), &loginpb.PlayerForceLogoutRequest{
-		NodeId:   1,
-		Profile:  "main",
-		Username: "forceout",
-	})
-	if err != nil {
-		t.Fatalf("PlayerForceLogout: %v", err)
+	takeBack := func(session string) error {
+		_, err := h.PlayerForceLogout(t.Context(), &loginpb.PlayerForceLogoutRequest{NodeId: 1, Profile: "main", Username: "forceout", SessionUuid: session})
+		return err
 	}
-
-	var loggedIn int
-	err = h.db.QueryRowContext(t.Context(),
-		h.db.Rebind(`SELECT logged_in FROM account_login WHERE account_id = ? AND profile = ?`),
-		id, "main",
-	).Scan(&loggedIn)
-	if err != nil {
-		t.Fatalf("query: %v", err)
+	requireCode(t, takeBack(""), codes.InvalidArgument)
+	if err := takeBack(uuid.New().String()); err != nil || in() != 1 {
+		t.Errorf("another login was taken back: %v, logged_in %d", err, in())
 	}
-	if loggedIn != 0 {
-		t.Errorf("logged_in: got %d, want 0", loggedIn)
+	// It is still being handled.
+	h.loginRequests.Store("forceout", struct{}{})
+	requireCode(t, takeBack(session), codes.Unavailable)
+	h.loginRequests.Delete("forceout")
+	if err := takeBack(session); err != nil || in() != 0 {
+		t.Errorf("the login was not taken back: %v, logged_in %d", err, in())
+	}
+	// It comes again when the next login is there.
+	playing(t, h.db, id, "main", 1)
+	if err := takeBack(session); err != nil || in() != 1 {
+		t.Errorf("the next login was taken back: %v, logged_in %d", err, in())
 	}
 }
 
@@ -624,9 +639,7 @@ func TestPlayerForceLogout(t *testing.T) {
 func TestPlayerForceLogout_DoesNotStampLogoutTime(t *testing.T) {
 	h, _ := newTestHandler(t)
 	id := insertTestAccount(t, h.db, "noStamper", "pw")
-	if err := upsertAccountLogin(t.Context(), h.db, int(id), "main", 1); err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
-	}
+	session := playing(t, h.db, int(id), "main", 1)
 
 	pre, err := accountByUsername(t.Context(), h.db, "noStamper", "main")
 	if err != nil {
@@ -637,7 +650,7 @@ func TestPlayerForceLogout_DoesNotStampLogoutTime(t *testing.T) {
 	}
 
 	if _, err := h.PlayerForceLogout(t.Context(), &loginpb.PlayerForceLogoutRequest{
-		NodeId: 1, Profile: "main", Username: "noStamper",
+		NodeId: 1, Profile: "main", Username: "noStamper", SessionUuid: session,
 	}); err != nil {
 		t.Fatalf("PlayerForceLogout: %v", err)
 	}
@@ -653,10 +666,11 @@ func TestPlayerForceLogout_DoesNotStampLogoutTime(t *testing.T) {
 
 func TestPlayerAutosave(t *testing.T) {
 	h, savePath := newTestHandler(t)
-	insertTestAccount(t, h.db, "autosaveuser", "pw")
+	playing(t, h.db, int(insertTestAccount(t, h.db, "autosaveuser", "pw")), "main", 1)
 
 	saveBytes := makeValidSave(500) // must pass verifySave to be persisted
 	_, err := h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{
+		NodeId:   1,
 		Profile:  "main",
 		Username: "autosaveuser",
 		Save:     saveBytes,
@@ -675,112 +689,34 @@ func TestPlayerAutosave(t *testing.T) {
 	}
 }
 
-// TestPlayerLogin_SessionUUID_FormatOnAccept pins that every positive
-// PlayerLogin response carries a valid UUID v4 in SessionUuid. Slice 7.
-func TestPlayerLogin_SessionUUID_FormatOnAccept(t *testing.T) {
+// The id that the world gives a login is the session's from then on, and a
+// login without one is none.
+func TestPlayerLogin_Session(t *testing.T) {
 	h, _ := newTestHandler(t)
-
-	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId:        1,
-		Profile:       "main",
-		NodeMembers:   true,
-		Username:      "uuidplayer",
-		Password:      "pw",
-		Uid:           42,
-		RemoteAddress: "192.168.1.1:12345",
-	})
+	session := uuid.New().String()
+	req := &loginpb.PlayerLoginRequest{
+		SessionUuid: session, NodeId: 1, Profile: "main", NodeMembers: true,
+		Username: "zezima", Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
+	}
+	resp, err := h.PlayerLogin(t.Context(), req)
 	if err != nil {
-		t.Fatalf("PlayerLogin: %v", err)
+		t.Fatal(err)
 	}
-	if resp.SessionUuid == "" {
-		t.Fatal("SessionUuid: got empty, want a UUID v4")
+	for _, q := range []string{`SELECT session_uuid FROM session WHERE account_id = ?`, `SELECT session_uuid FROM account_login WHERE account_id = ?`} {
+		var got string
+		if err := h.db.QueryRowContext(t.Context(), h.db.Rebind(q), resp.AccountId).Scan(&got); err != nil || got != session {
+			t.Errorf("%s: %q, %v, want %q", q, got, err, session)
+		}
 	}
-	u, err := uuid.Parse(resp.SessionUuid)
-	if err != nil {
-		t.Fatalf("uuid.Parse(%q): %v", resp.SessionUuid, err)
-	}
-	// RFC 9562 4.2: the version is the high nibble of octet 6. The stdlib
-	// uuid.UUID is a [16]byte with no Version accessor.
-	if v := u[6] >> 4; v != 4 {
-		t.Errorf("uuid version: got %d, want 4", v)
+	for _, none := range []string{"", "1"} {
+		req.SessionUuid = none
+		_, err := h.PlayerLogin(t.Context(), req)
+		requireCode(t, err, codes.InvalidArgument)
 	}
 }
 
-// TestPlayerLogin_SessionUUID_PersistedInDB pins that the SessionUuid
-// returned in the PlayerLoginResponse is the same value that lands in
-// the `session` table's session_uuid column. Slice 7.
-func TestPlayerLogin_SessionUUID_PersistedInDB(t *testing.T) {
-	h, _ := newTestHandler(t)
-
-	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId:        1,
-		Profile:       "main",
-		NodeMembers:   true,
-		Username:      "persistuser",
-		Password:      "pw",
-		Uid:           42,
-		RemoteAddress: "192.168.1.1:12345",
-	})
-	if err != nil {
-		t.Fatalf("PlayerLogin: %v", err)
-	}
-	if resp.SessionUuid == "" {
-		t.Fatal("SessionUuid empty: handler did not generate one")
-	}
-
-	var stored string
-	if err := h.db.QueryRowContext(t.Context(),
-		h.db.Rebind(`SELECT session_uuid FROM session WHERE account_id = ?`),
-		resp.AccountId,
-	).Scan(&stored); err != nil {
-		t.Fatalf("SELECT session_uuid: %v", err)
-	}
-	if stored != resp.SessionUuid {
-		t.Errorf("session table session_uuid = %q, response SessionUuid = %q; want equal", stored, resp.SessionUuid)
-	}
-}
-
-// TestPlayerLogin_SessionUUID_FreshPerLogin pins that two distinct
-// PlayerLogin calls produce distinct UUIDs. Slice 7.
-func TestPlayerLogin_SessionUUID_FreshPerLogin(t *testing.T) {
-	h, _ := newTestHandler(t)
-
-	resp1, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
-		Username: "u1", Password: "pw", Uid: 1,
-		RemoteAddress: "192.168.1.1:12345",
-	})
-	if err != nil {
-		t.Fatalf("PlayerLogin(u1): %v", err)
-	}
-	resp2, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
-		Username: "u2", Password: "pw", Uid: 2,
-		RemoteAddress: "192.168.1.1:12345",
-	})
-	if err != nil {
-		t.Fatalf("PlayerLogin(u2): %v", err)
-	}
-	if resp1.SessionUuid == "" || resp2.SessionUuid == "" {
-		t.Fatalf("empty UUIDs: u1=%q u2=%q", resp1.SessionUuid, resp2.SessionUuid)
-	}
-	if resp1.SessionUuid == resp2.SessionUuid {
-		t.Errorf("UUIDs collided: u1=%s u2=%s", resp1.SessionUuid, resp2.SessionUuid)
-	}
-}
-
-// TestPlayerLogin_SessionUUID_EmptyOnEarlyReject pins that the four
-// early-return paths that bypass buildLoginResponse return an empty
-// SessionUuid:
-//   - LOGIN_IN_PROGRESS (duplicate in-flight)
-//   - IP_BANNED
-//   - INVALID_CREDENTIALS (auto-register disabled, account absent)
-//   - INVALID_CREDENTIALS (account present, wrong password)
-//
-// Paths that route through buildLoginResponse (ALREADY_LOGGED_IN,
-// ACCOUNT_DISABLED, NOT_A_MEMBER, OK, NEW_PLAYER, RECONNECT_OK) do
-// populate the field — covered by the format/persisted tests above.
-func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
+// What a login is refused for before anybody has looked at the character.
+func TestPlayerLogin_EarlyRefusals(t *testing.T) {
 	t.Run("LOGIN_IN_PROGRESS", func(t *testing.T) {
 		h, _ := newTestHandler(t)
 		insertTestAccount(t, h.db, "dupuser", "pw")
@@ -788,7 +724,8 @@ func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
 		defer h.loginRequests.Delete("dupuser")
 
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true,
 			Username: "dupuser", Password: "pw", Uid: 42,
 			RemoteAddress: "192.168.1.1:12345",
 		})
@@ -797,9 +734,6 @@ func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
 		}
 		if resp.Result != loginpb.LoginResult_LOGIN_RESULT_LOGIN_IN_PROGRESS {
 			t.Fatalf("Result: got %v, want LOGIN_IN_PROGRESS", resp.Result)
-		}
-		if resp.SessionUuid != "" {
-			t.Errorf("SessionUuid: got %q, want empty (early-return path)", resp.SessionUuid)
 		}
 	})
 
@@ -813,7 +747,8 @@ func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
 			t.Fatalf("insert ipban: %v", err)
 		}
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true,
 			Username: "some", Password: "pw", Uid: 42,
 			RemoteAddress: "10.0.0.7:12345",
 		})
@@ -823,16 +758,14 @@ func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
 		if resp.Result != loginpb.LoginResult_LOGIN_RESULT_IP_BANNED {
 			t.Fatalf("Result: got %v, want IP_BANNED", resp.Result)
 		}
-		if resp.SessionUuid != "" {
-			t.Errorf("SessionUuid: got %q, want empty", resp.SessionUuid)
-		}
 	})
 
 	t.Run("INVALID_CREDENTIALS_AutoRegisterOff", func(t *testing.T) {
 		h, _ := newTestHandler(t)
 		h.cfg.AutoRegister = false
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true,
 			Username: "ghost", Password: "pw", Uid: 42,
 			RemoteAddress: "192.168.1.1:12345",
 		})
@@ -842,16 +775,14 @@ func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
 		if resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
 			t.Fatalf("Result: got %v, want INVALID_CREDENTIALS", resp.Result)
 		}
-		if resp.SessionUuid != "" {
-			t.Errorf("SessionUuid: got %q, want empty", resp.SessionUuid)
-		}
 	})
 
 	t.Run("INVALID_CREDENTIALS_WrongPassword", func(t *testing.T) {
 		h, _ := newTestHandler(t)
 		insertTestAccount(t, h.db, "creduser", "rightpw")
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true,
 			Username: "creduser", Password: "wrongpw", Uid: 42,
 			RemoteAddress: "192.168.1.1:12345",
 		})
@@ -860,9 +791,6 @@ func TestPlayerLogin_SessionUUID_EmptyOnEarlyReject(t *testing.T) {
 		}
 		if resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
 			t.Fatalf("Result: got %v, want INVALID_CREDENTIALS", resp.Result)
-		}
-		if resp.SessionUuid != "" {
-			t.Errorf("SessionUuid: got %q, want empty", resp.SessionUuid)
 		}
 	})
 }
@@ -874,12 +802,12 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 	h, _ := newTestHandler(t)
 	id := int(insertTestAccount(t, h.db, "logouths", "pw"))
 
-	var levels [objtype.PlayerStatCount]int
+	var levels [skill.Slots]int
 	for i := range levels {
 		levels[i] = 1
 	}
-	levels[objtype.PlayerStatAttack] = 25
-	save := makeSaveWithStats(0, statsForLevels(levels))
+	levels[attack] = 25
+	save := playersavetest.Make(0, statsForLevels(levels))
 
 	resp, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{
 		NodeId: 1, Profile: "main", Username: "logouths", Save: save,
@@ -894,7 +822,7 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 	if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore_large", id, 0); !found {
 		t.Error("PlayerLogout did not export hiscores (hiscore_large type 0 missing)")
 	}
-	if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, objtype.PlayerStatAttack+1); !found {
+	if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, attack+1); !found {
 		t.Error("PlayerLogout did not export the attack hiscore row (level 25 >= 15)")
 	}
 }
@@ -903,9 +831,9 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 // as it is, and does not reach the hiscores; the logout itself goes through.
 // TS LoginServer.writeSave @fba2f4a3.
 func TestRefusedSaveIsKept(t *testing.T) {
-	good := makeSaveWithStats(500, [objtype.PlayerStatCount]int32{})
-	older := makeSaveWithStats(100, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
-	corrupt := makeSaveWithStats(900, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
+	good := playersavetest.Make(500, [skill.Slots]int32{})
+	older := playersavetest.Make(100, [skill.Slots]int32{attack: 100_000})
+	corrupt := playersavetest.Make(900, [skill.Slots]int32{attack: 100_000})
 	corrupt[30]++
 
 	for name, refused := range map[string][]byte{"older": older, "corrupt": corrupt} {
@@ -913,6 +841,7 @@ func TestRefusedSaveIsKept(t *testing.T) {
 			t.Run(fmt.Sprintf("%s autosave=%v", name, autosave), func(t *testing.T) {
 				h, _ := newTestHandler(t)
 				id := int(insertTestAccount(t, h.db, "zezima", "pw"))
+				playing(t, h.db, id, "main", 1)
 				dir := filepath.Join(h.cfg.SavePath, "main")
 				read := func(file string) []byte {
 					b, err := os.ReadFile(filepath.Join(dir, file))
@@ -924,7 +853,7 @@ func TestRefusedSaveIsKept(t *testing.T) {
 				save := func(b []byte) {
 					var err error
 					if autosave {
-						_, err = h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{Profile: "main", Username: "zezima", Save: b})
+						_, err = h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{NodeId: 1, Profile: "main", Username: "zezima", Save: b})
 					} else {
 						_, err = h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{NodeId: 1, Profile: "main", Username: "zezima", Save: b})
 					}
@@ -944,11 +873,24 @@ func TestRefusedSaveIsKept(t *testing.T) {
 				if !bytes.Equal(read("zezima.sav.rejected"), refused) {
 					t.Error("no copy of the refused save")
 				}
-				if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, objtype.PlayerStatAttack+1); found {
+				if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, attack+1); found {
 					t.Error("the refused save is in the hiscores")
 				}
 			})
 		}
+	}
+}
+
+// takenBack has the world take back the login that a character has.
+func takenBack(t *testing.T, h *handler, username string) {
+	t.Helper()
+	var session string
+	if err := h.db.QueryRowContext(t.Context(), h.db.Rebind(
+		`SELECT session_uuid FROM account_login WHERE account_id = (SELECT id FROM account WHERE username = ?)`), username).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.PlayerForceLogout(t.Context(), &loginpb.PlayerForceLogoutRequest{Profile: "main", Username: username, SessionUuid: session}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -990,7 +932,8 @@ func TestPlayerLogin_ReconnectReservesLostSave(t *testing.T) {
 	}
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "reconlost", Password: "pw", Uid: 42,
 		RemoteAddress: "192.168.1.1:1", Reconnecting: true, HasSave: false,
 	})
@@ -1019,7 +962,8 @@ func TestPlayerLogin_ReconnectRejectsUnreadableSave(t *testing.T) {
 	}
 
 	_, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "reconnosave", Password: "pw", Uid: 42,
 		RemoteAddress: "192.168.1.1:1", Reconnecting: true, HasSave: false,
 	})
@@ -1033,7 +977,8 @@ func TestSetLoggedOutStampsLogoutTime(t *testing.T) {
 	h, _ := newTestHandler(t)
 	insertTestAccount(t, h.db, "stamper", "pw")
 	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "stamper", Password: "pw", Uid: 1, RemoteAddress: "1.2.3.4:5",
 	}); err != nil {
 		t.Fatalf("PlayerLogin: %v", err)
@@ -1071,7 +1016,8 @@ func TestPlayerLogin_SaveMissingWithLogoutTimeRejected(t *testing.T) {
 	h, savePath := newTestHandler(t)
 	insertTestAccount(t, h.db, "vanished", "pw")
 	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "vanished", Password: "pw", Uid: 1, RemoteAddress: "1.2.3.4:5",
 	}); err != nil {
 		t.Fatalf("first PlayerLogin: %v", err)
@@ -1088,7 +1034,8 @@ func TestPlayerLogin_SaveMissingWithLogoutTimeRejected(t *testing.T) {
 	}
 
 	_, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "vanished", Password: "pw", Uid: 1, RemoteAddress: "1.2.3.4:5",
 	})
 	requireCode(t, err, codes.DataLoss)
@@ -1102,7 +1049,8 @@ func TestPlayerLogin_SaveMissingNoLogoutTimeIsNewPlayer(t *testing.T) {
 	insertTestAccount(t, h.db, "fresh", "pw") // logout_time NULL, no save on disk
 
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "fresh", Password: "pw", Uid: 1, RemoteAddress: "1.2.3.4:5",
 	})
 	if err != nil {
@@ -1123,12 +1071,13 @@ func TestPlayerLogin_SaveMissingNoLogoutTimeIsNewPlayer(t *testing.T) {
 // no longer queries or inserts the `login` table (3-in-5s → response 8
 // is GONE; address/device limiting moved to the world module's TTL
 // caches, A4). Repeated rapid attempts from one (account, ip) must NOT
-// yield RATE_LIMITED.
+// yield RATE_LIMITED, and no `login` rows are written.
 func TestPlayerLogin_NoDbRateLimit(t *testing.T) {
 	h, _ := newTestHandler(t)
 	req := func(pw string) *loginpb.PlayerLoginRequest {
 		return &loginpb.PlayerLoginRequest{
-			NodeId: 10, Profile: "main", Username: "bob", Password: pw,
+			SessionUuid: uuid.New().String(),
+			NodeId:      10, Profile: "main", Username: "bob", Password: pw,
 			RemoteAddress: "1.2.3.4:5", Uid: 1,
 		}
 	}
@@ -1136,11 +1085,7 @@ func TestPlayerLogin_NoDbRateLimit(t *testing.T) {
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
 		t.Fatalf("attempt 1: %v / %v", resp, err)
 	}
-	if _, err := h.PlayerForceLogout(t.Context(), &loginpb.PlayerForceLogoutRequest{
-		NodeId: 10, Profile: "main", Username: "bob",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	takenBack(t, h, "bob")
 	// 5 rapid wrong-password attempts: always INVALID_CREDENTIALS, never
 	// RATE_LIMITED (would have tripped at attempt 4 under 43e02957).
 	for i := 2; i <= 6; i++ {
@@ -1155,33 +1100,290 @@ func TestPlayerLogin_NoDbRateLimit(t *testing.T) {
 		resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER) {
 		t.Errorf("post-burst attempt: got %v / %v, want OK/NEW_PLAYER", resp, err)
 	}
+	// No per-attempt `login` rows are written anymore.
+	var n int
+	if err := h.db.QueryRow(`SELECT COUNT(*) FROM login`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("login rows: got %d, want 0 (attempt-log insert retired at 2e3bcf43)", n)
+	}
 }
 
-// TestPlayerLogin_NoHopTimer: a player who has just left another world may
-// log in at once. Later revisions make them wait (LoginServer.ts @ba0a2ae0 has
-// no such reply).
-func TestPlayerLogin_NoHopTimer(t *testing.T) {
+// hopTimerFixture registers `bob` (password "pw"), force-logs-out, then
+// directly seeds account_login.logged_out/logout_time to simulate a
+// graceful logout from another node. Returns the handler.
+func hopTimerFixture(t *testing.T, loggedOut int, logoutAge time.Duration, staffLvl int) *handler {
+	t.Helper()
 	h, savePath := newTestHandler(t)
-	login := func(node int32) loginpb.LoginResult {
+	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(),
+		NodeId:      11, Profile: "main", Username: "bob", Password: "pw",
+		RemoteAddress: "1.2.3.4:5", Uid: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	takenBack(t, h, "bob")
+	// Resolve bob's real id rather than assuming AUTOINCREMENT id 1 —
+	// keeps the fixture correct if seeding order ever changes.
+	acc, err := accountByUsername(t.Context(), h.db, "bob", "main")
+	if err != nil || acc == nil {
+		t.Fatalf("hopTimerFixture account lookup: %v / %v", acc, err)
+	}
+	lt := time.Now().UTC().Add(-logoutAge)
+	if _, err := h.db.Exec(h.db.Rebind(`UPDATE account_login SET logged_out = ?, logout_time = ?
+	                        WHERE account_id = ? AND profile = 'main'`), loggedOut, lt, acc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(h.db.Rebind(`UPDATE account SET staff_mod_level = ? WHERE id = ?`), staffLvl, acc.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A valid save must exist or the M25 missing-save reject fires first
+	// (logout_time is set by this fixture).
+	saveDir := filepath.Join(savePath, "main")
+	if err := os.MkdirAll(saveDir, 0o755); err != nil {
+		t.Fatalf("hopTimerFixture mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(saveDir, "bob.sav"), makeValidSave(100), 0o644); err != nil {
+		t.Fatalf("hopTimerFixture write save: %v", err)
+	}
+	return h
+}
+
+// TestPlayerLogin_HopTimer pins TS LoginServer.ts:327-346 @2e3bcf43: a
+// non-staff account that gracefully logged out of ANOTHER world less than
+// NODE_HOP_TIME ago is rejected with response 10 (LOGIN_RESULT_HOP_TIMER)
+// carrying remaining = logout_time + NODE_HOP_TIME - now (ms, strictly
+// positive). rev-254 A4: the window comes from cfg.NodeHopTime, and the
+// remainder is surfaced as PlayerLoginResponse.remaining_ms.
+// Each sub-test runs in its own t.Run so createTestDB picks a unique
+// in-memory DSN (keyed by t.Name()); without sub-tests all calls to
+// hopTimerFixture would share the same DB and accumulate rate-limit rows.
+func TestPlayerLogin_HopTimer(t *testing.T) {
+	attempt := func(t *testing.T, h *handler) *loginpb.PlayerLoginResponse {
+		t.Helper()
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: node, Profile: "main", Username: "bob", Password: "pw",
-			RemoteAddress: "1.2.3.4:5", Uid: 1,
+			SessionUuid: uuid.New().String(),
+			NodeId:      10, Profile: "main", Revision: 254, Username: "bob", Password: "pw",
+			RemoteAddress: "5.6.7.8:5", Uid: 1, // distinct IP — stays under the rate limit
+		})
+		if err != nil {
+			t.Fatalf("PlayerLogin: %v", err)
+		}
+		return resp
+	}
+	// Fires: other node (11 != 10), 10s ago, staff 0. remaining must be
+	// ~45000-10000=35000 ms (wide tolerance for test scheduling; the DB
+	// timestamp has 1s granularity).
+	t.Run("fires", func(t *testing.T) {
+		resp := attempt(t, hopTimerFixture(t, 11, 10*time.Second, 0))
+		if resp.Result != loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER {
+			t.Fatalf("hop case: got %v, want HOP_TIMER", resp.Result)
+		}
+		if resp.RemainingMs < 30_000 || resp.RemainingMs > 36_000 {
+			t.Errorf("RemainingMs: got %d, want ~35000 (logout_time + 45s - now)", resp.RemainingMs)
+		}
+	})
+	// Bypass: same node (logged_out == nodeId 10).
+	t.Run("same_node", func(t *testing.T) {
+		if got := attempt(t, hopTimerFixture(t, 10, 10*time.Second, 0)).Result; got != loginpb.LoginResult_LOGIN_RESULT_OK {
+			t.Errorf("same-node case: got %v, want OK", got)
+		}
+	})
+	// Bypass: logged_out == 0 (no recorded origin; backfill posture).
+	t.Run("logged_out_zero", func(t *testing.T) {
+		if got := attempt(t, hopTimerFixture(t, 0, 10*time.Second, 0)).Result; got != loginpb.LoginResult_LOGIN_RESULT_OK {
+			t.Errorf("logged_out=0 case: got %v, want OK", got)
+		}
+	})
+	// Bypass: outside the 45s window (stale logout).
+	t.Run("window_expired", func(t *testing.T) {
+		if got := attempt(t, hopTimerFixture(t, 11, 46*time.Second, 0)).Result; got != loginpb.LoginResult_LOGIN_RESULT_OK {
+			t.Errorf(">45s case: got %v, want OK", got)
+		}
+	})
+	// Bypass: staffmodlevel >= 2 (TS gate `account.staffmodlevel < 2`,
+	// LoginServer.ts:328 — supermod+ hop freely).
+	t.Run("staff_bypass", func(t *testing.T) {
+		if got := attempt(t, hopTimerFixture(t, 11, 10*time.Second, 2)).Result; got != loginpb.LoginResult_LOGIN_RESULT_OK {
+			t.Errorf("staff case: got %v, want OK", got)
+		}
+	})
+	// Boundary: staffmodlevel 1 (regular mod) is NOT exempt.
+	t.Run("mod_not_exempt", func(t *testing.T) {
+		if got := attempt(t, hopTimerFixture(t, 11, 10*time.Second, 1)).Result; got != loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER {
+			t.Errorf("staff=1 case: got %v, want HOP_TIMER", got)
+		}
+	})
+	// Config wiring: a 90s NodeHopTime keeps blocking a 60s-old logout
+	// (which the 45s default would admit) — pins that the window really
+	// reads cfg.NodeHopTime, not a hardcoded 45s.
+	t.Run("config_window_90s", func(t *testing.T) {
+		h := hopTimerFixture(t, 11, 60*time.Second, 0)
+		h.cfg.NodeHopTime = 90 * time.Second
+		resp := attempt(t, h)
+		if resp.Result != loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER {
+			t.Fatalf("90s-window case: got %v, want HOP_TIMER", resp.Result)
+		}
+		if resp.RemainingMs < 25_000 || resp.RemainingMs > 31_000 {
+			t.Errorf("RemainingMs: got %d, want ~30000 (logout_time + 90s - now)", resp.RemainingMs)
+		}
+	})
+	// Config wiring: NodeHopTime 0 disables the block entirely
+	// (remaining = logout_time - now is never > 0 for a past logout).
+	t.Run("config_window_zero", func(t *testing.T) {
+		h := hopTimerFixture(t, 11, 1*time.Second, 0)
+		h.cfg.NodeHopTime = 0
+		if got := attempt(t, h).Result; got != loginpb.LoginResult_LOGIN_RESULT_OK {
+			t.Errorf("0s-window case: got %v, want OK", got)
+		}
+	})
+}
+
+// The revisions before 254 have no hop timer.
+func TestPlayerLogin_HopTimerByRevision(t *testing.T) {
+	h := hopTimerFixture(t, 11, 10*time.Second, 0)
+	for _, revision := range []uint32{254, 274, 289, 291, 225, 244, 245} {
+		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+			SessionUuid: uuid.New().String(), NodeId: 10, Profile: "main", Revision: revision,
+			Username: "bob", Password: "pw", RemoteAddress: "5.6.7.8:5",
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp.Result
+		want := loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER
+		if revision < 254 {
+			want = loginpb.LoginResult_LOGIN_RESULT_OK
+			if _, err := h.db.Exec(h.db.Rebind(`UPDATE account_login SET logged_in = 0`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if resp.Result != want {
+			t.Errorf("revision %d: %v, want %v", revision, resp.Result, want)
+		}
 	}
-	login(11)
-	if _, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{
-		NodeId: 11, Profile: "main", Username: "bob", Save: makeValidSave(100),
+}
+
+// TestPlayerLogin_MessageCountWired RE-PINNED at 2e3bcf43: TS deleted
+// Messages.ts/getUnreadMessageCount and the message tables — every reply
+// carries `messageCount: 0` regardless of unread threads. The fixture
+// still seeds an unread thread to prove it is IGNORED.
+func TestPlayerLogin_MessageCountWired(t *testing.T) {
+	h, _ := newTestHandler(t)
+	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "main", Username: "bob", Password: "pw",
+		RemoteAddress: "1.2.3.4:5", Uid: 1,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(savePath, "main", "bob.sav")); err != nil {
+	takenBack(t, h, "bob")
+	// One unread thread to account 1 from account 99.
+	if _, err := h.db.Exec(`INSERT INTO message_thread (to_account_id, from_account_id, last_message_from, subject)
+	                        VALUES (1, 99, 99, 's')`); err != nil {
 		t.Fatal(err)
 	}
-	if got := login(10); got != loginpb.LoginResult_LOGIN_RESULT_OK {
-		t.Errorf("login right after leaving another world: %v, want OK", got)
+	if _, err := h.db.Exec(`INSERT INTO message (thread_id, sender_id, sender_ip, content)
+	                        VALUES (1, 99, '', 'm')`); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "main", Username: "bob", Password: "pw",
+		RemoteAddress: "5.6.7.8:5", Uid: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.MessageCount != 0 {
+		t.Errorf("MessageCount: got %d, want 0 (TS sends the literal 0 at 2e3bcf43)", resp.MessageCount)
+	}
+}
+
+// TestPlayerLogin_M25_PerProfileLogoutTime pins the re-pointed M25
+// safety reject (login-server-7 closure step iv): a missing save with a
+// PER-PROFILE logout_time set rejects, while a different profile with
+// NULL logout_time (legitimate first login) is admitted. This was the
+// login-server-7 latent failure mode — now fixed.
+func TestPlayerLogin_M25_PerProfileLogoutTime(t *testing.T) {
+	h, _ := newTestHandler(t)
+	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "main", Username: "bob", Password: "pw",
+		RemoteAddress: "1.2.3.4:5", Uid: 1,
+	})
+	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
+		t.Fatalf("first login: resp=%v err=%v", resp, err)
+	}
+	// Graceful logout on main with NO save written → logout_time stamped
+	// per-profile on main only. (PlayerLogout's persistSave refuses
+	// an invalid save without error.)
+	if _, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{
+		NodeId: 10, Profile: "main", Username: "bob", Save: []byte("bad"),
+	}); err != nil {
+		t.Fatalf("logout: %v", err)
+	}
+	// main: save missing + logout_time set → DataLoss reject (M25).
+	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "main", Username: "bob", Password: "pw",
+		RemoteAddress: "1.2.3.4:5", Uid: 1,
+	}); status.Code(err) != codes.DataLoss {
+		t.Errorf("main relogin: got err %v, want codes.DataLoss", err)
+	}
+	// beta: same account, no beta logout_time → NEW_PLAYER admitted.
+	resp, err = h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "beta", Username: "bob", Password: "pw",
+		RemoteAddress: "1.2.3.4:5", Uid: 1,
+	})
+	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_NEW_PLAYER {
+		t.Errorf("beta first login: resp=%v err=%v; want NEW_PLAYER", resp, err)
+	}
+}
+
+// TestPlayerLogin_MessageCountWired_Reconnect RE-PINNED at 2e3bcf43:
+// the RECONNECT_OK reply also carries the literal 0 (Messages.ts
+// deleted upstream); the seeded unread thread must be ignored.
+func TestPlayerLogin_MessageCountWired_Reconnect(t *testing.T) {
+	h, _ := newTestHandler(t)
+	id := insertTestAccount(t, h.db, "reconuser", "pw")
+	// Login row on the SAME node we'll reconnect from.
+	if _, err := h.db.ExecContext(t.Context(),
+		h.db.Rebind(`INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, ?, ?, ?)`),
+		id, "main", 1, 1,
+	); err != nil {
+		t.Fatalf("insert account_login: %v", err)
+	}
+	// One unread thread to the account from account 99.
+	if _, err := h.db.Exec(h.db.Rebind(`INSERT INTO message_thread (to_account_id, from_account_id, last_message_from, subject)
+	                        VALUES (?, 99, 99, 's')`), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(`INSERT INTO message (thread_id, sender_id, sender_ip, content)
+	                        VALUES (1, 99, '', 'm')`); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
+		NodeId:        1,
+		Profile:       "main",
+		NodeMembers:   true,
+		Username:      "reconuser",
+		Password:      "pw",
+		Uid:           42,
+		RemoteAddress: "192.168.1.1:12345",
+		Reconnecting:  true,
+		HasSave:       true,
+	})
+	if err != nil {
+		t.Fatalf("PlayerLogin: %v", err)
+	}
+	if resp.Result != loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK {
+		t.Fatalf("Result: got %v, want LOGIN_RESULT_RECONNECT_OK", resp.Result)
+	}
+	if resp.MessageCount != 0 {
+		t.Errorf("MessageCount on reconnect: got %d, want 0 (TS sends the literal 0 at 2e3bcf43)", resp.MessageCount)
 	}
 }

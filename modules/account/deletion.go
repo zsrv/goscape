@@ -77,8 +77,8 @@ func (p *portal) scheduleDeletion(ctx context.Context, acct *PortalAccount) (tim
 		return time.Time{}, err
 	}
 	email := acct.Email
-	p.mailAsync(func(context.Context) error {
-		return p.mailer.Send(email, "Your goscape account will be deleted", "Somebody asked for your goscape account to be deleted.\r\n\r\n"+p.deletionMailBody(due))
+	p.mailAsync(func(ctx context.Context) error {
+		return p.mailer.Send(ctx, email, "Your goscape account will be deleted", "Somebody asked for your goscape account to be deleted.\r\n\r\n"+p.deletionMailBody(due))
 	})
 	return due, nil
 }
@@ -161,9 +161,22 @@ func (p *portal) runDeletions(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		p.log.Warn("deletion reminders", slog.Any("err", err))
 	}
+	down := false
 	for _, d := range soon {
-		if err := p.mailer.Send(d.Email, "Your goscape account is about to be deleted", p.deletionMailBody(d.Due)); err != nil {
+		if !down {
+			err := p.mailer.Send(ctx, d.Email, "Your goscape account is about to be deleted", p.deletionMailBody(d.Due))
+			if err == nil {
+				continue
+			}
 			p.log.Warn("deletion reminder not sent", slog.Int64("account", d.AccountID), slog.Any("err", err))
+			if mailRefused(err) {
+				continue
+			}
+			// The next one would wait for the mail server just as long.
+			down = true
+		}
+		if err := p.store.UnclaimDeletionReminder(context.WithoutCancel(ctx), d.AccountID); err != nil {
+			p.log.Warn("deletion reminder will not be tried again", slog.Int64("account", d.AccountID), slog.Any("err", err))
 		}
 	}
 	due, err := p.store.DueDeletions(ctx, now)
@@ -201,9 +214,9 @@ func (p *portal) deleteAccount(ctx context.Context, d pendingDeletion, now time.
 		return err
 	}
 	p.log.Info("account deleted", slog.Int64("account", d.AccountID))
-	if err := p.mailer.Send(d.Email, "Your goscape account was deleted",
-		"Your goscape account and its characters were deleted, as you asked. This is the last mail about it.\r\n"); err != nil {
-		p.log.Warn("deletion mail not sent", slog.Int64("account", d.AccountID), slog.Any("err", err))
-	}
+	p.mailAsync(func(ctx context.Context) error {
+		return p.mailer.Send(ctx, d.Email, "Your goscape account was deleted",
+			"Your goscape account and its characters were deleted, as you asked. This is the last mail about it.\r\n")
+	})
 	return nil
 }

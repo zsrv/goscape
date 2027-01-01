@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 )
 
 // FriendsClient is the world-side interface to the friends service.
@@ -113,8 +114,9 @@ func (c *grpcFriendsClient) Close() error {
 // retry — arch-29.3.
 func (c *grpcFriendsClient) WorldConnect(ctx context.Context, worldID int32, profile string) error {
 	_, err := c.client.WorldConnect(ctx, &friendspb.WorldConnectRequest{
-		WorldId: worldID,
-		Profile: profile,
+		WorldId:  worldID,
+		Profile:  profile,
+		Revision: revision.Expected,
 	})
 	if err != nil {
 		c.log.Warn("WorldConnect RPC failed",

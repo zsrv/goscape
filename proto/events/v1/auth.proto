@@ -9,7 +9,7 @@ option go_package = "github.com/zsrv/goscape/pkg/eventspb";
 
 // AuthEnvelope wraps every event published to the events.auth Kafka topic.
 // Envelope fields use tags 1-99; oneof payload variants use tags 100+.
-// Never reuse a tag. New fields must be optional (proto3 default).
+// Never reuse a tag.
 message AuthEnvelope {
   uint32 schema_version = 1;
   string event_id = 2; // UUIDv7
@@ -17,22 +17,22 @@ message AuthEnvelope {
   int64 account_id = 4;
   int32 world_id = 5;
 
-  // revision is the wire revision of the binary that emitted this event
-  // (the revision.Expected constant). One world_id can be served by
-  // several revisions at once, so revision is part of the event's origin.
-  // 0 means the event was emitted by a build that predates this field.
+  // revision is the wire revision of the world the event comes from. One
+  // world_id can be served by several revisions at once, so revision is part
+  // of the event's origin.
+  // 0, with an empty profile and world_id 0, is an event of no world: a
+  // restriction that staff gave outside the game, an account that was deleted.
   uint32 revision = 6;
-  // profile is the deployment profile the emitting module was configured
-  // with (default "main"). account_id is global across profiles, so
-  // profile is what separates the same account seen under two deployments.
-  // "" means the event was emitted by a build that predates this field.
+  // profile is the deployment profile of the world the event comes from
+  // (default "main"). account_id is global across profiles, so profile is
+  // what separates the same account seen under two deployments.
   string profile = 7;
   // portal_account_id is the portal account that owns the character
   // account_id names: the person, where account_id is one of their
   // characters. One portal account can own several characters, and this is
   // what ties them together. 0 means none is known: the login service runs
-  // with auth_mode: local (there are no portal accounts then), the name
-  // belongs to no character, or the event predates this field.
+  // with auth_mode: local (there are no portal accounts then), or the name
+  // belongs to no character.
   int64 portal_account_id = 8;
 
   oneof payload {
@@ -46,15 +46,13 @@ message AuthEnvelope {
 
 message LoginEvent {
   string ip = 1;
-  // Tags 2-9 and 14-26 are reserved (previously-used fields, since removed).
-  reserved 2 to 9, 14 to 26;
-  // Client-supplied metadata (game-server-known; currently unpopulated).
-  string client_build = 10;
-  string os_family = 11;
-  string locale = 12;
-  string software_id = 13;
   // uid is the raw client login-protocol UID (random.dat identifier).
-  int32 uid = 27;
+  int32 uid = 2;
+  // session_uuid is this login's own id, which the world gave it and puts on
+  // everything that it says about the stay: the recording of the session, the
+  // logout, public chat and script errors. A player who reconnects gets a new
+  // one.
+  string session_uuid = 3;
 
   // Three facts about the portal account that owns the character, worked out
   // by the account service as of this login. They stand in for what they are
@@ -63,13 +61,13 @@ message LoginEvent {
 
   // account_age_days is how many whole days ago the portal account was
   // registered. Unset: not known.
-  optional uint32 account_age_days = 28;
+  optional uint32 account_age_days = 4;
   // disposable_email is true when the account's address is at a provider of
   // throwaway mailboxes, by the account service's list.
-  bool disposable_email = 29;
+  bool disposable_email = 5;
   // discord_age_days is how many whole days ago the Discord account linked to
   // the portal account was made. Unset: none is linked, or not known.
-  optional uint32 discord_age_days = 30;
+  optional uint32 discord_age_days = 6;
 }
 
 // LogoutEvent is a player leaving the world. The world emits it when it
@@ -106,6 +104,10 @@ message LogoutEvent {
   // from entering it to being removed, reconnects included. After a lost
   // connection that counts the time the world waited for them.
   uint32 session_seconds = 2;
+  // session_uuid is the session that ended: LoginEvent's, or a later one if
+  // the player has reconnected since. Empty for a login that no login service
+  // was asked about.
+  string session_uuid = 3;
 }
 
 // LoginFailedEvent is a login the login service refused. Only a completed
@@ -152,13 +154,12 @@ message LoginFailedEvent {
   Reason reason = 3;
 }
 
-// RestrictionEvent is a ban or a mute that a staff member issued from the
-// game, or the lifting of one. The envelope's account_id is the account
-// restricted.
+// RestrictionEvent is a ban or a mute that a staff member issued, or the
+// lifting of one. The envelope's account_id is the account restricted.
 //
-// A ban or mute belongs to the account, not to one world or profile, and the
-// request that carries it names neither, so the envelope's world_id is 0 and
-// its profile is empty; its revision is the login service's own.
+// A ban or mute belongs to the account and holds in every world and profile.
+// The envelope's world_id, profile and revision are those of the world it was
+// given in, and 0 and empty for one that was given outside the game.
 message RestrictionEvent {
   enum Kind {
     KIND_UNSPECIFIED = 0;
@@ -187,9 +188,9 @@ message RestrictionEvent {
 // Erasing a second time must therefore do no harm. No character of that name
 // or id will exist again.
 //
-// The deletion belongs to no world or profile, so the envelope's world_id is 0
-// and its profile is empty; its revision is the login service's own. Its
-// portal_account_id is 0: the owner's account is no longer on record.
+// The deletion belongs to no world, so the envelope's world_id and revision
+// are 0 and its profile is empty. Its portal_account_id is 0: the owner's
+// account is no longer on record.
 message AccountDeletedEvent {
   // deleted_unix_ms is when the account was deleted, in milliseconds since the
   // Unix epoch.

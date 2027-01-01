@@ -253,7 +253,7 @@ var badGrant = oidcError{"invalid_grant", "the code or the refresh token is not 
 // handlePlayerToken is the token endpoint for an app that has a player's code
 // or a refresh token.
 func (p *portal) handlePlayerToken(w http.ResponseWriter, r *http.Request, fail func(oidcError), internal func(string, error)) {
-	if !p.rl.Allow("playertoken:"+p.clientIP(r), playerTokenLimit, appTokenWindow) {
+	if !p.rl.Allow("playertoken:"+p.limitKey(r), playerTokenLimit, appTokenWindow) {
 		p.tooManyTokens(w)
 		return
 	}
@@ -323,7 +323,7 @@ func (p *portal) tooManyTokens(w http.ResponseWriter) {
 func (p *portal) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	anyOrigin(w)
 	w.Header().Set("Cache-Control", "no-store")
-	if !p.rl.Allow("playertoken:"+p.clientIP(r), playerTokenLimit, appTokenWindow) {
+	if !p.rl.Allow("playertoken:"+p.limitKey(r), playerTokenLimit, appTokenWindow) {
 		p.tooManyTokens(w)
 		return
 	}

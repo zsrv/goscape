@@ -13,54 +13,18 @@ message PlayerInputEnvelope {
   google.protobuf.Timestamp ts = 3;
   int64 account_id = 4; // partition key
   int32 world_id = 5;
-  // revision is the wire revision of the binary that emitted this event
-  // (the revision.Expected constant). One world_id can be served by
-  // several revisions at once, so revision is part of the event's origin.
-  // 0 means the event was emitted by a build that predates this field.
+  // revision is the wire revision of the world the event comes from. One
+  // world_id can be served by several revisions at once, so revision is part
+  // of the event's origin.
   uint32 revision = 6;
-  // profile is the deployment profile the emitting module was configured
-  // with (default "main"). account_id is global across profiles, so
-  // profile is what separates the same account seen under two deployments.
-  // "" means the event was emitted by a build that predates this field.
+  // profile is the deployment profile of the world the event comes from
+  // (default "main"). account_id is global across profiles, so profile is
+  // what separates the same account seen under two deployments.
   string profile = 7;
 
   oneof payload {
-    MouseMoveEvent mouse_move = 100;
-    MouseClickEvent mouse_click = 101;
-    CameraEvent camera = 102;
-    KeystrokeEvent keystroke = 103;
-    PrivateChatEvent private_chat = 104;
+    PrivateChatEvent private_chat = 100;
   }
-}
-
-message MouseMoveEvent {
-  int32 x = 1;
-  int32 y = 2;
-}
-
-message MouseClickEvent {
-  enum Button {
-    BUTTON_UNSPECIFIED = 0;
-    BUTTON_LEFT = 1;
-    BUTTON_RIGHT = 2;
-    BUTTON_MIDDLE = 3;
-  }
-  int32 x = 1;
-  int32 y = 2;
-  Button button = 3;
-  string target_kind = 4;
-  int64 target_id = 5;
-}
-
-message CameraEvent {
-  float yaw = 1;
-  float pitch = 2;
-  float zoom = 3;
-}
-
-message KeystrokeEvent {
-  uint32 key_code = 1;
-  uint32 modifiers = 2;
 }
 
 // PrivateChatEvent is the only record of a PM — chat is Kafka-only

@@ -16,12 +16,22 @@ import (
 
 // What staff have worlds do (staff_service.go), by way of the friends services.
 //
-// gameSessions.end asks every friends service and does not look at who heard
-// it. Here somebody waits for an answer, so the worlds are looked up first: a
-// relay to one that is not connected is dropped without a word.
+// gameSessions.end asks every friends service, whoever the world is connected
+// to. Here somebody waits for an answer, so the worlds are looked up first.
 
 // worldsTimeout is how long the friends services have to answer.
 const worldsTimeout = 5 * time.Second
+
+// errNotHeard is what came of an event that no world took.
+var errNotHeard = errors.New("the world is not connected, or does not take events")
+
+// heard is what came of a relay: nil when the event went out to the world.
+func heard(resp *friendspb.RelayResponse, err error) error {
+	if err == nil && !resp.GetSent() {
+		return errNotHeard
+	}
+	return err
+}
 
 // worldKey is a world of a profile.
 type worldKey struct {
@@ -42,8 +52,7 @@ type connectedWorld struct {
 func (w connectedWorld) broadcast(ctx context.Context, message string) error {
 	ctx, cancel := context.WithTimeout(ctx, worldsTimeout)
 	defer cancel()
-	_, err := w.relay.RelayBroadcast(ctx, &friendspb.RelayBroadcastRequest{TargetWorldId: w.World, Profile: w.Profile, Message: message})
-	return err
+	return heard(w.relay.RelayBroadcast(ctx, &friendspb.RelayBroadcastRequest{TargetWorldId: w.World, Profile: w.Profile, Message: message}))
 }
 
 // tick is how long a world's tick is, which is what its countdown is in.
@@ -52,8 +61,7 @@ const tick = 600 * time.Millisecond
 func (w connectedWorld) shutdown(ctx context.Context, in time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, worldsTimeout)
 	defer cancel()
-	_, err := w.relay.RelayShutdown(ctx, &friendspb.RelayShutdownRequest{TargetWorldId: w.World, Profile: w.Profile, DurationTicks: int32((in + tick - 1) / tick)})
-	return err
+	return heard(w.relay.RelayShutdown(ctx, &friendspb.RelayShutdownRequest{TargetWorldId: w.World, Profile: w.Profile, DurationTicks: int32((in + tick - 1) / tick)}))
 }
 
 // reachesWorlds reports whether there is a friends service to ask.
@@ -110,8 +118,7 @@ func (g *gameSessions) tell(ctx context.Context, logins []gameLogin, do func(con
 }
 
 func relayKick(ctx context.Context, relay gameRelay, l gameLogin) error {
-	_, err := relay.RelayKick(ctx, kickRequest(l))
-	return err
+	return heard(relay.RelayKick(ctx, kickRequest(l)))
 }
 
 // restriction has the worlds do what a character's row says about a ban or a
@@ -139,8 +146,7 @@ func (g *gameSessions) restriction(ctx context.Context, gameID int64, kind moder
 		until = c.Muted.Time.UnixMilli()
 	}
 	return g.tell(ctx, c.Online, func(ctx context.Context, relay gameRelay, l gameLogin) error {
-		_, err := relay.RelayMute(ctx, &friendspb.RelayMuteRequest{TargetWorldId: l.World, Profile: l.Profile, Username37: util.ToBase37(l.Username), MutedUntilMs: until})
-		return err
+		return heard(relay.RelayMute(ctx, &friendspb.RelayMuteRequest{TargetWorldId: l.World, Profile: l.Profile, Username37: util.ToBase37(l.Username), MutedUntilMs: until}))
 	})
 }
 

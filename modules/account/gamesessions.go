@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -12,8 +13,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
 	"github.com/zsrv/goscape/pkg/grpcauth"
@@ -23,10 +22,10 @@ import (
 // gameRelay is the calls of the friends service this module makes: the relays
 // that tell a world to do something. friendspb's client is one.
 type gameRelay interface {
-	RelayKick(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayMute(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayBroadcast(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	RelayShutdown(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RelayKick(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	RelayMute(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	RelayBroadcast(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	RelayShutdown(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
 	ListWorlds(ctx context.Context, in *friendspb.ListWorldsRequest, opts ...grpc.CallOption) (*friendspb.ListWorldsResponse, error)
 }
 
@@ -153,26 +152,25 @@ func (g *gameSessions) sweep(accountID int64, reason string, only, already []str
 		g.log.Warn("game logout: logins not read", slog.Int64("account", accountID), slog.Any("err", err))
 		return already
 	}
+	var kicks sync.WaitGroup
 	var names, fresh []string
 	for _, l := range logins {
 		if only != nil && !slices.Contains(only, l.Username) {
 			continue
 		}
-		req := kickRequest(l)
-		// Every friends service is asked. One that does not know the world
-		// drops the request; one that serves another profile with a world
-		// of the same number reaches, at most, the same character there.
-		for _, relay := range g.relays {
-			if _, err := relay.RelayKick(ctx, req); err != nil {
-				g.log.Warn("game logout: kick not relayed",
-					slog.Int64("account", accountID), slog.String("character", l.Username), slog.Any("err", err))
+		kicks.Go(func() {
+			if err := g.kick(ctx, l); err != nil {
+				g.log.Warn("game logout: a character is still in its world",
+					slog.Int64("account", accountID), slog.String("character", l.Username),
+					slog.String("profile", l.Profile), slog.Int("world", int(l.World)), slog.Any("err", err))
 			}
-		}
+		})
 		names = append(names, l.Username)
 		if !slices.Contains(already, l.Username) {
 			fresh = append(fresh, l.Username)
 		}
 	}
+	kicks.Wait()
 	if len(fresh) > 0 {
 		details := reason + "; characters=" + strings.Join(fresh, ",")
 		if err := g.store.AppendAudit(ctx, 0, "account.game_logout", accountTarget(accountID), details); err != nil {
@@ -184,18 +182,24 @@ func (g *gameSessions) sweep(accountID int64, reason string, only, already []str
 	return names
 }
 
+// kick has a login ended, by way of whichever friends service its world is
+// connected to. The others know no such world, or, when they serve another
+// profile with a world of that number, do not pass the kick on to it.
+func (g *gameSessions) kick(ctx context.Context, l gameLogin) error {
+	var errs []error
+	for _, relay := range g.relays {
+		err := relayKick(ctx, relay, l)
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
 // kickRequest is the friends service's relay request for one login.
 func kickRequest(l gameLogin) *friendspb.RelayKickRequest {
-	req := &friendspb.RelayKickRequest{TargetWorldId: l.World, Username37: util.ToBase37(l.Username)}
-	// The request names the login's profile on the revisions whose friends
-	// service is told it with each message. The earliest revision's request
-	// has no such field, and this file is the same on every revision
-	// branch: the field is set where the message has one.
-	m := req.ProtoReflect()
-	if fd := m.Descriptor().Fields().ByName("profile"); fd != nil {
-		m.Set(fd, protoreflect.ValueOfString(l.Profile))
-	}
-	return req
+	return &friendspb.RelayKickRequest{TargetWorldId: l.World, Profile: l.Profile, Username37: util.ToBase37(l.Username)}
 }
 
 // close waits for sweeps under way (the ones waiting for their second pass

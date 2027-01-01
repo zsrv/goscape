@@ -7,12 +7,17 @@
 package gamedb_test
 
 import (
+	"context"
 	"database/sql"
 	"flag"
 	"io"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -207,4 +212,115 @@ func TestPostgres_SchemaCleanupActuallyDrops(t *testing.T) {
 
 func TestPostgres_HasTable(t *testing.T) {
 	hasTable(t, postgresTestDB(t))
+}
+
+// postgresPool opens a pool as a service has it.
+func postgresPool(t *testing.T, dsn string, change func(*gamedb.PostgresConfig)) *gamedb.DB {
+	t.Helper()
+	if dsn == "" {
+		t.Skip("GOSCAPE_TEST_POSTGRES_DSN not set")
+	}
+	var cfg gamedb.Config
+	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
+	cfg.Backend, cfg.Postgres.DSN = gamedb.BackendPostgres, dsn
+	if change != nil {
+		change(&cfg.Postgres)
+	}
+	db, err := gamedb.Open(cfg, noopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+// Connections are kept for the next query, all that a pool may have.
+func TestPostgres_ConnectionsAreKept(t *testing.T) {
+	db := postgresPool(t, os.Getenv("GOSCAPE_TEST_POSTGRES_DSN"), nil)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				var n int
+				if err := db.QueryRowContext(t.Context(), `SELECT 1`).Scan(&n); err != nil {
+					t.Error(err)
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		})
+	}
+	wg.Wait()
+	if s := db.Stats(); s.MaxIdleClosed != 0 {
+		t.Errorf("%d of the 400 queries closed their connection afterwards, want none", s.MaxIdleClosed)
+	}
+}
+
+// A statement that takes too long is ended by the server, and a server that
+// does not answer any more is given up, although the caller has no deadline.
+func TestPostgres_NobodyWaitsForEver(t *testing.T) {
+	dsn := os.Getenv("GOSCAPE_TEST_POSTGRES_DSN")
+	const limit = 500 * time.Millisecond
+	t.Run("slow statement", func(t *testing.T) {
+		db := postgresPool(t, dsn, func(c *gamedb.PostgresConfig) { c.QueryTimeout = limit })
+		start := time.Now()
+		_, err := db.ExecContext(context.Background(), `SELECT pg_sleep(20)`)
+		if err == nil || !strings.Contains(err.Error(), "57014") || time.Since(start) > 5*time.Second {
+			t.Errorf("after %v: %v, want the server to cancel it", time.Since(start), err)
+		}
+	})
+	t.Run("frozen server", func(t *testing.T) {
+		if dsn == "" {
+			t.Skip("GOSCAPE_TEST_POSTGRES_DSN not set")
+		}
+		u, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		var frozen atomic.Bool
+		server := u.Host
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				s, err := net.Dial("tcp", server)
+				if err != nil {
+					c.Close()
+					return
+				}
+				t.Cleanup(func() { c.Close(); s.Close() })
+				go io.Copy(s, c)
+				go func() {
+					b := make([]byte, 4096)
+					for {
+						n, err := s.Read(b)
+						if err != nil {
+							return
+						}
+						if !frozen.Load() {
+							c.Write(b[:n])
+						}
+					}
+				}()
+			}
+		}()
+		u.Host = ln.Addr().String()
+		db := postgresPool(t, u.String(), func(c *gamedb.PostgresConfig) { c.QueryTimeout = limit })
+		var n int
+		if err := db.QueryRowContext(context.Background(), `SELECT 1`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		frozen.Store(true)
+		start := time.Now()
+		if err := db.QueryRowContext(context.Background(), `SELECT 1`).Scan(&n); err == nil || time.Since(start) > 15*time.Second {
+			t.Errorf("after %v: %v, want it given up", time.Since(start), err)
+		}
+	})
 }

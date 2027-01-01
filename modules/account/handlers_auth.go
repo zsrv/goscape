@@ -17,8 +17,11 @@ const (
 	registerWindow = time.Hour
 	loginLimit     = 10
 	loginWindow    = 5 * time.Minute
-	mailLimit      = 3
-	mailWindow     = time.Hour
+	// loginLimitAll is for all emails together: an address that nobody has
+	// costs as much work as one that somebody has, and there are always more.
+	loginLimitAll = 100
+	mailLimit     = 3
+	mailWindow    = time.Hour
 )
 
 func validEmail(email string) bool {
@@ -31,6 +34,9 @@ func validEmail(email string) bool {
 // link. Callers decide whether a failure is fatal (registration keeps
 // the account and lets the player resend).
 func (p *portal) sendVerificationEmail(ctx context.Context, acct *PortalAccount) error {
+	if hasNoPassword(acct.PasswordHash) {
+		return p.sendChoosePasswordEmail(ctx, acct)
+	}
 	raw, err := NewRawToken()
 	if err != nil {
 		return err
@@ -40,7 +46,7 @@ func (p *portal) sendVerificationEmail(ctx context.Context, acct *PortalAccount)
 	}
 	link := p.cfg.PublicURL + "/verify-email?token=" + raw
 	body := fmt.Sprintf("Welcome to goscape!\r\n\r\nVerify your email address by opening:\r\n\r\n%s\r\n\r\nThe link expires in 24 hours. If you didn't register, ignore this mail.\r\n", link)
-	return p.mailer.Send(acct.Email, "Verify your goscape account", body)
+	return p.mailer.Send(ctx, acct.Email, "Verify your goscape account", body)
 }
 
 func (p *portal) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +54,7 @@ func (p *portal) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.Allow("register:"+p.clientIP(r), registerLimit, registerWindow) {
+	if !p.rl.Allow("register:"+p.limitKey(r), registerLimit, registerWindow) {
 		http.Error(w, "too many registrations from this address — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -67,10 +73,9 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 		fail("error: " + err.Error())
 		return
 	}
-	phc, err := HashPassword(password, p.cfg.Argon2)
+	phc, err := p.hashing.hash(r.Context(), password)
 	if err != nil {
-		p.log.Error("hash failed", slog.Any("err", err))
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		p.notHashed(w, err)
 		return
 	}
 	// Enumeration safety: the reply is the same whether or not the address
@@ -91,7 +96,7 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return p.sendAlreadyRegisteredEmail(ctx, acct)
+			return p.registeredAgain(ctx, acct, password)
 		})
 	case err != nil:
 		p.log.Error("create account failed", slog.Any("err", err))
@@ -134,13 +139,51 @@ func (p *portal) mailAsync(send func(ctx context.Context) error) {
 	})
 }
 
-// sendAlreadyRegisteredEmail answers a registration for an address that
-// already has an account, to that address: a fresh verification link if
-// the account is still waiting for one (the common case is a visitor who
-// lost the first mail and registers again), otherwise a note that nothing
-// changed. The password typed into the second form is never applied.
-// Limited an address like every other portal mail.
-func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAccount) error {
+// sendChoosePasswordEmail asks whoever reads the mail of an account that waits
+// for its first login to choose its password, which verifies the address too.
+func (p *portal) sendChoosePasswordEmail(ctx context.Context, acct *PortalAccount) error {
+	raw, err := NewRawToken()
+	if err != nil {
+		return err
+	}
+	if err := p.store.CreateToken(ctx, acct.ID, TokenPurposeResetPassword, HashToken(raw), 24*time.Hour); err != nil {
+		return err
+	}
+	body := fmt.Sprintf("Welcome to goscape!\r\n\r\nThis email address was registered more than once, with different passwords. Only you can say which one is yours, so choose the password of your account here:\r\n\r\n%s\r\n\r\nThat verifies your email address, too. The link expires in 24 hours. If you didn't register, ignore this mail.\r\n",
+		p.cfg.PublicURL+"/reset-password?token="+raw)
+	return p.mailer.Send(ctx, acct.Email, "Choose the password of your goscape account", body)
+}
+
+// registeredAgain answers a registration for an address that already has an
+// account, to that address.
+//
+// An account that still waits to be verified was often registered by the same
+// person, who lost the first mail: with the same password it is a fresh
+// verification link. With another one somebody else may have been first, and a
+// verification link would have the owner of the address confirm an account
+// that the other person knows the password of. So that account loses its
+// password, and the mail has its owner choose one; neither of those typed into
+// a form is ever applied.
+//
+// The owner of a verified account gets a note that nothing changed. Limited an
+// address like every other portal mail.
+func (p *portal) registeredAgain(ctx context.Context, acct *PortalAccount, password string) error {
+	if !acct.EmailVerified && !hasNoPassword(acct.PasswordHash) {
+		leave, err := p.hashing.enter(ctx, webPatience)
+		if err != nil {
+			return err
+		}
+		same, err := VerifyPassword(password, acct.PasswordHash)
+		leave()
+		if err != nil || !same {
+			if err := p.store.DropUnverifiedPassword(ctx, acct.ID, noPassword(p.cfg.Argon2)); err != nil {
+				return err
+			}
+			if acct, err = p.store.AccountByID(ctx, acct.ID); err != nil {
+				return err
+			}
+		}
+	}
 	if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
 		return nil
 	}
@@ -148,7 +191,7 @@ func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAcc
 		return p.sendVerificationEmail(ctx, acct)
 	}
 	body := fmt.Sprintf("Someone tried to create a goscape account with this email address, which already has one.\r\n\r\nIf that was you, log in here:\r\n\r\n%s/login\r\n\r\nor set a new password here:\r\n\r\n%s/forgot-password\r\n\r\nIf it wasn't you, ignore this mail: nothing has changed.\r\n", p.cfg.PublicURL, p.cfg.PublicURL)
-	return p.mailer.Send(acct.Email, "You already have a goscape account", body)
+	return p.mailer.Send(ctx, acct.Email, "You already have a goscape account", body)
 }
 
 func (p *portal) handleLoginForm(w http.ResponseWriter, r *http.Request) {
@@ -171,10 +214,19 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	throttled := func() {
 		http.Error(w, "too many login attempts — try again later", http.StatusTooManyRequests)
 	}
-	if !p.rl.Allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
+	if !p.rl.Allow("logins:"+p.limitKey(r), loginLimitAll, loginWindow) ||
+		!p.rl.Allow("login:"+p.limitKey(r)+":"+email, loginLimit, loginWindow) {
 		throttled()
 		return
 	}
+	// Before the attempt is counted: one whose password is not looked at is
+	// none. Whether there is an account makes no difference here either.
+	leave, err := p.hashing.enter(r.Context(), webPatience)
+	if err != nil {
+		p.notHashed(w, err)
+		return
+	}
+	defer leave()
 	fail := func(msg string) { p.render(w, r, "login.html", msg) }
 	acct, err := p.store.AccountByEmail(r.Context(), email)
 	if errors.Is(err, ErrNotFound) {
@@ -190,6 +242,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		// unknown email can't be distinguished from a wrong password by
 		// response latency.
 		_, _ = VerifyPassword(r.FormValue("password"), p.dummyPHC)
+		leave()
 		fail(loginFailedMsg)
 		return
 	}
@@ -211,6 +264,7 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok, err := VerifyPassword(r.FormValue("password"), acct.PasswordHash)
+	leave()
 	if err != nil || !ok {
 		attempt.failed(r.Context())
 		fail(loginFailedMsg)
@@ -292,12 +346,14 @@ func (p *portal) notifyLoginLock(accountID int64, via string) {
 			"If it was you, wait and try again, or set a new password here:\r\n\r\n%s/forgot-password\r\n\r\n"+
 			"If it was not you, your password has not been guessed and nothing has changed. Turning on two-factor login under Settings protects the account further.\r\n",
 			t.Threshold, where, t.BaseDelay, t.MaxDelay, p.cfg.PublicURL)
-		return p.mailer.Send(acct.Email, "Wrong passwords were entered for your goscape account", body)
+		return p.mailer.Send(ctx, acct.Email, "Wrong passwords were entered for your goscape account", body)
 	})
 }
 
 func (p *portal) handleLogout(w http.ResponseWriter, r *http.Request) {
-	p.endSession(w, r)
+	if !p.endSession(w, r) {
+		return
+	}
 	http.Redirect(w, r, p.returnOr(r, "/?msg=Logged+out"), http.StatusFound)
 }
 
@@ -350,7 +406,7 @@ func (p *portal) handleResendForm(w http.ResponseWriter, r *http.Request) {
 // resend button for a visitor who cannot log in yet (handleLogin refuses
 // an unverified address). Same reply whatever the address is.
 func (p *portal) handleResendPublic(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.Allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+p.limitKey(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -401,7 +457,7 @@ func (p *portal) sendResetEmail(ctx context.Context, acct *PortalAccount) error 
 	}
 	link := p.cfg.PublicURL + "/reset-password?token=" + raw
 	body := fmt.Sprintf("A password reset was requested for your goscape account.\r\n\r\nSet a new password here:\r\n\r\n%s\r\n\r\nThe link expires in 1 hour and can be used once. If you didn't request this, ignore this mail.\r\n", link)
-	return p.mailer.Send(acct.Email, "Reset your goscape password", body)
+	return p.mailer.Send(ctx, acct.Email, "Reset your goscape password", body)
 }
 
 func (p *portal) handleForgotForm(w http.ResponseWriter, r *http.Request) {
@@ -409,7 +465,7 @@ func (p *portal) handleForgotForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.Allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+p.limitKey(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -420,7 +476,12 @@ func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
 	// pad closes). The goroutine uses its own context: the request's
 	// dies as soon as we render below.
 	if acct, err := p.store.AccountByEmail(r.Context(), r.FormValue("email")); err == nil {
-		p.mailAsync(func(ctx context.Context) error { return p.sendResetEmail(ctx, acct) })
+		p.mailAsync(func(ctx context.Context) error {
+			if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
+				return nil // the reply says nothing of it
+			}
+			return p.sendResetEmail(ctx, acct)
+		})
 	}
 	p.render(w, r, "message.html", "If that email has an account, a reset link is on its way.")
 }
@@ -441,11 +502,17 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 		fail("the passwords don't match")
 		return
 	}
-	// The link names the account, and with it the words a guesser knows. A
-	// link that names none fails below, whatever the password.
+	noLink := func() { p.render(w, r, "message.html", "That reset link is invalid or expired.") }
+	// The link names the account, and with it the words a guesser knows. One
+	// that names none is not worth hashing a password for.
+	id, err := p.store.PeekToken(r.Context(), TokenPurposeResetPassword, HashToken(token))
+	if errors.Is(err, ErrNotFound) {
+		noLink()
+		return
+	}
 	var email string
 	var characters []Character
-	if id, err := p.store.PeekToken(r.Context(), TokenPurposeResetPassword, HashToken(token)); err == nil {
+	if err == nil {
 		if acct, err := p.store.AccountByID(r.Context(), id); err == nil {
 			email, characters = acct.Email, p.characterNames(r, id)
 		}
@@ -454,46 +521,25 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
-	accountID, err := p.store.ConsumeToken(r.Context(), TokenPurposeResetPassword, HashToken(token))
+	// Hashed before the link is used up, for when there is no room for it now.
+	phc, err := p.hashing.hash(r.Context(), password)
+	if err != nil {
+		p.notHashed(w, err)
+		return
+	}
+	accountID, err := p.store.ResetPassword(r.Context(), HashToken(token), phc)
 	if errors.Is(err, ErrNotFound) {
-		p.render(w, r, "message.html", "That reset link is invalid or expired.")
+		noLink()
 		return
 	}
 	if err != nil {
-		p.log.Error("reset consume failed", slog.Any("err", err))
+		p.log.Error("password not reset", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	phc, err := HashPassword(password, p.cfg.Argon2)
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	if err := p.store.SetPasswordHash(r.Context(), accountID, phc); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	// The reset link was delivered to the account's address, which is what
-	// verification establishes. Without this a visitor who registered,
-	// never verified and then reset the password could still not log in.
-	if err := p.store.SetEmailVerified(r.Context(), accountID); err != nil {
-		p.log.Warn("verify on reset failed", slog.Any("err", err))
-	}
-	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
-		p.log.Warn("session sweep failed", slog.Any("err", err))
-	}
-	// A change of address asked for under the old password and not yet
-	// confirmed is dropped: resetting the password is what the old address
-	// is told to do when it did not ask for the change.
-	if err := p.store.CancelEmailChange(r.Context(), accountID); err != nil {
-		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
-	}
-	// So is a deletion, for the same reason and in the same words.
+	// A deletion that was asked for under the old password is stopped: this is
+	// what the mail about it says to do for somebody who did not ask for it.
 	kept := p.cancelDeletion(r.Context(), accountID, 0, "password reset")
-	// Game logins that wait for approval were made with the old password.
-	if err := p.store.DeleteLoginApprovals(r.Context(), accountID); err != nil {
-		p.log.Warn("waiting game logins not dropped", slog.Any("err", err))
-	}
 	// Whoever is in the game on the old password leaves it, as every
 	// portal session just did.
 	p.games.end(accountID, "password reset")

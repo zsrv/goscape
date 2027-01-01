@@ -23,9 +23,13 @@ const (
 )
 
 type WorldConnectRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorldId       int32                  `protobuf:"varint,1,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
-	Profile       string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	WorldId int32                  `protobuf:"varint,1,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
+	Profile string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
+	// The wire revision of the world.
+	Revision uint32 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	// Everybody who is in the world now, in the order of its player table.
+	Players       []*OnlinePlayer `protobuf:"bytes,4,rep,name=players,proto3" json:"players,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -74,6 +78,80 @@ func (x *WorldConnectRequest) GetProfile() string {
 	return ""
 }
 
+func (x *WorldConnectRequest) GetRevision() uint32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *WorldConnectRequest) GetPlayers() []*OnlinePlayer {
+	if x != nil {
+		return x.Players
+	}
+	return nil
+}
+
+type OnlinePlayer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username37    uint64                 `protobuf:"varint,1,opt,name=username37,proto3" json:"username37,omitempty"`
+	PrivateChat   int32                  `protobuf:"varint,2,opt,name=private_chat,json=privateChat,proto3" json:"private_chat,omitempty"`
+	StaffLvl      int32                  `protobuf:"varint,3,opt,name=staff_lvl,json=staffLvl,proto3" json:"staff_lvl,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OnlinePlayer) Reset() {
+	*x = OnlinePlayer{}
+	mi := &file_friends_friends_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OnlinePlayer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OnlinePlayer) ProtoMessage() {}
+
+func (x *OnlinePlayer) ProtoReflect() protoreflect.Message {
+	mi := &file_friends_friends_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OnlinePlayer.ProtoReflect.Descriptor instead.
+func (*OnlinePlayer) Descriptor() ([]byte, []int) {
+	return file_friends_friends_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *OnlinePlayer) GetUsername37() uint64 {
+	if x != nil {
+		return x.Username37
+	}
+	return 0
+}
+
+func (x *OnlinePlayer) GetPrivateChat() int32 {
+	if x != nil {
+		return x.PrivateChat
+	}
+	return 0
+}
+
+func (x *OnlinePlayer) GetStaffLvl() int32 {
+	if x != nil {
+		return x.StaffLvl
+	}
+	return 0
+}
+
 type PlayerLoginRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	WorldId     int32                  `protobuf:"varint,1,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
@@ -88,7 +166,7 @@ type PlayerLoginRequest struct {
 
 func (x *PlayerLoginRequest) Reset() {
 	*x = PlayerLoginRequest{}
-	mi := &file_friends_friends_proto_msgTypes[1]
+	mi := &file_friends_friends_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -100,7 +178,7 @@ func (x *PlayerLoginRequest) String() string {
 func (*PlayerLoginRequest) ProtoMessage() {}
 
 func (x *PlayerLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[1]
+	mi := &file_friends_friends_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -113,7 +191,7 @@ func (x *PlayerLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerLoginRequest.ProtoReflect.Descriptor instead.
 func (*PlayerLoginRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{1}
+	return file_friends_friends_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *PlayerLoginRequest) GetWorldId() int32 {
@@ -162,7 +240,7 @@ type PlayerLoginResponse struct {
 
 func (x *PlayerLoginResponse) Reset() {
 	*x = PlayerLoginResponse{}
-	mi := &file_friends_friends_proto_msgTypes[2]
+	mi := &file_friends_friends_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -174,7 +252,7 @@ func (x *PlayerLoginResponse) String() string {
 func (*PlayerLoginResponse) ProtoMessage() {}
 
 func (x *PlayerLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[2]
+	mi := &file_friends_friends_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -187,7 +265,7 @@ func (x *PlayerLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerLoginResponse.ProtoReflect.Descriptor instead.
 func (*PlayerLoginResponse) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{2}
+	return file_friends_friends_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *PlayerLoginResponse) GetAccepted() bool {
@@ -209,7 +287,7 @@ type PlayerLogoutRequest struct {
 
 func (x *PlayerLogoutRequest) Reset() {
 	*x = PlayerLogoutRequest{}
-	mi := &file_friends_friends_proto_msgTypes[3]
+	mi := &file_friends_friends_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -221,7 +299,7 @@ func (x *PlayerLogoutRequest) String() string {
 func (*PlayerLogoutRequest) ProtoMessage() {}
 
 func (x *PlayerLogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[3]
+	mi := &file_friends_friends_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -234,7 +312,7 @@ func (x *PlayerLogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerLogoutRequest.ProtoReflect.Descriptor instead.
 func (*PlayerLogoutRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{3}
+	return file_friends_friends_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PlayerLogoutRequest) GetWorldId() int32 {
@@ -271,7 +349,7 @@ type ChatSetModeRequest struct {
 
 func (x *ChatSetModeRequest) Reset() {
 	*x = ChatSetModeRequest{}
-	mi := &file_friends_friends_proto_msgTypes[4]
+	mi := &file_friends_friends_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -283,7 +361,7 @@ func (x *ChatSetModeRequest) String() string {
 func (*ChatSetModeRequest) ProtoMessage() {}
 
 func (x *ChatSetModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[4]
+	mi := &file_friends_friends_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -296,7 +374,7 @@ func (x *ChatSetModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatSetModeRequest.ProtoReflect.Descriptor instead.
 func (*ChatSetModeRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{4}
+	return file_friends_friends_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ChatSetModeRequest) GetWorldId() int32 {
@@ -333,14 +411,17 @@ type FriendlistAddRequest struct {
 	Username37       uint64                 `protobuf:"varint,2,opt,name=username37,proto3" json:"username37,omitempty"`
 	TargetUsername37 uint64                 `protobuf:"varint,3,opt,name=target_username37,json=targetUsername37,proto3" json:"target_username37,omitempty"`
 	// rev-244: per-message profile (multi-profile server, FriendServer.ts:546-722).
-	Profile       string `protobuf:"bytes,4,opt,name=profile,proto3" json:"profile,omitempty"`
+	Profile string `protobuf:"bytes,4,opt,name=profile,proto3" json:"profile,omitempty"`
+	// The wire revision of the world: how many friends fit on a list depends
+	// on it.
+	Revision      uint32 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FriendlistAddRequest) Reset() {
 	*x = FriendlistAddRequest{}
-	mi := &file_friends_friends_proto_msgTypes[5]
+	mi := &file_friends_friends_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -352,7 +433,7 @@ func (x *FriendlistAddRequest) String() string {
 func (*FriendlistAddRequest) ProtoMessage() {}
 
 func (x *FriendlistAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[5]
+	mi := &file_friends_friends_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -365,7 +446,7 @@ func (x *FriendlistAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FriendlistAddRequest.ProtoReflect.Descriptor instead.
 func (*FriendlistAddRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{5}
+	return file_friends_friends_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FriendlistAddRequest) GetWorldId() int32 {
@@ -396,6 +477,13 @@ func (x *FriendlistAddRequest) GetProfile() string {
 	return ""
 }
 
+func (x *FriendlistAddRequest) GetRevision() uint32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 type FriendlistDelRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	WorldId          int32                  `protobuf:"varint,1,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
@@ -409,7 +497,7 @@ type FriendlistDelRequest struct {
 
 func (x *FriendlistDelRequest) Reset() {
 	*x = FriendlistDelRequest{}
-	mi := &file_friends_friends_proto_msgTypes[6]
+	mi := &file_friends_friends_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -421,7 +509,7 @@ func (x *FriendlistDelRequest) String() string {
 func (*FriendlistDelRequest) ProtoMessage() {}
 
 func (x *FriendlistDelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[6]
+	mi := &file_friends_friends_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -434,7 +522,7 @@ func (x *FriendlistDelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FriendlistDelRequest.ProtoReflect.Descriptor instead.
 func (*FriendlistDelRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{6}
+	return file_friends_friends_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FriendlistDelRequest) GetWorldId() int32 {
@@ -478,7 +566,7 @@ type IgnorelistAddRequest struct {
 
 func (x *IgnorelistAddRequest) Reset() {
 	*x = IgnorelistAddRequest{}
-	mi := &file_friends_friends_proto_msgTypes[7]
+	mi := &file_friends_friends_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -490,7 +578,7 @@ func (x *IgnorelistAddRequest) String() string {
 func (*IgnorelistAddRequest) ProtoMessage() {}
 
 func (x *IgnorelistAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[7]
+	mi := &file_friends_friends_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -503,7 +591,7 @@ func (x *IgnorelistAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IgnorelistAddRequest.ProtoReflect.Descriptor instead.
 func (*IgnorelistAddRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{7}
+	return file_friends_friends_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *IgnorelistAddRequest) GetWorldId() int32 {
@@ -547,7 +635,7 @@ type IgnorelistDelRequest struct {
 
 func (x *IgnorelistDelRequest) Reset() {
 	*x = IgnorelistDelRequest{}
-	mi := &file_friends_friends_proto_msgTypes[8]
+	mi := &file_friends_friends_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -559,7 +647,7 @@ func (x *IgnorelistDelRequest) String() string {
 func (*IgnorelistDelRequest) ProtoMessage() {}
 
 func (x *IgnorelistDelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[8]
+	mi := &file_friends_friends_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -572,7 +660,7 @@ func (x *IgnorelistDelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IgnorelistDelRequest.ProtoReflect.Descriptor instead.
 func (*IgnorelistDelRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{8}
+	return file_friends_friends_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *IgnorelistDelRequest) GetWorldId() int32 {
@@ -613,14 +701,16 @@ type PrivateMessageRequest struct {
 	Chat             string                 `protobuf:"bytes,6,opt,name=chat,proto3" json:"chat,omitempty"`
 	Coord            int32                  `protobuf:"varint,7,opt,name=coord,proto3" json:"coord,omitempty"`
 	// rev-244: per-message profile (multi-profile server, FriendServer.ts:546-722).
-	Profile       string `protobuf:"bytes,8,opt,name=profile,proto3" json:"profile,omitempty"`
+	Profile string `protobuf:"bytes,8,opt,name=profile,proto3" json:"profile,omitempty"`
+	// The wire revision of the world, for the event that the message leaves.
+	Revision      uint32 `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PrivateMessageRequest) Reset() {
 	*x = PrivateMessageRequest{}
-	mi := &file_friends_friends_proto_msgTypes[9]
+	mi := &file_friends_friends_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -632,7 +722,7 @@ func (x *PrivateMessageRequest) String() string {
 func (*PrivateMessageRequest) ProtoMessage() {}
 
 func (x *PrivateMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[9]
+	mi := &file_friends_friends_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -645,7 +735,7 @@ func (x *PrivateMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateMessageRequest.ProtoReflect.Descriptor instead.
 func (*PrivateMessageRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{9}
+	return file_friends_friends_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PrivateMessageRequest) GetWorldId() int32 {
@@ -704,6 +794,13 @@ func (x *PrivateMessageRequest) GetProfile() string {
 	return ""
 }
 
+func (x *PrivateMessageRequest) GetRevision() uint32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 type SubscribeUpdatesRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	WorldId    int32                  `protobuf:"varint,1,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
@@ -716,7 +813,7 @@ type SubscribeUpdatesRequest struct {
 
 func (x *SubscribeUpdatesRequest) Reset() {
 	*x = SubscribeUpdatesRequest{}
-	mi := &file_friends_friends_proto_msgTypes[10]
+	mi := &file_friends_friends_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +825,7 @@ func (x *SubscribeUpdatesRequest) String() string {
 func (*SubscribeUpdatesRequest) ProtoMessage() {}
 
 func (x *SubscribeUpdatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[10]
+	mi := &file_friends_friends_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +838,7 @@ func (x *SubscribeUpdatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeUpdatesRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeUpdatesRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{10}
+	return file_friends_friends_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SubscribeUpdatesRequest) GetWorldId() int32 {
@@ -779,7 +876,7 @@ type FriendsUpdate struct {
 
 func (x *FriendsUpdate) Reset() {
 	*x = FriendsUpdate{}
-	mi := &file_friends_friends_proto_msgTypes[11]
+	mi := &file_friends_friends_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -791,7 +888,7 @@ func (x *FriendsUpdate) String() string {
 func (*FriendsUpdate) ProtoMessage() {}
 
 func (x *FriendsUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[11]
+	mi := &file_friends_friends_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -804,7 +901,7 @@ func (x *FriendsUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FriendsUpdate.ProtoReflect.Descriptor instead.
 func (*FriendsUpdate) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{11}
+	return file_friends_friends_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FriendsUpdate) GetUpdate() isFriendsUpdate_Update {
@@ -873,7 +970,7 @@ type FriendlistUpdate struct {
 
 func (x *FriendlistUpdate) Reset() {
 	*x = FriendlistUpdate{}
-	mi := &file_friends_friends_proto_msgTypes[12]
+	mi := &file_friends_friends_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -885,7 +982,7 @@ func (x *FriendlistUpdate) String() string {
 func (*FriendlistUpdate) ProtoMessage() {}
 
 func (x *FriendlistUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[12]
+	mi := &file_friends_friends_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -898,7 +995,7 @@ func (x *FriendlistUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FriendlistUpdate.ProtoReflect.Descriptor instead.
 func (*FriendlistUpdate) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{12}
+	return file_friends_friends_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *FriendlistUpdate) GetEntries() []*FriendEntry {
@@ -918,7 +1015,7 @@ type FriendEntry struct {
 
 func (x *FriendEntry) Reset() {
 	*x = FriendEntry{}
-	mi := &file_friends_friends_proto_msgTypes[13]
+	mi := &file_friends_friends_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -930,7 +1027,7 @@ func (x *FriendEntry) String() string {
 func (*FriendEntry) ProtoMessage() {}
 
 func (x *FriendEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[13]
+	mi := &file_friends_friends_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -943,7 +1040,7 @@ func (x *FriendEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FriendEntry.ProtoReflect.Descriptor instead.
 func (*FriendEntry) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{13}
+	return file_friends_friends_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FriendEntry) GetWorldId() int32 {
@@ -969,7 +1066,7 @@ type IgnorelistUpdate struct {
 
 func (x *IgnorelistUpdate) Reset() {
 	*x = IgnorelistUpdate{}
-	mi := &file_friends_friends_proto_msgTypes[14]
+	mi := &file_friends_friends_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -981,7 +1078,7 @@ func (x *IgnorelistUpdate) String() string {
 func (*IgnorelistUpdate) ProtoMessage() {}
 
 func (x *IgnorelistUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[14]
+	mi := &file_friends_friends_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -994,7 +1091,7 @@ func (x *IgnorelistUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IgnorelistUpdate.ProtoReflect.Descriptor instead.
 func (*IgnorelistUpdate) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{14}
+	return file_friends_friends_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *IgnorelistUpdate) GetUsername37() []uint64 {
@@ -1016,7 +1113,7 @@ type PrivateMessageDelivery struct {
 
 func (x *PrivateMessageDelivery) Reset() {
 	*x = PrivateMessageDelivery{}
-	mi := &file_friends_friends_proto_msgTypes[15]
+	mi := &file_friends_friends_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1028,7 +1125,7 @@ func (x *PrivateMessageDelivery) String() string {
 func (*PrivateMessageDelivery) ProtoMessage() {}
 
 func (x *PrivateMessageDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[15]
+	mi := &file_friends_friends_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1041,7 +1138,7 @@ func (x *PrivateMessageDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateMessageDelivery.ProtoReflect.Descriptor instead.
 func (*PrivateMessageDelivery) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{15}
+	return file_friends_friends_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PrivateMessageDelivery) GetFromUsername37() uint64 {
@@ -1088,7 +1185,7 @@ type RelayMuteRequest struct {
 
 func (x *RelayMuteRequest) Reset() {
 	*x = RelayMuteRequest{}
-	mi := &file_friends_friends_proto_msgTypes[16]
+	mi := &file_friends_friends_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1100,7 +1197,7 @@ func (x *RelayMuteRequest) String() string {
 func (*RelayMuteRequest) ProtoMessage() {}
 
 func (x *RelayMuteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[16]
+	mi := &file_friends_friends_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1113,7 +1210,7 @@ func (x *RelayMuteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayMuteRequest.ProtoReflect.Descriptor instead.
 func (*RelayMuteRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{16}
+	return file_friends_friends_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RelayMuteRequest) GetTargetWorldId() int32 {
@@ -1156,7 +1253,7 @@ type RelayKickRequest struct {
 
 func (x *RelayKickRequest) Reset() {
 	*x = RelayKickRequest{}
-	mi := &file_friends_friends_proto_msgTypes[17]
+	mi := &file_friends_friends_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1265,7 @@ func (x *RelayKickRequest) String() string {
 func (*RelayKickRequest) ProtoMessage() {}
 
 func (x *RelayKickRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[17]
+	mi := &file_friends_friends_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1278,7 @@ func (x *RelayKickRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayKickRequest.ProtoReflect.Descriptor instead.
 func (*RelayKickRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{17}
+	return file_friends_friends_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RelayKickRequest) GetTargetWorldId() int32 {
@@ -1218,7 +1315,7 @@ type RelayShutdownRequest struct {
 
 func (x *RelayShutdownRequest) Reset() {
 	*x = RelayShutdownRequest{}
-	mi := &file_friends_friends_proto_msgTypes[18]
+	mi := &file_friends_friends_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1230,7 +1327,7 @@ func (x *RelayShutdownRequest) String() string {
 func (*RelayShutdownRequest) ProtoMessage() {}
 
 func (x *RelayShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[18]
+	mi := &file_friends_friends_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1243,7 +1340,7 @@ func (x *RelayShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayShutdownRequest.ProtoReflect.Descriptor instead.
 func (*RelayShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{18}
+	return file_friends_friends_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RelayShutdownRequest) GetTargetWorldId() int32 {
@@ -1280,7 +1377,7 @@ type RelayBroadcastRequest struct {
 
 func (x *RelayBroadcastRequest) Reset() {
 	*x = RelayBroadcastRequest{}
-	mi := &file_friends_friends_proto_msgTypes[19]
+	mi := &file_friends_friends_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1292,7 +1389,7 @@ func (x *RelayBroadcastRequest) String() string {
 func (*RelayBroadcastRequest) ProtoMessage() {}
 
 func (x *RelayBroadcastRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[19]
+	mi := &file_friends_friends_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1305,7 +1402,7 @@ func (x *RelayBroadcastRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayBroadcastRequest.ProtoReflect.Descriptor instead.
 func (*RelayBroadcastRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{19}
+	return file_friends_friends_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RelayBroadcastRequest) GetTargetWorldId() int32 {
@@ -1344,7 +1441,7 @@ type RelayTrackRequest struct {
 
 func (x *RelayTrackRequest) Reset() {
 	*x = RelayTrackRequest{}
-	mi := &file_friends_friends_proto_msgTypes[20]
+	mi := &file_friends_friends_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1356,7 +1453,7 @@ func (x *RelayTrackRequest) String() string {
 func (*RelayTrackRequest) ProtoMessage() {}
 
 func (x *RelayTrackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[20]
+	mi := &file_friends_friends_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1369,7 +1466,7 @@ func (x *RelayTrackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayTrackRequest.ProtoReflect.Descriptor instead.
 func (*RelayTrackRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{20}
+	return file_friends_friends_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RelayTrackRequest) GetTargetWorldId() int32 {
@@ -1411,7 +1508,7 @@ type RelayReloadRequest struct {
 
 func (x *RelayReloadRequest) Reset() {
 	*x = RelayReloadRequest{}
-	mi := &file_friends_friends_proto_msgTypes[21]
+	mi := &file_friends_friends_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1423,7 +1520,7 @@ func (x *RelayReloadRequest) String() string {
 func (*RelayReloadRequest) ProtoMessage() {}
 
 func (x *RelayReloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[21]
+	mi := &file_friends_friends_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1436,7 +1533,7 @@ func (x *RelayReloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayReloadRequest.ProtoReflect.Descriptor instead.
 func (*RelayReloadRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{21}
+	return file_friends_friends_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RelayReloadRequest) GetTargetWorldId() int32 {
@@ -1464,7 +1561,7 @@ type RelayClearLoginsRequest struct {
 
 func (x *RelayClearLoginsRequest) Reset() {
 	*x = RelayClearLoginsRequest{}
-	mi := &file_friends_friends_proto_msgTypes[22]
+	mi := &file_friends_friends_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1573,7 @@ func (x *RelayClearLoginsRequest) String() string {
 func (*RelayClearLoginsRequest) ProtoMessage() {}
 
 func (x *RelayClearLoginsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[22]
+	mi := &file_friends_friends_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1586,7 @@ func (x *RelayClearLoginsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayClearLoginsRequest.ProtoReflect.Descriptor instead.
 func (*RelayClearLoginsRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{22}
+	return file_friends_friends_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RelayClearLoginsRequest) GetTargetWorldId() int32 {
@@ -1517,7 +1614,7 @@ type RelayClearLogoutsRequest struct {
 
 func (x *RelayClearLogoutsRequest) Reset() {
 	*x = RelayClearLogoutsRequest{}
-	mi := &file_friends_friends_proto_msgTypes[23]
+	mi := &file_friends_friends_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1529,7 +1626,7 @@ func (x *RelayClearLogoutsRequest) String() string {
 func (*RelayClearLogoutsRequest) ProtoMessage() {}
 
 func (x *RelayClearLogoutsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[23]
+	mi := &file_friends_friends_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1542,7 +1639,7 @@ func (x *RelayClearLogoutsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayClearLogoutsRequest.ProtoReflect.Descriptor instead.
 func (*RelayClearLogoutsRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{23}
+	return file_friends_friends_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RelayClearLogoutsRequest) GetTargetWorldId() int32 {
@@ -1572,7 +1669,7 @@ type RelayQueueScriptRequest struct {
 
 func (x *RelayQueueScriptRequest) Reset() {
 	*x = RelayQueueScriptRequest{}
-	mi := &file_friends_friends_proto_msgTypes[24]
+	mi := &file_friends_friends_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1584,7 +1681,7 @@ func (x *RelayQueueScriptRequest) String() string {
 func (*RelayQueueScriptRequest) ProtoMessage() {}
 
 func (x *RelayQueueScriptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[24]
+	mi := &file_friends_friends_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1597,7 +1694,7 @@ func (x *RelayQueueScriptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayQueueScriptRequest.ProtoReflect.Descriptor instead.
 func (*RelayQueueScriptRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{24}
+	return file_friends_friends_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RelayQueueScriptRequest) GetTargetWorldId() int32 {
@@ -1628,6 +1725,52 @@ func (x *RelayQueueScriptRequest) GetProfile() string {
 	return ""
 }
 
+type RelayResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the event went out on the stream of the world it was for. false:
+	// that world is not connected, or has stopped reading.
+	Sent          bool `protobuf:"varint,1,opt,name=sent,proto3" json:"sent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RelayResponse) Reset() {
+	*x = RelayResponse{}
+	mi := &file_friends_friends_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RelayResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RelayResponse) ProtoMessage() {}
+
+func (x *RelayResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_friends_friends_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RelayResponse.ProtoReflect.Descriptor instead.
+func (*RelayResponse) Descriptor() ([]byte, []int) {
+	return file_friends_friends_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *RelayResponse) GetSent() bool {
+	if x != nil {
+		return x.Sent
+	}
+	return false
+}
+
 type ListWorldsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1636,7 +1779,7 @@ type ListWorldsRequest struct {
 
 func (x *ListWorldsRequest) Reset() {
 	*x = ListWorldsRequest{}
-	mi := &file_friends_friends_proto_msgTypes[25]
+	mi := &file_friends_friends_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +1791,7 @@ func (x *ListWorldsRequest) String() string {
 func (*ListWorldsRequest) ProtoMessage() {}
 
 func (x *ListWorldsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[25]
+	mi := &file_friends_friends_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +1804,7 @@ func (x *ListWorldsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorldsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorldsRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{25}
+	return file_friends_friends_proto_rawDescGZIP(), []int{27}
 }
 
 type ListWorldsResponse struct {
@@ -1673,7 +1816,7 @@ type ListWorldsResponse struct {
 
 func (x *ListWorldsResponse) Reset() {
 	*x = ListWorldsResponse{}
-	mi := &file_friends_friends_proto_msgTypes[26]
+	mi := &file_friends_friends_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1685,7 +1828,7 @@ func (x *ListWorldsResponse) String() string {
 func (*ListWorldsResponse) ProtoMessage() {}
 
 func (x *ListWorldsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[26]
+	mi := &file_friends_friends_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1698,7 +1841,7 @@ func (x *ListWorldsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorldsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorldsResponse) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{26}
+	return file_friends_friends_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListWorldsResponse) GetWorlds() []*ListWorldsResponse_World {
@@ -1719,7 +1862,7 @@ type SubscribeWorldEventsRequest struct {
 
 func (x *SubscribeWorldEventsRequest) Reset() {
 	*x = SubscribeWorldEventsRequest{}
-	mi := &file_friends_friends_proto_msgTypes[27]
+	mi := &file_friends_friends_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1731,7 +1874,7 @@ func (x *SubscribeWorldEventsRequest) String() string {
 func (*SubscribeWorldEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeWorldEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[27]
+	mi := &file_friends_friends_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1744,7 +1887,7 @@ func (x *SubscribeWorldEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeWorldEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeWorldEventsRequest) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{27}
+	return file_friends_friends_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SubscribeWorldEventsRequest) GetWorldId() int32 {
@@ -1785,7 +1928,7 @@ type WorldEvent struct {
 
 func (x *WorldEvent) Reset() {
 	*x = WorldEvent{}
-	mi := &file_friends_friends_proto_msgTypes[28]
+	mi := &file_friends_friends_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1797,7 +1940,7 @@ func (x *WorldEvent) String() string {
 func (*WorldEvent) ProtoMessage() {}
 
 func (x *WorldEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[28]
+	mi := &file_friends_friends_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1810,7 +1953,7 @@ func (x *WorldEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorldEvent.ProtoReflect.Descriptor instead.
 func (*WorldEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{28}
+	return file_friends_friends_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *WorldEvent) GetEvent() isWorldEvent_Event {
@@ -1969,7 +2112,7 @@ type MuteEvent struct {
 
 func (x *MuteEvent) Reset() {
 	*x = MuteEvent{}
-	mi := &file_friends_friends_proto_msgTypes[29]
+	mi := &file_friends_friends_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1981,7 +2124,7 @@ func (x *MuteEvent) String() string {
 func (*MuteEvent) ProtoMessage() {}
 
 func (x *MuteEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[29]
+	mi := &file_friends_friends_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1994,7 +2137,7 @@ func (x *MuteEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MuteEvent.ProtoReflect.Descriptor instead.
 func (*MuteEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{29}
+	return file_friends_friends_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *MuteEvent) GetUsername37() uint64 {
@@ -2020,7 +2163,7 @@ type KickEvent struct {
 
 func (x *KickEvent) Reset() {
 	*x = KickEvent{}
-	mi := &file_friends_friends_proto_msgTypes[30]
+	mi := &file_friends_friends_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2032,7 +2175,7 @@ func (x *KickEvent) String() string {
 func (*KickEvent) ProtoMessage() {}
 
 func (x *KickEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[30]
+	mi := &file_friends_friends_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2045,7 +2188,7 @@ func (x *KickEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KickEvent.ProtoReflect.Descriptor instead.
 func (*KickEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{30}
+	return file_friends_friends_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *KickEvent) GetUsername37() uint64 {
@@ -2064,7 +2207,7 @@ type ShutdownEvent struct {
 
 func (x *ShutdownEvent) Reset() {
 	*x = ShutdownEvent{}
-	mi := &file_friends_friends_proto_msgTypes[31]
+	mi := &file_friends_friends_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2076,7 +2219,7 @@ func (x *ShutdownEvent) String() string {
 func (*ShutdownEvent) ProtoMessage() {}
 
 func (x *ShutdownEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[31]
+	mi := &file_friends_friends_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2089,7 +2232,7 @@ func (x *ShutdownEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownEvent.ProtoReflect.Descriptor instead.
 func (*ShutdownEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{31}
+	return file_friends_friends_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ShutdownEvent) GetDurationTicks() int32 {
@@ -2108,7 +2251,7 @@ type BroadcastEvent struct {
 
 func (x *BroadcastEvent) Reset() {
 	*x = BroadcastEvent{}
-	mi := &file_friends_friends_proto_msgTypes[32]
+	mi := &file_friends_friends_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2120,7 +2263,7 @@ func (x *BroadcastEvent) String() string {
 func (*BroadcastEvent) ProtoMessage() {}
 
 func (x *BroadcastEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[32]
+	mi := &file_friends_friends_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2133,7 +2276,7 @@ func (x *BroadcastEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BroadcastEvent.ProtoReflect.Descriptor instead.
 func (*BroadcastEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{32}
+	return file_friends_friends_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *BroadcastEvent) GetMessage() string {
@@ -2153,7 +2296,7 @@ type TrackEvent struct {
 
 func (x *TrackEvent) Reset() {
 	*x = TrackEvent{}
-	mi := &file_friends_friends_proto_msgTypes[33]
+	mi := &file_friends_friends_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2165,7 +2308,7 @@ func (x *TrackEvent) String() string {
 func (*TrackEvent) ProtoMessage() {}
 
 func (x *TrackEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[33]
+	mi := &file_friends_friends_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2178,7 +2321,7 @@ func (x *TrackEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrackEvent.ProtoReflect.Descriptor instead.
 func (*TrackEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{33}
+	return file_friends_friends_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *TrackEvent) GetUsername37() uint64 {
@@ -2203,7 +2346,7 @@ type ReloadEvent struct {
 
 func (x *ReloadEvent) Reset() {
 	*x = ReloadEvent{}
-	mi := &file_friends_friends_proto_msgTypes[34]
+	mi := &file_friends_friends_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2215,7 +2358,7 @@ func (x *ReloadEvent) String() string {
 func (*ReloadEvent) ProtoMessage() {}
 
 func (x *ReloadEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[34]
+	mi := &file_friends_friends_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2228,7 +2371,7 @@ func (x *ReloadEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReloadEvent.ProtoReflect.Descriptor instead.
 func (*ReloadEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{34}
+	return file_friends_friends_proto_rawDescGZIP(), []int{36}
 }
 
 type ClearLoginsEvent struct {
@@ -2239,7 +2382,7 @@ type ClearLoginsEvent struct {
 
 func (x *ClearLoginsEvent) Reset() {
 	*x = ClearLoginsEvent{}
-	mi := &file_friends_friends_proto_msgTypes[35]
+	mi := &file_friends_friends_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2251,7 +2394,7 @@ func (x *ClearLoginsEvent) String() string {
 func (*ClearLoginsEvent) ProtoMessage() {}
 
 func (x *ClearLoginsEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[35]
+	mi := &file_friends_friends_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2264,7 +2407,7 @@ func (x *ClearLoginsEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearLoginsEvent.ProtoReflect.Descriptor instead.
 func (*ClearLoginsEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{35}
+	return file_friends_friends_proto_rawDescGZIP(), []int{37}
 }
 
 type ClearLogoutsEvent struct {
@@ -2275,7 +2418,7 @@ type ClearLogoutsEvent struct {
 
 func (x *ClearLogoutsEvent) Reset() {
 	*x = ClearLogoutsEvent{}
-	mi := &file_friends_friends_proto_msgTypes[36]
+	mi := &file_friends_friends_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2287,7 +2430,7 @@ func (x *ClearLogoutsEvent) String() string {
 func (*ClearLogoutsEvent) ProtoMessage() {}
 
 func (x *ClearLogoutsEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[36]
+	mi := &file_friends_friends_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2300,7 +2443,7 @@ func (x *ClearLogoutsEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearLogoutsEvent.ProtoReflect.Descriptor instead.
 func (*ClearLogoutsEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{36}
+	return file_friends_friends_proto_rawDescGZIP(), []int{38}
 }
 
 type QueueScriptEvent struct {
@@ -2313,7 +2456,7 @@ type QueueScriptEvent struct {
 
 func (x *QueueScriptEvent) Reset() {
 	*x = QueueScriptEvent{}
-	mi := &file_friends_friends_proto_msgTypes[37]
+	mi := &file_friends_friends_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2325,7 +2468,7 @@ func (x *QueueScriptEvent) String() string {
 func (*QueueScriptEvent) ProtoMessage() {}
 
 func (x *QueueScriptEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[37]
+	mi := &file_friends_friends_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2338,7 +2481,7 @@ func (x *QueueScriptEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueScriptEvent.ProtoReflect.Descriptor instead.
 func (*QueueScriptEvent) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{37}
+	return file_friends_friends_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *QueueScriptEvent) GetScriptName() string {
@@ -2365,7 +2508,7 @@ type ListWorldsResponse_World struct {
 
 func (x *ListWorldsResponse_World) Reset() {
 	*x = ListWorldsResponse_World{}
-	mi := &file_friends_friends_proto_msgTypes[38]
+	mi := &file_friends_friends_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2377,7 +2520,7 @@ func (x *ListWorldsResponse_World) String() string {
 func (*ListWorldsResponse_World) ProtoMessage() {}
 
 func (x *ListWorldsResponse_World) ProtoReflect() protoreflect.Message {
-	mi := &file_friends_friends_proto_msgTypes[38]
+	mi := &file_friends_friends_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2390,7 +2533,7 @@ func (x *ListWorldsResponse_World) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorldsResponse_World.ProtoReflect.Descriptor instead.
 func (*ListWorldsResponse_World) Descriptor() ([]byte, []int) {
-	return file_friends_friends_proto_rawDescGZIP(), []int{26, 0}
+	return file_friends_friends_proto_rawDescGZIP(), []int{28, 0}
 }
 
 func (x *ListWorldsResponse_World) GetWorldId() int32 {
@@ -2412,10 +2555,18 @@ var File_friends_friends_proto protoreflect.FileDescriptor
 const file_friends_friends_proto_rawDesc = "" +
 	"\n" +
 	"\x15friends/friends.proto\x12\n" +
-	"friends.v1\x1a\x1bgoogle/protobuf/empty.proto\"J\n" +
+	"friends.v1\x1a\x1bgoogle/protobuf/empty.proto\"\x9a\x01\n" +
 	"\x13WorldConnectRequest\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\x05R\aworldId\x12\x18\n" +
-	"\aprofile\x18\x02 \x01(\tR\aprofile\"\xa9\x01\n" +
+	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\rR\brevision\x122\n" +
+	"\aplayers\x18\x04 \x03(\v2\x18.friends.v1.OnlinePlayerR\aplayers\"n\n" +
+	"\fOnlinePlayer\x12\x1e\n" +
+	"\n" +
+	"username37\x18\x01 \x01(\x04R\n" +
+	"username37\x12!\n" +
+	"\fprivate_chat\x18\x02 \x01(\x05R\vprivateChat\x12\x1b\n" +
+	"\tstaff_lvl\x18\x03 \x01(\x05R\bstaffLvl\"\xa9\x01\n" +
 	"\x12PlayerLoginRequest\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\x05R\aworldId\x12\x1e\n" +
 	"\n" +
@@ -2438,14 +2589,15 @@ const file_friends_friends_proto_rawDesc = "" +
 	"username37\x18\x02 \x01(\x04R\n" +
 	"username37\x12!\n" +
 	"\fprivate_chat\x18\x03 \x01(\x05R\vprivateChat\x12\x18\n" +
-	"\aprofile\x18\x04 \x01(\tR\aprofile\"\x98\x01\n" +
+	"\aprofile\x18\x04 \x01(\tR\aprofile\"\xb4\x01\n" +
 	"\x14FriendlistAddRequest\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\x05R\aworldId\x12\x1e\n" +
 	"\n" +
 	"username37\x18\x02 \x01(\x04R\n" +
 	"username37\x12+\n" +
 	"\x11target_username37\x18\x03 \x01(\x04R\x10targetUsername37\x12\x18\n" +
-	"\aprofile\x18\x04 \x01(\tR\aprofile\"\x98\x01\n" +
+	"\aprofile\x18\x04 \x01(\tR\aprofile\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\rR\brevision\"\x98\x01\n" +
 	"\x14FriendlistDelRequest\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\x05R\aworldId\x12\x1e\n" +
 	"\n" +
@@ -2466,7 +2618,7 @@ const file_friends_friends_proto_rawDesc = "" +
 	"username37\x18\x02 \x01(\x04R\n" +
 	"username37\x12+\n" +
 	"\x11target_username37\x18\x03 \x01(\x04R\x10targetUsername37\x12\x18\n" +
-	"\aprofile\x18\x04 \x01(\tR\aprofile\"\xf5\x01\n" +
+	"\aprofile\x18\x04 \x01(\tR\aprofile\"\x91\x02\n" +
 	"\x15PrivateMessageRequest\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\x05R\aworldId\x12\x1e\n" +
 	"\n" +
@@ -2477,7 +2629,8 @@ const file_friends_friends_proto_rawDesc = "" +
 	"\x05pm_id\x18\x05 \x01(\rR\x04pmId\x12\x12\n" +
 	"\x04chat\x18\x06 \x01(\tR\x04chat\x12\x14\n" +
 	"\x05coord\x18\a \x01(\x05R\x05coord\x12\x18\n" +
-	"\aprofile\x18\b \x01(\tR\aprofile\"n\n" +
+	"\aprofile\x18\b \x01(\tR\aprofile\x12\x1a\n" +
+	"\brevision\x18\t \x01(\rR\brevision\"n\n" +
 	"\x17SubscribeUpdatesRequest\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\x05R\aworldId\x12\x1e\n" +
 	"\n" +
@@ -2553,7 +2706,9 @@ const file_friends_friends_proto_rawDesc = "" +
 	"\n" +
 	"username37\x18\x03 \x01(\x04R\n" +
 	"username37\x12\x18\n" +
-	"\aprofile\x18\x04 \x01(\tR\aprofile\"\x13\n" +
+	"\aprofile\x18\x04 \x01(\tR\aprofile\"#\n" +
+	"\rRelayResponse\x12\x12\n" +
+	"\x04sent\x18\x01 \x01(\bR\x04sent\"\x13\n" +
 	"\x11ListWorldsRequest\"\x90\x01\n" +
 	"\x12ListWorldsResponse\x12<\n" +
 	"\x06worlds\x18\x01 \x03(\v2$.friends.v1.ListWorldsResponse.WorldR\x06worlds\x1a<\n" +
@@ -2602,7 +2757,7 @@ const file_friends_friends_proto_rawDesc = "" +
 	"scriptName\x12\x1e\n" +
 	"\n" +
 	"username37\x18\x02 \x01(\x04R\n" +
-	"username372\xcf\f\n" +
+	"username372\xea\f\n" +
 	"\x0eFriendsService\x12G\n" +
 	"\fWorldConnect\x12\x1f.friends.v1.WorldConnectRequest\x1a\x16.google.protobuf.Empty\x12N\n" +
 	"\vPlayerLogin\x12\x1e.friends.v1.PlayerLoginRequest\x1a\x1f.friends.v1.PlayerLoginResponse\x12G\n" +
@@ -2613,17 +2768,17 @@ const file_friends_friends_proto_rawDesc = "" +
 	"\rIgnorelistAdd\x12 .friends.v1.IgnorelistAddRequest\x1a\x16.google.protobuf.Empty\x12I\n" +
 	"\rIgnorelistDel\x12 .friends.v1.IgnorelistDelRequest\x1a\x16.google.protobuf.Empty\x12K\n" +
 	"\x0ePrivateMessage\x12!.friends.v1.PrivateMessageRequest\x1a\x16.google.protobuf.Empty\x12T\n" +
-	"\x10SubscribeUpdates\x12#.friends.v1.SubscribeUpdatesRequest\x1a\x19.friends.v1.FriendsUpdate0\x01\x12A\n" +
-	"\tRelayMute\x12\x1c.friends.v1.RelayMuteRequest\x1a\x16.google.protobuf.Empty\x12A\n" +
-	"\tRelayKick\x12\x1c.friends.v1.RelayKickRequest\x1a\x16.google.protobuf.Empty\x12I\n" +
-	"\rRelayShutdown\x12 .friends.v1.RelayShutdownRequest\x1a\x16.google.protobuf.Empty\x12K\n" +
-	"\x0eRelayBroadcast\x12!.friends.v1.RelayBroadcastRequest\x1a\x16.google.protobuf.Empty\x12C\n" +
+	"\x10SubscribeUpdates\x12#.friends.v1.SubscribeUpdatesRequest\x1a\x19.friends.v1.FriendsUpdate0\x01\x12D\n" +
+	"\tRelayMute\x12\x1c.friends.v1.RelayMuteRequest\x1a\x19.friends.v1.RelayResponse\x12D\n" +
+	"\tRelayKick\x12\x1c.friends.v1.RelayKickRequest\x1a\x19.friends.v1.RelayResponse\x12L\n" +
+	"\rRelayShutdown\x12 .friends.v1.RelayShutdownRequest\x1a\x19.friends.v1.RelayResponse\x12N\n" +
+	"\x0eRelayBroadcast\x12!.friends.v1.RelayBroadcastRequest\x1a\x19.friends.v1.RelayResponse\x12F\n" +
 	"\n" +
-	"RelayTrack\x12\x1d.friends.v1.RelayTrackRequest\x1a\x16.google.protobuf.Empty\x12E\n" +
-	"\vRelayReload\x12\x1e.friends.v1.RelayReloadRequest\x1a\x16.google.protobuf.Empty\x12O\n" +
-	"\x10RelayClearLogins\x12#.friends.v1.RelayClearLoginsRequest\x1a\x16.google.protobuf.Empty\x12Q\n" +
-	"\x11RelayClearLogouts\x12$.friends.v1.RelayClearLogoutsRequest\x1a\x16.google.protobuf.Empty\x12O\n" +
-	"\x10RelayQueueScript\x12#.friends.v1.RelayQueueScriptRequest\x1a\x16.google.protobuf.Empty\x12K\n" +
+	"RelayTrack\x12\x1d.friends.v1.RelayTrackRequest\x1a\x19.friends.v1.RelayResponse\x12H\n" +
+	"\vRelayReload\x12\x1e.friends.v1.RelayReloadRequest\x1a\x19.friends.v1.RelayResponse\x12R\n" +
+	"\x10RelayClearLogins\x12#.friends.v1.RelayClearLoginsRequest\x1a\x19.friends.v1.RelayResponse\x12T\n" +
+	"\x11RelayClearLogouts\x12$.friends.v1.RelayClearLogoutsRequest\x1a\x19.friends.v1.RelayResponse\x12R\n" +
+	"\x10RelayQueueScript\x12#.friends.v1.RelayQueueScriptRequest\x1a\x19.friends.v1.RelayResponse\x12K\n" +
 	"\n" +
 	"ListWorlds\x12\x1d.friends.v1.ListWorldsRequest\x1a\x1e.friends.v1.ListWorldsResponse\x12Y\n" +
 	"\x14SubscribeWorldEvents\x12'.friends.v1.SubscribeWorldEventsRequest\x1a\x16.friends.v1.WorldEvent0\x01B'Z%github.com/zsrv/goscape/pkg/friendspbb\x06proto3"
@@ -2640,111 +2795,114 @@ func file_friends_friends_proto_rawDescGZIP() []byte {
 	return file_friends_friends_proto_rawDescData
 }
 
-var file_friends_friends_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_friends_friends_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_friends_friends_proto_goTypes = []any{
 	(*WorldConnectRequest)(nil),         // 0: friends.v1.WorldConnectRequest
-	(*PlayerLoginRequest)(nil),          // 1: friends.v1.PlayerLoginRequest
-	(*PlayerLoginResponse)(nil),         // 2: friends.v1.PlayerLoginResponse
-	(*PlayerLogoutRequest)(nil),         // 3: friends.v1.PlayerLogoutRequest
-	(*ChatSetModeRequest)(nil),          // 4: friends.v1.ChatSetModeRequest
-	(*FriendlistAddRequest)(nil),        // 5: friends.v1.FriendlistAddRequest
-	(*FriendlistDelRequest)(nil),        // 6: friends.v1.FriendlistDelRequest
-	(*IgnorelistAddRequest)(nil),        // 7: friends.v1.IgnorelistAddRequest
-	(*IgnorelistDelRequest)(nil),        // 8: friends.v1.IgnorelistDelRequest
-	(*PrivateMessageRequest)(nil),       // 9: friends.v1.PrivateMessageRequest
-	(*SubscribeUpdatesRequest)(nil),     // 10: friends.v1.SubscribeUpdatesRequest
-	(*FriendsUpdate)(nil),               // 11: friends.v1.FriendsUpdate
-	(*FriendlistUpdate)(nil),            // 12: friends.v1.FriendlistUpdate
-	(*FriendEntry)(nil),                 // 13: friends.v1.FriendEntry
-	(*IgnorelistUpdate)(nil),            // 14: friends.v1.IgnorelistUpdate
-	(*PrivateMessageDelivery)(nil),      // 15: friends.v1.PrivateMessageDelivery
-	(*RelayMuteRequest)(nil),            // 16: friends.v1.RelayMuteRequest
-	(*RelayKickRequest)(nil),            // 17: friends.v1.RelayKickRequest
-	(*RelayShutdownRequest)(nil),        // 18: friends.v1.RelayShutdownRequest
-	(*RelayBroadcastRequest)(nil),       // 19: friends.v1.RelayBroadcastRequest
-	(*RelayTrackRequest)(nil),           // 20: friends.v1.RelayTrackRequest
-	(*RelayReloadRequest)(nil),          // 21: friends.v1.RelayReloadRequest
-	(*RelayClearLoginsRequest)(nil),     // 22: friends.v1.RelayClearLoginsRequest
-	(*RelayClearLogoutsRequest)(nil),    // 23: friends.v1.RelayClearLogoutsRequest
-	(*RelayQueueScriptRequest)(nil),     // 24: friends.v1.RelayQueueScriptRequest
-	(*ListWorldsRequest)(nil),           // 25: friends.v1.ListWorldsRequest
-	(*ListWorldsResponse)(nil),          // 26: friends.v1.ListWorldsResponse
-	(*SubscribeWorldEventsRequest)(nil), // 27: friends.v1.SubscribeWorldEventsRequest
-	(*WorldEvent)(nil),                  // 28: friends.v1.WorldEvent
-	(*MuteEvent)(nil),                   // 29: friends.v1.MuteEvent
-	(*KickEvent)(nil),                   // 30: friends.v1.KickEvent
-	(*ShutdownEvent)(nil),               // 31: friends.v1.ShutdownEvent
-	(*BroadcastEvent)(nil),              // 32: friends.v1.BroadcastEvent
-	(*TrackEvent)(nil),                  // 33: friends.v1.TrackEvent
-	(*ReloadEvent)(nil),                 // 34: friends.v1.ReloadEvent
-	(*ClearLoginsEvent)(nil),            // 35: friends.v1.ClearLoginsEvent
-	(*ClearLogoutsEvent)(nil),           // 36: friends.v1.ClearLogoutsEvent
-	(*QueueScriptEvent)(nil),            // 37: friends.v1.QueueScriptEvent
-	(*ListWorldsResponse_World)(nil),    // 38: friends.v1.ListWorldsResponse.World
-	(*emptypb.Empty)(nil),               // 39: google.protobuf.Empty
+	(*OnlinePlayer)(nil),                // 1: friends.v1.OnlinePlayer
+	(*PlayerLoginRequest)(nil),          // 2: friends.v1.PlayerLoginRequest
+	(*PlayerLoginResponse)(nil),         // 3: friends.v1.PlayerLoginResponse
+	(*PlayerLogoutRequest)(nil),         // 4: friends.v1.PlayerLogoutRequest
+	(*ChatSetModeRequest)(nil),          // 5: friends.v1.ChatSetModeRequest
+	(*FriendlistAddRequest)(nil),        // 6: friends.v1.FriendlistAddRequest
+	(*FriendlistDelRequest)(nil),        // 7: friends.v1.FriendlistDelRequest
+	(*IgnorelistAddRequest)(nil),        // 8: friends.v1.IgnorelistAddRequest
+	(*IgnorelistDelRequest)(nil),        // 9: friends.v1.IgnorelistDelRequest
+	(*PrivateMessageRequest)(nil),       // 10: friends.v1.PrivateMessageRequest
+	(*SubscribeUpdatesRequest)(nil),     // 11: friends.v1.SubscribeUpdatesRequest
+	(*FriendsUpdate)(nil),               // 12: friends.v1.FriendsUpdate
+	(*FriendlistUpdate)(nil),            // 13: friends.v1.FriendlistUpdate
+	(*FriendEntry)(nil),                 // 14: friends.v1.FriendEntry
+	(*IgnorelistUpdate)(nil),            // 15: friends.v1.IgnorelistUpdate
+	(*PrivateMessageDelivery)(nil),      // 16: friends.v1.PrivateMessageDelivery
+	(*RelayMuteRequest)(nil),            // 17: friends.v1.RelayMuteRequest
+	(*RelayKickRequest)(nil),            // 18: friends.v1.RelayKickRequest
+	(*RelayShutdownRequest)(nil),        // 19: friends.v1.RelayShutdownRequest
+	(*RelayBroadcastRequest)(nil),       // 20: friends.v1.RelayBroadcastRequest
+	(*RelayTrackRequest)(nil),           // 21: friends.v1.RelayTrackRequest
+	(*RelayReloadRequest)(nil),          // 22: friends.v1.RelayReloadRequest
+	(*RelayClearLoginsRequest)(nil),     // 23: friends.v1.RelayClearLoginsRequest
+	(*RelayClearLogoutsRequest)(nil),    // 24: friends.v1.RelayClearLogoutsRequest
+	(*RelayQueueScriptRequest)(nil),     // 25: friends.v1.RelayQueueScriptRequest
+	(*RelayResponse)(nil),               // 26: friends.v1.RelayResponse
+	(*ListWorldsRequest)(nil),           // 27: friends.v1.ListWorldsRequest
+	(*ListWorldsResponse)(nil),          // 28: friends.v1.ListWorldsResponse
+	(*SubscribeWorldEventsRequest)(nil), // 29: friends.v1.SubscribeWorldEventsRequest
+	(*WorldEvent)(nil),                  // 30: friends.v1.WorldEvent
+	(*MuteEvent)(nil),                   // 31: friends.v1.MuteEvent
+	(*KickEvent)(nil),                   // 32: friends.v1.KickEvent
+	(*ShutdownEvent)(nil),               // 33: friends.v1.ShutdownEvent
+	(*BroadcastEvent)(nil),              // 34: friends.v1.BroadcastEvent
+	(*TrackEvent)(nil),                  // 35: friends.v1.TrackEvent
+	(*ReloadEvent)(nil),                 // 36: friends.v1.ReloadEvent
+	(*ClearLoginsEvent)(nil),            // 37: friends.v1.ClearLoginsEvent
+	(*ClearLogoutsEvent)(nil),           // 38: friends.v1.ClearLogoutsEvent
+	(*QueueScriptEvent)(nil),            // 39: friends.v1.QueueScriptEvent
+	(*ListWorldsResponse_World)(nil),    // 40: friends.v1.ListWorldsResponse.World
+	(*emptypb.Empty)(nil),               // 41: google.protobuf.Empty
 }
 var file_friends_friends_proto_depIdxs = []int32{
-	12, // 0: friends.v1.FriendsUpdate.friendlist:type_name -> friends.v1.FriendlistUpdate
-	14, // 1: friends.v1.FriendsUpdate.ignorelist:type_name -> friends.v1.IgnorelistUpdate
-	15, // 2: friends.v1.FriendsUpdate.private_message:type_name -> friends.v1.PrivateMessageDelivery
-	13, // 3: friends.v1.FriendlistUpdate.entries:type_name -> friends.v1.FriendEntry
-	38, // 4: friends.v1.ListWorldsResponse.worlds:type_name -> friends.v1.ListWorldsResponse.World
-	29, // 5: friends.v1.WorldEvent.mute:type_name -> friends.v1.MuteEvent
-	30, // 6: friends.v1.WorldEvent.kick:type_name -> friends.v1.KickEvent
-	31, // 7: friends.v1.WorldEvent.shutdown:type_name -> friends.v1.ShutdownEvent
-	32, // 8: friends.v1.WorldEvent.broadcast:type_name -> friends.v1.BroadcastEvent
-	33, // 9: friends.v1.WorldEvent.track:type_name -> friends.v1.TrackEvent
-	34, // 10: friends.v1.WorldEvent.reload:type_name -> friends.v1.ReloadEvent
-	35, // 11: friends.v1.WorldEvent.clear_logins:type_name -> friends.v1.ClearLoginsEvent
-	36, // 12: friends.v1.WorldEvent.clear_logouts:type_name -> friends.v1.ClearLogoutsEvent
-	37, // 13: friends.v1.WorldEvent.queue_script:type_name -> friends.v1.QueueScriptEvent
-	0,  // 14: friends.v1.FriendsService.WorldConnect:input_type -> friends.v1.WorldConnectRequest
-	1,  // 15: friends.v1.FriendsService.PlayerLogin:input_type -> friends.v1.PlayerLoginRequest
-	3,  // 16: friends.v1.FriendsService.PlayerLogout:input_type -> friends.v1.PlayerLogoutRequest
-	4,  // 17: friends.v1.FriendsService.ChatSetMode:input_type -> friends.v1.ChatSetModeRequest
-	5,  // 18: friends.v1.FriendsService.FriendlistAdd:input_type -> friends.v1.FriendlistAddRequest
-	6,  // 19: friends.v1.FriendsService.FriendlistDel:input_type -> friends.v1.FriendlistDelRequest
-	7,  // 20: friends.v1.FriendsService.IgnorelistAdd:input_type -> friends.v1.IgnorelistAddRequest
-	8,  // 21: friends.v1.FriendsService.IgnorelistDel:input_type -> friends.v1.IgnorelistDelRequest
-	9,  // 22: friends.v1.FriendsService.PrivateMessage:input_type -> friends.v1.PrivateMessageRequest
-	10, // 23: friends.v1.FriendsService.SubscribeUpdates:input_type -> friends.v1.SubscribeUpdatesRequest
-	16, // 24: friends.v1.FriendsService.RelayMute:input_type -> friends.v1.RelayMuteRequest
-	17, // 25: friends.v1.FriendsService.RelayKick:input_type -> friends.v1.RelayKickRequest
-	18, // 26: friends.v1.FriendsService.RelayShutdown:input_type -> friends.v1.RelayShutdownRequest
-	19, // 27: friends.v1.FriendsService.RelayBroadcast:input_type -> friends.v1.RelayBroadcastRequest
-	20, // 28: friends.v1.FriendsService.RelayTrack:input_type -> friends.v1.RelayTrackRequest
-	21, // 29: friends.v1.FriendsService.RelayReload:input_type -> friends.v1.RelayReloadRequest
-	22, // 30: friends.v1.FriendsService.RelayClearLogins:input_type -> friends.v1.RelayClearLoginsRequest
-	23, // 31: friends.v1.FriendsService.RelayClearLogouts:input_type -> friends.v1.RelayClearLogoutsRequest
-	24, // 32: friends.v1.FriendsService.RelayQueueScript:input_type -> friends.v1.RelayQueueScriptRequest
-	25, // 33: friends.v1.FriendsService.ListWorlds:input_type -> friends.v1.ListWorldsRequest
-	27, // 34: friends.v1.FriendsService.SubscribeWorldEvents:input_type -> friends.v1.SubscribeWorldEventsRequest
-	39, // 35: friends.v1.FriendsService.WorldConnect:output_type -> google.protobuf.Empty
-	2,  // 36: friends.v1.FriendsService.PlayerLogin:output_type -> friends.v1.PlayerLoginResponse
-	39, // 37: friends.v1.FriendsService.PlayerLogout:output_type -> google.protobuf.Empty
-	39, // 38: friends.v1.FriendsService.ChatSetMode:output_type -> google.protobuf.Empty
-	39, // 39: friends.v1.FriendsService.FriendlistAdd:output_type -> google.protobuf.Empty
-	39, // 40: friends.v1.FriendsService.FriendlistDel:output_type -> google.protobuf.Empty
-	39, // 41: friends.v1.FriendsService.IgnorelistAdd:output_type -> google.protobuf.Empty
-	39, // 42: friends.v1.FriendsService.IgnorelistDel:output_type -> google.protobuf.Empty
-	39, // 43: friends.v1.FriendsService.PrivateMessage:output_type -> google.protobuf.Empty
-	11, // 44: friends.v1.FriendsService.SubscribeUpdates:output_type -> friends.v1.FriendsUpdate
-	39, // 45: friends.v1.FriendsService.RelayMute:output_type -> google.protobuf.Empty
-	39, // 46: friends.v1.FriendsService.RelayKick:output_type -> google.protobuf.Empty
-	39, // 47: friends.v1.FriendsService.RelayShutdown:output_type -> google.protobuf.Empty
-	39, // 48: friends.v1.FriendsService.RelayBroadcast:output_type -> google.protobuf.Empty
-	39, // 49: friends.v1.FriendsService.RelayTrack:output_type -> google.protobuf.Empty
-	39, // 50: friends.v1.FriendsService.RelayReload:output_type -> google.protobuf.Empty
-	39, // 51: friends.v1.FriendsService.RelayClearLogins:output_type -> google.protobuf.Empty
-	39, // 52: friends.v1.FriendsService.RelayClearLogouts:output_type -> google.protobuf.Empty
-	39, // 53: friends.v1.FriendsService.RelayQueueScript:output_type -> google.protobuf.Empty
-	26, // 54: friends.v1.FriendsService.ListWorlds:output_type -> friends.v1.ListWorldsResponse
-	28, // 55: friends.v1.FriendsService.SubscribeWorldEvents:output_type -> friends.v1.WorldEvent
-	35, // [35:56] is the sub-list for method output_type
-	14, // [14:35] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	1,  // 0: friends.v1.WorldConnectRequest.players:type_name -> friends.v1.OnlinePlayer
+	13, // 1: friends.v1.FriendsUpdate.friendlist:type_name -> friends.v1.FriendlistUpdate
+	15, // 2: friends.v1.FriendsUpdate.ignorelist:type_name -> friends.v1.IgnorelistUpdate
+	16, // 3: friends.v1.FriendsUpdate.private_message:type_name -> friends.v1.PrivateMessageDelivery
+	14, // 4: friends.v1.FriendlistUpdate.entries:type_name -> friends.v1.FriendEntry
+	40, // 5: friends.v1.ListWorldsResponse.worlds:type_name -> friends.v1.ListWorldsResponse.World
+	31, // 6: friends.v1.WorldEvent.mute:type_name -> friends.v1.MuteEvent
+	32, // 7: friends.v1.WorldEvent.kick:type_name -> friends.v1.KickEvent
+	33, // 8: friends.v1.WorldEvent.shutdown:type_name -> friends.v1.ShutdownEvent
+	34, // 9: friends.v1.WorldEvent.broadcast:type_name -> friends.v1.BroadcastEvent
+	35, // 10: friends.v1.WorldEvent.track:type_name -> friends.v1.TrackEvent
+	36, // 11: friends.v1.WorldEvent.reload:type_name -> friends.v1.ReloadEvent
+	37, // 12: friends.v1.WorldEvent.clear_logins:type_name -> friends.v1.ClearLoginsEvent
+	38, // 13: friends.v1.WorldEvent.clear_logouts:type_name -> friends.v1.ClearLogoutsEvent
+	39, // 14: friends.v1.WorldEvent.queue_script:type_name -> friends.v1.QueueScriptEvent
+	0,  // 15: friends.v1.FriendsService.WorldConnect:input_type -> friends.v1.WorldConnectRequest
+	2,  // 16: friends.v1.FriendsService.PlayerLogin:input_type -> friends.v1.PlayerLoginRequest
+	4,  // 17: friends.v1.FriendsService.PlayerLogout:input_type -> friends.v1.PlayerLogoutRequest
+	5,  // 18: friends.v1.FriendsService.ChatSetMode:input_type -> friends.v1.ChatSetModeRequest
+	6,  // 19: friends.v1.FriendsService.FriendlistAdd:input_type -> friends.v1.FriendlistAddRequest
+	7,  // 20: friends.v1.FriendsService.FriendlistDel:input_type -> friends.v1.FriendlistDelRequest
+	8,  // 21: friends.v1.FriendsService.IgnorelistAdd:input_type -> friends.v1.IgnorelistAddRequest
+	9,  // 22: friends.v1.FriendsService.IgnorelistDel:input_type -> friends.v1.IgnorelistDelRequest
+	10, // 23: friends.v1.FriendsService.PrivateMessage:input_type -> friends.v1.PrivateMessageRequest
+	11, // 24: friends.v1.FriendsService.SubscribeUpdates:input_type -> friends.v1.SubscribeUpdatesRequest
+	17, // 25: friends.v1.FriendsService.RelayMute:input_type -> friends.v1.RelayMuteRequest
+	18, // 26: friends.v1.FriendsService.RelayKick:input_type -> friends.v1.RelayKickRequest
+	19, // 27: friends.v1.FriendsService.RelayShutdown:input_type -> friends.v1.RelayShutdownRequest
+	20, // 28: friends.v1.FriendsService.RelayBroadcast:input_type -> friends.v1.RelayBroadcastRequest
+	21, // 29: friends.v1.FriendsService.RelayTrack:input_type -> friends.v1.RelayTrackRequest
+	22, // 30: friends.v1.FriendsService.RelayReload:input_type -> friends.v1.RelayReloadRequest
+	23, // 31: friends.v1.FriendsService.RelayClearLogins:input_type -> friends.v1.RelayClearLoginsRequest
+	24, // 32: friends.v1.FriendsService.RelayClearLogouts:input_type -> friends.v1.RelayClearLogoutsRequest
+	25, // 33: friends.v1.FriendsService.RelayQueueScript:input_type -> friends.v1.RelayQueueScriptRequest
+	27, // 34: friends.v1.FriendsService.ListWorlds:input_type -> friends.v1.ListWorldsRequest
+	29, // 35: friends.v1.FriendsService.SubscribeWorldEvents:input_type -> friends.v1.SubscribeWorldEventsRequest
+	41, // 36: friends.v1.FriendsService.WorldConnect:output_type -> google.protobuf.Empty
+	3,  // 37: friends.v1.FriendsService.PlayerLogin:output_type -> friends.v1.PlayerLoginResponse
+	41, // 38: friends.v1.FriendsService.PlayerLogout:output_type -> google.protobuf.Empty
+	41, // 39: friends.v1.FriendsService.ChatSetMode:output_type -> google.protobuf.Empty
+	41, // 40: friends.v1.FriendsService.FriendlistAdd:output_type -> google.protobuf.Empty
+	41, // 41: friends.v1.FriendsService.FriendlistDel:output_type -> google.protobuf.Empty
+	41, // 42: friends.v1.FriendsService.IgnorelistAdd:output_type -> google.protobuf.Empty
+	41, // 43: friends.v1.FriendsService.IgnorelistDel:output_type -> google.protobuf.Empty
+	41, // 44: friends.v1.FriendsService.PrivateMessage:output_type -> google.protobuf.Empty
+	12, // 45: friends.v1.FriendsService.SubscribeUpdates:output_type -> friends.v1.FriendsUpdate
+	26, // 46: friends.v1.FriendsService.RelayMute:output_type -> friends.v1.RelayResponse
+	26, // 47: friends.v1.FriendsService.RelayKick:output_type -> friends.v1.RelayResponse
+	26, // 48: friends.v1.FriendsService.RelayShutdown:output_type -> friends.v1.RelayResponse
+	26, // 49: friends.v1.FriendsService.RelayBroadcast:output_type -> friends.v1.RelayResponse
+	26, // 50: friends.v1.FriendsService.RelayTrack:output_type -> friends.v1.RelayResponse
+	26, // 51: friends.v1.FriendsService.RelayReload:output_type -> friends.v1.RelayResponse
+	26, // 52: friends.v1.FriendsService.RelayClearLogins:output_type -> friends.v1.RelayResponse
+	26, // 53: friends.v1.FriendsService.RelayClearLogouts:output_type -> friends.v1.RelayResponse
+	26, // 54: friends.v1.FriendsService.RelayQueueScript:output_type -> friends.v1.RelayResponse
+	28, // 55: friends.v1.FriendsService.ListWorlds:output_type -> friends.v1.ListWorldsResponse
+	30, // 56: friends.v1.FriendsService.SubscribeWorldEvents:output_type -> friends.v1.WorldEvent
+	36, // [36:57] is the sub-list for method output_type
+	15, // [15:36] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_friends_friends_proto_init() }
@@ -2752,12 +2910,12 @@ func file_friends_friends_proto_init() {
 	if File_friends_friends_proto != nil {
 		return
 	}
-	file_friends_friends_proto_msgTypes[11].OneofWrappers = []any{
+	file_friends_friends_proto_msgTypes[12].OneofWrappers = []any{
 		(*FriendsUpdate_Friendlist)(nil),
 		(*FriendsUpdate_Ignorelist)(nil),
 		(*FriendsUpdate_PrivateMessage)(nil),
 	}
-	file_friends_friends_proto_msgTypes[28].OneofWrappers = []any{
+	file_friends_friends_proto_msgTypes[30].OneofWrappers = []any{
 		(*WorldEvent_Mute)(nil),
 		(*WorldEvent_Kick)(nil),
 		(*WorldEvent_Shutdown)(nil),
@@ -2774,7 +2932,7 @@ func file_friends_friends_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_friends_friends_proto_rawDesc), len(file_friends_friends_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   39,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

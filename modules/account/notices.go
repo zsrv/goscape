@@ -32,7 +32,7 @@ func (p *portal) notify(accountID int64, email, subject, body string) {
 	if !p.rl.Allow(fmt.Sprintf("notice:%d", accountID), noticeLimit, noticeWindow) {
 		return
 	}
-	p.mailAsync(func(context.Context) error { return p.mailer.Send(email, subject, body) })
+	p.mailAsync(func(ctx context.Context) error { return p.mailer.Send(ctx, email, subject, body) })
 }
 
 // tellOwner tells the owner about a change made to the account by the request

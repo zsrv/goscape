@@ -62,10 +62,11 @@ func openSQLite(cfg SQLiteConfig, logger *slog.Logger) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gamedb: open sqlite: %w", err)
 	}
-	// One writer at a time is SQLite's own model; serializing the pool
-	// removes SQLITE_BUSY between our own transactions and matches the
-	// TS engine's single-connection posture (node:sqlite DatabaseSync,
-	// src/db/query.ts:13-15).
+	// One writer at a time is SQLite's own model, and one connection for each
+	// service the TS engine's posture (node:sqlite DatabaseSync,
+	// src/db/query.ts:13-15). The services do not wait for each other here,
+	// though: each has a pool of its own. What keeps their transactions apart
+	// is in the DSN, see sqliteDSNWithPragmas.
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec(`PRAGMA journal_mode=WAL`); err != nil {
 		db.Close()
@@ -84,8 +85,14 @@ func openPostgres(cfg PostgresConfig, logger *slog.Logger) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gamedb: open postgres: %w", err)
 	}
+	limitWaiting(conf, cfg.QueryTimeout)
 	db := stdlib.OpenDB(*conf, stdlib.OptionAfterConnect(timesInUTC))
 	db.SetMaxOpenConns(cfg.MaxOpenConns)
+	// database/sql keeps two connections by default, and closes the others as
+	// soon as nobody uses them: with more than two things going on at once it
+	// would open a new one for every few queries.
+	db.SetMaxIdleConns(cfg.MaxOpenConns)
+	db.SetConnMaxIdleTime(connMaxIdleTime)
 	logger.Debug("opened central database", "backend", BackendPostgres)
 	return &DB{DB: db, dialect: dialectPostgres}, nil
 }
@@ -98,17 +105,30 @@ func timesInUTC(_ context.Context, conn *pgx.Conn) error {
 	return nil
 }
 
-// sqliteDSNWithPragmas appends the per-connection pragmas every pooled
-// connection must carry. busy_timeout and foreign_keys are
-// per-connection settings (unlike journal_mode, which is persistent in
+// connMaxIdleTime is when a connection that nobody has needed is closed.
+const connMaxIdleTime = 5 * time.Minute
+
+// sqliteDSNWithPragmas appends what every pooled connection must carry. These
+// are per-connection settings (unlike journal_mode, which is persistent in
 // the file), so they must ride the DSN — a db.Exec PRAGMA would only
 // reach whichever single connection the pool hands out.
+//
+// synchronous(normal) has a commit not wait for the disk. With a WAL that
+// cannot damage the database; a power cut can take back the last commits. The
+// players' saves are files of their own and are written through to the disk
+// (modules/login). With the default, every login and logout waits for the disk
+// in a queue: of a thousand players who come at once most get an error.
+//
+// _txlock=immediate has a transaction take its turn to write when it begins.
+// One that only begins to write after it has read fails at once if another
+// service has written in between: busy_timeout has SQLite wait for a lock, but
+// no waiting makes what was read true again.
 func sqliteDSNWithPragmas(dsn string) string {
 	sep := "?"
 	if strings.Contains(dsn, "?") {
 		sep = "&"
 	}
-	return dsn + sep + "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+	return dsn + sep + "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(normal)&_txlock=immediate"
 }
 
 // ensureDBParentDir creates the parent directory of the sqlite DSN's
@@ -134,9 +154,9 @@ func ensureDBParentDir(dsn string) error {
 
 // IsForeignKeyViolation reports whether err is an FK-constraint
 // violation. Consumers (friends AddFriend/AddIgnore) map it to the TS
-// "account missing" drop path: an account deleted
-// between existence check and insert must not surface as an internal
-// error (spec §Error handling).
+// "account missing" drop path: an account deleted between existence
+// check and insert must not surface as an internal error (spec §Error
+// handling).
 func IsForeignKeyViolation(err error) bool {
 	if err == nil {
 		return false

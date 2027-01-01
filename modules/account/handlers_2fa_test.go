@@ -3,9 +3,11 @@ package account
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -147,6 +149,46 @@ func TestLogin_TwoFactor(t *testing.T) {
 	resp = postForm(t, c2, srv.URL+"/login/2fa", url.Values{"code": {f.code()}})
 	if resp.StatusCode != http.StatusFound || !hasCookie(c2, srv.URL, sessionCookieName) {
 		t.Fatalf("the next code: %d", resp.StatusCode)
+	}
+}
+
+// Whoever gives the right password and a wrong code may be somebody else: it is
+// in the audit log, and the owner is told, at once of a place they have not
+// logged in from and only after the last attempt of one they have.
+func TestLogin_TwoFactor_WrongCodesAreTold(t *testing.T) {
+	for _, known := range []bool{false, true} {
+		t.Run(fmt.Sprintf("known network %v", known), func(t *testing.T) {
+			p, s := newTestPortal(t)
+			mailer := p.mailer.(*recordingMailer)
+			id := verifiedAccount(t, s, "a@example.com")
+			f := enableTwoFactor(t, p, s, id)
+			srv, c := portalClient(t, p)
+			if known {
+				p.guard.seen(t.Context(), id, "127.0.0.1", "")
+			}
+			passwordStep(t, c, srv.URL, "a@example.com")
+			p.mailWG.Wait()
+			before := mailer.count()
+			var told []int
+			for range twoFactorLimit + 1 {
+				postForm(t, c, srv.URL+"/login/2fa", url.Values{"code": {wrongCode(f.code())}}).Body.Close()
+				p.mailWG.Wait()
+				told = append(told, mailer.count()-before)
+			}
+			want := []int{1, 1, 1, 1, 1, 1}
+			if known {
+				want = []int{0, 0, 0, 0, 1, 1}
+			}
+			if !slices.Equal(told, want) {
+				t.Errorf("mails after each code: %v, want %v", told, want)
+			}
+			if m := mailer.last(t); m.To != "a@example.com" || !strings.Contains(m.Subject, "Somebody has the password") || !strings.Contains(m.Body, "127.0.0.1") {
+				t.Errorf("the mail is %+v", m)
+			}
+			if got := len(auditActions(t, s, "login.2fa_failed")); got != twoFactorLimit {
+				t.Errorf("%d in the audit log, want %d", got, twoFactorLimit)
+			}
+		})
 	}
 }
 

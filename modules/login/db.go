@@ -19,6 +19,7 @@ type accountRow struct {
 	Members       int
 	LoggedIn      int
 	NodeID        int
+	LoggedOut     int
 	BannedUntil   sql.NullTime
 	MutedUntil    sql.NullTime
 	LogoutTime    sql.NullTime
@@ -53,6 +54,7 @@ func scanAccountRow(row accountRowScanner) (*accountRow, error) {
 		&r.BannedUntil,
 		&r.MutedUntil,
 		&r.LogoutTime,
+		&r.LoggedOut,
 		&r.LoggedIn,
 		&r.NodeID,
 		&hasLoginRow,
@@ -73,7 +75,9 @@ func scanAccountRow(row accountRowScanner) (*accountRow, error) {
 func accountByUsername(ctx context.Context, db *gamedb.DB, username, profile string) (*accountRow, error) {
 	const query = `
 SELECT a.id, a.username, a.password, a.staff_mod_level, a.members,
-       a.banned_until, a.muted_until, a.logout_time,
+       a.banned_until, a.muted_until,
+       al.logout_time,
+       COALESCE(al.logged_out, 0),
        COALESCE(al.logged_in, 0),
        COALESCE(al.node_id, 0),
        CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row,
@@ -96,7 +100,9 @@ WHERE a.username = ?`
 func accountByID(ctx context.Context, db *gamedb.DB, id int64, profile string) (*accountRow, error) {
 	const query = `
 SELECT a.id, a.username, a.password, a.staff_mod_level, a.members,
-       a.banned_until, a.muted_until, a.logout_time,
+       a.banned_until, a.muted_until,
+       al.logout_time,
+       COALESCE(al.logged_out, 0),
        COALESCE(al.logged_in, 0),
        COALESCE(al.node_id, 0),
        CASE WHEN al.account_id IS NOT NULL THEN 1 ELSE 0 END as has_login_row,
@@ -164,27 +170,50 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func upsertAccountLogin(ctx context.Context, db *gamedb.DB, accountID int, profile string, nodeID int) error {
-	return upsertAccountLoginTx(ctx, db, db, accountID, profile, nodeID)
+// upsertAccountLogin records that a character is in a world now, by which login
+// (session), and reports whether it may be: not when it is in one already. That
+// is decided here and not before, because another login service on the same
+// database can be letting it in at the same time.
+//
+// On conflict it updates ONLY logged_in, node_id and the session — logged_out
+// and logout_time are left intact, mirroring TS LoginServer.ts:438-457 which
+// writes only logged_in (nodeId) and login_time on re-login. This preserves
+// the hop-timer inputs (logged_out + logout_time) so they remain valid until
+// the next graceful logout overwrites them via setLoggedOut.
+func upsertAccountLogin(ctx context.Context, db *gamedb.DB, ex execer, accountID int, profile string, nodeID int, session string) (bool, error) {
+	n, err := affected(ex.ExecContext(ctx, db.Rebind(`
+		INSERT INTO account_login (account_id, profile, node_id, logged_in, session_uuid) VALUES (?, ?, ?, 1, ?)
+		ON CONFLICT(account_id, profile) DO UPDATE SET logged_in = 1, node_id = excluded.node_id, session_uuid = excluded.session_uuid
+		WHERE account_login.logged_in = 0`),
+		accountID, profile, nodeID, session,
+	))
+	if err != nil {
+		return false, fmt.Errorf("upsertAccountLogin: %w", err)
+	}
+	return n > 0, nil
 }
 
-func upsertAccountLoginTx(ctx context.Context, db *gamedb.DB, ex execer, accountID int, profile string, nodeID int) error {
-	_, err := ex.ExecContext(ctx, db.Rebind(`
-		INSERT INTO account_login (account_id, profile, node_id, logged_in) VALUES (?, ?, ?, 1)
-		ON CONFLICT(account_id, profile) DO UPDATE SET logged_in = 1, node_id = excluded.node_id`),
-		accountID, profile, nodeID,
-	)
+// affected is how many rows a statement has changed.
+func affected(res sql.Result, err error) (int64, error) {
 	if err != nil {
-		return fmt.Errorf("upsertAccountLogin: %w", err)
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// reconnected records that a character that is in a world goes by another
+// login there from now on.
+func reconnected(ctx context.Context, db *gamedb.DB, ex execer, accountID int, profile string, nodeID int, session string) error {
+	if _, err := ex.ExecContext(ctx,
+		db.Rebind(`UPDATE account_login SET session_uuid = ? WHERE account_id = ? AND profile = ? AND node_id = ? AND logged_in = 1`),
+		session, accountID, profile, nodeID,
+	); err != nil {
+		return fmt.Errorf("reconnected: %w", err)
 	}
 	return nil
 }
 
-func insertSession(ctx context.Context, db *gamedb.DB, sessionUUID string, accountID int, profile string, world, uid int, remoteAddr string) error {
-	return insertSessionTx(ctx, db, db, sessionUUID, accountID, profile, world, uid, remoteAddr)
-}
-
-func insertSessionTx(ctx context.Context, db *gamedb.DB, ex execer, sessionUUID string, accountID int, profile string, world, uid int, remoteAddr string) error {
+func insertSession(ctx context.Context, db *gamedb.DB, ex execer, sessionUUID string, accountID int, profile string, world, uid int, remoteAddr string) error {
 	loginTime := time.Now().UTC()
 	_, err := ex.ExecContext(ctx,
 		db.Rebind(`INSERT INTO session (session_uuid, account_id, profile, world, uid, login_time, remote_address) VALUES (?, ?, ?, ?, ?, ?, ?)`),
@@ -196,9 +225,13 @@ func insertSessionTx(ctx context.Context, db *gamedb.DB, ex execer, sessionUUID 
 	return nil
 }
 
+// clearWorldSessions says of everybody who is still in a world that they are
+// not. Only of them: node_id stays when a character leaves, so the condition on
+// logged_in is what keeps a start from rewriting the row of every character
+// that was ever in the world.
 func clearWorldSessions(ctx context.Context, db *gamedb.DB, nodeID int, profile string) error {
 	_, err := db.ExecContext(ctx,
-		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE node_id = ? AND profile = ?`),
+		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE node_id = ? AND profile = ? AND logged_in = 1`),
 		nodeID, profile,
 	)
 	if err != nil {
@@ -207,80 +240,41 @@ func clearWorldSessions(ctx context.Context, db *gamedb.DB, nodeID int, profile 
 	return nil
 }
 
-// setLoggedOut clears the account_login flag and stamps account.logout_time.
-// Mirrors TS LoginServer.ts:429-440 (setLoggedOut), which sets logged_in=0 plus
-// logout_time. goscape stores logout_time on the `account` table (not
-// account_login as in TS) and has no `logged_out` node-id column (TS keeps it
-// for bookkeeping; nothing reads it). The logout_time stamp is what arms the M25
-// "save missing but logout_time set" safety reject on the next login, so the
-// two writes are wrapped in a transaction to stay consistent.
+// setLoggedOut clears the account_login flag and stamps the per-profile
+// logged_out origin node + logout_time. Mirrors TS LoginServer.ts:484-496
+// (player_logout): logged_in=0, login_time=null (goscape carries no
+// login_time column — pre-existing), logged_out=nodeId, logout_time=now,
+// keyed by (account_id, profile). The logout_time stamp arms the M25
+// "save missing but logout_time set" safety reject on the next login for
+// THIS profile, and the logged_out node id feeds the 45s hop timer
+// (LoginServer.ts:366-371).
 //
-// The UPDATE matches by (account_id, profile) only — node_id is intentionally
-// excluded so a force-logout originating from a different node clears the
-// row a previous world wrote (TS LoginServer.ts:438-439,484-485 likewise
-// keys the clear by account/profile, not by which node currently holds it).
+// It reports whether the character has left. It has not when it is in another
+// world by now: a world sends a logout until it hears that it arrived, and the
+// one that comes late must not say of a player in the next world that they are
+// in none, which would let them into a third. This is decided here, with the
+// row held, and not by looking at it before.
 //
-// PORTING-EXCEPTION (login-server-7): the logout_time stamp is per-ACCOUNT
-// here (goscape's `account.logout_time` column is keyed by account_id
-// alone) but per-PROFILE in TS (`account_login.logout_time`, keyed by
-// (account_id, profile) — see the UPDATE shape at LoginServer.ts:430-440).
-// For an account that logs in across more than one profile (different
-// worlds / save slots), TS stamps an independent logout_time per profile;
-// goscape stamps one logout_time shared by all profiles. The latent
-// failure mode: profile A graceful-logs-out (stamps account.logout_time),
-// profile B (same account, never logged in before so its save file does
-// not exist) then attempts a first login — the M25 safety reject at
-// handler.go reads the shared account.logout_time != NULL and force-
-// rejects profile B with a spurious "save missing but logout_time set"
-// even though profile B has a legitimate first-login posture. Closing
-// this requires (i) a new migration adding account_login.logout_time
-// (NULL allowed), (ii) backfilling from account.logout_time for every
-// existing (account_id, profile) row, (iii) updating setLoggedOut to
-// stamp account_login.logout_time instead of account.logout_time, (iv)
-// rewriting the M25 safety-reject site in handler.go to read the
-// per-profile column via the existing accountByUsername LEFT-JOIN, and
-// (v) deciding whether to drop account.logout_time (SQLite drop-column
-// is a CREATE-TABLE-COPY-DROP-RENAME dance pre-3.35) or leave it as
-// legacy. Broader than a setLoggedOut-site fix and broader than any
-// reasonable bundle slot. The deviation is real but only triggers on
-// multi-profile accounts; single-profile deployments are unaffected.
-// See docs/PORTING.md.
-func setLoggedOut(ctx context.Context, db *gamedb.DB, accountID int, profile string) error {
-	tx, err := db.BeginTx(ctx, nil)
+// login-server-7 CLOSED (rev-244 B5): logout_time moved from the
+// per-account `account.logout_time` column to per-profile
+// `account_login.logout_time` (migration 000005 backfilled and dropped
+// the legacy column), eliminating the multi-profile spurious-M25-reject
+// failure mode documented by the former PORTING-EXCEPTION here.
+func setLoggedOut(ctx context.Context, db *gamedb.DB, ex execer, accountID int, profile string, nodeID int) (bool, error) {
+	n, err := affected(ex.ExecContext(ctx,
+		db.Rebind(`UPDATE account_login
+		 SET logged_in = 0, logged_out = ?, logout_time = ?
+		 WHERE account_id = ? AND profile = ? AND (logged_in = 0 OR node_id = ?)`),
+		nodeID, time.Now().UTC(), accountID, profile, nodeID,
+	))
 	if err != nil {
-		return fmt.Errorf("setLoggedOut: begin tx: %w", err)
+		return false, fmt.Errorf("setLoggedOut: %w", err)
 	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
-
-	if _, err := tx.ExecContext(ctx,
-		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE account_id = ? AND profile = ?`),
-		accountID, profile,
-	); err != nil {
-		return fmt.Errorf("setLoggedOut: clear logged_in: %w", err)
-	}
-
-	logoutTime := time.Now().UTC()
-	if _, err := tx.ExecContext(ctx,
-		db.Rebind(`UPDATE account SET logout_time = ? WHERE id = ?`),
-		logoutTime, accountID,
-	); err != nil {
-		return fmt.Errorf("setLoggedOut: stamp logout_time: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("setLoggedOut: commit: %w", err)
-	}
-	committed = true
-	return nil
+	return n > 0, nil
 }
 
 // clearLoggedInFlag clears the account_login.logged_in flag WITHOUT
-// stamping account.logout_time. Mirrors the TS force-logout path at
+// stamping logout_time. Mirrors the TS force-logout path at
 // LoginServer.ts:532-541, which writes only `logged_in:0, login_time:null`
 // — distinct from the graceful logout path (LoginServer.ts:484-496) which
 // also writes `logged_out:nodeId, logout_time:...`.
@@ -290,10 +284,13 @@ func setLoggedOut(ctx context.Context, db *gamedb.DB, accountID int, profile str
 // the next login attempt — wrong for a force-logout, which is supposed
 // to release the logged-in lock so the player can reconnect cleanly.
 // [login-server-2]
-func clearLoggedInFlag(ctx context.Context, db *gamedb.DB, accountID int, profile string) error {
+//
+// It goes by the login that is taken back: TS clears whatever there is, which
+// would be somebody else's login when the message comes late.
+func clearLoggedInFlag(ctx context.Context, db *gamedb.DB, accountID int, profile, session string) error {
 	if _, err := db.ExecContext(ctx,
-		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE account_id = ? AND profile = ?`),
-		accountID, profile,
+		db.Rebind(`UPDATE account_login SET logged_in = 0 WHERE account_id = ? AND profile = ? AND session_uuid = ?`),
+		accountID, profile, session,
 	); err != nil {
 		return fmt.Errorf("clearLoggedInFlag: %w", err)
 	}

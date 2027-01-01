@@ -31,15 +31,13 @@ type WealthEnvelope struct {
 	Ts            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ts,proto3" json:"ts,omitempty"`
 	AccountId     int64                  `protobuf:"varint,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // partition key
 	WorldId       int32                  `protobuf:"varint,5,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
-	// revision is the wire revision of the binary that emitted this event
-	// (the revision.Expected constant). One world_id can be served by
-	// several revisions at once, so revision is part of the event's origin.
-	// 0 means the event was emitted by a build that predates this field.
+	// revision is the wire revision of the world the event comes from. One
+	// world_id can be served by several revisions at once, so revision is part
+	// of the event's origin.
 	Revision uint32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
-	// profile is the deployment profile the emitting module was configured
-	// with (default "main"). account_id is global across profiles, so
-	// profile is what separates the same account seen under two deployments.
-	// "" means the event was emitted by a build that predates this field.
+	// profile is the deployment profile of the world the event comes from
+	// (default "main"). account_id is global across profiles, so profile is
+	// what separates the same account seen under two deployments.
 	Profile string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
@@ -432,8 +430,7 @@ type ItemPickedUpEvent struct {
 	DroppedByAccountId int64                  `protobuf:"varint,6,opt,name=dropped_by_account_id,json=droppedByAccountId,proto3" json:"dropped_by_account_id,omitempty"` // 0 if unknown
 	// dropped_on_death: the item was on the ground because the player in
 	// dropped_by_account_id died, not because they put it there. A stack that
-	// several drops grew into is marked only if all of them were deaths. A build
-	// that predates this field never sets it.
+	// several drops grew into is marked only if all of them were deaths.
 	DroppedOnDeath bool `protobuf:"varint,7,opt,name=dropped_on_death,json=droppedOnDeath,proto3" json:"dropped_on_death,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

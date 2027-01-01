@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -29,6 +28,7 @@ func TestPrivateMessage_EnvelopeCarriesOrigin(t *testing.T) {
 
 	if _, err := h.PrivateMessage(t.Context(), &friendspb.PrivateMessageRequest{
 		WorldId:          7,
+		Revision:         245,
 		Profile:          "beta",
 		Username37:       0xAAAA,
 		TargetUsername37: 0xBBBB,
@@ -43,8 +43,8 @@ func TestPrivateMessage_EnvelopeCarriesOrigin(t *testing.T) {
 		t.Fatalf("emitted %d envelopes, want 1", len(envs))
 	}
 	env := envs[0]
-	if env.Revision != uint32(revision.Expected) {
-		t.Errorf("Revision = %d, want %d (revision.Expected)", env.Revision, uint32(revision.Expected))
+	if env.Revision != 245 {
+		t.Errorf("Revision = %d, want 245 (the originating world's)", env.Revision)
 	}
 	if env.Profile != "beta" {
 		t.Errorf("Profile = %q, want %q (the originating world's profile)", env.Profile, "beta")

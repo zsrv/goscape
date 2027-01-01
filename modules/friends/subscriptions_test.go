@@ -1,175 +1,136 @@
 package friends
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
 )
 
-func TestSubscriptions_RegisterDeregister(t *testing.T) {
-	s := newSubscriptions(noopLogger())
-	sub := newSubscriber("main", 1, 100)
-	s.register(sub)
-	s.send("main", 100, &friendspb.FriendsUpdate{})
-	select {
-	case u := <-sub.ch:
-		if u == nil {
-			t.Fatalf("unexpected nil update")
-		}
-	default:
-		t.Fatalf("expected update on sub.ch")
-	}
-	s.deregister(sub)
-	s.send("main", 100, &friendspb.FriendsUpdate{}) // no-op now
-	select {
-	case <-sub.ch:
-		t.Fatalf("expected no update after deregister")
-	default:
-	}
+func said(m string) *friendspb.PrivateMessageDelivery {
+	return &friendspb.PrivateMessageDelivery{Chat: m}
 }
 
-func TestSubscriptions_DupRegisterKicksPrior(t *testing.T) {
+// waits says what waits for a player: "200" for a friend who may be seen,
+// "-200" for one who may not, and the text of a message.
+func waits(sub *subscriber) string {
+	var all []string
+	for _, n := range sub.take() {
+		switch {
+		case n.message != nil:
+			all = append(all, n.message.Chat)
+		case n.visible:
+			all = append(all, fmt.Sprint(n.friend))
+		default:
+			all = append(all, fmt.Sprint("-", n.friend))
+		}
+	}
+	return strings.Join(all, " ")
+}
+
+func TestSubscriptions(t *testing.T) {
 	s := newSubscriptions(noopLogger())
-	a := newSubscriber("main", 1, 100)
-	b := newSubscriber("main", 1, 100)
+	a, b := newSubscriber("main", 1, 100), newSubscriber("main", 1, 100)
+	other := newSubscriber("beta", 1, 100)
 	s.register(a)
+	s.register(other)
+	s.friend("main", 100, 200, true)
+	s.message("main", 100, said("hello"))
+	s.friend("main", 300, 200, true) // nobody listens
+	if got := waits(a); got != "200 hello" {
+		t.Errorf("waiting: %q", got)
+	}
+	if got := waits(other); got != "" {
+		t.Errorf("waiting in the other profile: %q", got)
+	}
+	if got := s.listening("main", []uint64{50, 100, 300}); !slices.Equal(got, []uint64{100}) {
+		t.Errorf("listening: %d", got)
+	}
+
+	// Another stream for the same player takes the place of the first.
 	s.register(b)
 	select {
 	case <-a.done:
 	default:
-		t.Fatalf("expected prior subscriber done to be closed")
+		t.Error("the first stream goes on")
 	}
-	// b should still be in registry; send routes to b
-	s.send("main", 100, &friendspb.FriendsUpdate{})
-	select {
-	case <-b.ch:
-	default:
-		t.Fatalf("expected update on new subscriber b.ch")
+	s.deregister(a) // the first ends after the second has begun
+	s.friend("main", 100, 200, false)
+	if got := waits(b); got != "-200" {
+		t.Errorf("waiting for the second: %q", got)
 	}
-	// a should not receive
-	select {
-	case <-a.ch:
-		t.Fatalf("expected no update on prior subscriber a.ch")
-	default:
+	s.deregister(b)
+	s.friend("main", 100, 200, true)
+	if got := waits(b); got != "" {
+		t.Errorf("waiting after the end: %q", got)
 	}
 }
 
-func TestSubscriptions_DropOnFull(t *testing.T) {
-	s := newSubscriptions(noopLogger())
-	sub := newSubscriber("main", 1, 100)
-	s.register(sub)
-	// Fill buffer.
-	for range subscriberBufferSize {
-		s.send("main", 100, &friendspb.FriendsUpdate{})
-	}
-	// Next send drops (no panic, no block).
-	s.send("main", 100, &friendspb.FriendsUpdate{})
-	// Drain to verify exactly subscriberBufferSize updates queued.
-	got := 0
-	for {
-		select {
-		case <-sub.ch:
-			got++
-			continue
-		default:
-		}
-		break
-	}
-	if got != subscriberBufferSize {
-		t.Fatalf("got %d updates, want %d", got, subscriberBufferSize)
-	}
-}
-
-func TestSubscriptions_DeregisterIgnoresStale(t *testing.T) {
-	s := newSubscriptions(noopLogger())
-	a := newSubscriber("main", 1, 100)
-	b := newSubscriber("main", 1, 100)
-	s.register(a)
-	s.register(b)   // kicks a
-	s.deregister(a) // a is stale; b should remain
-	s.send("main", 100, &friendspb.FriendsUpdate{})
-	select {
-	case <-b.ch:
-	default:
-		t.Fatalf("expected b to still be registered")
-	}
-}
-
-// TestSubscriptions_CloseAll pins arch-29.4: closeAll releases every live
-// subscriber's done channel exactly once and empties the registry so a
-// subsequent register does not see (and re-close) a stale entry — the
-// double-close guard register's close-prior path relies on.
 func TestSubscriptions_CloseAll(t *testing.T) {
 	s := newSubscriptions(noopLogger())
 	a := newSubscriber("main", 1, 100)
 	b := newSubscriber("main", 1, 200)
 	s.register(a)
 	s.register(b)
-
 	s.closeAll()
-
 	for _, sub := range []*subscriber{a, b} {
-		select {
-		case <-sub.done:
-		default:
-			t.Fatalf("expected sub.done closed by closeAll")
+		if err := sub.serve(t.Context(), nil, nil); err != nil {
+			t.Error(err)
 		}
 	}
-	s.mu.Lock()
-	n := len(s.by)
-	s.mu.Unlock()
-	if n != 0 {
-		t.Fatalf("expected registry emptied by closeAll, got %d entries", n)
+	if len(s.by) != 0 {
+		t.Errorf("%d subscribers left", len(s.by))
 	}
-
-	// A late registration for a key closeAll already cleared must not
-	// panic (the registry has no prior entry left to double-close) and
-	// must not itself be pre-closed.
-	c := newSubscriber("main", 1, 100)
-	s.register(c)
-	select {
-	case <-c.done:
-		t.Fatalf("newly registered subscriber's done must not be closed")
-	default:
-	}
+	s.register(newSubscriber("main", 1, 100)) // closes nothing twice
+	s.closeAll()
 }
 
-func TestSubscriptions_SendUnknownNoop(t *testing.T) {
-	s := newSubscriptions(noopLogger())
-	// No panic, no block.
-	s.send("main", 999, &friendspb.FriendsUpdate{})
-}
+// A friend waits once, however often something changed, and a player is told
+// where the friend is when it is sent and not when it changed. Messages have a
+// limit, and their number does not cost the news of a friend.
+func TestSubscriber_Queue(t *testing.T) {
+	var log bytes.Buffer
+	s := newSubscriptions(slog.New(slog.NewTextHandler(&log, nil)))
+	sub := newSubscriber("main", 1, 100)
+	s.register(sub)
+	for i := range 1000 {
+		s.friend("main", 100, 200+uint64(i%3), i%2 == 0)
+	}
+	for i := range maxWaitingMessages + 1 {
+		s.message("main", 100, said(fmt.Sprint("m", i)))
+	}
+	s.friend("main", 100, 300, true)
+	if n := strings.Count(log.String(), "a private message was lost"); n != 1 {
+		t.Errorf("%d messages lost, want 1", n)
+	}
 
-// TestSubscriptions_ProfileIsolation pins the (profile, username37) re-key
-// introduced for rev-244 multi-profile: sending to "beta"/username37 must
-// reach only the beta subscriber, leaving the "main" subscriber's channel
-// empty. The test fails if the map is re-keyed back to plain username37.
-func TestSubscriptions_ProfileIsolation(t *testing.T) {
-	s := newSubscriptions(noopLogger())
-	const username37 uint64 = 0xAAAA
-
-	mainSub := newSubscriber("main", 1, username37)
-	betaSub := newSubscriber("beta", 1, username37)
-	s.register(mainSub)
-	s.register(betaSub)
-
-	update := &friendspb.FriendsUpdate{}
-	s.send("beta", username37, update)
-
-	// betaSub must receive the update.
-	select {
-	case got := <-betaSub.ch:
-		if got != update {
-			t.Fatalf("betaSub: got %v, want %v", got, update)
+	ctx, end := context.WithCancel(t.Context())
+	defer end()
+	var got []string
+	err := sub.serve(ctx, func(u *friendspb.FriendsUpdate) error {
+		if m := u.GetPrivateMessage(); m != nil {
+			got = append(got, m.Chat)
+			return nil
 		}
-	default:
-		t.Fatal("betaSub: expected update; got none")
+		e := u.GetFriendlist().Entries
+		got = append(got, fmt.Sprint(e[0].Username37, "@", e[0].WorldId))
+		if e[0].Username37 == 300 {
+			end()
+		}
+		return nil
+	}, func(uint64) int32 { return 7 })
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// mainSub must remain empty — profiles are isolated.
-	select {
-	case <-mainSub.ch:
-		t.Fatal("mainSub: received update targeted at beta profile; profiles are not isolated")
-	default:
+	if len(got) != 3+maxWaitingMessages+1 {
+		t.Fatalf("%d sent", len(got))
+	}
+	if got := strings.Join(got[:5], " "); got != "200@0 201@0 202@7 m0 m1" {
+		t.Errorf("sent first: %s", got)
 	}
 }

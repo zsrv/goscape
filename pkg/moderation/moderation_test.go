@@ -124,7 +124,7 @@ func TestApply(t *testing.T) {
 		kind            eventspb.RestrictionEvent_Kind
 		staff           int64
 	}{
-		{"a ban in the game", moderation.Order{Kind: moderation.Ban, Until: later, Staff: "mod", InGame: true}, "banned_until",
+		{"a ban in the game", moderation.Order{Kind: moderation.Ban, Until: later, Staff: "mod", InGame: true, World: 3, Revision: 254, Profile: "beta"}, "banned_until",
 			w.staffMember, "character.ban", "in game, staff=mod until=" + stamp, eventspb.RestrictionEvent_KIND_BAN, w.mod},
 		{"by the game itself", moderation.Order{Kind: moderation.Ban, Until: later, Staff: "automated", InGame: true}, "banned_until",
 			0, "character.ban", "in game, staff=automated until=" + stamp, eventspb.RestrictionEvent_KIND_BAN, 0},
@@ -161,7 +161,8 @@ func TestApply(t *testing.T) {
 			}
 			env := w.events.auth[0]
 			ev := env.GetRestriction()
-			if env.AccountId != w.alice || env.PortalAccountId != w.aliceAccount || env.Revision == 0 ||
+			if env.AccountId != w.alice || env.PortalAccountId != w.aliceAccount ||
+				env.WorldId != tt.order.World || env.Revision != tt.order.Revision || env.Profile != tt.order.Profile ||
 				ev.GetKind() != tt.kind || ev.GetStaffAccountId() != tt.staff || ev.GetLifted() != tt.order.Until.Equal(past) || ev.GetUntilUnixMs() != tt.order.Until.UnixMilli() {
 				t.Errorf("event = %v", env)
 			}

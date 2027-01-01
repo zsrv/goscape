@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -192,13 +193,10 @@ func TestUpsertAccountLogin_Insert(t *testing.T) {
 	db := createTestDB(t)
 	id := insertTestAccount(t, db, "upsertuser", "pass")
 
-	err := upsertAccountLogin(t.Context(), db, int(id), "main", 5)
-	if err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
-	}
+	playing(t, db, int(id), "main", 5)
 
 	var loggedIn, nodeID int
-	err = db.QueryRowContext(t.Context(),
+	err := db.QueryRowContext(t.Context(),
 		db.Rebind(`SELECT logged_in, node_id FROM account_login WHERE account_id = ? AND profile = ?`),
 		id, "main",
 	).Scan(&loggedIn, &nodeID)
@@ -226,10 +224,7 @@ func TestUpsertAccountLogin_Update(t *testing.T) {
 		t.Fatalf("insert account_login: %v", err)
 	}
 
-	err = upsertAccountLogin(t.Context(), db, int(id), "main", 7)
-	if err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
-	}
+	playing(t, db, int(id), "main", 7)
 
 	var loggedIn, nodeID int
 	err = db.QueryRowContext(t.Context(),
@@ -247,11 +242,42 @@ func TestUpsertAccountLogin_Update(t *testing.T) {
 	}
 }
 
+// TestUpsertAccountLogin_PreservesLogoutState pins that a re-login
+// leaves account_login.logged_out/logout_time intact: TS's login-success
+// update writes only logged_in + login_time (LoginServer.ts:438-457),
+// so the hop-timer inputs survive until the next graceful logout
+// overwrites them.
+func TestUpsertAccountLogin_PreservesLogoutState(t *testing.T) {
+	db := createTestDB(t)
+	if _, err := db.Exec(`INSERT INTO account (username, password) VALUES ('bob', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	seeded := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := db.Exec(db.Rebind(`INSERT INTO account_login (account_id, profile, node_id, logged_in, logged_out, logout_time)
+	                      VALUES (1, 'main', 11, 0, 11, ?)`), seeded); err != nil {
+		t.Fatal(err)
+	}
+	playing(t, db, 1, "main", 10)
+	var loggedIn, nodeID, loggedOut int
+	var logoutTime sql.NullTime
+	if err := db.QueryRow(`SELECT logged_in, node_id, logged_out, logout_time FROM account_login
+	                       WHERE account_id = 1 AND profile = 'main'`).
+		Scan(&loggedIn, &nodeID, &loggedOut, &logoutTime); err != nil {
+		t.Fatal(err)
+	}
+	if loggedIn != 1 || nodeID != 10 {
+		t.Errorf("upsert: logged_in=%d node_id=%d; want 1, 10", loggedIn, nodeID)
+	}
+	if loggedOut != 11 || !logoutTime.Valid || !logoutTime.Time.UTC().Equal(seeded) {
+		t.Errorf("logout state clobbered: logged_out=%d logout_time=%v; want 11, %v", loggedOut, logoutTime, seeded)
+	}
+}
+
 func TestInsertSession(t *testing.T) {
 	db := createTestDB(t)
 	id := insertTestAccount(t, db, "sessionuser", "pass")
 
-	err := insertSession(t.Context(), db, "11111111-2222-3333-4444-555555555555", int(id), "main", 2, 42, "192.168.0.1")
+	err := insertSession(t.Context(), db, db, "11111111-2222-3333-4444-555555555555", int(id), "main", 2, 42, "192.168.0.1")
 	if err != nil {
 		t.Fatalf("insertSession: %v", err)
 	}
@@ -317,81 +343,105 @@ func TestSetLoggedOut(t *testing.T) {
 	id := insertTestAccount(t, db, "logoutuser", "pass")
 
 	// Insert login row with logged_in=1
-	err := upsertAccountLogin(t.Context(), db, int(id), "main", 3)
-	if err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
-	}
+	playing(t, db, int(id), "main", 3)
 
-	err = setLoggedOut(t.Context(), db, int(id), "main")
-	if err != nil {
-		t.Fatalf("setLoggedOut: %v", err)
-	}
+	left(t, db, int(id), "main", 3)
 
-	var loggedIn int
-	err = db.QueryRowContext(t.Context(),
-		db.Rebind(`SELECT logged_in FROM account_login WHERE account_id = ? AND profile = ?`),
+	var loggedIn, loggedOut int
+	var logoutTime sql.NullTime
+	err := db.QueryRowContext(t.Context(),
+		db.Rebind(`SELECT logged_in, logged_out, logout_time FROM account_login WHERE account_id = ? AND profile = ?`),
 		id, "main",
-	).Scan(&loggedIn)
+	).Scan(&loggedIn, &loggedOut, &logoutTime)
 	if err != nil {
 		t.Fatalf("query account_login: %v", err)
 	}
 	if loggedIn != 0 {
 		t.Errorf("logged_in: got %d, want 0", loggedIn)
 	}
-
-	var logoutTime sql.NullTime
-	err = db.QueryRowContext(t.Context(),
-		db.Rebind(`SELECT logout_time FROM account WHERE id = ?`),
-		id,
-	).Scan(&logoutTime)
-	if err != nil {
-		t.Fatalf("query account: %v", err)
+	if loggedOut != 3 {
+		t.Errorf("logged_out: got %d, want 3 (nodeID passed to setLoggedOut)", loggedOut)
 	}
 	if !logoutTime.Valid {
 		t.Error("logout_time: expected non-NULL timestamp after setLoggedOut")
 	}
 }
 
-// TestSetLoggedOut_ClearsRowRegardlessOfNodeId pins login-server-3: the UPDATE
-// keys by (account_id, profile) ONLY. TS LoginServer.ts:438-439,484-485 keeps
-// the WHERE clause node-agnostic so a logout originating from a different node
-// (e.g. force-logout from a sibling world) can still clear a stale login row.
-// Pre-fix goscape filtered `AND node_id = ?` and silently no-op'd when the
-// caller's nodeID differed from the row's, leaving logged_in=1 forever and
-// arming spurious "account is logged in elsewhere" rejects on the next login.
-//
-// Toggle-revert RED proof: reintroduce `AND node_id = 0` (literal mismatch
-// vs the row's node_id=99 seeded below) into the UPDATE; this test then
-// reads logged_in=1 and fails with the cited assertion message.
-func TestSetLoggedOut_ClearsRowRegardlessOfNodeId(t *testing.T) {
+// A logout of a world that the character is not in (any more) changes nothing,
+// and a login does not either of one that is in a world.
+func TestOneWorldAtATime(t *testing.T) {
 	db := createTestDB(t)
-	id := insertTestAccount(t, db, "noderoamuser", "pass")
-
-	// Row seeded by node_id=99 — a different world from the one initiating
-	// the logout. Pre-fix WHERE clause demanded the bound nodeID match.
-	if err := upsertAccountLogin(t.Context(), db, int(id), "main", 99); err != nil {
-		t.Fatalf("upsertAccountLogin: %v", err)
+	id := int(insertTestAccount(t, db, "zezima", "pass"))
+	session := playing(t, db, id, "main", 2)
+	check := func(node, in int) {
+		t.Helper()
+		row, err := accountByID(t.Context(), db, int64(id), "main")
+		if err != nil || row.NodeID != node || row.LoggedIn != in {
+			t.Errorf("node %d, logged in %d (%v), want %d, %d", row.NodeID, row.LoggedIn, err, node, in)
+		}
 	}
-
-	if err := setLoggedOut(t.Context(), db, int(id), "main"); err != nil {
-		t.Fatalf("setLoggedOut: %v", err)
+	if in, err := upsertAccountLogin(t.Context(), db, db, id, "main", 3, uuid.New().String()); in || err != nil {
+		t.Errorf("let into a second world: %v, %v", in, err)
 	}
-
-	var loggedIn int
-	if err := db.QueryRowContext(t.Context(),
-		db.Rebind(`SELECT logged_in FROM account_login WHERE account_id = ? AND profile = ?`),
-		id, "main",
-	).Scan(&loggedIn); err != nil {
-		t.Fatalf("query account_login: %v", err)
+	if out, err := setLoggedOut(t.Context(), db, db, id, "main", 1); out || err != nil {
+		t.Errorf("taken out of world 2 by world 1: %v, %v", out, err)
 	}
-	if loggedIn != 0 {
-		t.Errorf("logged_in: got %d, want 0; TS LoginServer.ts:438-439,484-485 clears WHERE (account_id, profile) only — setLoggedOut must NOT gate on node_id (login-server-3)", loggedIn)
+	check(2, 1)
+	if err := clearLoggedInFlag(t.Context(), db, id, "main", session); err != nil {
+		t.Fatal(err)
+	}
+	check(2, 0)
+	// Nobody's now: whichever world says it has left has to be believed.
+	left(t, db, id, "main", 1)
+	check(2, 0)
+	// The same character of another profile is another matter.
+	playing(t, db, id, "main", 3)
+	playing(t, db, id, "beta", 1)
+	check(3, 1)
+}
+
+// TestSetLoggedOut_StampsPerProfile pins login-server-7 closure step iii:
+// setLoggedOut writes account_login.logged_out = nodeID and
+// account_login.logout_time for THIS (account, profile) row only.
+// TS LoginServer.ts:484-496.
+func TestSetLoggedOut_StampsPerProfile(t *testing.T) {
+	db := createTestDB(t)
+	if _, err := db.Exec(`INSERT INTO account (username, password) VALUES ('bob', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO account_login (account_id, profile, node_id, logged_in)
+	                      VALUES (1, 'main', 10, 1), (1, 'beta', 11, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	left(t, db, 1, "main", 10)
+	var loggedIn, loggedOut int
+	var logoutTime sql.NullTime
+	if err := db.QueryRow(`SELECT logged_in, logged_out, logout_time FROM account_login
+	                       WHERE account_id = 1 AND profile = 'main'`).
+		Scan(&loggedIn, &loggedOut, &logoutTime); err != nil {
+		t.Fatal(err)
+	}
+	if loggedIn != 0 || loggedOut != 10 || !logoutTime.Valid {
+		t.Errorf("main row: logged_in=%d logged_out=%d logout_time.Valid=%v; want 0, 10, true",
+			loggedIn, loggedOut, logoutTime.Valid)
+	}
+	if err := db.QueryRow(`SELECT logged_in, logged_out, logout_time FROM account_login
+	                       WHERE account_id = 1 AND profile = 'beta'`).
+		Scan(&loggedIn, &loggedOut, &logoutTime); err != nil {
+		t.Fatal(err)
+	}
+	if loggedIn != 1 || loggedOut != 0 || logoutTime.Valid {
+		t.Errorf("beta row touched: logged_in=%d logged_out=%d logout_time.Valid=%v; want 1, 0, false",
+			loggedIn, loggedOut, logoutTime.Valid)
 	}
 }
 
 // TestSessionUUIDCheckRejectsNonUUID pins the schema-level CHECK
-// constraint on session.session_uuid (pkg/gamedb's unified schema).
-// A raw INSERT with a non-UUID-shaped value must be rejected.
+// constraint on session.session_uuid added by migration 000002.
+// Pre-migration, a raw INSERT with a non-UUID-shaped value succeeds
+// (no CHECK exists); post-migration, the same insert errors with a
+// CHECK constraint failure. Closes B3 from the post-friends-arc
+// cleanup batch.
 func TestSessionUUIDCheckRejectsNonUUID(t *testing.T) {
 	db := createTestDB(t)
 	accountID := insertTestAccount(t, db, "checkrejecttest", "pass")
@@ -399,12 +449,83 @@ func TestSessionUUIDCheckRejectsNonUUID(t *testing.T) {
 	_, err := db.ExecContext(t.Context(),
 		db.Rebind(`INSERT INTO session (session_uuid, account_id, profile, world, uid, login_time, remote_address)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		"not-a-uuid", accountID, "main", 0, 0, time.Now().UTC(), "127.0.0.1:1234",
+		"not-a-uuid", accountID, "main", 0, 0, "2026-05-19T00:00:00Z", "127.0.0.1:1234",
 	)
 	if err == nil {
 		t.Fatalf("INSERT with non-UUID session_uuid succeeded; expected CHECK constraint failure")
 	}
 	if !strings.Contains(err.Error(), "CHECK") && !strings.Contains(err.Error(), "constraint") {
 		t.Errorf("error message did not mention CHECK or constraint: %v", err)
+	}
+}
+
+// TestMigration000005_Schema pins the rev-244 B5 schema surface: the
+// `login` attempts table (TS prisma model `login`), the per-profile
+// account_login.logged_out/logout_time columns (TS prisma account_login),
+// the message_thread/message/message_status tables backing
+// getUnreadMessageCount (TS Messages.ts), the dormant account_session /
+// wealth_event landing tables (user decision: schema-only, no Go writer),
+// and the account.logout_time drop (login-server-7 closure step v).
+func TestMigration000005_Schema(t *testing.T) {
+	db := createTestDB(t)
+
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	mustExec(`INSERT INTO account (username, password) VALUES ('a', 'x')`)
+	mustExec(`INSERT INTO login (uuid, account_id, world, timestamp, uid, ip)
+	          VALUES ('u-1', 1, 10, '2026-06-05 00:00:00', 7, '1.2.3.4')`)
+	mustExec(`INSERT INTO account_login (account_id, profile, node_id, logged_in, logged_out, logout_time)
+	          VALUES (1, 'main', 10, 0, 10, '2026-06-05 00:00:00')`)
+	mustExec(`INSERT INTO message_thread (to_account_id, from_account_id, last_message_from, subject)
+	          VALUES (2, 1, 1, 's')`)
+	mustExec(`INSERT INTO message (thread_id, sender_id, sender_ip, content)
+	          VALUES (1, 1, '1.2.3.4', 'hello')`)
+	mustExec(`INSERT INTO message_status (thread_id, account_id, "read", deleted)
+	          VALUES (1, 2, NULL, NULL)`)
+	mustExec(`INSERT INTO account_session (account_id, world, profile, session_uuid, timestamp, coord, event, event_type)
+	          VALUES (1, 10, 'main', 's-1', '2026-06-05 00:00:00', 0, 'e', -1)`)
+	mustExec(`INSERT INTO wealth_event (timestamp, coord, world, profile, event_type,
+	          account_id, account_session, account_items, account_value)
+	          VALUES ('2026-06-05 00:00:00', 0, 10, 'main', -1, 1, 's-1', '[]', 0)`)
+
+	// account.logout_time is GONE (login-server-7 step v).
+	if _, err := db.Exec(`SELECT logout_time FROM account`); err == nil {
+		t.Errorf("account.logout_time still exists; migration 000005 must drop it")
+	}
+
+	if os.Getenv("GOSCAPE_TEST_POSTGRES_DSN") != "" {
+		t.Skip("sqlite-specific: PRAGMA foreign_key_check")
+	}
+
+	// FK integrity after the migration.
+	rows, err := db.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatalf("foreign_key_check: %v", err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		t.Errorf("foreign_key_check reported violations")
+	}
+}
+
+// playing puts a character into a world, and returns the id of its login.
+func playing(t *testing.T, db *gamedb.DB, id int, profile string, node int) string {
+	t.Helper()
+	session := uuid.New().String()
+	if in, err := upsertAccountLogin(t.Context(), db, db, id, profile, node, session); err != nil || !in {
+		t.Fatalf("upsertAccountLogin: %v, %v", in, err)
+	}
+	return session
+}
+
+// left takes a character out of a world.
+func left(t *testing.T, db *gamedb.DB, id int, profile string, node int) {
+	t.Helper()
+	if out, err := setLoggedOut(t.Context(), db, db, id, profile, node); err != nil || !out {
+		t.Fatalf("setLoggedOut: %v, %v", out, err)
 	}
 }

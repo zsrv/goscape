@@ -232,15 +232,15 @@ type mockFriendsPBClient struct {
 	subscribeUpdatesFn func(ctx context.Context, in *friendspb.SubscribeUpdatesRequest, opts ...grpc.CallOption) (friendspb.FriendsService_SubscribeUpdatesClient, error)
 
 	// slice 5a Relay* outbound + SubscribeWorldEvents stream
-	relayMuteFn            func(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayKickFn            func(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayShutdownFn        func(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayBroadcastFn       func(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayTrackFn           func(ctx context.Context, in *friendspb.RelayTrackRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayReloadFn          func(ctx context.Context, in *friendspb.RelayReloadRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayClearLoginsFn     func(ctx context.Context, in *friendspb.RelayClearLoginsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayClearLogoutsFn    func(ctx context.Context, in *friendspb.RelayClearLogoutsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	relayQueueScriptFn     func(ctx context.Context, in *friendspb.RelayQueueScriptRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	relayMuteFn            func(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayKickFn            func(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayShutdownFn        func(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayBroadcastFn       func(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayTrackFn           func(ctx context.Context, in *friendspb.RelayTrackRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayReloadFn          func(ctx context.Context, in *friendspb.RelayReloadRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayClearLoginsFn     func(ctx context.Context, in *friendspb.RelayClearLoginsRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayClearLogoutsFn    func(ctx context.Context, in *friendspb.RelayClearLogoutsRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
+	relayQueueScriptFn     func(ctx context.Context, in *friendspb.RelayQueueScriptRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error)
 	subscribeWorldEventsFn func(ctx context.Context, in *friendspb.SubscribeWorldEventsRequest, opts ...grpc.CallOption) (friendspb.FriendsService_SubscribeWorldEventsClient, error)
 }
 
@@ -278,31 +278,31 @@ func (m *mockFriendsPBClient) SubscribeUpdates(ctx context.Context, in *friendsp
 	return nil, nil
 }
 
-func (m *mockFriendsPBClient) RelayMute(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayMute(ctx context.Context, in *friendspb.RelayMuteRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayMuteFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayKick(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayKick(ctx context.Context, in *friendspb.RelayKickRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayKickFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayShutdown(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayShutdown(ctx context.Context, in *friendspb.RelayShutdownRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayShutdownFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayBroadcast(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayBroadcast(ctx context.Context, in *friendspb.RelayBroadcastRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayBroadcastFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayTrack(ctx context.Context, in *friendspb.RelayTrackRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayTrack(ctx context.Context, in *friendspb.RelayTrackRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayTrackFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayReload(ctx context.Context, in *friendspb.RelayReloadRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayReload(ctx context.Context, in *friendspb.RelayReloadRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayReloadFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayClearLogins(ctx context.Context, in *friendspb.RelayClearLoginsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayClearLogins(ctx context.Context, in *friendspb.RelayClearLoginsRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayClearLoginsFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayClearLogouts(ctx context.Context, in *friendspb.RelayClearLogoutsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayClearLogouts(ctx context.Context, in *friendspb.RelayClearLogoutsRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayClearLogoutsFn(ctx, in, opts...)
 }
-func (m *mockFriendsPBClient) RelayQueueScript(ctx context.Context, in *friendspb.RelayQueueScriptRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (m *mockFriendsPBClient) RelayQueueScript(ctx context.Context, in *friendspb.RelayQueueScriptRequest, opts ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return m.relayQueueScriptFn(ctx, in, opts...)
 }
 func (m *mockFriendsPBClient) SubscribeWorldEvents(ctx context.Context, in *friendspb.SubscribeWorldEventsRequest, opts ...grpc.CallOption) (friendspb.FriendsService_SubscribeWorldEventsClient, error) {
@@ -462,31 +462,31 @@ type erroringFriendsPBClient struct {
 	friendspb.FriendsServiceClient
 }
 
-func (erroringFriendsPBClient) RelayMute(context.Context, *friendspb.RelayMuteRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayMute(context.Context, *friendspb.RelayMuteRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayKick(context.Context, *friendspb.RelayKickRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayKick(context.Context, *friendspb.RelayKickRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayShutdown(context.Context, *friendspb.RelayShutdownRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayShutdown(context.Context, *friendspb.RelayShutdownRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayBroadcast(context.Context, *friendspb.RelayBroadcastRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayBroadcast(context.Context, *friendspb.RelayBroadcastRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayTrack(context.Context, *friendspb.RelayTrackRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayTrack(context.Context, *friendspb.RelayTrackRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayReload(context.Context, *friendspb.RelayReloadRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayReload(context.Context, *friendspb.RelayReloadRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayClearLogins(context.Context, *friendspb.RelayClearLoginsRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayClearLogins(context.Context, *friendspb.RelayClearLoginsRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayClearLogouts(context.Context, *friendspb.RelayClearLogoutsRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayClearLogouts(context.Context, *friendspb.RelayClearLogoutsRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
-func (erroringFriendsPBClient) RelayQueueScript(context.Context, *friendspb.RelayQueueScriptRequest, ...grpc.CallOption) (*emptypb.Empty, error) {
+func (erroringFriendsPBClient) RelayQueueScript(context.Context, *friendspb.RelayQueueScriptRequest, ...grpc.CallOption) (*friendspb.RelayResponse, error) {
 	return nil, status.Error(codes.Unavailable, "test")
 }
 
