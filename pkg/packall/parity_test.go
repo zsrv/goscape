@@ -52,8 +52,6 @@ import (
 // incrementally from; goscape does not have them.
 //
 // Exemptions (not compared byte-for-byte against the manifest):
-//   - .stamps/pack-format.txt    — goscape's packer-format stamp (pack.BeginPack);
-//     TS has its own, unrelated .stamps files, which goscape does not emit.
 //   - server/maps/free2play.csv  — goscape-extra runtime copy; not in TS pack output.
 //   - server/maps/multiway.csv   — goscape-extra runtime copy; not in TS pack output.
 //     See pkg/pack/maps/pack.go for the deviation rationale.
@@ -141,8 +139,6 @@ func TestPackAll_Ref254FullTreeParity(t *testing.T) {
 	allowlisted := map[string]bool{
 		"data/pack/server/maps/free2play.csv": true,
 		"data/pack/server/maps/multiway.csv":  true,
-		// goscape's packer-format stamp (pack.BeginPack / format_stamp.go).
-		"data/pack/.stamps/pack-format.txt": true,
 	}
 	// Prefixes for goscape's own loose maps layout (compared in assertion C).
 	looseMapPrefixes := []string{
