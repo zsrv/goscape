@@ -455,7 +455,7 @@ func TestCloseTutorial_EarlyReturnsWhenNoTutorialOpen(t *testing.T) {
 
 // TestCloseTutorial_DispatchesIfCloseTriggerAndResets pins TS Player.ts:716-726:
 // when modalTutorial != -1, dispatch the matching IF_CLOSE trigger script
-// (if registered) and reset the tutorial slot + clear modalStateTut.
+// (if registered) and resets the tutorial slot.
 func TestCloseTutorial_DispatchesIfCloseTriggerAndResets(t *testing.T) {
 	s := newTestServer(t)
 	s.scriptProvider = script.NewProvider()
@@ -481,8 +481,19 @@ func TestCloseTutorial_DispatchesIfCloseTriggerAndResets(t *testing.T) {
 	if p.modalTutorial != -1 {
 		t.Errorf("modalTutorial: got %d, want -1", p.modalTutorial)
 	}
-	if p.modalState&modalStateTut != 0 {
-		t.Errorf("modalState&modalStateTut: got %#x, want 0", p.modalState&modalStateTut)
+	// The bit stays (TS Player.closeTutorial), so that the next closeModal
+	// tells the client to close its windows, and only the next one.
+	if p.modalState&modalStateTut == 0 {
+		t.Error("modalState lost its tutorial bit")
+	}
+	p.CloseModal(true)
+	if !p.refreshModalClose {
+		t.Error("the closeModal after it does not tell the client")
+	}
+	p.refreshModalClose = false
+	p.CloseModal(true)
+	if p.refreshModalClose {
+		t.Error("the closeModal after that tells the client again")
 	}
 	// Script is registered, so dispatch path was taken; OpReturn finishes
 	// immediately so activeScript is nil.
@@ -512,9 +523,6 @@ func TestCloseTutorial_NoIfCloseTriggerStillResets(t *testing.T) {
 
 	if p.modalTutorial != -1 {
 		t.Errorf("modalTutorial: got %d, want -1", p.modalTutorial)
-	}
-	if p.modalState&modalStateTut != 0 {
-		t.Errorf("modalState&modalStateTut: got %#x, want 0", p.modalState&modalStateTut)
 	}
 }
 
