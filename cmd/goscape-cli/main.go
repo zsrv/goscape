@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/zsrv/goscape/pkg/util/build"
 )
 
 func main() {
@@ -46,7 +48,7 @@ var verbs = []verb{
 //
 // Exit codes:
 //
-//	0 — success (or help-flag print)
+//	0 — success (or help or version print)
 //	1 — verb returned a runtime error
 //	2 — no verb, unknown verb, or verb flag-parse error
 func dispatch(args []string, stdout, stderr io.Writer) int {
@@ -59,6 +61,9 @@ func dispatch(args []string, stdout, stderr io.Writer) int {
 	switch name {
 	case "-h", "--help", "help":
 		usage(stdout)
+		return 0
+	case "--version", "version":
+		fmt.Fprintln(stdout, "goscape-cli", build.String())
 		return 0
 	}
 	for _, v := range verbs {
