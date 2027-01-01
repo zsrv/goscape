@@ -113,29 +113,15 @@ const (
 // (seq/loc/flo/spotanim/npc/obj/idk/varp/varbit) in saveTransmittedConfig.
 // Both fail the pack while `build.verify` is on (reg.Verify), as in TS.
 //
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: .param, .seq, .loc, .flo,
-// .spotanim, .npc, .obj, .idk, .varp, .varbit (rev-254) run on EVERY
-// PackConfigs invocation regardless of source freshness, matching TS
-// PackShared.ts:337 (`const rebuildClient = true`) which ungates
-// shouldBuild on the eight configs that write to client jag, plus
-// .param whose server-side output (param.dat/.idx) other configs
-// (.struct/.loc/.npc/.obj) depend on for parsing — TS gates .param
-// separately at PackShared.ts:315-331 ("We have to pack params for
-// other configs to parse correctly"). .param contributes nothing to
-// the client jagfile (TS callback is `() => {}`). NAI-197 extends
-// the scope to the four additional client+server configs ported in
-// that slice (.seq, .flo, .spotanim, .idk). The server-only nine retain
-// their ShouldBuild + GetLatestModified freshness gates (enumerated
-// in the NAI-192-D-NO-SRC-NO-OP paragraph below). NAI-199 added two
-// server-only specials (category.dat, frame_del.dat); frame_del.dat
-// was removed at rev-244 (TS PackShared.ts:355-388 deleted @ 9aadcec4).
-// category.dat uses ShouldBuildFile gating and produces .dat without .idx.
+// Every config is packed on every run. TS keeps what each source file packed
+// to, and what depends on what, and packs only what a change reaches;
+// goscape has no such record, and nothing but it says what is out of date: a
+// file time does not show a constant that changed, a category that moved or
+// a source that is gone.
 //
-// NAI-192-D-NO-SRC-NO-OP: applies only to the nine server-only
-// freshness-gated branches (.enum, .inv, .mesanim, .struct, .dbtable,
-// .dbrow, .hunt, .varn, .vars). The ten unconditional branches always
-// run; an empty source directory produces an empty .dat/.idx pair
-// (matching TS shouldBuild-output-missing arm).
+// A server-only kind (.enum, .inv, .mesanim, .struct, .dbtable with .dbrow,
+// .hunt, .varn, .vars) without any source has no output. The others always
+// have one, empty if need be.
 //
 // NAI-195-D-DEADBRANCH-OMITTED: per-config parsers omit dead TS
 // branches (empty stringKeys/numberKeys/booleanKeys arrays).
@@ -185,6 +171,9 @@ func PackConfigsForRegistryAndModelFlags(srcDir, outDir string, verify Verify) (
 func PackConfigsForPackAll(srcDir, outDir string, reg *Registry, modelFlags []int, cache *filestream.FileStream) error {
 	return packConfigsCoreWithModelFlags(srcDir, outDir, reg, modelFlags, cache)
 }
+
+// hasSource reports whether there is any source of a kind of config.
+func hasSource(scriptsDir, ext string) bool { return len(ListFilesExt(scriptsDir, ext)) > 0 }
 
 // PackConfigs is the entry point for non-PackAll callers.
 func PackConfigs(srcDir, outDir string, verify Verify) error {
@@ -244,8 +233,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	serverOut := filepath.Join(outDir, "server")
 	clientOut := filepath.Join(outDir, "client")
 
-	// Fresh client jagfile; saved unconditionally at end of pipeline
-	// per NAI-196-D-UNCONDITIONAL-CLIENT-PACK.
+	// A new client jagfile, saved at the end.
 	clientJag, err := jagfile.NewJagfile(nil)
 	if err != nil {
 		return err
@@ -266,7 +254,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return nil
 	}
 
-	// .param — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .param.
 	// Matches TS PackShared.ts:315 "We have to pack params for other
 	// configs to parse correctly" — must run before .struct/.loc/.npc/.obj.
 	if _, err := reg.EnsureParam(); err != nil {
@@ -295,57 +283,35 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	// renumbers the rest. Must run before .loc/.npc/.obj pack, which resolve
 	// `category=` through this index.
 	//
-	// TS source: tools/pack/PackFile.ts:validateCategoryPack. TS's third gate
-	// arm (didFileSetChange on a revalidate stamp) is dev-mode hot-reload,
-	// which goscape does not model — same reasoning as the revalidatePack row
-	// in docs/PORTING.md.
+	// TS source: tools/pack/PackFile.ts:validateCategoryPack.
 	{
-		categoryPackPath := filepath.Join(srcDir, "pack", "category.pack")
-		scriptsDir := filepath.Join(srcDir, "scripts")
-		if ShouldBuild(scriptsDir, ".loc", categoryPackPath) ||
-			ShouldBuild(scriptsDir, ".npc", categoryPackPath) ||
-			ShouldBuild(scriptsDir, ".obj", categoryPackPath) {
-			categories, err := CrawlConfigCategories(srcDir)
-			if err != nil {
-				return err
-			}
-			categoryPF, err := reg.EnsureCategory()
-			if err != nil {
-				return err
-			}
-			// Clear() first: on this branch TS never loads the pack file
-			// (validateCategoryPack only calls pack.load in the else arm,
-			// PackFile.ts:196-205), so it registers the crawl into the
-			// still-empty PackFile and saves exactly that. Entries of an
-			// older category.pack beyond the crawl length — categories no
-			// config references any more — do not survive, and an empty
-			// crawl writes an empty index.
-			categoryPF.Clear()
-			for i, name := range categories {
-				categoryPF.Register(i, name)
-			}
-			categoryPF.RefreshNames()
-			if err := categoryPF.Save(); err != nil {
-				return err
-			}
-			ClearFsCache()
+		categories, err := CrawlConfigCategories(srcDir)
+		if err != nil {
+			return err
 		}
+		categoryPF, err := reg.EnsureCategory()
+		if err != nil {
+			return err
+		}
+		// Clear() first: TS registers the crawl into an empty PackFile
+		// (PackFile.ts:196-205) and saves exactly that. Entries of an older
+		// category.pack beyond the crawl length — categories no config
+		// references any more — do not survive, and an empty crawl writes an
+		// empty index.
+		categoryPF.Clear()
+		for i, name := range categories {
+			categoryPF.Register(i, name)
+		}
+		categoryPF.RefreshNames()
+		if err := categoryPF.Save(); err != nil {
+			return err
+		}
+		ClearFsCache()
 	}
 
 	// category — server-only special. TS PackShared.ts:341-352.
-	// Reads <srcDir>/pack/category.pack (already loaded by
-	// EnsureCategory). NAI-199-D-TS-CODE-STALENESS-GATE drops TS's
-	// second arm `shouldBuild('tools/pack/config', '.ts', dest)`.
-	if ShouldBuildFile(
-		filepath.Join(srcDir, "pack", "category.pack"),
-		filepath.Join(serverOut, "category.dat"),
-	) {
-		if _, err := reg.EnsureCategory(); err != nil {
-			return err
-		}
-		if err := packAndSaveCategoryDat(serverOut, reg.Category); err != nil {
-			return err
-		}
+	if err := packAndSaveCategoryDat(serverOut, reg.Category); err != nil {
+		return err
 	}
 
 	// frame_del — REMOVED at rev-244 (TS PackShared.ts:355-388 deleted at
@@ -357,9 +323,8 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 	// runtime at 9aadcec4 likewise only retains it in Jagfile.ts:405 as a
 	// decode-side name entry.
 
-	// .enum — server-only, freshness-gated.
-	if GetLatestModified(scriptsDir, ".enum") > 0 &&
-		ShouldBuild(scriptsDir, ".enum", filepath.Join(serverOut, "enum.dat")) {
+	// .enum — server-only.
+	if hasSource(scriptsDir, ".enum") {
 		enumPack, err := reg.EnsureEnum()
 		if err != nil {
 			return err
@@ -369,9 +334,8 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		}
 	}
 
-	// .inv — server-only, freshness-gated.
-	if GetLatestModified(scriptsDir, ".inv") > 0 &&
-		ShouldBuild(scriptsDir, ".inv", filepath.Join(serverOut, "inv.dat")) {
+	// .inv — server-only.
+	if hasSource(scriptsDir, ".inv") {
 		if _, err := reg.EnsureObj(); err != nil {
 			return err
 		}
@@ -383,9 +347,8 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		}
 	}
 
-	// .mesanim — server-only, freshness-gated.
-	if GetLatestModified(scriptsDir, ".mesanim") > 0 &&
-		ShouldBuild(scriptsDir, ".mesanim", filepath.Join(serverOut, "mesanim.dat")) {
+	// .mesanim — server-only.
+	if hasSource(scriptsDir, ".mesanim") {
 		if _, err := reg.EnsureSeq(); err != nil {
 			return err
 		}
@@ -397,9 +360,8 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		}
 	}
 
-	// .struct — server-only, freshness-gated.
-	if GetLatestModified(scriptsDir, ".struct") > 0 &&
-		ShouldBuild(scriptsDir, ".struct", filepath.Join(serverOut, "struct.dat")) {
+	// .struct — server-only.
+	if hasSource(scriptsDir, ".struct") {
 		if _, err := reg.EnsureStruct(); err != nil {
 			return err
 		}
@@ -408,38 +370,34 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		}
 	}
 
-	// .dbtable + .dbrow — paired server-only joint freshness-gated.
-	// TS PackShared.ts:393-414 — joint shouldBuild gate, DbTableType.load
-	// between packers. Goscape mirrors via mid-pipeline objtype.LoadDbTableTypes.
-	if GetLatestModified(scriptsDir, ".dbrow") > 0 || GetLatestModified(scriptsDir, ".dbtable") > 0 {
-		if ShouldBuild(scriptsDir, ".dbrow", filepath.Join(serverOut, "dbrow.dat")) ||
-			ShouldBuild(scriptsDir, ".dbtable", filepath.Join(serverOut, "dbtable.dat")) {
-			if _, err := reg.EnsureDbTable(); err != nil {
-				return err
-			}
-			if err := packAndSaveDbTable(srcDir, serverOut, reg.DbTable, lk, constants, modelFlags); err != nil {
-				return err
-			}
+	// .dbtable + .dbrow — server-only, one when there is the other.
+	// TS PackShared.ts:393-414 — DbTableType.load between packers. Goscape mirrors via mid-pipeline objtype.LoadDbTableTypes.
+	if hasSource(scriptsDir, ".dbrow") || hasSource(scriptsDir, ".dbtable") {
+		if _, err := reg.EnsureDbTable(); err != nil {
+			return err
+		}
+		if err := packAndSaveDbTable(srcDir, serverOut, reg.DbTable, lk, constants, modelFlags); err != nil {
+			return err
+		}
 
-			// Mid-pipeline DbTableType cache load — .dbrow needs to resolve
-			// table=NAME → *DbTableType at pack time. Per
-			// [[load_param_types_dir_arg]]: LoadDbTableTypes takes outDir
-			// (parent of server/), NOT serverOut.
-			dbtableTypes, err := objtype.LoadDbTableTypes(outDir)
-			if err != nil {
-				return fmt.Errorf("load dbtable types between dbtable/dbrow packers: %w", err)
-			}
+		// Mid-pipeline DbTableType cache load — .dbrow needs to resolve
+		// table=NAME → *DbTableType at pack time. Per
+		// [[load_param_types_dir_arg]]: LoadDbTableTypes takes outDir
+		// (parent of server/), NOT serverOut.
+		dbtableTypes, err := objtype.LoadDbTableTypes(outDir)
+		if err != nil {
+			return fmt.Errorf("load dbtable types between dbtable/dbrow packers: %w", err)
+		}
 
-			if _, err := reg.EnsureDbRow(); err != nil {
-				return err
-			}
-			if err := packAndSaveDbRow(srcDir, serverOut, reg.DbRow, reg.DbTable, dbtableTypes, lk, constants, modelFlags); err != nil {
-				return err
-			}
+		if _, err := reg.EnsureDbRow(); err != nil {
+			return err
+		}
+		if err := packAndSaveDbRow(srcDir, serverOut, reg.DbRow, reg.DbTable, dbtableTypes, lk, constants, modelFlags); err != nil {
+			return err
 		}
 	}
 
-	// .seq — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .seq.
 	// TS PackShared.ts:454-475.
 	if _, err := reg.EnsureSeq(); err != nil {
 		return err
@@ -454,7 +412,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .loc — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .loc.
 	if _, err := reg.EnsureLoc(); err != nil {
 		return err
 	}
@@ -477,7 +435,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .flo — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .flo.
 	// TS PackShared.ts:500-521.
 	if _, err := reg.EnsureFlo(); err != nil {
 		return err
@@ -489,7 +447,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .spotanim — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .spotanim.
 	// TS PackShared.ts:523-544.
 	if _, err := reg.EnsureSpotAnim(); err != nil {
 		return err
@@ -504,7 +462,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .npc — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .npc.
 	if _, err := reg.EnsureNpc(); err != nil {
 		return err
 	}
@@ -524,7 +482,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .obj — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .obj.
 	if _, err := reg.EnsureObj(); err != nil {
 		return err
 	}
@@ -541,7 +499,7 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .idk — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .idk.
 	// TS PackShared.ts:592-613.
 	if _, err := reg.EnsureIdk(); err != nil {
 		return err
@@ -553,22 +511,21 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		return err
 	}
 
-	// .varp — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .varp.
 	if err := packAndSaveVarp(srcDir, serverOut, reg.Varp, constants, clientJag, modelFlags); err != nil {
 		return err
 	}
 
-	// .varbit — unconditional (NAI-196-D-UNCONDITIONAL-CLIENT-PACK).
+	// .varbit.
 	// NEW at rev-254. TS PackShared.ts:618-640 @ 2e3bcf43.
 	if err := packAndSaveVarbit(srcDir, serverOut, reg.Varbit, reg.Varp, constants, clientJag, modelFlags); err != nil {
 		return err
 	}
 
-	// .hunt — server-only, freshness-gated.
+	// .hunt — server-only.
 	// TS PackShared.ts:638-645. Eight reference registries — largest
 	// fan-out of any single config.
-	if GetLatestModified(scriptsDir, ".hunt") > 0 &&
-		ShouldBuild(scriptsDir, ".hunt", filepath.Join(serverOut, "hunt.dat")) {
+	if hasSource(scriptsDir, ".hunt") {
 		if _, err := reg.EnsureCategory(); err != nil {
 			return err
 		}
@@ -595,17 +552,15 @@ func packConfigsCoreWithModelFlags(srcDir, outDir string, reg *Registry, modelFl
 		}
 	}
 
-	// .varn — server-only, freshness-gated.
-	if GetLatestModified(scriptsDir, ".varn") > 0 &&
-		ShouldBuild(scriptsDir, ".varn", filepath.Join(serverOut, "varn.dat")) {
+	// .varn — server-only.
+	if hasSource(scriptsDir, ".varn") {
 		if err := packAndSaveVarn(srcDir, serverOut, reg.Varn, constants, modelFlags); err != nil {
 			return err
 		}
 	}
 
-	// .vars — server-only, freshness-gated.
-	if GetLatestModified(scriptsDir, ".vars") > 0 &&
-		ShouldBuild(scriptsDir, ".vars", filepath.Join(serverOut, "vars.dat")) {
+	// .vars — server-only.
+	if hasSource(scriptsDir, ".vars") {
 		if err := packAndSaveVars(srcDir, serverOut, reg.Vars, constants, modelFlags); err != nil {
 			return err
 		}
@@ -724,10 +679,6 @@ func packAndSaveVarp(srcDir, serverOut string, pf *PackFile, c Constants, client
 // packAndSaveVarbit reads .varbit sources, packs them, writes server
 // .dat/.idx, and queues the client .dat/.idx into clientJag. NEW at
 // rev-254.
-//
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: this branch runs every
-// PackConfigs invocation regardless of source freshness, matching the
-// rebuildClient arm at TS PackShared.ts:618.
 //
 // Required properties ['basevar', 'startbit', 'endbit'] mirror the TS
 // readConfigs call (PackShared.ts:622 @ 2e3bcf43) — varbit is the only
@@ -879,10 +830,6 @@ func packAndSaveStruct(srcDir, serverOut string, pf *PackFile, paramTypes *objty
 // packAndSaveLoc reads .loc sources, packs them, writes server
 // .dat/.idx, and queues the client .dat/.idx into clientJag.
 //
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: this branch runs every
-// PackConfigs invocation regardless of source freshness, matching
-// TS PackShared.ts:477 (rebuildClient=true ungates shouldBuild).
-//
 // TS source: tools/pack/config/LocConfig.ts:172-432.
 func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, seqPack, texturePack, varbitPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseLocConfigFor(categoryPack, seqPack, texturePack, lk, paramTypes)
@@ -899,9 +846,6 @@ func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, 
 
 // packAndSaveNpc reads .npc sources, packs them, writes server
 // .dat/.idx, and queues the client .dat/.idx into clientJag.
-//
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: this branch runs every
-// PackConfigs invocation regardless of source freshness.
 //
 // TS source: tools/pack/config/NpcConfig.ts:265-509.
 func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, seqPack, huntPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
@@ -920,9 +864,6 @@ func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, 
 // packAndSaveObj reads .obj sources, packs them, writes server
 // .dat/.idx, and queues the client .dat/.idx into clientJag.
 //
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: this branch runs every
-// PackConfigs invocation regardless of source freshness.
-//
 // TS source: tools/pack/config/ObjConfig.ts:196-440.
 func packAndSaveObj(srcDir, serverOut string, objPack, modelPack, categoryPack, seqPack *PackFile, lk *paramLookups, paramTypes *objtype.ParamTypeConfigs, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseObjConfigFor(modelPack, categoryPack, seqPack, objPack, lk, paramTypes)
@@ -940,10 +881,6 @@ func packAndSaveObj(srcDir, serverOut string, objPack, modelPack, categoryPack, 
 // packAndSaveSeq reads .seq sources, packs them, writes server
 // .dat/.idx, and queues the client .dat/.idx into clientJag.
 //
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: this branch runs every
-// PackConfigs invocation regardless of source freshness, matching
-// TS PackShared.ts:460 (rebuildClient=true ungates shouldBuild).
-//
 // TS source: tools/pack/config/SeqConfig.ts:121-208.
 func packAndSaveSeq(srcDir, serverOut string, seqPack, animPack, objPack *PackFile, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseSeqConfigFor(animPack, objPack)
@@ -959,8 +896,6 @@ func packAndSaveSeq(srcDir, serverOut string, seqPack, animPack, objPack *PackFi
 // .dat/.idx (which contain only per-id Next() boundaries — no opcode
 // bytes), and queues the client .dat/.idx into clientJag.
 //
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: unconditional.
-//
 // TS source: tools/pack/config/FloConfig.ts:63-104.
 func packAndSaveFlo(srcDir, serverOut string, floPack, texturePack *PackFile, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
 	parse := parseFloConfigFor(texturePack)
@@ -974,8 +909,6 @@ func packAndSaveFlo(srcDir, serverOut string, floPack, texturePack *PackFile, c 
 
 // packAndSaveSpotAnim reads .spotanim sources, packs them, writes
 // server .dat/.idx, and queues the client .dat/.idx into clientJag.
-//
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: unconditional.
 //
 // TS source: tools/pack/config/SpotAnimConfig.ts:92-152.
 func packAndSaveSpotAnim(srcDir, serverOut string, spotanimPack, modelPack, seqPack *PackFile, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {
@@ -1044,8 +977,6 @@ func packAndSaveHunt(srcDir, serverOut string, huntPack, categoryPack, invPack, 
 
 // packAndSaveIdk reads .idk sources, packs them, writes server
 // .dat/.idx, and queues the client .dat/.idx into clientJag.
-//
-// NAI-196-D-UNCONDITIONAL-CLIENT-PACK: unconditional.
 //
 // TS source: tools/pack/config/IdkConfig.ts:126-205.
 func packAndSaveIdk(srcDir, serverOut string, idkPack, modelPack *PackFile, c Constants, clientJag *jagfile.Jagfile, modelFlags []int) error {

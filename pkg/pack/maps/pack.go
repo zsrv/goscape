@@ -48,9 +48,9 @@ var packWorldmap = worldmap.Pack
 //
 // checks are what a map is held against besides; see Checks.
 //
-// Per-artifact rebuild conditions (TS Pack.js:120-135,140,281,361,413 @ 9aadcec4):
-// each output artifact is independently gated on its own freshness check.
-// Cache writes happen unconditionally at the end of each file's loop iter.
+// Every map is packed on every run, and the world map after them if there are
+// any. What is in outDir already is not looked at: it is for a directory of its
+// own (packall.Build).
 //
 // NAI-213-D-PACKMAPS-PRINTWARN-LOG: TS uses printWarning for malformed
 // lines; goscape silently skips them (parser-side guards). Permanent.
@@ -80,16 +80,6 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 	}
 
-	// 254: packMaps owns the worldmap rebuild (TS Pack.js:189 @ 2e3bcf43:
-	// rebuildWorldmap = !fs.existsSync('data/pack/mapview/worldmap.jag');
-	// :222 sets it on any map rebuild; :383-385 packs it after the loop).
-	// At 244/245.2 the worldmap was a standalone tool outside packAll.
-	// PSG: this gate is presence-only, so unlike the ShouldBuild* helpers it
-	// does not see the format latch on its own — worldmap.jag would survive a
-	// packer-format change untouched. It was one of the artifacts left stale
-	// by the rev-274 sync. See pack.FormatVersion.
-	rebuildWorldmap := pack.ForceRebuild() || !pack.FileExists(filepath.Join(outDir, "mapview", "worldmap.jag"))
-
 	// 254: TS packMaps iterates the MapPack registry in ID order, not the
 	// source directory (Pack.js:179-197 @ 2e3bcf43: for id 0..MapPack.max,
 	// keep names starting with 'm'; a registered map whose .jm2 is missing
@@ -114,14 +104,12 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 	} else {
 		files = pack.ListFilesExt(mapsSrc, ".jm2")
 	}
-	squares := make(map[string]bool, len(files))
 	for _, file := range files {
 		base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		if len(base) < 2 {
 			continue
 		}
 		mapXZ := base[1:] // drop leading "m"
-		squares[mapXZ] = true
 
 		clientMap := filepath.Join(mapsClient, "m"+mapXZ)
 		clientLoc := filepath.Join(mapsClient, "l"+mapXZ)
@@ -129,31 +117,6 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		serverLoc := filepath.Join(mapsServer, "l"+mapXZ)
 		serverNpc := filepath.Join(mapsServer, "n"+mapXZ)
 		serverObj := filepath.Join(mapsServer, "o"+mapXZ)
-
-		// Per-artifact freshness: any output older than its source triggers rebuild.
-		// TS Pack.js:130: packerUpdated = shouldBuildFile(__filename, mapFile).
-		// goscape has no __filename analog, and this was documented as a
-		// PERMANENT omission ("no script mtime"). PSG closes it: the
-		// ShouldBuildFile calls below consult pack.ForceRebuild(), which the
-		// packer format stamp latches on when the byte layout changes. The
-		// identity differs from TS's (a version, not a source mtime — PSG-D2)
-		// but the effect is the one TS's packerUpdated was reaching for.
-		needLand := pack.ShouldBuildFile(file, clientMap) || pack.ShouldBuildFile(file, serverMap)
-		needLoc := pack.ShouldBuildFile(file, clientLoc) || pack.ShouldBuildFile(file, serverLoc)
-		needNpc := pack.ShouldBuildFile(file, serverNpc)
-		needObj := pack.ShouldBuildFile(file, serverObj)
-
-		if !needLand && !needLoc && !needNpc && !needObj {
-			if cache == nil {
-				// All outputs are fresh and no cache writes needed.
-				continue
-			}
-		} else {
-			// Any rebuilt artifact marks the worldmap stale (TS Pack.js:222
-			// @ 2e3bcf43 sets rebuildWorldmap inside the needsRebuild branch;
-			// goscape's per-artifact freshness maps to "any need* fired").
-			rebuildWorldmap = true
-		}
 
 		// Parse source file (shared across all four output artifacts).
 		raw, err := os.ReadFile(file)
@@ -171,28 +134,19 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			return err
 		}
 
-		if needLand {
-			if err := writeLand(m, clientMap, serverMap); err != nil {
-				return err
-			}
+		if err := writeLand(m, clientMap, serverMap); err != nil {
+			return err
 		}
-		if needLoc {
-			if err := writeLocs(m, clientLoc, serverLoc); err != nil {
-				return err
-			}
+		if err := writeLocs(m, clientLoc, serverLoc); err != nil {
+			return err
 		}
-		if needNpc {
-			if err := writeNpcs(m, serverNpc); err != nil {
-				return err
-			}
+		if err := writeNpcs(m, serverNpc); err != nil {
+			return err
 		}
-		if needObj {
-			if err := writeObjs(m, serverObj); err != nil {
-				return err
-			}
+		if err := writeObjs(m, serverObj); err != nil {
+			return err
 		}
 
-		// Cache writes: unconditional at end of loop, regardless of freshness.
 		// TS Pack.js:449-450 @ 9aadcec4:
 		//   cache.write(4, MapPack.getByName(`m${mapX}_${mapZ}`), fs.readFileSync(mapFile), 1)
 		//   cache.write(4, MapPack.getByName(`l${mapX}_${mapZ}`), fs.readFileSync(locFile), 1)
@@ -216,50 +170,18 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 	}
 
-	// A square whose source is gone leaves the pack with it; the world loads
-	// every square it finds a file for. TS drops the keys it did not write
-	// (Maps.ts `if (all) ... record(..., null)` @fba2f4a3).
-	for _, dir := range []string{mapsClient, mapsServer} {
-		stale, err := removeStaleSquares(dir, squares)
-		if err != nil {
-			return fmt.Errorf("maps.Pack: %w", err)
-		}
-		rebuildWorldmap = rebuildWorldmap || stale
-	}
-
 	if err := checks.sums(mapsServer); err != nil {
 		return err
 	}
 
-	// TS Pack.js:383-385 @ 2e3bcf43: if (rebuildWorldmap) await packWorldmap().
-	if rebuildWorldmap {
+	// TS Pack.js:383-385 @ 2e3bcf43. At 244/245.2 the world map was a tool of
+	// its own.
+	if len(files) > 0 {
 		if err := packWorldmap(srcDir, outDir); err != nil {
 			return fmt.Errorf("maps.Pack: worldmap: %w", err)
 		}
 	}
 	return nil
-}
-
-// removeStaleSquares deletes the files of the mapsquares that are not in
-// keep from a loose maps directory and reports whether there were any.
-func removeStaleSquares(dir string, keep map[string]bool) (bool, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false, err
-	}
-	removed := false
-	for _, e := range entries {
-		var part string
-		var x, z int
-		if n, _ := fmt.Sscanf(e.Name(), "%1s%d_%d", &part, &x, &z); n != 3 || !strings.Contains("mlno", part) || keep[e.Name()[1:]] {
-			continue
-		}
-		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
-			return removed, err
-		}
-		removed = true
-	}
-	return removed, nil
 }
 
 // PackServerMaps packs the server-side loose map streams that the runtime
