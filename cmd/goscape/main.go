@@ -1,73 +1,101 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/drone/envsubst"
 	"go.yaml.in/yaml/v2"
 
 	"github.com/zsrv/goscape/cmd/goscape/app"
+	"github.com/zsrv/goscape/pkg/admin"
 	"github.com/zsrv/goscape/pkg/dskit/flagext"
 	"github.com/zsrv/goscape/pkg/util/build"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 func main() {
-	config, configVerify, printVersion, err := loadConfig()
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// options are the flags that are about this run and not about the server, so
+// that the configuration does not have them.
+type options struct {
+	version bool // print the version
+	verify  bool // check the configuration
+	health  bool // ask the running server whether it is ready
+}
+
+// run is main, and returns the exit code.
+func run(args []string, stdout, stderr io.Writer) int {
+	config, opts, err := loadConfig(args, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to parse config: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "failed to parse config: %v\n", err)
+		return 1
 	}
 
-	if printVersion {
-		fmt.Println(build.String())
-		return
+	if opts.version {
+		fmt.Fprintln(stdout, build.String())
+		return 0
+	}
+	if opts.health {
+		ctx, cancel := context.WithTimeout(context.Background(), healthTimeout)
+		defer cancel()
+		if err := admin.Check(ctx, config.Admin.Listen); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "ready")
+		return 0
 	}
 
-	logger, err := log.NewLogger(slog.Level(config.LogLevel), config.LogFormat, os.Stdout, log.WithSourceFormat(config.LogSource))
+	logger, err := log.NewLogger(slog.Level(config.LogLevel), config.LogFormat, stdout, log.WithSourceFormat(config.LogSource))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create logger: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "failed to create logger: %v\n", err)
+		return 1
 	}
 
 	isValid := configIsValid(logger, config)
-
-	if configVerify {
+	if opts.verify {
 		if !isValid {
-			os.Exit(1)
+			return 1
 		}
-		os.Exit(0)
+		return 0
 	}
-
 	if !isValid {
-		// arch-29.5: normal-mode boot used to log and proceed anyway,
-		// letting an invalid config fail again later (e.g. mid-Manager
-		// startup) instead of failing fast at the same point verify mode
-		// would have caught it.
+		// A configuration that is refused here would fail later otherwise,
+		// with half of the modules running.
 		logger.Error("configuration invalid; refusing to start")
-		os.Exit(1)
+		return 1
 	}
 
-	// TODO: OpenTelemetry
-
-	// Start goscape
 	g, err := app.New(logger, *config)
 	if err != nil {
 		logger.Error("error initializing goscape", "err", err)
-		os.Exit(1)
+		return 1
 	}
 
 	logger.Info("starting goscape", "target", config.Target, "version", build.Version, "revision", build.Revision)
 
 	if err := g.Run(); err != nil {
 		logger.Error("error running goscape", "err", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
+
+// healthTimeout is for the whole of --health. What asks (Docker, for one) has a
+// limit of its own, usually a longer one.
+const healthTimeout = 5 * time.Second
 
 // configIsValid runs hard validation and warns the user for suspect
 // configurations. Only Validate errors make the config invalid — CheckConfig
@@ -91,80 +119,82 @@ func configIsValid(logger *slog.Logger, config *app.Config) bool {
 	return true
 }
 
-// loadConfig returns the loaded config, whether --config.verify was
-// requested, and whether --version was requested. --version is a fast
-// path detected during the pre-scan below, before the config file is
-// read or validated — the returned config is nil whenever version is
-// true, so a bare `goscape --version` never needs --config.file.
-func loadConfig() (*app.Config, bool, bool, error) {
+// loadConfig returns the configuration: the defaults, then the file, then the
+// command line. With options.version there is none, so that `goscape --version`
+// needs no file.
+func loadConfig(args []string, stderr io.Writer) (*app.Config, options, error) {
 	const (
 		configFileOption      = "config.file"
 		configExpandEnvOption = "config.expand-env"
 		configVerifyOption    = "config.verify"
+		healthOption          = "health"
 		versionOption         = "version"
 	)
 
 	var (
 		configFile      string
 		configExpandEnv bool
-		configVerify    bool
-		printVersion    bool
+		opts            options
 	)
 
-	args := os.Args[1:]
-	config := &app.Config{}
-
-	// get the config file
-	fs := flag.NewFlagSet("", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-
-	fs.StringVar(&configFile, configFileOption, "", "")
-	fs.BoolVar(&configExpandEnv, configExpandEnvOption, false, "")
-	fs.BoolVar(&configVerify, configVerifyOption, false, "")
-	fs.BoolVar(&printVersion, versionOption, false, "")
-
-	// Try to find -config.file & -config.expand-env flags. As Parsing stops on the first error, eg. unknown flag,
-	// we simply try remaining parameters until we find config flag, or there are no params left.
-	// (ContinueOnError just means that flag.Parse doesn't call panic or os.Exit, but it returns error, which we ignore)
-	for len(args) > 0 {
-		_ = fs.Parse(args)
-		args = args[1:]
+	// The command line goes on top of the file, and says which file that is:
+	// so it is read twice, here for these flags alone. Parse stops at the
+	// first flag it does not know, so it is tried again from each argument on.
+	pre := flag.NewFlagSet("", flag.ContinueOnError)
+	pre.SetOutput(io.Discard)
+	pre.StringVar(&configFile, configFileOption, "", "")
+	pre.BoolVar(&configExpandEnv, configExpandEnvOption, false, "")
+	pre.BoolVar(&opts.verify, configVerifyOption, false, "")
+	pre.BoolVar(&opts.health, healthOption, false, "")
+	pre.BoolVar(&opts.version, versionOption, false, "")
+	for rest := args; len(rest) > 0; rest = rest[1:] {
+		_ = pre.Parse(rest)
 	}
 
-	if printVersion {
-		return nil, false, true, nil
+	if opts.version {
+		return nil, opts, nil
 	}
 
 	// load config defaults and register flags
-	config.RegisterFlagsAndApplyDefaults(flag.CommandLine)
+	config := &app.Config{}
+	fs := flag.NewFlagSet("goscape", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	config.RegisterFlagsAndApplyDefaults(fs)
 
 	// overlay with config file if provided
 	if configFile != "" {
 		buf, err := os.ReadFile(configFile)
 		if err != nil {
-			return nil, false, false, fmt.Errorf("failed to read configFile %s: %w", configFile, err)
+			return nil, opts, fmt.Errorf("failed to read configFile %s: %w", configFile, err)
 		}
 
 		if configExpandEnv {
 			s, err := envsubst.EvalEnv(string(buf))
 			if err != nil {
-				return nil, false, false, fmt.Errorf("failed to expand env vars from configFile %s: %w", configFile, err)
+				return nil, opts, fmt.Errorf("failed to expand env vars from configFile %s: %w", configFile, err)
 			}
 			buf = []byte(s)
 		}
 
 		err = yaml.UnmarshalStrict(buf, config)
 		if err != nil {
-			return nil, false, false, fmt.Errorf("failed to parse configFile %s: %w", configFile, err)
+			return nil, opts, fmt.Errorf("failed to parse configFile %s: %w", configFile, err)
 		}
 	}
 
 	// overlay with cli
-	flagext.IgnoredFlag(flag.CommandLine, configFileOption, "Configuration file to load")
-	flagext.IgnoredFlag(flag.CommandLine, configExpandEnvOption, "Whether to expand environment variables in the config file")
-	flagext.IgnoredFlag(flag.CommandLine, configVerifyOption, "Verify configuration and exit")
-	flagext.IgnoredFlag(flag.CommandLine, versionOption, "Print version information and exit")
-	flag.Parse()
+	flagext.IgnoredFlag(fs, configFileOption, "Configuration file to load")
+	flagext.IgnoredBoolFlag(fs, configExpandEnvOption, "Replace ${VAR} in the config file with the environment variable VAR")
+	flagext.IgnoredBoolFlag(fs, configVerifyOption, "Verify configuration and exit")
+	flagext.IgnoredBoolFlag(fs, healthOption, "Ask the server that runs with this configuration, at admin.listen, whether it is ready, and exit: with 0 if it is, with 1 if not")
+	flagext.IgnoredBoolFlag(fs, versionOption, "Print version information and exit")
+	if err := fs.Parse(args); err != nil {
+		return nil, opts, err
+	}
+	if fs.NArg() > 0 {
+		// Flags after it would be ignored without a word.
+		return nil, opts, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
 
-	return config, configVerify, false, nil
+	return config, opts, nil
 }

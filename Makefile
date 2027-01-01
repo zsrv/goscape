@@ -351,7 +351,7 @@ EXAMPLES_SKIP_VALIDATION_FLAG := "example:skip-validation=true"
 validate-example-configs: goscape
 	@for f in $$(grep -L $(EXAMPLES_SKIP_VALIDATION_FLAG) $$(find $(EXAMPLES_CONFIG_PATH) -name '*.yaml')); do \
 		echo "Validating provided example config: $$f"; \
-		./cmd/goscape/goscape --config.file=$$f --config.verify=true || exit 1; \
+		./cmd/goscape/goscape --config.file=$$f --config.verify || exit 1; \
 	done
 
 dev-k3d-goscape:
