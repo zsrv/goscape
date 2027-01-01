@@ -2,10 +2,12 @@ package world
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -77,6 +79,9 @@ type outboundWriter struct {
 	// net.ErrClosed so bufio's sticky error surfaces to the caller the
 	// same way a direct conn.Write failure used to.
 	failed bool
+
+	// player is set once a login was accepted: see client.peerLevel.
+	player atomic.Bool
 }
 
 func newOutboundWriter(conn net.Conn, writeTimeout time.Duration, log *slog.Logger) *outboundWriter {
@@ -105,7 +110,11 @@ func (o *outboundWriter) Write(p []byte) (int, error) {
 		queued := o.queued
 		o.failed = true
 		o.mu.Unlock()
-		o.log.Warn("outbound queue overflow; closing connection",
+		level := slog.LevelDebug
+		if o.player.Load() {
+			level = slog.LevelWarn
+		}
+		o.log.Log(context.Background(), level, "outbound queue overflow; closing connection",
 			"remote_addr", o.conn.RemoteAddr(), "queued_bytes", queued, "frame_bytes", len(p))
 		_ = o.conn.Close()
 		return 0, errOutboundFull
@@ -239,7 +248,8 @@ func (o *outboundWriter) writeOne(buf []byte) bool {
 	}
 	o.mu.Unlock()
 	if err != nil {
-		o.log.Info("outbound write failed; closing connection",
+		// The other end is gone, which is how connections end.
+		o.log.Debug("outbound write failed; closing connection",
 			"remote_addr", o.conn.RemoteAddr(), "err", err)
 		return false
 	}

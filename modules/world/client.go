@@ -422,6 +422,9 @@ func (c *client) queueLogin() error {
 		// the [login] script binds it with buildappearance(worn). goscape
 		// used to pre-bind the worn inventory here.
 		c.player = p
+		if c.out != nil {
+			c.out.player.Store(true)
+		}
 		// tick co-owns the buffers until removePlayerOnTick (arch-28.4b).
 		c.teardownRefs.Add(1)
 	}

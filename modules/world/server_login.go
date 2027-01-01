@@ -38,8 +38,7 @@ func (c *client) handleData() error {
 func (c *client) handleLogin() error {
 	opcode, err := c.in.Peek(1)
 	if err != nil {
-		c.log.Error("failed to read opcode", "opcode", opcode)
-		return errors.New("failed to read opcode")
+		return fmt.Errorf("read the opcode: %w", err)
 	}
 
 	switch opcode[0] {
