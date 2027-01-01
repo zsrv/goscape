@@ -4,6 +4,8 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
+
+	"github.com/zsrv/goscape/pkg/objtype"
 )
 
 // TestNewServerDoesNotBind pins arch-29.8: NewServer must not bind the TCP
@@ -53,5 +55,30 @@ func TestNewServerDoesNotBind(t *testing.T) {
 	// occupied, proving Listen() (not NewServer) is what actually binds.
 	if err := s.Listen(); err == nil {
 		t.Fatal("Listen on an occupied port must fail")
+	}
+}
+
+// A shared variable begins as Engine-TS begins it (World.ts, where the count
+// of them goes from none to all): a number at 0, an empty text, and anything
+// else, a coord or a player's uid, at -1 for "none". Content asks for that:
+// the flags of Castle Wars are in their places until somebody has one.
+func TestNewServer_SharedVarsBeginAtNone(t *testing.T) {
+	s, err := NewServer(bootConfig(t, ref291CacheDir(t)), nil, nil, discardLogger(), nil)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	none := 0
+	for id, vt := range s.varsTypes.Configs {
+		want := int32(0)
+		if vt.Type != objtype.ScriptVarTypeInt && vt.Type != objtype.ScriptVarTypeString {
+			want = -1
+			none++
+		}
+		if s.vars[id] != want {
+			t.Errorf("%%%s: got %d, want %d", vt.DebugName, s.vars[id], want)
+		}
+	}
+	if none == 0 {
+		t.Error("the content has no shared variable that begins at -1; nothing was tested")
 	}
 }
