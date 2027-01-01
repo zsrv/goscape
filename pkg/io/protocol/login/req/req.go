@@ -2,6 +2,7 @@ package req
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 
 	"github.com/zsrv/goscape/pkg/io/packet"
@@ -98,7 +99,9 @@ func (q *GameLogin) MarshalBinary() ([]byte, error) {
 // rsadec (2139), so callers should validate Revision/ArchiveChecksums and
 // only then call [GameLogin.UnmarshalRSA] — RSA CPU is never spent on a
 // stale-revision or bad-CRC client. L37.
-func (q *GameLogin) UnmarshalHeader(r *packet.Packet) error {
+func (q *GameLogin) UnmarshalHeader(r *packet.Packet) (err error) {
+	defer tooShort(&err)
+
 	if r.Len() < 1+1 {
 		return protocol.ErrIncorrectDataLength
 	}
@@ -139,7 +142,9 @@ func (q *GameLogin) UnmarshalHeader(r *packet.Packet) error {
 // number, ISAAC seeds, UID, username, password) from r's current position,
 // which must be just past the cleartext header read by
 // [GameLogin.UnmarshalHeader].
-func (q *GameLogin) UnmarshalRSA(r *packet.Packet, key *protocol.RSAKey) error {
+func (q *GameLogin) UnmarshalRSA(r *packet.Packet, key *protocol.RSAKey) (err error) {
+	defer tooShort(&err)
+
 	decrypted, err := r.RSADec(key.Modulus, key.PrivateExponent)
 	if err != nil {
 		return err
@@ -155,6 +160,18 @@ func (q *GameLogin) UnmarshalRSA(r *packet.Packet, key *protocol.RSAKey) error {
 	q.Password = decrypted.GJStrLF()
 
 	return nil
+}
+
+// tooShort turns the panic of a read past the end of the packet into an
+// error: somebody who has not logged in yet decides how long it is.
+func tooShort(err *error) {
+	switch r := recover(); r {
+	case nil:
+	case io.EOF:
+		*err = protocol.ErrPayloadTooSmall
+	default:
+		panic(r)
+	}
 }
 
 func (q *GameLogin) UnmarshalBinary(data []byte) error {
