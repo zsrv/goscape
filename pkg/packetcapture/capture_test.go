@@ -74,13 +74,12 @@ func TestCapture_EvictedSessionMarkersAreCounted(t *testing.T) {
 	// Capacity 1: the STARTED marker fills the ring, so the ENDED marker's
 	// push is the one that finds it full.
 	c := &Capture{
-		enabled:    true,
-		ring:       shipper.NewBuffer(1),
-		metrics:    m,
-		worldID:    1,
-		revision:   225,
-		sessions:   make(map[string]*sessionStats),
-		closedLast: make(map[string]sessionStats),
+		enabled:  true,
+		ring:     shipper.NewBuffer(1),
+		metrics:  m,
+		worldID:  1,
+		revision: 225,
+		sessions: make(map[string]*sessionStats),
 	}
 	sid := "11111111-2222-3333-4444-555555555555"
 	c.SessionStarted(42, sid, time.Now())
@@ -108,13 +107,20 @@ func TestCapture_SessionEndedCarriesCounters(t *testing.T) {
 	c.Tap(42, sid, tapper.DirOut, 90, []byte{7}, time.Now())
 	c.SessionEnded(42, sid, time.Now(), tapper.CloseReasonLogout)
 
-	stats, ok := c.lastSessionStats(sid)
-	if !ok {
-		t.Fatal("session stats unavailable after End")
+	recs := c.ring.PopBatch(16)
+	var env eventspb.ReplayEnvelope
+	if err := proto.Unmarshal(recs[len(recs)-1].Value, &env); err != nil {
+		t.Fatal(err)
 	}
-	if stats.PacketCountIn != 2 || stats.PacketCountOut != 1 ||
-		stats.ByteCountIn != 6 || stats.ByteCountOut != 1 {
-		t.Fatalf("counters wrong: %+v", stats)
+	got := env.GetSession()
+	if got.GetKind() != eventspb.SessionEvent_KIND_ENDED {
+		t.Fatalf("the last record is %v, want the session's end", got.GetKind())
+	}
+	if got.GetPacketCountIn() != 2 || got.GetPacketCountOut() != 1 || got.GetByteCountIn() != 6 || got.GetByteCountOut() != 1 {
+		t.Fatalf("counters wrong: %v", got)
+	}
+	if n := len(c.sessions); n != 0 {
+		t.Errorf("%d sessions kept after their end", n)
 	}
 }
 
