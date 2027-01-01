@@ -63,11 +63,9 @@ func parseVarbitConfigFor(varpPack *PackFile) ParseFn {
 //
 // NAI-193-D-PACKFILE-SINGLETONS-DEFERRED: TS uses module-level
 // VarbitPack; goscape takes *PackFile as a parameter.
-// modelFlags is accepted for TS ConfigPackCallback parity
-// (PackShared.ts:138); varbit does not write any model flags.
 //
 // TS source: tools/pack/config/VarbitConfig.ts:45-88 @ 2e3bcf43.
-func packVarbitConfigs(configs map[string][]ConfigLine, pf *PackFile, modelFlags []int) (server, client *PackedData) {
+func packVarbitConfigs(configs map[string][]ConfigLine, pf *PackFile) (server, client *PackedData) {
 	server = NewPackedData(pf.Max)
 	client = NewPackedData(pf.Max)
 

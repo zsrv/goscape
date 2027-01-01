@@ -653,7 +653,7 @@ func packAndSaveVarp(srcDir, serverOut string, pf *PackFile, c Constants, client
 	if err != nil {
 		return err
 	}
-	server, client, err := packVarpConfigs(cfgs, pf, modelFlags)
+	server, client, err := packVarpConfigs(cfgs, pf)
 	if err != nil {
 		return err
 	}
@@ -677,7 +677,7 @@ func packAndSaveVarbit(srcDir, serverOut string, pf, varpPack *PackFile, c Const
 	if err != nil {
 		return err
 	}
-	server, client := packVarbitConfigs(cfgs, pf, modelFlags)
+	server, client := packVarbitConfigs(cfgs, pf)
 	return saveTransmittedConfig(pf.Verify, "varbit", serverOut, server, client, clientJag, clientConfigCRCVarbit)
 }
 
@@ -686,7 +686,7 @@ func packAndSaveVarn(srcDir, serverOut string, pf *PackFile, c Constants, modelF
 	if err != nil {
 		return err
 	}
-	pd := packVarnConfigs(cfgs, pf, modelFlags)
+	pd := packVarnConfigs(cfgs, pf)
 	return pd.Save(filepath.Join(serverOut, "varn.dat"), filepath.Join(serverOut, "varn.idx"))
 }
 
@@ -695,7 +695,7 @@ func packAndSaveVars(srcDir, serverOut string, pf *PackFile, c Constants, modelF
 	if err != nil {
 		return err
 	}
-	pd := packVarsConfigs(cfgs, pf, modelFlags)
+	pd := packVarsConfigs(cfgs, pf)
 	return pd.Save(filepath.Join(serverOut, "vars.dat"), filepath.Join(serverOut, "vars.idx"))
 }
 
@@ -759,7 +759,7 @@ func packAndSaveParam(srcDir, serverOut string, pf *PackFile, lk *paramLookups, 
 	if err != nil {
 		return err
 	}
-	server, _, err := packParamConfigs(cfgs, pf, lk, modelFlags)
+	server, _, err := packParamConfigs(cfgs, pf, lk)
 	if err != nil {
 		return err
 	}
@@ -774,7 +774,7 @@ func packAndSaveEnum(srcDir, serverOut string, pf *PackFile, lk *paramLookups, c
 	if err != nil {
 		return err
 	}
-	pd, err := packEnumConfigs(cfgs, pf, lk, modelFlags)
+	pd, err := packEnumConfigs(cfgs, pf, lk)
 	if err != nil {
 		return err
 	}
@@ -786,7 +786,7 @@ func packAndSaveInv(srcDir, serverOut string, pf, objPack *PackFile, c Constants
 	if err != nil {
 		return err
 	}
-	pd, err := packInvConfigs(cfgs, pf, modelFlags)
+	pd, err := packInvConfigs(cfgs, pf)
 	if err != nil {
 		return err
 	}
@@ -798,7 +798,7 @@ func packAndSaveMesAnim(srcDir, serverOut string, pf, seqPack *PackFile, c Const
 	if err != nil {
 		return err
 	}
-	pd := packMesAnimConfigs(cfgs, pf, modelFlags)
+	pd := packMesAnimConfigs(cfgs, pf)
 	return pd.Save(filepath.Join(serverOut, "mesanim.dat"), filepath.Join(serverOut, "mesanim.idx"))
 }
 
@@ -807,7 +807,7 @@ func packAndSaveStruct(srcDir, serverOut string, pf *PackFile, paramTypes *objty
 	if err != nil {
 		return err
 	}
-	pd := packStructConfigs(cfgs, pf, modelFlags)
+	pd := packStructConfigs(cfgs, pf)
 	return pd.Save(filepath.Join(serverOut, "struct.dat"), filepath.Join(serverOut, "struct.idx"))
 }
 
@@ -821,7 +821,7 @@ func packAndSaveLoc(srcDir, serverOut string, locPack, modelPack, categoryPack, 
 	if err != nil {
 		return err
 	}
-	server, client, err := packLocConfigs(cfgs, locPack, modelPack, modelFlags)
+	server, client, err := packLocConfigs(cfgs, locPack, modelPack)
 	if err != nil {
 		return err
 	}
@@ -838,7 +838,7 @@ func packAndSaveNpc(srcDir, serverOut string, npcPack, modelPack, categoryPack, 
 	if err != nil {
 		return err
 	}
-	server, client, err := packNpcConfigs(cfgs, npcPack, modelFlags)
+	server, client, err := packNpcConfigs(cfgs, npcPack)
 	if err != nil {
 		return err
 	}
@@ -872,7 +872,7 @@ func packAndSaveSeq(srcDir, serverOut string, seqPack, animPack, objPack *PackFi
 	if err != nil {
 		return err
 	}
-	server, client := packSeqConfigs(cfgs, seqPack, modelFlags)
+	server, client := packSeqConfigs(cfgs, seqPack)
 	return saveTransmittedConfig(seqPack.Verify, "seq", serverOut, server, client, clientJag, clientConfigCRCSeq)
 }
 
@@ -887,7 +887,7 @@ func packAndSaveFlo(srcDir, serverOut string, floPack, texturePack *PackFile, c 
 	if err != nil {
 		return err
 	}
-	server, client := packFloConfigs(cfgs, floPack, modelFlags)
+	server, client := packFloConfigs(cfgs, floPack)
 	return saveTransmittedConfig(floPack.Verify, "flo", serverOut, server, client, clientJag, clientConfigCRCFlo)
 }
 
@@ -914,7 +914,7 @@ func packAndSaveDbTable(srcDir, serverOut string, dbtablePack *PackFile, lk *par
 	if err != nil {
 		return err
 	}
-	pd, err := packDbTableConfigs(cfgs, dbtablePack, lk, modelFlags)
+	pd, err := packDbTableConfigs(cfgs, dbtablePack, lk)
 	if err != nil {
 		return err
 	}
@@ -932,7 +932,7 @@ func packAndSaveDbRow(srcDir, serverOut string, dbrowPack, dbtablePack *PackFile
 	if err != nil {
 		return err
 	}
-	pd, err := packDbRowConfigs(cfgs, dbrowPack, dbtableTypes, lk, modelFlags)
+	pd, err := packDbRowConfigs(cfgs, dbrowPack, dbtableTypes, lk)
 	if err != nil {
 		return err
 	}
@@ -952,7 +952,7 @@ func packAndSaveHunt(srcDir, serverOut string, huntPack, categoryPack, invPack, 
 	if err != nil {
 		return err
 	}
-	pd, err := packHuntConfigs(cfgs, huntPack, modelFlags)
+	pd, err := packHuntConfigs(cfgs, huntPack)
 	if err != nil {
 		return err
 	}

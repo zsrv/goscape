@@ -93,9 +93,3 @@ func ListDir(path string) []string {
 	}
 	return out
 }
-
-// ListFiles is TS parity for listFiles(path, out=[]). Equivalent to
-// ListDir; subdirectory-suffixed entries are included in the output.
-func ListFiles(path string) []string {
-	return ListDir(path)
-}

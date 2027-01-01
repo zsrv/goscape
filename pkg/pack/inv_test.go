@@ -130,7 +130,7 @@ func TestPackInvConfigs_AllOpcodes(t *testing.T) {
 			{Key: "dummyinv", Value: true},                    // op9
 		},
 	}
-	pd, err := packInvConfigs(cfgs, pf, nil)
+	pd, err := packInvConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatalf("packInvConfigs: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestPackInvConfigs_ProtectTrueDoesNotEmit(t *testing.T) {
 	cfgs := map[string][]ConfigLine{
 		"i": {{Key: "protect", Value: true}}, // op7 should NOT fire
 	}
-	pd, err := packInvConfigs(cfgs, pf, nil)
+	pd, err := packInvConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -183,7 +183,7 @@ func TestPackInvConfigs_StockSparse_GapEmitsFillers(t *testing.T) {
 			{Key: "stock3", Value: []int{99, 5}}, // no respawn
 		},
 	}
-	pd, err := packInvConfigs(cfgs, pf, nil)
+	pd, err := packInvConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -215,7 +215,7 @@ func TestPackInvConfigs_StockSparse_DuplicateErrors(t *testing.T) {
 			{Key: "stock1", Value: []int{0, 2}},
 		},
 	}
-	_, err := packInvConfigs(cfgs, pf, nil)
+	_, err := packInvConfigs(cfgs, pf)
 	if err == nil {
 		t.Fatal("duplicate stockN must error at 254 (InvConfig.ts:126-128)")
 	}
@@ -235,7 +235,7 @@ func TestPackInvConfigs_StockSparse_BoundsCheck(t *testing.T) {
 			{Key: "stock2", Value: []int{0, 1}}, // index 1 >= size 1 → error
 		},
 	}
-	_, err := packInvConfigs(cfgs, pf, nil)
+	_, err := packInvConfigs(cfgs, pf)
 	if err == nil {
 		t.Fatal("stockN >= size must error at 254 (InvConfig.ts:130-132)")
 	}
@@ -258,7 +258,7 @@ func TestPackInvConfigs_StockSparse_IndexOrder(t *testing.T) {
 			{Key: "stock1", Value: []int{5, 1}}, // declared second, emits FIRST
 		},
 	}
-	pd, err := packInvConfigs(cfgs, pf, nil)
+	pd, err := packInvConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

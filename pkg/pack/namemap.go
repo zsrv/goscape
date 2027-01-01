@@ -82,8 +82,8 @@ func LoadPack(path string) []string {
 // NameMapLoadDir invokes cb for each file under path with the given
 // extension. Empty lines are filtered out before the callback.
 //
-// TS source: tools/pack/NameMap.ts:loadDir. Renamed in goscape to
-// disambiguate from Parse.LoadDir (which has different callback shape).
+// TS source: tools/pack/NameMap.ts:loadDir; Parse.ts has another loadDir, with
+// another callback.
 func NameMapLoadDir(path, ext string, cb NameMapCallback) {
 	for _, f := range ListDir(path) {
 		if strings.HasSuffix(f, "/") {

@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// LoadDirCallback is the per-file callback for LoadDir / LoadDirFull /
-// LoadDirExt / LoadDirExtFull.
+// LoadDirCallback is the per-file callback for LoadDirExtFull and
+// LoadDirExtConfig.
 type LoadDirCallback func(lines []string, file string)
 
 // LoadFile returns the file's lines, or nil if the path is missing.
@@ -107,37 +107,6 @@ func LoadFileFull(path string) ([]string, error) {
 	return lines, nil
 }
 
-// LoadDir invokes cb(lines, basename) for every file under path
-// (recursive). Subdirectory entries (suffixed "/") are skipped.
-func LoadDir(path string, cb LoadDirCallback) {
-	for _, f := range ListFiles(path) {
-		if strings.HasSuffix(f, "/") {
-			continue
-		}
-		base := f[strings.LastIndex(f, "/")+1:]
-		cb(LoadFile(f), base)
-	}
-}
-
-// LoadDirFull is LoadDir but with comment stripping. Returns the first
-// LoadFileFull error and halts the walk (TS throws synchronously).
-// NAI-191-D-LOADFILEFULL-ERRORS-PROPAGATE: TS throws from a callback;
-// Go returns the error and halts the walk. Same observable outcome.
-func LoadDirFull(path string, cb LoadDirCallback) error {
-	for _, f := range ListFiles(path) {
-		if strings.HasSuffix(f, "/") {
-			continue
-		}
-		lines, err := LoadFileFull(f)
-		if err != nil {
-			return err
-		}
-		base := f[strings.LastIndex(f, "/")+1:]
-		cb(lines, base)
-	}
-	return nil
-}
-
 // ListFilesExt returns all files (recursive) under path with the given
 // extension. Returns nil for missing paths.
 func ListFilesExt(path, ext string) []string {
@@ -154,16 +123,9 @@ func ListFilesExt(path, ext string) []string {
 	return out
 }
 
-// LoadDirExt is LoadDir filtered by extension. The callback receives
-// the FULL path as the file argument (TS parity for this overload).
-func LoadDirExt(path, ext string, cb LoadDirCallback) {
-	for _, f := range ListFilesExt(path, ext) {
-		cb(LoadFile(f), f)
-	}
-}
-
-// LoadDirExtFull is LoadDirExt with comment stripping. Halts on first
-// LoadFileFull error.
+// LoadDirExtFull calls cb for each file under path with that extension, with
+// its full path and its lines without comments. It stops at the first error of
+// LoadFileFull.
 func LoadDirExtFull(path, ext string, cb LoadDirCallback) error {
 	for _, f := range ListFilesExt(path, ext) {
 		lines, err := LoadFileFull(f)
@@ -197,8 +159,8 @@ func LoadFileConfigLines(path string) []string {
 	return splitLinesReadline(string(data))
 }
 
-// LoadDirExtConfig is LoadDirExt over LoadFileConfigLines — the config-family
-// counterpart of LoadDirExtFull.
+// LoadDirExtConfig is LoadDirExtFull with LoadFileConfigLines, for the
+// files of configs.
 func LoadDirExtConfig(path, ext string, cb LoadDirCallback) {
 	for _, f := range ListFilesExt(path, ext) {
 		cb(LoadFileConfigLines(f), f)
