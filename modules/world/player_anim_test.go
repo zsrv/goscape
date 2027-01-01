@@ -32,7 +32,7 @@ func TestPlayAnim_AnimProtectBlocksWrite(t *testing.T) {
 	initialAnimDelay := p.animDelay
 	initialMasks := p.masks
 
-	p.seqTypes = buildSeqTypes(124)
+	p.client.server = &Server{seqTypes: buildSeqTypes(124)}
 	p.animProtect = 1
 	p.PlayAnim(123, 5)
 
@@ -59,7 +59,7 @@ func TestPlayAnim_AnimProtectZeroAllowsWrite(t *testing.T) {
 		t.Fatalf("animProtect: precondition got %d, want 0", p.animProtect)
 	}
 
-	p.seqTypes = buildSeqTypes(124)
+	p.client.server = &Server{seqTypes: buildSeqTypes(124)}
 	p.PlayAnim(123, 5)
 
 	if p.animID != 123 {
@@ -75,7 +75,7 @@ func TestPlayAnim_AnimProtectZeroAllowsWrite(t *testing.T) {
 
 func TestPlayAnim_BoundsRejectAtCount(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	p.seqTypes = buildSeqTypes(50)
+	p.client.server = &Server{seqTypes: buildSeqTypes(50)}
 	p.masks = 0
 	p.PlayAnim(50, 5)
 	if p.animID != -1 {
@@ -88,7 +88,7 @@ func TestPlayAnim_BoundsRejectAtCount(t *testing.T) {
 
 func TestPlayAnim_BoundsRejectAboveCount(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	p.seqTypes = buildSeqTypes(50)
+	p.client.server = &Server{seqTypes: buildSeqTypes(50)}
 	p.masks = 0
 	p.PlayAnim(99, 5)
 	if p.animID != -1 {
@@ -101,7 +101,7 @@ func TestPlayAnim_BoundsRejectAboveCount(t *testing.T) {
 
 func TestPlayAnim_NilRegistryRejectsAllNonClear(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	p.seqTypes = nil
+	p.client.server = &Server{seqTypes: nil}
 	p.masks = 0
 	p.PlayAnim(0, 5) // count==0; bounds 0>=0 → reject
 	if p.animID != -1 {
@@ -116,7 +116,7 @@ func TestPlayAnim_NilRegistryAllowsClear(t *testing.T) {
 	// Registry never loaded; animID is fresh (-1). Clear with -1 must succeed
 	// because the priority arm short-circuits via seqID==-1 before any slice deref.
 	p, _ := newTestPlayer(t)
-	p.seqTypes = nil
+	p.client.server = &Server{seqTypes: nil}
 	p.animID = -1 // fresh state
 	p.masks = 0
 	p.PlayAnim(-1, 0)
@@ -133,7 +133,7 @@ func TestPlayAnim_PriorityHigherOverwrites(t *testing.T) {
 	cfg := buildSeqTypes(20)
 	cfg.Configs[5].Priority = 3
 	cfg.Configs[10].Priority = 7
-	p.seqTypes = cfg
+	p.client.server = &Server{seqTypes: cfg}
 	p.animID = 5
 	p.masks = 0
 	p.PlayAnim(10, 3)
@@ -150,7 +150,7 @@ func TestPlayAnim_PriorityLowerRejected(t *testing.T) {
 	cfg := buildSeqTypes(20)
 	cfg.Configs[5].Priority = 7
 	cfg.Configs[10].Priority = 3
-	p.seqTypes = cfg
+	p.client.server = &Server{seqTypes: cfg}
 	p.animID = 5
 	p.animDelay = 99
 	p.masks = 0
@@ -175,7 +175,7 @@ func TestPlayAnim_CurrentAnimZeroPriorityOverwrites(t *testing.T) {
 	cfg := buildSeqTypes(20)
 	cfg.Configs[5].Priority = 0
 	cfg.Configs[10].Priority = 5
-	p.seqTypes = cfg
+	p.client.server = &Server{seqTypes: cfg}
 	p.animID = 5
 	p.masks = 0
 	p.PlayAnim(10, 3)
@@ -186,7 +186,7 @@ func TestPlayAnim_CurrentAnimZeroPriorityOverwrites(t *testing.T) {
 
 func TestPlayAnim_FreshAnimIDMinusOneAlwaysOverwrites(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	p.seqTypes = buildSeqTypes(20)
+	p.client.server = &Server{seqTypes: buildSeqTypes(20)}
 	p.animID = -1 // fresh
 	p.masks = 0
 	p.PlayAnim(10, 3)
@@ -198,7 +198,7 @@ func TestPlayAnim_FreshAnimIDMinusOneAlwaysOverwrites(t *testing.T) {
 func TestPlayAnim_PriorityEqualRejected(t *testing.T) {
 	// Both Priority=5 (default). TS uses strict `>` so equal is rejected.
 	p, _ := newTestPlayer(t)
-	p.seqTypes = buildSeqTypes(20)
+	p.client.server = &Server{seqTypes: buildSeqTypes(20)}
 	p.animID = 5
 	p.masks = 0
 	p.PlayAnim(10, 3)
@@ -218,7 +218,7 @@ func TestPlayAnim_PriorityEqualRejected(t *testing.T) {
 // session. Mirrors TS PathingEntity.resetPathingEntity (PathingEntity.ts:598-601).
 func TestResetMasks_ResetsAnimForCrossTickReplay(t *testing.T) {
 	p, _ := newTestPlayer(t)
-	p.seqTypes = buildSeqTypes(20)
+	p.client.server = &Server{seqTypes: buildSeqTypes(20)}
 
 	// Tick N: play emote 10 (default priority 5). processInfo sends it.
 	p.PlayAnim(10, 3)

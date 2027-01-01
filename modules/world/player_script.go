@@ -1113,12 +1113,16 @@ func (p *Player) AddXP(id int, xp int, allowMulti bool) {
 // priority is 0 (from 244 on: of the same or a higher priority). The
 // seqID==-1 / animID==-1 short-circuits guard the slice dereferences.
 func (p *Player) PlayAnim(seqID, delay int) {
-	if seqID >= p.seqTypes.Count() || p.animProtect != 0 {
+	var seqs *objtype.SeqTypeConfigs
+	if p.client.server != nil {
+		seqs = p.client.server.seqTypes
+	}
+	if seqID >= seqs.Count() || p.animProtect != 0 {
 		return // TS Player.ts:1853
 	}
 	if seqID == -1 || p.animID == -1 ||
-		p.seqTypes.Configs[seqID].Priority > p.seqTypes.Configs[p.animID].Priority ||
-		p.seqTypes.Configs[p.animID].Priority == 0 {
+		seqs.Configs[seqID].Priority > seqs.Configs[p.animID].Priority ||
+		seqs.Configs[p.animID].Priority == 0 {
 		p.animID = seqID
 		p.animDelay = delay
 		p.masks |= rsbuf.MaskAnim

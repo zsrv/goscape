@@ -246,13 +246,6 @@ type Server struct {
 	categoryTypes  *objtype.CategoryTypeConfigs
 	componentTypes *objtype.ComponentTypeConfigs
 
-	// configsPtr holds the concurrent-reader snapshot of all type-config
-	// registries. Updated atomically by storeConfigsSnapshot after each
-	// Reload and at NewServer startup. Per-connection goroutines read
-	// through loginConfigs() instead of accessing raw fields directly.
-	// DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP; see configs_snapshot.go.
-	configsPtr atomic.Pointer[serverConfigsSnapshot]
-
 	// wordenc filters player-visible chat text through the RS2 word-encoding
 	// substitution rules loaded from the wordenc jagfile. Populated at
 	// NewServer via encfilter.Load(cfg.WordEncPath) (default
@@ -780,10 +773,6 @@ func NewServer(cfg Config, loginClient LoginClient, friendsClient FriendsClient,
 	s.spawnStaticNpcs()
 	s.populateStaticLocsIntoZones()
 	s.populateStaticObjsIntoZones()
-
-	// Build the initial concurrent-reader snapshot now that all type-config
-	// fields have been populated. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
-	s.storeConfigsSnapshot()
 
 	// The names and lengths of the songs and jingles: TS Midi.load, called
 	// from World.start before reload() (@ba0a2ae0). A cache without a track
