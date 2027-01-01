@@ -105,7 +105,7 @@ func TestFriendsClient_E2E_SmokeAgainstFriendsServer(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	// 1. WorldConnect — required first call per slice 1 handler.
-	client.WorldConnect(ctx, 10, "main")
+	client.WorldConnect(ctx, 10, "main", nil)
 
 	// 2. PlayerLogin — registers a player on world 10.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
@@ -200,7 +200,7 @@ func TestFriendsClient_E2E_SubscribeUpdatesStream(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	// World setup.
-	client.WorldConnect(ctx, 10, "main")
+	client.WorldConnect(ctx, 10, "main", nil)
 
 	// A logs in.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
@@ -343,7 +343,7 @@ func TestFriendsClient_E2E_PrivateMessageDelivery(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 
-	client.WorldConnect(ctx, 10, "main")
+	client.WorldConnect(ctx, 10, "main", nil)
 
 	// Recipient (2222) logs in and subscribes.
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
@@ -439,7 +439,7 @@ func TestFriendsClient_E2E_PrivateMessageEmitsEvent(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 
-	client.WorldConnect(ctx, 10, "main")
+	client.WorldConnect(ctx, 10, "main", nil)
 	client.PlayerLogin(ctx, &friendspb.PlayerLoginRequest{
 		WorldId: 10, Profile: "main", Username37: 2222, PrivateChat: 0, StaffLvl: 0,
 	}, nil)
@@ -521,7 +521,7 @@ func TestFriendsClient_E2E_PlayerLoginCapRejected(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 
-	client.WorldConnect(ctx, 10, "main")
+	client.WorldConnect(ctx, 10, "main", nil)
 
 	// First login fills the world (cap=1).
 	ch1 := make(chan bool, 1)
@@ -985,7 +985,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 
-	client.WorldConnect(ctx, 10, "main")
+	client.WorldConnect(ctx, 10, "main", nil)
 
 	// Seed a recipient *Player + *Server with the production
 	// emitFriendsDispatcher wired in.
