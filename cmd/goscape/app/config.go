@@ -21,6 +21,7 @@ import (
 	"github.com/zsrv/goscape/pkg/admin"
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/grpcauth"
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/util/log"
 )
 
@@ -180,9 +181,9 @@ func (c *Config) Validate() error {
 }
 
 // packetCaptureConfig returns the packetcapture config with the values it
-// borrows from its neighbours filled in: the world ID and deployment profile
-// it tags rows with, and the Kafka brokers it falls back to when it names none
-// of its own. All are owned by another module's config, so an operator
+// borrows from its neighbours filled in: the revision, world ID and deployment
+// profile it tags rows with, and the Kafka brokers it falls back to when it names none
+// of its own. None is its own, so an operator
 // enabling capture on a telemetry-exporting server flips one knob
 // (packetcapture.enabled).
 //
@@ -191,6 +192,7 @@ func (c *Config) Validate() error {
 // the two cannot drift.
 func (c *Config) packetCaptureConfig() packetcapturemodule.Config {
 	cfg := c.PacketCapture
+	cfg.Revision = revision.Expected
 	cfg.WorldID = int32(c.World.NodeID)
 	cfg.Profile = c.World.NodeProfile
 	if len(cfg.Kafka.Brokers) == 0 {
