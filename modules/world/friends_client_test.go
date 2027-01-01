@@ -325,7 +325,7 @@ func TestGRPCFriendsClient_LogsErrorOnFailure(t *testing.T) {
 		call func(c *grpcFriendsClient)
 	}{
 		{"WorldConnect", func(c *grpcFriendsClient) {
-			c.WorldConnect(context.Background(), 10, "main")
+			c.WorldConnect(context.Background(), 10, "main", nil)
 		}},
 		{"PlayerLogin", func(c *grpcFriendsClient) {
 			c.PlayerLogin(context.Background(), &friendspb.PlayerLoginRequest{Username37: 1}, nil)

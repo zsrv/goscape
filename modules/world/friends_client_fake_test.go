@@ -61,6 +61,7 @@ type fakeFriendsClient struct {
 type worldConnectCall struct {
 	WorldID int32
 	Profile string
+	Players []*friendspb.OnlinePlayer
 }
 
 // newFakeFriendsClient constructs a fake with buffered channels (capacity 16
@@ -92,10 +93,10 @@ func newFakeFriendsClient() *fakeFriendsClient {
 // Compile-time assertion that fakeFriendsClient implements FriendsClient.
 var _ FriendsClient = (*fakeFriendsClient)(nil)
 
-func (f *fakeFriendsClient) WorldConnect(ctx context.Context, worldID int32, profile string) error {
+func (f *fakeFriendsClient) WorldConnect(ctx context.Context, worldID int32, profile string, players []*friendspb.OnlinePlayer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.worldConnectCalls = append(f.worldConnectCalls, worldConnectCall{WorldID: worldID, Profile: profile})
+	f.worldConnectCalls = append(f.worldConnectCalls, worldConnectCall{WorldID: worldID, Profile: profile, Players: players})
 	return f.worldConnectErr
 }
 
