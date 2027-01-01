@@ -79,6 +79,23 @@ docker compose down                           # stop; players and accounts are k
 docker compose down --volumes                 # and delete them, for the revision in .env
 ```
 
+What is running starts again with Docker, after a restart of the computer too, until you
+take it `down`.
+
+**PostgreSQL opens only a volume that the same major version has made.** If `compose.yaml`
+has gone from one to the next, 19 to 20 for example, the database does not start, and its
+log says why. Either begin anew, with `docker compose down --volumes`, or take the accounts
+along, which begins before the change:
+
+```bash
+docker compose exec database pg_dump -U goscape -Fc goscape > goscape.dump   # with the old one
+docker compose down
+docker volume rm goscape-database-rev291
+docker compose up -d database                                                # with the new one
+docker compose exec -T database pg_restore -U goscape -d goscape < goscape.dump
+docker compose up -d
+```
+
 ## Not for the public
 
 Every port is open to your own machine only, and has to stay that way: the passwords are

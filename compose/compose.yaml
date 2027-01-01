@@ -10,7 +10,9 @@ name: goscape
 services:
   goscape:
     image: ${GOSCAPE_IMAGE:-ghcr.io/goscape/goscape:rev${REVISION:-291}}
-    command: ["--config.file=/etc/goscape/goscape.yaml", "--config.expand-env=true"]
+    # `::reboot` in the game ends the server, for it to be started again.
+    restart: unless-stopped
+    command: ["--config.file=/etc/goscape/goscape.yaml", "--config.expand-env"]
     environment:
       # Set in .env: see .env.example.
       GOSCAPE_AUTH_MODE: ${OPEN_LOGIN:+local}
@@ -38,7 +40,8 @@ services:
         # it hands in the players' saves when it stops.
         restart: true
     healthcheck:
-      test: ["CMD", "/busybox/wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/readyz"]
+      # The server itself, asking the one that runs: the image has nothing else in it.
+      test: ["CMD", "goscape", "--config.file=/etc/goscape/goscape.yaml", "--config.expand-env", "--health"]
       interval: 5s
       start_period: 60s
       start_interval: 1s
@@ -47,6 +50,7 @@ services:
 
   client:
     image: ${CLIENT_IMAGE:-ghcr.io/goscape/goscape-client-web:rev${REVISION:-291}}
+    restart: unless-stopped
     ports:
       - 127.0.0.1:8088:8080
     depends_on:
@@ -55,6 +59,7 @@ services:
 
   database:
     image: docker.io/postgres:19-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: goscape
       POSTGRES_PASSWORD: goscape
@@ -69,6 +74,7 @@ services:
   # Whatever goscape mails, to whomever, ends up here.
   mailbox:
     image: docker.io/axllent/mailpit:v1.35
+    restart: unless-stopped
     ports:
       - 127.0.0.1:8025:8025
 
