@@ -1,6 +1,6 @@
 package gziputil
 
-// Pinned fixture for TestCompressSZGz_DynMember: original r274 cache idx1/file1864
+// Pinned fixture for TestCompressGz_DynMember: original r274 cache idx1/file1864
 // (a model member). 383 raw bytes -> 251 gzip bytes via stock zlib 1.3.1 level 6,
 // OS byte zeroed. Captured directly from the original cache.
 var szDynMemberRaw = []byte{
