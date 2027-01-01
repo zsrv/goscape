@@ -1408,7 +1408,9 @@ func (p *Player) readPacket() (opcode int, ok bool, handled bool, err error) {
 	opcode = c.opcode
 	c.opcode = -1
 
-	applog.Trace(c.log, "game packet", "opcode", opcode, "name", gameclient.Ops[opcode].Name, "len", len(payload))
+	if applog.TraceEnabled(c.log) {
+		applog.Trace(c.log, "game packet", "opcode", opcode, "name", gameclient.Ops[opcode].Name, "len", len(payload))
+	}
 
 	if c.server != nil && c.tap != nil {
 		c.tap.Tap(p.accountID, c.sessionID, tapper.DirIn,

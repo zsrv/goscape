@@ -796,7 +796,7 @@ func handlePTeleport(s *ScriptState) error {
 		return err
 	}
 
-	if s.NodeDebug && s.Log != nil {
+	if s.NodeDebug && applog.TraceEnabled(s.Log) {
 		var (
 			scriptName string
 			selfCoord  int
@@ -959,7 +959,7 @@ func handlePRun(s *ScriptState) error {
 	v := s.PopInt()
 	s.activePlayer().SetRun(v)
 	varpID := s.activePlayer().RunVarpID()
-	if s.NodeDebug && s.Log != nil {
+	if s.NodeDebug && applog.TraceEnabled(s.Log) {
 		var (
 			scriptName string
 			tick       int
