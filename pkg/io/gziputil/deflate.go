@@ -1,52 +1,26 @@
-// Package gziputil — stock zlib 1.3.1 deflate.c port.
-//
-// Bit-exact pure-Go port of stock zlib 1.3.1 (madler/zlib tag v1.3.1) at
-// deflate level 6, one-shot gzip mode.  This is the rev-274 path: the r274
-// cache was produced by stock zlib 1.3.1 level 6 (gzip OS byte zeroed), NOT
-// the Cloudflare fork that cfdeflate.go ports.  python zlib 1.3.1 level-6
-// reproduces the original r274 cache gzip members byte-for-byte.
-//
-// Differences from the Cloudflare port (cfdeflate.go), all confined to the
-// match-finder half (deflate.c):
-//   - Hash: stock uses the classic rolling multiply-shift UPDATE_HASH
-//     (h = ((h << hash_shift) ^ c) & hash_mask) over MIN_MATCH(3)-byte windows,
-//     inserting on window[str + MIN_MATCH-1].  Cloudflare uses a fresh CRC32C
-//     of 4 bytes (ACTUAL_MIN_MATCH=4).
-//   - MIN_MATCH = 3 (Cloudflare uses ACTUAL_MIN_MATCH = 4).
-//   - longest_match: stock byte-at-a-time scan (deflate.c default variant).
-//   - deflate_slow: the TOO_FAR (4096) check that discards length-3 matches at
-//     distance > 4096 — stock HAS it; the Cloudflare port skipped it.
-//   - fill_window: rolling-hash re-seed + insert-clamp after a window slide.
-//
-// The Huffman/trees half (cftrees.go) is byte-output-identical between stock
-// zlib 1.3.1 trees.c and the Cloudflare fork — verified function-by-function
-// (tr_static_init, build_tree, gen_bitlen, scan_tree, send_tree, compress_block,
-// _tr_flush_block, send_bits/bi_windup, sym_buf 3-byte layout, lit_bufsize=16384,
-// sym_end=(lit_bufsize-1)*3).  It is REUSED as-is.
-//
-// Scope: single deflate(Z_FINISH) call with all input available.  Only
-// deflate_slow (level 6) is ported; streaming flush states beyond Z_FINISH
-// are not needed.
 package gziputil
+
+// Finding the matches: deflate.c of zlib 1.3.1, of which only deflate_slow
+// (level 6) and one call with Z_FINISH are needed.
 
 import "hash/crc32"
 
 // Stock-zlib constants — deflate.h / zutil.h (v1.3.1).
 const (
-	szMinMatch     = 3                                        // zutil.h:84
-	szHashShift    = (hashBits + szMinMatch - 1) / szMinMatch // (15+2)/3 = 5; deflate.c:447
-	szMinLookahead = maxMatch + szMinMatch + 1                // 258+3+1 = 262; deflate.h:290
-	szMaxDist      = wSize - szMinLookahead                   // deflate.h:295
-	szTooFar       = 4096                                     // deflate.c: TOO_FAR
+	minMatch     = 3                                    // zutil.h:84
+	hashShift    = (hashBits + minMatch - 1) / minMatch // (15+2)/3 = 5; deflate.c:447
+	minLookahead = maxMatch + minMatch + 1              // 258+3+1 = 262; deflate.h:290
+	maxDist      = wSize - minLookahead                 // deflate.h:295
+	tooFar       = 4096                                 // deflate.c: TOO_FAR
 )
 
-// szUpdateHash applies the rolling multiply-shift hash for one byte.
+// updateHash applies the rolling multiply-shift hash for one byte.
 // deflate.c:141  #define UPDATE_HASH(s,h,c) (h = (((h)<<s->hash_shift)^(c)) & s->hash_mask)
-func szUpdateHash(h uint32, c uint8) uint32 {
-	return ((h << szHashShift) ^ uint32(c)) & hashMask
+func updateHash(h uint32, c uint8) uint32 {
+	return ((h << hashShift) ^ uint32(c)) & hashMask
 }
 
-// szInsertString inserts window[str .. str+MIN_MATCH-1] into the hash table
+// insertString inserts window[str .. str+MIN_MATCH-1] into the hash table
 // using the rolling ins_h and returns the previous head of that chain.
 // deflate.c:160 (non-FASTEST INSERT_STRING):
 //
@@ -56,28 +30,28 @@ func szUpdateHash(h uint32, c uint8) uint32 {
 //
 // IN assertion (deflate.c:150): all calls are made with consecutive input —
 // i.e. ins_h already reflects window[str] and window[str+1].
-func szInsertString(s *deflateState, str uint32) uint16 {
-	s.insH = szUpdateHash(s.insH, s.window[str+szMinMatch-1])
+func insertString(s *deflateState, str uint32) uint16 {
+	s.insH = updateHash(s.insH, s.window[str+minMatch-1])
 	matchHead := s.head[s.insH]
 	s.prev[str&wMask] = matchHead
 	s.head[s.insH] = uint16(str)
 	return matchHead
 }
 
-// szLongestMatch finds the longest match for the string at s.strstart.
+// longestMatch finds the longest match for the string at s.strstart.
 // deflate.c default longest_match (non-FASTEST, byte-at-a-time scan).
 //
 // The byte-at-a-time scan and the UNALIGNED_OK 2-byte scan are
 // match-equivalent: both compute the same best_len / match_start, so the
 // emitted deflate stream is identical.  We port the byte-at-a-time variant.
-func szLongestMatch(s *deflateState, curMatch uint32) uint32 {
+func longestMatch(s *deflateState, curMatch uint32) uint32 {
 	chainLength := uint32(maxChain)
 	scan := s.strstart
 	bestLen := int(s.prevLength)
 	niceMatch := niceLength
 	limit := uint32(0)
-	if s.strstart > szMaxDist {
-		limit = s.strstart - szMaxDist
+	if s.strstart > maxDist {
+		limit = s.strstart - maxDist
 	}
 
 	// strend = window + strstart + MAX_MATCH (deflate.c, non-UNALIGNED_OK).
@@ -165,17 +139,17 @@ func szLongestMatch(s *deflateState, curMatch uint32) uint32 {
 	return s.lookahead
 }
 
-// szFillWindow fills the lookahead window from src (one-shot variant).
+// fillWindow fills the lookahead window from src (one-shot variant).
 // deflate.c fill_window — with the stock rolling-hash re-seed and the
 // `if (insert > strstart) insert = strstart` clamp after a window slide.
-func szFillWindow(s *deflateState, src []byte, srcOff *int) {
+func fillWindow(s *deflateState, src []byte, srcOff *int) {
 	wsize := uint32(wSize)
 
 	for {
 		more := uint32(s.windowSize) - s.lookahead - s.strstart
 
 		// Slide window if almost full and lookahead insufficient.
-		if s.strstart >= wsize+szMaxDist {
+		if s.strstart >= wsize+maxDist {
 			copy(s.window[:], s.window[wsize:wsize+wsize])
 			s.matchStart -= wsize
 			s.strstart -= wsize
@@ -216,24 +190,24 @@ func szFillWindow(s *deflateState, src []byte, srcOff *int) {
 
 		// Initialize/extend the rolling hash now that we have input.
 		// deflate.c:307-322
-		if s.lookahead+s.insert >= szMinMatch {
+		if s.lookahead+s.insert >= minMatch {
 			str := s.strstart - s.insert
 			s.insH = uint32(s.window[str])
-			s.insH = szUpdateHash(s.insH, s.window[str+1])
+			s.insH = updateHash(s.insH, s.window[str+1])
 			// MIN_MATCH == 3, so no extra UPDATE_HASH calls here.
 			for s.insert > 0 {
-				s.insH = szUpdateHash(s.insH, s.window[str+szMinMatch-1])
+				s.insH = updateHash(s.insH, s.window[str+minMatch-1])
 				s.prev[str&wMask] = s.head[s.insH]
 				s.head[s.insH] = uint16(str)
 				str++
 				s.insert--
-				if s.lookahead+s.insert < szMinMatch {
+				if s.lookahead+s.insert < minMatch {
 					break
 				}
 			}
 		}
 
-		if s.lookahead >= szMinLookahead || *srcOff >= len(src) {
+		if s.lookahead >= minLookahead || *srcOff >= len(src) {
 			break
 		}
 	}
@@ -258,13 +232,13 @@ func szFillWindow(s *deflateState, src []byte, srcOff *int) {
 	}
 }
 
-// szDeflateSlow is the lazy-evaluation compressor for level 6 (stock zlib).
+// deflateSlow is the lazy-evaluation compressor for level 6 (stock zlib).
 // One-shot variant: flush is always Z_FINISH so we never return need_more.
 // deflate.c deflate_slow.
-func szDeflateSlow(s *deflateState, src []byte, srcOff *int) {
+func deflateSlow(s *deflateState, src []byte, srcOff *int) {
 	for {
-		if s.lookahead < szMinLookahead {
-			szFillWindow(s, src, srcOff)
+		if s.lookahead < minLookahead {
+			fillWindow(s, src, srcOff)
 			if s.lookahead == 0 {
 				break // flush the current block (Z_FINISH)
 			}
@@ -272,17 +246,17 @@ func szDeflateSlow(s *deflateState, src []byte, srcOff *int) {
 
 		// Insert the current string and get the head of its hash chain.
 		hashHead := uint32(0)
-		if s.lookahead >= szMinMatch {
-			hashHead = uint32(szInsertString(s, s.strstart))
+		if s.lookahead >= minMatch {
+			hashHead = uint32(insertString(s, s.strstart))
 		}
 
 		s.prevLength = s.matchLength
 		s.prevMatch = s.matchStart
-		s.matchLength = szMinMatch - 1
+		s.matchLength = minMatch - 1
 
 		if hashHead != 0 && s.prevLength < maxLazy &&
-			s.strstart-hashHead <= szMaxDist {
-			s.matchLength = szLongestMatch(s, hashHead)
+			s.strstart-hashHead <= maxDist {
+			s.matchLength = longestMatch(s, hashHead)
 
 			// TOO_FAR: discard a length-3 match at distance > 4096.
 			// deflate.c (Z_DEFAULT_STRATEGY, TOO_FAR <= 32767):
@@ -291,17 +265,17 @@ func szDeflateSlow(s *deflateState, src []byte, srcOff *int) {
 			//        strstart - match_start > TOO_FAR))
 			//       match_length = MIN_MATCH-1;
 			if s.matchLength <= 5 &&
-				s.matchLength == szMinMatch &&
-				s.strstart-s.matchStart > szTooFar {
-				s.matchLength = szMinMatch - 1
+				s.matchLength == minMatch &&
+				s.strstart-s.matchStart > tooFar {
+				s.matchLength = minMatch - 1
 			}
 		}
 
 		// Output the previous match if the current one is not better.
-		if s.prevLength >= szMinMatch && s.matchLength <= s.prevLength {
-			maxInsert := s.strstart + s.lookahead - szMinMatch
+		if s.prevLength >= minMatch && s.matchLength <= s.prevLength {
+			maxInsert := s.strstart + s.lookahead - minMatch
 
-			bflush := trTallyDist(s, s.strstart-1-s.prevMatch, s.prevLength-szMinMatch)
+			bflush := trTallyDist(s, s.strstart-1-s.prevMatch, s.prevLength-minMatch)
 
 			// Insert all strings up to the end of the match.
 			//   lookahead -= prev_length - 1;
@@ -314,7 +288,7 @@ func szDeflateSlow(s *deflateState, src []byte, srcOff *int) {
 			for {
 				s.strstart++
 				if s.strstart <= maxInsert {
-					szInsertString(s, s.strstart)
+					insertString(s, s.strstart)
 				}
 				cnt--
 				if cnt == 0 {
@@ -322,7 +296,7 @@ func szDeflateSlow(s *deflateState, src []byte, srcOff *int) {
 				}
 			}
 			s.matchAvail = false
-			s.matchLength = szMinMatch - 1
+			s.matchLength = minMatch - 1
 			s.strstart++
 
 			if bflush {
@@ -349,13 +323,13 @@ func szDeflateSlow(s *deflateState, src []byte, srcOff *int) {
 		trTallyLit(s, s.window[s.strstart-1])
 		s.matchAvail = false
 	}
-	s.insert = min(s.strstart, szMinMatch-1)
+	s.insert = min(s.strstart, minMatch-1)
 	flushBlock(s, true)
 }
 
-// newDeflateStateSZ allocates a deflate_state for stock-zlib level 6 gzip.
+// newDeflateState allocates a deflate_state for stock-zlib level 6 gzip.
 // deflate.c deflateInit2_ + lm_init (level 6).
-func newDeflateStateSZ(initialOutCap int) *deflateState {
+func newDeflateState(initialOutCap int) *deflateState {
 	s := &deflateState{
 		level:      6,
 		strategy:   0, // Z_DEFAULT_STRATEGY
@@ -368,21 +342,20 @@ func newDeflateStateSZ(initialOutCap int) *deflateState {
 	// Arrays zero-initialised by Go → CLEAR_HASH already done; ins_h = 0.
 
 	// lm_init: match_length = prev_length = MIN_MATCH-1.
-	s.prevLength = szMinMatch - 1
-	s.matchLength = szMinMatch - 1
+	s.prevLength = minMatch - 1
+	s.matchLength = minMatch - 1
 	trInit(s)
 	return s
 }
 
-// CompressSZGz compresses src[off:off+length] using the stock zlib 1.3.1
-// deflate engine at level 6 and wraps it with a gzip header/trailer (OS=0).
-// Output is byte-identical to python/C zlib 1.3.1 gzip at level 6 with the
-// OS byte zeroed (the r274 cache convention).
-func CompressSZGz(src []byte, off, length int) []byte {
+// CompressGz is compressGz of Engine-TS (GZip.ts): src[off:off+length] as
+// gzipSync compresses it, with the system's byte of the header set to 0, so
+// that the same input gives the same file everywhere.
+func CompressGz(src []byte, off, length int) []byte {
 	input := src[off : off+length]
 
 	outCap := 18 + length + (length >> 12) + (length >> 14) + (length >> 25) + 13 + 100
-	s := newDeflateStateSZ(outCap)
+	s := newDeflateState(outCap)
 
 	// gzip header (10 bytes): OS zeroed per GZip.ts convention.
 	s.out = append(s.out,
@@ -395,17 +368,13 @@ func CompressSZGz(src []byte, off, length int) []byte {
 	)
 
 	srcOff := 0
-	szFillWindow(s, input, &srcOff)
+	fillWindow(s, input, &srcOff)
 
 	if s.dataType == zUnknown {
 		s.dataType = detectDataType(s)
 	}
 
-	szDeflateSlow(s, input, &srcOff)
-
-	if debugAfterDeflate != nil {
-		debugAfterDeflate(s.symNext, s.optLen, s.staticLen)
-	}
+	deflateSlow(s, input, &srcOff)
 
 	// gzip trailer: CRC32 (IEEE) LE + ISIZE LE.
 	crcVal := crc32.ChecksumIEEE(input)

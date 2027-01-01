@@ -1818,7 +1818,7 @@ OrigCacheParity` (≤2 diffs = pass; >2 = regression).
 | `ondemand.zip` + `server/build` retired — `pkg/packall`, ondemand module (`a2c72473`) | Upstream removed both at 274 (TS PackAll.ts + web.ts @dee467c8): no `ondemand.zip` is produced and the `server/build` tree is gone. The full-tree manifest no longer carries them; goscape's ondemand serves directly from `data/pack`. |
 | FontType empty-glyph trim guards — `pkg/fonttype` (`b2b25535`) | TS FontType indexes glyph arrays unguarded; an all-empty (zero-pixel) glyph would underflow. Go guards the trim (panic-safety). Moot for real 256-glyph fonts; documented divergence only. |
 | NPC jump field comment — `pkg/rsbuf` / `modules/world` (`b3f821ba`) | The 274 rsbuf NPC add-leaf carries a jump bit, but NPCs have NO teleJump path (player-only); the Go field is always 0 for NPCs. Comment clarifies the wire bit exists for protocol parity but is never set true for NPCs. |
-| gzip baseline `CompressSZGz` (rev-274) vs `CompressCFGz` (rev≤254) — `pkg/io/gziputil` (`25b14be0`) | Not a deviation — a rev-gated baseline. `CompressGz` routes to the stock zlib 1.3.1 L6 port for 274 (matches BOTH Node 24 and the original cache); the cloudflare-fork port is retained for the earlier revisions that were packed under bun. |
+| gzip baseline `CompressSZGz` (rev-274) vs `CompressCFGz` (rev≤254) — `pkg/io/gziputil` (`25b14be0`) | Not a deviation — a rev-gated baseline. `CompressGz` routes to the stock zlib 1.3.1 L6 port for 274 (matches BOTH Node 24 and the original cache); the cloudflare-fork port is on no branch any more: Engine-TS packs every revision under Node now. |
 
 Carry-forward: all pre-rev-274 `PORTING-EXCEPTION` / `DEVIATION-NAI-*`
 markers are unchanged (several relocated by the Inventory rewrite / NPC
