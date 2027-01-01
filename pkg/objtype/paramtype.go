@@ -77,9 +77,11 @@ func parseParamTypes(dat *packet2.Packet) (*ParamTypeConfigs, error) {
 
 type ParamType struct {
 	ConfigType
-	Type          ScriptVarType
-	DefaultInt    int32
-	AutoDisable   bool
+	Type        ScriptVarType
+	DefaultInt  int32
+	AutoDisable bool
+	// DefaultString is "null" for a param that states no default, as in TS
+	// ParamHelper.getStringParam. An empty one is a default like any other.
 	DefaultString string
 }
 
@@ -156,9 +158,10 @@ func (pt *ParamType) GetType() string {
 // defines, and TS then treats the param as an int.
 func NewParamType(id int) *ParamType {
 	return &ParamType{
-		ID:          id,
-		Type:        ScriptVarTypeInt,
-		AutoDisable: true,
-		DefaultInt:  -1,
+		DefaultString: "null",
+		ID:            id,
+		Type:          ScriptVarTypeInt,
+		AutoDisable:   true,
+		DefaultInt:    -1,
 	}
 }

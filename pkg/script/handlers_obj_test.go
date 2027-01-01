@@ -1514,7 +1514,6 @@ func TestObjParamStringBranch(t *testing.T) {
 	paramID := 8
 	pt := objtype.NewParamType(paramID)
 	pt.Type = objtype.ScriptVarTypeString
-	pt.DefaultString = ""
 	mc.params[paramID] = pt
 	s := newObjNameOrParamState(t, obj, mc)
 	s.PushInt(paramID)
