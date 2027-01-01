@@ -472,7 +472,7 @@ func (m *mockNpc) Damage(amount, dmgType int) {
 }
 
 func (m *mockNpc) StoreActiveScript(_ *ScriptState)         {}
-func (m *mockNpc) ClearActiveScript()                       {}
+func (m *mockNpc) ClearActiveScript(_ *ScriptState)         {}
 func (m *mockNpc) OnScriptFinishedOrAborted(_ *ScriptState) {}
 func (m *mockNpc) SetDelayed(d int) {
 	m.setDelayedCalls = append(m.setDelayedCalls, d)

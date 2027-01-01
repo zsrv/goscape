@@ -359,11 +359,11 @@ func (n *Npc) StoreActiveScript(state *script.ScriptState) {
 	n.activeScript = state
 }
 
-// ClearActiveScript discards any stored ScriptState. Called after
-// Finished/Aborted runs. Part of the ActiveNpc interface; mirrors
-// *Player.ClearActiveScript.
-func (n *Npc) ClearActiveScript() {
-	n.activeScript = nil
+// ClearActiveScript forgets state if it is the script paused on the npc.
+func (n *Npc) ClearActiveScript(state *script.ScriptState) {
+	if n.activeScript == state {
+		n.activeScript = nil
+	}
 }
 
 // Cleanup mirrors TS Npc.cleanup at Engine-TS/src/engine/entity/Npc.ts:187-193.
