@@ -127,7 +127,7 @@ func TestPackServerMaps_MissingMapsDirNoOp(t *testing.T) {
 	}
 }
 
-// TestPack_MissingMapsDirNoOp pins the freshness-gated no-op when
+// TestPack_MissingMapsDirNoOp pins the no-op when
 // <srcDir>/maps doesn't exist.
 func TestPack_MissingMapsDirNoOp(t *testing.T) {
 	tmp := t.TempDir()
