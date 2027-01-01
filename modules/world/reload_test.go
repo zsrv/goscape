@@ -594,3 +594,54 @@ func copyCacheExcept(t *testing.T, src string, omit ...string) string {
 	}
 	return dst
 }
+
+// What is in the world already goes by the reloaded types from then on, as in
+// TS, which looks a type up each time: an npc's ranges and triggers, and the
+// animations a player can be given.
+func TestReload_NpcsAndPlayersGoByTheNewTypes(t *testing.T) {
+	s := newTestServerWithCachePath(t, ref289CacheDir(t))
+	stale := &objtype.NpcType{ID: 1, Size: 1, WanderRange: 99, Category: -1}
+	s.npcTypes = &objtype.NPCTypeConfigs{Configs: []*objtype.NpcType{nil, stale}}
+	n := NewNpc(1, 1, 3094, 3106, 0, stale)
+	n.server = s
+	s.npcs[1] = n
+	p, _ := newTestPlayer(t)
+	p.client.server = s
+	p.PlayAnim(1, 0)
+	if p.animID != -1 {
+		t.Fatal("setup: an animation although none is loaded")
+	}
+
+	if err := s.Reload(false); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+
+	if want := s.npcTypes.Configs[1]; n.typ != want || want == stale {
+		t.Errorf("the npc has type %p, want the reloaded %p", n.typ, want)
+	}
+	p.PlayAnim(1, 0)
+	if p.animID != 1 {
+		t.Error("a player who was there before the reload cannot be given a new animation")
+	}
+}
+
+// An npc whose type is no longer there keeps the one it has.
+func TestRenewNpcTypes(t *testing.T) {
+	s := newTestServer(t)
+	old1, old2 := &objtype.NpcType{ID: 1}, &objtype.NpcType{ID: 2}
+	for nid, typ := range map[int]*objtype.NpcType{5: old1, 6: old2} {
+		s.npcs[nid] = NewNpc(nid, typ.ID, 3094, 3106, 0, typ)
+		s.npcs[nid].server = s
+	}
+	new1 := &objtype.NpcType{ID: 1}
+	s.npcTypes = &objtype.NPCTypeConfigs{Configs: []*objtype.NpcType{nil, new1}}
+
+	s.renewNpcTypes()
+
+	if s.npcs[5].typ != new1 {
+		t.Error("the npc still has the type of before")
+	}
+	if s.npcs[6].typ != old2 {
+		t.Error("the npc whose type is gone lost the one it had")
+	}
+}
