@@ -318,7 +318,8 @@ upgraded, the world goes on trying for up to `world.shutdown_save_timeout`, one
 minute by default. What has not been accepted by then is lost, and those players go
 back to their last autosave, up to 15 minutes. **Whatever stops the process has to
 wait longer** than this and `shutdown_delay` together: `docker stop` waits for 10
-seconds unless it is told otherwise (`-t 90`), and Kubernetes for 30 (the Helm chart sets 90).
+seconds unless it is told otherwise (`-t 90`), and Kubernetes for 30 (the Helm
+chart works the right time out from the two settings).
 
 While a world runs there is no such limit: the save of a player who has left, a ban
 and a mute are kept and tried again until the login service has them.
@@ -407,7 +408,8 @@ over HTTP, and the world server reads map data from `world.cache_path` (default
 ### Packing the cache
 
 `make content` fetches the game's files for the revision, and `make pack` packs them, by
-the `goscape-cli pack` subcommand:
+the `goscape-cli pack` subcommand. Every pack is made from nothing, which takes some
+seconds, and then replaces what differs in the one that is there:
 
 ```bash
 make content    # once

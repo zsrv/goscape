@@ -249,7 +249,7 @@ This is about that one character: the account's other characters log in as
 before. `account.two_factor.staff_required: false` switches the rule off.
 
 !!! note "This changes behaviour on upgrade"
-    Have your staff turn two-factor login on before you upgrade, or their staff
+    Have your staff turn two-factor login on first, or their staff
     characters are refused until they do.
 
 ### Changing the password or disabling the account logs characters out
