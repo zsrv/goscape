@@ -37,9 +37,6 @@ type Options struct {
 	// Out is the printWarning channel.  nil = discard.
 	// (printInfo is commented out in TS source line 171; no info output is emitted.)
 	Out io.Writer
-
-	// Errorf is the console.error sink; nil = no-op.
-	Errorf func(format string, args ...any)
 }
 
 // landData holds the six per-tile arrays decoded by readLand.
@@ -169,11 +166,6 @@ func readLocs(pkt *packet.Packet) [4][64][64][]loc {
 //
 // Note: console.time/timeEnd diagnostics are not ported (timing only).
 func Unpack(opts Options) error {
-	errorf := opts.Errorf
-	if errorf == nil {
-		errorf = func(string, ...any) {}
-	}
-
 	printWarning := func(msg string) {
 		if opts.Out != nil {
 			fmt.Fprintf(opts.Out, "%s\n", msg)

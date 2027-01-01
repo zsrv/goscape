@@ -146,7 +146,7 @@ var parserGrammar = sync.OnceValue(func() *grammar {
 		lhs := rules[line[0]]
 		for alt := range strings.SplitSeq(line[1], "|") {
 			p := production{lhs: lhs}
-			for _, sym := range strings.Fields(alt) {
+			for sym := range strings.FieldsSeq(alt) {
 				if sym == "ε" {
 					continue
 				}
@@ -478,8 +478,7 @@ func recognize(rule string, types []lexer.TokenType, marks *parseMarks) (matched
 		sets = append(sets, s)
 		return s
 	}
-	var add func(s *earleySet, it earleyItem)
-	add = func(s *earleySet, it earleyItem) {
+	add := func(s *earleySet, it earleyItem) {
 		for {
 			if _, dup := s.seen[it]; dup {
 				return

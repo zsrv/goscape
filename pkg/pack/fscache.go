@@ -1,9 +1,8 @@
 // Package pack ports the source-side packing-pipeline foundation from
 // LostCityRS/Engine-TS/tools/pack/*.ts. It provides format-agnostic
 // primitives — filesystem caches, source-file parsers, the PackFile
-// name↔id registry struct, file-freshness helpers, and a generic
-// [header]-block crawler — that downstream per-config packer slices
-// (NAI-192+) build on. No production callsites in this slice.
+// name↔id registry struct, and a generic [header]-block crawler — that the
+// per-config packers build on.
 package pack
 
 import (
@@ -20,16 +19,14 @@ var (
 	fsCacheMu   sync.RWMutex
 	dirCache    = map[string][]string{}
 	existsCache = map[string]bool{}
-	statsCache  = map[string]os.FileInfo{}
 )
 
-// ClearFsCache resets the memoized dir/exists/stat lookups.
+// ClearFsCache resets the memoized dir/exists lookups.
 func ClearFsCache() {
 	fsCacheMu.Lock()
 	defer fsCacheMu.Unlock()
 	dirCache = map[string][]string{}
 	existsCache = map[string]bool{}
-	statsCache = map[string]os.FileInfo{}
 }
 
 // FileExists reports whether path exists on disk. Result is memoized
@@ -49,26 +46,6 @@ func FileExists(path string) bool {
 	existsCache[path] = exists
 	fsCacheMu.Unlock()
 	return exists
-}
-
-// FileStat returns os.FileInfo for path, memoized.
-func FileStat(path string) (os.FileInfo, error) {
-	fsCacheMu.RLock()
-	if v, ok := statsCache[path]; ok {
-		fsCacheMu.RUnlock()
-		return v, nil
-	}
-	fsCacheMu.RUnlock()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-
-	fsCacheMu.Lock()
-	statsCache[path] = info
-	fsCacheMu.Unlock()
-	return info, nil
 }
 
 // ListDir returns all entries (recursive) under path. Subdirectory
@@ -115,10 +92,4 @@ func ListDir(path string) []string {
 		}
 	}
 	return out
-}
-
-// ListFiles is TS parity for listFiles(path, out=[]). Equivalent to
-// ListDir; subdirectory-suffixed entries are included in the output.
-func ListFiles(path string) []string {
-	return ListDir(path)
 }

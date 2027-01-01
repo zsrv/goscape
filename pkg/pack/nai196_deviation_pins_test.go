@@ -61,13 +61,6 @@ func TestNAI196_AbsencePin_FreshClientJagfile(t *testing.T) {
 	}
 }
 
-func TestNAI196_PresencePin_UnconditionalClientPack(t *testing.T) {
-	src := scanPkgPack(t)
-	if !strings.Contains(src, "NAI-196-D-UNCONDITIONAL-CLIENT-PACK") {
-		t.Error("NAI-196-D-UNCONDITIONAL-CLIENT-PACK tag should be documented in pkg/pack production code but is absent")
-	}
-}
-
 func TestNAI196_SanityPin_NoClientJagDirty(t *testing.T) {
 	src := scanPkgPack(t)
 	if strings.Contains(src, "clientJagDirty") {

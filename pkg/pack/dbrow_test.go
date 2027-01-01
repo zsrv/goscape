@@ -56,7 +56,7 @@ func TestPackDbRowConfigs_RowWithSingleColumn(t *testing.T) {
 			{Key: "data", Value: "col_name,42"},
 		},
 	}
-	pd, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	pd, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestPackDbRowConfigs_NoTableDefinedError(t *testing.T) {
 			{Key: "data", Value: "col_name,42"},
 		},
 	}
-	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err == nil {
 		t.Fatal("want error for missing table, got nil")
 	}
@@ -125,7 +125,7 @@ func TestPackDbRowConfigs_RequiredColumnMissingError(t *testing.T) {
 			{Key: "data", Value: "optional_col,99"},
 		},
 	}
-	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err == nil {
 		t.Fatal("want error for REQUIRED column missing data, got nil")
 	}
@@ -152,7 +152,7 @@ func TestPackDbRowConfigs_NonListColumnWithMultipleDataError(t *testing.T) {
 			{Key: "data", Value: "plain_col,2"},
 		},
 	}
-	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	_, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err == nil {
 		t.Fatal("want error for non-LIST column with multiple data, got nil")
 	}
@@ -177,7 +177,7 @@ func TestPackDbRowConfigs_OnlyTableNoData(t *testing.T) {
 			{Key: "table", Value: 0},
 		},
 	}
-	pd, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	pd, err := packDbRowConfigs(configs, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestPackDbRowConfigs_ValuesDriveTheTuple(t *testing.T) {
 	pack := func(data string) (*PackedData, error) {
 		return packDbRowConfigs(map[string][]ConfigLine{
 			"r_one": {{Key: "table", Value: 0}, {Key: "data", Value: data}},
-		}, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+		}, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	}
 	body := func(values ...byte) []byte {
 		out := []byte{0, 1, 3, 1, 0, 2, byte(objtype.ScriptVarTypeInt), byte(objtype.ScriptVarTypeInt), 1}
@@ -285,7 +285,7 @@ func TestPackDbRowConfigs_LastTableLineWins(t *testing.T) {
 	// Table 0 does not exist; table 1 does. The first-line reading fails.
 	_, err := packDbRowConfigs(map[string][]ConfigLine{
 		"r_one": {{Key: "table", Value: 0}, {Key: "table", Value: 1}, {Key: "data", Value: "col_name,42"}},
-	}, pf, dbtableTypes, buildParamLookupsForDbRowTest(t), nil)
+	}, pf, dbtableTypes, buildParamLookupsForDbRowTest(t))
 	if err != nil {
 		t.Fatalf("packDbRowConfigs: %v", err)
 	}

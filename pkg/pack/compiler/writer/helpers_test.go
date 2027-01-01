@@ -199,3 +199,23 @@ func TestGetCounts(t *testing.T) {
 		t.Errorf("LocalCount(Integer) = %d, want 2", got)
 	}
 }
+
+// TestGenerateLineNumberTable_LineZero pins that line 0 is a line: what is
+// parsed out of a constant used on a file's first line has it (TS:
+// `line !== undefined`). Only an instruction without a source has none.
+func TestGenerateLineNumberTable_LineZero(t *testing.T) {
+	procTrig := &trigger.TriggerType{ID: 0, Identifier: "proc", SubjectMode: trigger.ModeName}
+	ss := &symbol.ServerScriptSymbol{Trigger: procTrig, Name: "foo"}
+	script := codegen.NewRuneScript("smoke.rs2", ss, procTrig, "foo", nil)
+
+	b := codegen.NewBlock(&codegen.Label{Name: "entry"})
+	b.Add(codegen.Instruction{Opcode: codegen.PushConstantString, Operand: "", Source: lexer.NodeSourceLocation{Name: "smoke.rs2", Line: 0, Column: 1}})
+	b.Add(codegen.Instruction{Opcode: codegen.Return, Source: lexer.NodeSourceLocation{Name: "smoke.rs2", Line: 1, Column: 10}})
+	b.Add(codegen.Instruction{Opcode: codegen.Return})
+	script.Blocks = []*codegen.Block{b}
+
+	tbl, order := writer.GenerateLineNumberTable(script)
+	if want := map[int]int{0: 0, 1: 1}; !reflect.DeepEqual(tbl, want) || !reflect.DeepEqual(order, []int{0, 1}) {
+		t.Errorf("LineNumberTable = %v in the order %v, want %v", tbl, order, want)
+	}
+}

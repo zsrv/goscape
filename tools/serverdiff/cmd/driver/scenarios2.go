@@ -191,7 +191,7 @@ func scenarioRespawnLong(h *harness) {
 	}
 	h.logf("# ugthanki gone from view at tick %d", h.tick)
 	gone := h.tick
-	for tick := 0; tick < 900; tick++ {
+	for range 900 {
 		if _, ok := a.npc(camel.nid); ok {
 			h.logf("# ugthanki nid %d back in view %d ticks after it left", camel.nid, h.tick-gone)
 			h.idle(8)
@@ -250,7 +250,7 @@ func scenarioLocs(h *harness) {
 	h.idle(3)
 	tree := a.locWithOp(1, "Chop down")
 	h.logf("# tree %s (%d) at %d,%d", tree.name, tree.id, tree.x, tree.z)
-	for tick := 0; tick < 120; tick++ {
+	for tick := range 120 {
 		if tick%20 == 0 {
 			a.act(func() { a.clickLoc(1, tree) })
 		}
@@ -479,7 +479,7 @@ func scenarioMagic(h *harness) {
 	h.idle(8)
 	rat := a.reachableNpcOfType("rat")
 	h.logf("# target rat nid %d at %d,%d", rat.nid, rat.x, rat.z)
-	for tick := 0; tick < 150; tick++ {
+	for tick := range 150 {
 		if _, ok := a.npc(rat.nid); !ok {
 			h.logf("# rat gone from view")
 			break
@@ -511,7 +511,7 @@ func scenarioRanged(h *harness) {
 	rat := a.reachableNpcOfType("rat")
 	h.logf("# target rat nid %d at %d,%d", rat.nid, rat.x, rat.z)
 	var last seenNpc
-	for tick := 0; tick < 200; tick++ {
+	for tick := range 200 {
 		n, ok := a.npc(rat.nid)
 		if !ok {
 			h.logf("# rat gone from view; last seen at %d,%d", last.x, last.z)
@@ -545,7 +545,7 @@ func scenarioWild(h *harness) {
 	h.idle(4)
 	h.logf("# A at %d,%d, B at %d,%d", a.px, a.pz, b.px, b.pz)
 	bx, bz := b.px, b.pz
-	for tick := 0; tick < 200; tick++ {
+	for tick := range 200 {
 		if b.pz < 3400 { // B is back in Lumbridge
 			h.logf("# B respawned at %d,%d", b.px, b.pz)
 			break
@@ -605,7 +605,7 @@ func scenarioTutorial(h *harness) {
 	h.idle(10)
 	h.logf("# player at %d,%d", a.px, a.pz)
 	expert := a.npcOfType("newbie_survival_instructor")
-	for tick := 0; tick < 40; tick++ {
+	for tick := range 40 {
 		if tick%8 == 0 {
 			n, _ := a.npc(expert.nid)
 			if max(abs(n.x-a.px), abs(n.z-a.pz)) <= 1 {
@@ -641,7 +641,7 @@ func scenarioWitch(h *harness) {
 	witch := a.npcOfType("nora_t_hagg")
 	h.logf("# witch nid %d at %d,%d; player at %d,%d", witch.nid, witch.x, witch.z, a.px, a.pz)
 	x, z := a.px, a.pz
-	for tick := 0; tick < 150; tick++ {
+	for tick := range 150 {
 		if abs(a.px-x)+abs(a.pz-z) > 10 {
 			h.logf("# thrown out, to %d,%d", a.px, a.pz)
 			break
@@ -709,7 +709,7 @@ func scenarioOnTile(h *harness) {
 		}
 		x, z := a.px, a.pz
 		a.act(func() { a.clickNpc(2, rat) })
-		for tick := 0; tick < 40; tick++ {
+		for range 40 {
 			if _, ok := a.npc(rat); !ok {
 				break
 			}

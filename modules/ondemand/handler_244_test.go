@@ -18,7 +18,6 @@ package ondemand
 //   /build        → REMOVED at 274 (web.ts dee467c8 dropped the route)
 //   .mid route → REMOVED (225 web.ts:63-69; midi now TCP OnDemand archive 3)
 //   /models    → REMOVED (replaced by /versionlist)
-//   /maps/     → KEPT (goscape-specific, no 244 TS analog)
 //
 // Missing-file posture: 404 (established goscape-ondemand posture; TS would
 // panic with a Bun 500 on the non-null assertion — decision row).
@@ -312,34 +311,8 @@ func TestRootHandler244_ArchiveContentType(t *testing.T) {
 	if got := rr.Header().Get("Content-Type"); got != "application/octet-stream" {
 		t.Fatalf("Content-Type = %q, want application/octet-stream", got)
 	}
-}
-
-// --- /maps/ route unchanged ---
-
-// TestRootHandler244_MapsRouteUnchanged pins that the goscape-specific /maps/
-// route is preserved at rev-244 (no TS analog; revisit at B6).
-func TestRootHandler244_MapsRouteUnchanged(t *testing.T) {
-	t.Chdir(t.TempDir())
-	mapsDir := filepath.Join("data", "pack", "client", "maps")
-	if err := os.MkdirAll(mapsDir, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	want := []byte("MAPDATA")
-	if err := os.WriteFile(filepath.Join(mapsDir, "m48_50"), want, 0o644); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-
-	a := &OnDemand{log: discardLogger()}
-	req := httptest.NewRequest(http.MethodGet, "/maps/m48_50", nil)
-	rr := httptest.NewRecorder()
-	a.RootHandler(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rr.Code)
-	}
-	got, _ := io.ReadAll(rr.Body)
-	if !bytes.Equal(got, want) {
-		t.Fatalf("body = %v, want %v", got, want)
+	if got, want := rr.Header().Get("Content-Length"), strconv.Itoa(rr.Body.Len()); got != want {
+		t.Errorf("Content-Length = %q, want %q", got, want)
 	}
 }
 

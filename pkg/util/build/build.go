@@ -1,31 +1,35 @@
+// Package build says what a binary was built from.
 package build
 
 import (
-	"cmp"
 	"fmt"
 	"runtime"
+	"runtime/debug"
 )
 
-// Version, Revision, Branch, BuildUser, and BuildDate are injected at link
-// time via -ldflags -X; they stay empty in plain `go build` binaries.
+// Version is the release (rev291-v1.0.0), or the branch and the commit, and
+// Revision the commit. The Makefile sets them (-ldflags -X).
 var (
-	Version   string
-	Revision  string
-	Branch    string
-	BuildUser string
-	BuildDate string
-	GoVersion string
+	Version  = "unknown"
+	Revision string
 )
 
 func init() {
-	GoVersion = runtime.Version()
+	if Revision != "" {
+		return
+	}
+	// A plain `go build` knows the commit too, `go run` does not.
+	Revision = "unknown"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" && len(setting.Value) >= 7 {
+				Revision = setting.Value[:7]
+			}
+		}
+	}
 }
 
-// String renders the ldflags-injected build metadata for --version and
-// the startup log. Empty fields (local `go run`) render as "unknown".
+// String is what --version prints after the name of the program.
 func String() string {
-	v := cmp.Or(Version, "unknown")
-	r := cmp.Or(Revision, "unknown")
-	b := cmp.Or(Branch, "unknown")
-	return fmt.Sprintf("goscape %s (revision %s, branch %s, %s)", v, r, b, GoVersion)
+	return fmt.Sprintf("%s (commit %s, %s)", Version, Revision, runtime.Version())
 }

@@ -31,8 +31,8 @@ without the reference. The record format is described in
 - the Engine-TS checkout at the pin this branch ports, `node_modules`
   installed and its content packed (`data/pack`), with the content checkout it
   was packed from beside it as `../content`; its directory goes in the
-  environment variable named in `pin.go` (`GOSCAPE_REF254_DIR` on this branch);
-- node ≥ 24, which runs the checkout with its own `tsx` (`pin.go`);
+  environment variable `GOSCAPE_REF_DIR`;
+- the runtime that pin is developed on: node ≥ 24 with the checkout's own `tsx`;
 - a private work directory: `-work <dir>` or `COMPILERDIFF_WORK`.
 
 Nothing is written below the reference checkout: each worker runs the
@@ -41,7 +41,7 @@ reference from a directory of links into it (`ref.go`).
 ## Running
 
 ```bash
-export GOSCAPE_REF254_DIR=<the reference engine directory>
+export GOSCAPE_REF_DIR=<the reference engine directory>
 export COMPILERDIFF_WORK=<a scratch directory>
 go build -o "$COMPILERDIFF_WORK/compilerdiff" ./tools/compilerdiff   # run it from inside the repository
 cd=$COMPILERDIFF_WORK/compilerdiff

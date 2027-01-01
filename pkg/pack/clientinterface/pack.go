@@ -50,10 +50,7 @@ type component struct {
 //
 // NAI-192-D-NO-SRC-NO-OP mirror: missing src/scripts → no-op (return nil).
 //
-// NAI-213-D-NO-SOURCE-OF-TRUTH-FRESHNESS: TS PackClient.ts ORs a second
-// shouldBuild('tools/pack/interface', '.ts', ...) gate that re-builds
-// when the packer source itself changes. goscape has no equivalent
-// "watch the packer code" surface; only the scripts-dir gate is kept.
+// It rebuilds both on every run; see pack.PackConfigsForRegistry.
 func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *filestream.FileStream) error {
 	scriptsSrc := filepath.Join(srcDir, "scripts")
 	clientOut := filepath.Join(outDir, "client", "interface")
@@ -62,39 +59,14 @@ func Pack(reg *pack.Registry, srcDir, outDir string, modelFlags []int, cache *fi
 	if _, err := os.Stat(scriptsSrc); os.IsNotExist(err) {
 		return nil
 	}
-	// TS PackClient.ts:26: rebuild = shouldRebuildInterfacePack(). goscape
-	// watches only the scripts/.if surface (NAI-213-D-NO-SOURCE-OF-TRUTH-
-	// FRESHNESS, above).
-	rebuild := pack.ShouldBuild(scriptsSrc, ".if", clientOut)
-
-	// TS PackClient.ts:28-30: skip ONLY when not rebuilding AND the cache
-	// already holds the interface archive. PackAll opens the FileStream with
-	// createNew=true, which TRUNCATES dat+idx on every run — so on a fresh
-	// cache cache.Has(0,3) is false and we MUST fall through to the
-	// unconditional cache.Write below, re-writing the existing intermediate
-	// into the truncated cache. Dropping this Has() guard (as goscape did)
-	// left interface (idx0 file 3) empty on every repack into a populated
-	// out-dir, which made the OnDemand /interface route 404.
-	if !rebuild && (cache == nil || cache.Has(0, 3)) {
-		return nil
+	if err := buildInterfaceIntermediates(reg, srcDir, clientOut, serverOut, modelFlags); err != nil {
+		return err
 	}
 
-	// TS PackClient.ts:32-46: regenerate the client/server intermediates only
-	// when the sources are stale. When !rebuild we reuse the existing
-	// data/pack/client/interface (guaranteed present: !rebuild implies
-	// ShouldBuild saw the file on disk).
-	if rebuild {
-		if err := buildInterfaceIntermediates(reg, srcDir, clientOut, serverOut, modelFlags); err != nil {
-			return err
-		}
-	}
-
-	// TS PackClient.ts:44-48 @1d25566c: read the intermediate back (freshly
-	// built or pre-existing), gate its FILE bytes under build.verify, then
-	// cache.write(0, 3, ...) — UNCONDITIONAL, so a createNew=true truncate
-	// never leaves the archive empty. The gate moved here from the pre-save
-	// client packet at 8139461a, which is why the magic changed
-	// 2041671134 -> 531876099.
+	// TS PackClient.ts:44-48 @1d25566c: read the intermediate back, gate its
+	// FILE bytes under build.verify, then cache.write(0, 3, ...). The gate
+	// moved here from the pre-save client packet at 8139461a, which is why the
+	// magic changed 2041671134 -> 531876099.
 	data, err := os.ReadFile(clientOut)
 	if err != nil {
 		return fmt.Errorf("Pack: read client/interface: %w", err)
