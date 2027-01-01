@@ -87,19 +87,6 @@ func (s *Server) runTickLoopWithRate(rate time.Duration) {
 			}
 		}
 
-		// NAI-PLAYERLOADING — autosave every PlayerSaveRate (1500) ticks.
-		// Gate at top-of-body so currentTick has been incremented by the
-		// previous iteration's tail. currentTick==0 on the very first
-		// iteration is excluded by the >0 guard. DEVIATION from TS (L4): TS
-		// runs savePlayers at cycle END (World.ts:424); goscape at top. Benign
-		// — identical 1500-tick cadence, and a tick-boundary save sees a
-		// consistent snapshot whether taken at the start or end of the tick.
-		if s.currentTick%PlayerSaveRate == 0 && s.currentTick > 0 {
-			s.autosavePlayers()
-			// PlayerAutosave RPC + cadence gate pinned by TestAutosavePlayers_*
-			// (server_autosave_test.go).
-		}
-
 		start := time.Now()
 		drift := max(start.Sub(nextTick), 0)
 
@@ -259,6 +246,11 @@ func (s *Server) tickOnce() {
 
 	if s.mapUpdateTick != -1 && s.currentTick >= s.mapUpdateTick {
 		s.processMapUpdate()
+	}
+
+	// At the end, as in TS (World.cycle): with what this tick has done.
+	if s.currentTick%PlayerSaveRate == 0 && s.currentTick > 0 {
+		s.autosavePlayers()
 	}
 
 	// processSessionLogs counts only toward CYCLE (like TS's
