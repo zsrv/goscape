@@ -28,9 +28,8 @@ type Capture struct {
 	revision uint16
 	profile  string
 
-	mu         sync.Mutex
-	sessions   map[string]*sessionStats // keyed by session_id
-	closedLast map[string]sessionStats  // last-known counters, kept for tests
+	mu       sync.Mutex
+	sessions map[string]*sessionStats // keyed by session_id
 }
 
 type sessionStats struct {
@@ -59,14 +58,13 @@ func New(opts CaptureOpts) *Capture {
 		return &Capture{enabled: false}
 	}
 	return &Capture{
-		enabled:    true,
-		ring:       NewRingBuffer(opts.RingCapacity),
-		metrics:    opts.Metrics,
-		worldID:    opts.WorldID,
-		revision:   opts.Revision,
-		profile:    opts.Profile,
-		sessions:   make(map[string]*sessionStats),
-		closedLast: make(map[string]sessionStats),
+		enabled:  true,
+		ring:     NewRingBuffer(opts.RingCapacity),
+		metrics:  opts.Metrics,
+		worldID:  opts.WorldID,
+		revision: opts.Revision,
+		profile:  opts.Profile,
+		sessions: make(map[string]*sessionStats),
 	}
 }
 
@@ -175,10 +173,6 @@ func (c *Capture) SessionEnded(accountID int64, sessionID string, ts time.Time, 
 	}
 	stats := *s
 	delete(c.sessions, sessionID)
-	if c.closedLast == nil {
-		c.closedLast = make(map[string]sessionStats)
-	}
-	c.closedLast[sessionID] = stats
 	c.mu.Unlock()
 
 	rec, err := EncodeSessionEnded(SessionRecord{
@@ -211,15 +205,6 @@ func (c *Capture) DroppedPackets() uint64 {
 		return 0
 	}
 	return c.ring.DroppedTotal()
-}
-
-// lastSessionStats is test-only: returns the counters of the most recently
-// closed session with the given ID.
-func (c *Capture) lastSessionStats(sessionID string) (sessionStats, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	s, ok := c.closedLast[sessionID]
-	return s, ok
 }
 
 // Enabled reports whether the capture path is active. Used by the dskit
