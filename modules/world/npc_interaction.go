@@ -438,9 +438,7 @@ func (n *Npc) updateMovement(s *Server) bool {
 			sf := s.scriptProvider.GetByTrigger(trigger, n.typeId, n.typ.Category)
 			wtArg := n.walktriggerArg
 			n.walktrigger = -1
-			if sf != nil {
-				s.runNpcScript(sf, n, nil, trigger, []int{wtArg}, nil)
-			}
+			s.runNpcScriptOnce(sf, n, trigger, []int{wtArg})
 		}
 
 		n.processMovement(s)
