@@ -34,7 +34,7 @@ var buffersPool = sync.Pool{
 
 // Release recycles s's stack buffers into the pool. Call ONLY when s is
 // provably unreferenced: the Finished/Aborted dispatch arms in
-// modules/world, after OnScriptFinishedOrAborted's pointer-identity guard
+// modules/world, after OnScriptFinished's pointer-identity guard
 // has cleared any matching activeScript. Never call it on a suspended
 // state — its buffers stay live (held via Player/Npc activeScript or the
 // world script queue) until it terminates through those same arms. A missed
