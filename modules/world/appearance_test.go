@@ -38,6 +38,11 @@ func synthesizeTypes(t *testing.T) (*objtype.ObjTypeConfigs, *objtype.InvTypeCon
 	return objs, invs
 }
 
+// appearanceServer is a world with these types and nothing else.
+func appearanceServer(objs *objtype.ObjTypeConfigs, invs *objtype.InvTypeConfigs, tick int) *Server {
+	return &Server{objTypes: objs, invTypes: invs, invs: map[int]*inventory.Inventory{}, currentTick: tick}
+}
+
 func TestGenerateAppearanceNakedPlayer(t *testing.T) {
 	objs, invs := synthesizeTypes(t)
 	p, _ := newTestPlayer(t)
@@ -45,7 +50,7 @@ func TestGenerateAppearanceNakedPlayer(t *testing.T) {
 		invs.Worn: inventory.FromType(invs.Configs[invs.Worn]),
 	}
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	if len(p.appearanceBuf) == 0 {
 		t.Fatal("appearanceBuf should be non-empty")
@@ -70,7 +75,7 @@ func TestGenerateAppearancePlatebodyEquipped(t *testing.T) {
 	// Equip platebody at slot 4
 	p.invs[invs.Worn].Items[4] = &inventory.Item{Id: 1, Count: 1}
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	if len(p.appearanceBuf) == 0 {
 		t.Fatal("appearanceBuf should be non-empty")
@@ -96,7 +101,7 @@ func TestGenerateAppearance_UnboundInvDrawsNoEquipment(t *testing.T) {
 	// A platebody is equipped at slot 4, but no appearance inventory is bound.
 	p.invs[invs.Worn].Items[4] = &inventory.Item{Id: 1, Count: 1}
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	if len(p.appearanceBuf) == 0 {
 		t.Fatal("appearanceBuf should be non-empty")
@@ -109,7 +114,7 @@ func TestGenerateAppearance_UnboundInvDrawsNoEquipment(t *testing.T) {
 
 	// Bound, the same inventory is drawn.
 	p.appearanceInv = invs.Worn
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 	if !bytes.Contains(p.appearanceBuf, []byte{hi, lo}) {
 		t.Error("appearanceBuf missing the platebody after binding appearanceInv to the worn inventory")
 	}
@@ -141,7 +146,7 @@ func TestGenerateAppearanceCustomInvIdHonored(t *testing.T) {
 	p.invs[customInvId].Items[4] = &inventory.Item{Id: 1, Count: 1}
 	p.appearanceInv = customInvId
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	// The platebody must surface in the appearance buffer because the
 	// reader read from p.invs[customInvId], NOT from p.invs[invs.Worn].
@@ -150,6 +155,35 @@ func TestGenerateAppearanceCustomInvIdHonored(t *testing.T) {
 	if !bytes.Contains(p.appearanceBuf, []byte{wantSlot4Hi, wantSlot4Lo}) {
 		t.Errorf("appearanceBuf missing platebody from custom inv; reader is " +
 			"still reading from invs.Worn (S7c-D1 NOT closed)")
+	}
+}
+
+// A script can name any inventory: one the player has not used yet, which is
+// made (TS Player.getInventory), or one that is the world's.
+func TestGenerateAppearance_InventoryOfTheWorldOrNotUsedYet(t *testing.T) {
+	objs, invs := synthesizeTypes(t)
+	invs.Configs[1] = &objtype.InvType{ID: 1, DebugName: "outfit", Scope: objtype.InvTypeScopeTemp, Size: 14}
+	invs.Configs = append(invs.Configs, &objtype.InvType{ID: 2, DebugName: "shop_window", Scope: objtype.InvTypeScopeShared, Size: 14})
+	s := appearanceServer(objs, invs, 0)
+
+	shown := inventory.FromType(invs.Configs[2])
+	shown.Items[4] = &inventory.Item{Id: 1, Count: 1}
+	s.invs[2] = shown
+
+	p, _ := newTestPlayer(t)
+	p.appearanceInv = 2
+	s.generateAppearance(p)
+	if !bytes.Contains(p.appearanceBuf, []byte{0x02, 0x01}) {
+		t.Error("the platebody in the world's inventory is not drawn")
+	}
+
+	p.appearanceInv = 1
+	s.generateAppearance(p)
+	if bytes.Contains(p.appearanceBuf, []byte{0x02, 0x01}) {
+		t.Error("the platebody is still drawn")
+	}
+	if p.invs[1] == nil {
+		t.Error("the inventory was not made")
 	}
 }
 
@@ -197,7 +231,7 @@ func TestGenerateAppearanceHighItemIdAdditive(t *testing.T) {
 	}
 	p.invs[invs.Worn].Items[4] = &inventory.Item{Id: 600, Count: 1}
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	// Expected additive encoding: 0x200 + 600 = 0x458 → high=0x04, low=0x58.
 	wantHi := byte((0x200 + 600) >> 8)
@@ -233,7 +267,7 @@ func TestGenerateAppearanceHighBodyPartIdAdditive(t *testing.T) {
 	// Set body[2] (slot 4 / torso) to a high idkit id 300.
 	p.body[2] = 300
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	wantHi := byte((0x100 + 300) >> 8)
 	wantLo := byte((0x100 + 300) & 0xFF)
@@ -261,11 +295,11 @@ func TestGenerateAppearance_SetsLastAppearanceToCurrentTick(t *testing.T) {
 	if p.lastAppearance != -1 {
 		t.Fatalf("default lastAppearance: got %d, want -1", p.lastAppearance)
 	}
-	p.generateAppearance(objs, invs, 42)
+	appearanceServer(objs, invs, 42).generateAppearance(p)
 	if p.lastAppearance != 42 {
 		t.Errorf("after generateAppearance(_,_,42): got %d, want 42", p.lastAppearance)
 	}
-	p.generateAppearance(objs, invs, 100)
+	appearanceServer(objs, invs, 100).generateAppearance(p)
 	if p.lastAppearance != 100 {
 		t.Errorf("after generateAppearance(_,_,100): got %d, want 100", p.lastAppearance)
 	}
@@ -288,11 +322,11 @@ func TestGenerateAppearanceTransmogrified(t *testing.T) {
 	// Equip something so the untransmogrified block would be non-trivial.
 	p.invs[invs.Worn].Items[4] = &inventory.Item{Id: 1, Count: 1}
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 	plain := append([]byte(nil), p.appearanceBuf...)
 
 	p.npcId = 42
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 	transmog := p.appearanceBuf
 
 	// Bytes 0 and 1 are gender and headicons; the equipment region starts at 2.
@@ -335,7 +369,7 @@ func TestGenerateAppearanceNotTransmogrifiedIsUnchanged(t *testing.T) {
 		t.Fatalf("npcId default: got %d, want -1", p.npcId)
 	}
 
-	p.generateAppearance(objs, invs, 0)
+	appearanceServer(objs, invs, 0).generateAppearance(p)
 
 	// The transmog write is the FIRST thing the loop emits, so the two bytes
 	// immediately after the gender/headicons header are the discriminator.

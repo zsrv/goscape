@@ -3,7 +3,6 @@ package world
 import (
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/io/packet"
-	"github.com/zsrv/goscape/pkg/objtype"
 )
 
 // slotToBodyTable maps worn-inventory slot -> body-part index in Player.body[].
@@ -17,24 +16,16 @@ var slotToBodyTable = map[int]int{
 	10: 6, // feet
 }
 
-// generateAppearance writes p.appearanceBuf using the worn inventory + body/colors.
-// Mirrors LostCityRS/Engine-TS Player.generateAppearance().
-func (p *Player) generateAppearance(objs *objtype.ObjTypeConfigs, invs *objtype.InvTypeConfigs, currentTick int) {
+// generateAppearance writes p.appearanceBuf from what the player wears, or
+// from the inventory a script named instead. TS Player.generateAppearance.
+func (s *Server) generateAppearance(p *Player) {
 	buf := packet.NewPacket(nil)
 
-	// TS Player.generateAppearance (Player.ts:1363 @1d25566c):
-	//
-	//	let worn = this.getInventory(this.appearanceInv);
-	//
-	// appearanceInv starts at -1 (Player.ts:398) and is bound only by
-	// buildAppearance(inv) — the BUILDAPPEARANCE script command, which the
-	// [login] script runs. Until then getInventory(-1) is null and the
-	// player is drawn with body parts only. goscape used to fall back to the
-	// worn inventory for -1, and pre-bound it at login.
-	var worn *inventory.Inventory
-	if p.invs != nil && p.appearanceInv >= 0 {
-		worn = p.invs[p.appearanceInv]
-	}
+	// TS `this.getInventory(this.appearanceInv)`: the player's own, made if
+	// it is not there yet, or the world's if the type is a shared one.
+	// appearanceInv is -1, no inventory, until the BUILDAPPEARANCE command
+	// that the [login] script runs; the player is body parts only till then.
+	worn := invLookupView{s: s}.Get(p, p.appearanceInv)
 
 	skipped := map[int]bool{}
 	if worn != nil {
@@ -42,10 +33,10 @@ func (p *Player) generateAppearance(objs *objtype.ObjTypeConfigs, invs *objtype.
 			if it == nil {
 				continue
 			}
-			if it.Id < 0 || it.Id >= len(objs.Configs) {
+			if it.Id < 0 || it.Id >= len(s.objTypes.Configs) {
 				continue
 			}
-			ot := objs.Configs[it.Id]
+			ot := s.objTypes.Configs[it.Id]
 			if ot == nil {
 				continue
 			}
@@ -117,5 +108,5 @@ func (p *Player) generateAppearance(objs *objtype.ObjTypeConfigs, invs *objtype.
 	buf.P1(uint8(p.combatLevel))
 
 	p.appearanceBuf = append([]byte(nil), buf.Bytes()...)
-	p.lastAppearance = currentTick
+	p.lastAppearance = s.currentTick
 }
