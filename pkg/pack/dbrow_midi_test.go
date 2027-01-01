@@ -98,11 +98,11 @@ func TestPackDbRowConfigs_UnknownColumnErrors(t *testing.T) {
 }
 
 // ref254ContentDir resolves the Server254-ref content worktree from
-// GOSCAPE_REF254_DIR (pointing at .../engine, content derived as a
+// GOSCAPE_REF_DIR (pointing at .../engine, content derived as a
 // sibling). Returns "" when the env var is unset or the derived content
 // dir does not exist.
 func ref254ContentDir() string {
-	if ref := os.Getenv("GOSCAPE_REF254_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		dir := filepath.Join(ref, "..", "content")
 		if _, err := os.Stat(dir); err == nil {
 			return dir
@@ -122,7 +122,7 @@ func ref254ContentDir() string {
 func TestPackDbRow_RealLevelupContent(t *testing.T) {
 	contentDir := ref254ContentDir()
 	if contentDir == "" {
-		t.Skip("Server254-ref content not available (set GOSCAPE_REF254_DIR or provision the worktree)")
+		t.Skip("Server254-ref content not available (set GOSCAPE_REF_DIR or provision the worktree)")
 	}
 	levelupDir := filepath.Join(contentDir, "scripts", "levelup", "configs")
 	if _, err := os.Stat(filepath.Join(levelupDir, "levelup.dbtable")); err != nil {

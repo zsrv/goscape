@@ -16,7 +16,7 @@ import (
 // ScriptProvider.parse and World.reload (ScriptProvider.ts:41-91,
 // World.ts:272-285 @1d25566c) as RUN in pkg/script's
 // TestProviderParse_ReferenceBehaviour. The packs are the reference's own
-// (GOSCAPE_REF254_DIR), damaged here.
+// (GOSCAPE_REF_DIR), damaged here.
 
 // brokenScriptPack returns a copy of the reference cache whose script.dat is
 // rewritten by damage.

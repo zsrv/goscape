@@ -71,9 +71,9 @@ func TestPackets_CannotWrite(t *testing.T) {
 // TestPackets_AsUpstream holds the names, numbers and sizes to Engine-TS's own
 // tables, since other software knows the packets by them.
 func TestPackets_AsUpstream(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF254_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF254_DIR is not set")
+		t.Skip("GOSCAPE_REF_DIR is not set")
 	}
 	entry := regexp.MustCompile(`static readonly (\w+)(?:: \w+)? = new \w+\((\d+), (-?\d+)\)`)
 	upstream := func(files ...string) []packetType {

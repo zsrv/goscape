@@ -30,7 +30,7 @@ import (
 //     (PixPack's reader of those sidecars) reproduces the three archives byte
 //     for byte, and under build.verify, which has a checksum for each.
 //
-// Requires GOSCAPE_REF254_DIR (the engine directory of a Server254-ref
+// Requires GOSCAPE_REF_DIR (the engine directory of a Server254-ref
 // checkout); nothing is written there.
 func TestSpriteUnpackRoundTrip_Ref254(t *testing.T) {
 	engineDir := unpacktest.EngineDir(t)
