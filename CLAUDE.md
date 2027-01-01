@@ -55,7 +55,7 @@ change nothing). Run `goscape-cli <cmd> --help` for flags.
 
 ## Configuration
 
-Config follows a layered precedence: **defaults → config file → env vars → CLI flags**.
+Config follows a layered precedence: **defaults → config file → CLI flags**.
 
 Example configs live in `examples/`: `examples/bundled/goscape.yaml` is a minimal
 "run everything" preset; `examples/full-config-reference.yaml` documents **every**
@@ -78,7 +78,7 @@ The `--target` flag (or `target:` in the config file) selects which modules to r
 
 A target pulls in its dependencies (see the module graph below), and a module runs only when it is in the target's set **and** its own `enable:` is `true` (every module defaults to `false`). So `--target=world` with `login.enable: true` also starts login (and the database migration) in-process. A world-only host that talks to a remote login/friends server via `world.login_server_address` / `world.friends_server_address` must leave `login.enable` and `friends.enable` false.
 
-Verify a config file without starting: `--config.verify=true`. Expand env vars in config: `--config.expand-env=true`. (Both are value flags and require the `=true`; the bare form errors with `flag needs an argument`.)
+Flags about the run rather than the server, which have no key in the file: `--config.verify` checks the configuration and exits, `--config.expand-env` replaces `${VAR}` in the file with the environment variable (`$VAR` stays as it is), `--health` asks the server that runs with this configuration, at `admin.listen`, whether it is ready (exit code 0) or not (1): it is the health check of a container, whose image has no shell and no other program to ask with. An argument that is not a flag is an error.
 
 The `database:` section selects the central database backend (`sqlite` default or `postgres` via `database.backend`; postgres enables running login and friends on different hosts against one network central DB). Every DB-using module — `login`, `friends`, `account`, `hiscore`, `feed`, `playerdata`, `website`, `developer` — is an independent client of that one DB with its own pool; the invisible `database` module is only the migration anchor.
 
