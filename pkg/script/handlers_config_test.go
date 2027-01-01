@@ -240,7 +240,6 @@ func newTestConfigs() *mockConfigs {
 	pStr := objtype.NewParamType(2)
 	pStr.DebugName = "p_str"
 	pStr.Type = objtype.ScriptVarTypeString
-	pStr.DefaultString = ""
 	mc.params[2] = pStr
 
 	// ParamType id 3: STRING type with a non-empty default (for fallback tests).
@@ -1074,15 +1073,23 @@ func TestOcParamMissingKeyStringFallback(t *testing.T) {
 // TS ParamHelper.getStringParam (ParamHelper.ts:10-16) returns
 // `defaultValue ?? 'null'` — when the ParamType's defaultString is unset
 // (TS field default is `null`), TS pushes the literal string "null".
-// goscape stores DefaultString as a Go `string` (zero-value ""), so an unset
-// defaultString surfaces as "" — the absent-string-default fallback now
-// pushes "null" to match TS instead of pushing "" (the bug).
-// Obj 995 (Coins) has no param 2; ParamType 2 has DefaultString="" (unset).
+// Obj 995 (Coins) has no param 2; ParamType 2 states no default.
 func TestOcParamMissingKeyStringFallback_NullLiteral(t *testing.T) {
 	mc := newTestConfigs()
 	state := runConfigOp(t, mc, OpOcParam, []int{995, 2})
 	if got := state.PopString(); got != "null" {
-		t.Errorf("OC_PARAM(995,2 missing, empty DefaultString): got %q, want %q (TS ParamHelper.ts:13 defaultValue ?? 'null')", got, "null")
+		t.Errorf("OC_PARAM(995,2 missing, no default): got %q, want %q (TS ParamHelper.ts:13 defaultValue ?? 'null')", got, "null")
+	}
+}
+
+// A param whose default is the empty text answers the empty text: content
+// asks for the length of it to see whether an obj has the param.
+func TestOcParamMissingKeyStringFallback_EmptyDefault(t *testing.T) {
+	mc := newTestConfigs()
+	mc.params[2].DefaultString = ""
+	state := runConfigOp(t, mc, OpOcParam, []int{995, 2})
+	if got := state.PopString(); got != "" {
+		t.Errorf("OC_PARAM(995,2 missing, empty default): got %q, want an empty string", got)
 	}
 }
 
@@ -1144,8 +1151,8 @@ func TestOcParamInt_NegativeSignPreserved(t *testing.T) {
 func TestOcParam_TypeMismatchFallsThroughToDefault(t *testing.T) {
 	t.Run("string-typed param with int value pushes default 'null'", func(t *testing.T) {
 		mc := newTestConfigs()
-		// ParamType 2 is STRING (DefaultString="" → pushes "null" per
-		// h-config-4). Stomp coins.Params[2] with a uint32 value to
+		// ParamType 2 is STRING without a default, so it answers "null".
+		// Stomp coins.Params[2] with a uint32 value to
 		// force the type-mismatch branch.
 		mc.objs[995].Params[2] = uint32(42)
 		state := runConfigOp(t, mc, OpOcParam, []int{995, 2})
