@@ -932,7 +932,7 @@ func (n *Npc) targetWithinMaxRange() bool {
 	// for the target-call). NAI-20 closes the NAI-12 size-approximation
 	// follow-up at this site.
 	if n.targetOp == objtype.NPCModePlayerEscape {
-		tw, tl := approachEntitySize(n.target)
+		tw, tl := approachTargetSize(n.target)
 		distanceToEscape := coordgrid.DistanceTo(
 			n.x, n.z, n.size, n.size,
 			n.startX, n.startZ, n.size, n.size)
@@ -1059,36 +1059,6 @@ func wanderOffset(rng int) int {
 	return int(math.Floor(random.Float64()*float64(rng*2) - float64(rng) + 0.5))
 }
 
-// approachEntitySize returns target (width, length) for the NPC-side
-// LoS sizing call in inApproachDistance. Mirrors TS PathingEntity.width
-// and .length per concrete entity type:
-//
-//	*Player → (1, 1)           players are always square size-1
-//	*Npc    → (typ.Size, typ.Size)  NPCs are square; typ.Size is side length
-//	default → (1, 1)           test doubles / future non-pathing entities
-//
-// Length is returned for API symmetry with TS; current callers consume
-// only width because Go's HasLineOfSight collapses src to scalar srcSize
-// (see FIDELITY note on inApproachDistance).
-func approachEntitySize(e entity) (width, length int) {
-	switch t := e.(type) {
-	case *Player:
-		return 1, 1
-	case *Npc:
-		size := int(t.size)
-		return size, size
-	case *entitypkg.Loc:
-		// TS passes `target.width, target.length` (PathingEntity.ts:433
-		// @1d25566c) — for a Loc, the entity's own dimensions. goscape
-		// treated every non-pathing target as 1x1, so an npc approaching a
-		// multi-tile loc (ai_aploc: a 2x2 or larger scenery object) cast its
-		// line of sight from a 1x1 source at the loc's corner.
-		return t.Width, t.Length
-	default:
-		return 1, 1
-	}
-}
-
 // inApproachDistance checks whether target is within rng tiles
 // (Chebyshev, excluding same tile) AND within TS-style line-of-sight.
 // Mirrors TS PathingEntity.inApproachDistance at
@@ -1101,13 +1071,6 @@ func approachEntitySize(e entity) (width, length int) {
 // (GameMap.ts:433-435) dispatches to hasLineOfSight with
 // CollisionFlag.PLAYER as extraFlag — Go equivalent
 // collision.FlagBlockNpcAndPlayers.
-//
-// FIDELITY: LoS sizing uses approachEntitySize per target concrete
-// type (*Player → 1, *Npc → typ.Size; all current pathing entities
-// are square). Go's HasLineOfSight collapses src to scalar srcSize
-// (linevalidator.go:21 forces srcLength = srcWidth in the underlying
-// RayCast), which is lossless for square entities. NAI-18 closed the
-// NAI-12 tracked size-aware deferral.
 func (n *Npc) inApproachDistance(rng int, target entity) bool {
 	// TS has no early-out on the range (PathingEntity.ts:433 @1d25566c):
 	// range 0 is satisfied at distance 0. A negative range matches nothing,
@@ -1140,11 +1103,10 @@ func (n *Npc) inApproachDistance(rng int, target entity) bool {
 	// LoS gate — TS PathingEntity.ts:402-405. Target-as-source + self-as-dest
 	// (NPC-backward quirk); FlagBlockPlayers as extraFlag (GameMap.ts:433-435).
 	// gamemap==nil short-circuits to gate-pass; see NAI-12 spec § error handling.
-	targetSize, _ := approachEntitySize(target)
 	selfSize := int(n.size)
 	if n.server != nil && n.server.gamemap != nil &&
-		!n.server.gamemap.Pathfinder.LineValidator.HasLineOfSight(
-			n.level, tx, tz, n.x, n.z, targetSize, selfSize, selfSize,
+		!n.server.gamemap.Pathfinder.LineValidator.HasLineOfSightFrom(
+			n.level, tx, tz, n.x, n.z, tw, tl, selfSize, selfSize,
 			collision.FlagBlockNpcAndPlayers) {
 		return false
 	}
