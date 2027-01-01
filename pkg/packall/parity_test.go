@@ -3,7 +3,6 @@ package packall
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -40,13 +39,13 @@ import (
 // pinned by the self-consistency test (TestWriteCompilerSymbols_SelfConsistency).
 //
 // Upstream keeps the maps in the Jag store and, for the server, in one file of
-// its own (server/maps, src/io/BlobStore.ts). goscape keeps a loose layout
-// (client/maps/*, server/maps/*) beside the Jag store. So what is compared is:
+// its own (server/maps, src/io/BlobStore.ts). goscape keeps
+// them as files (server/maps/*). So what is compared is:
 //
 //   - by checksum, with testdata/ref245_manifest.txt: main_file_cache.dat +
 //     idx0-4 (the client's maps are in there too), client/*, server/*.dat /
 //     *.idx and mapview/worldmap.jag, 56 files;
-//   - the loose maps against the reference's server/maps (assertion C).
+//   - the maps against the reference's server/maps (assertion C).
 //
 // The reference's .build/ and .stamps/ directories are what upstream packs
 // incrementally from; goscape does not have them.
@@ -55,7 +54,7 @@ import (
 //   - server/maps/free2play.csv  — goscape-extra runtime copy; not in TS pack output.
 //   - server/maps/multiway.csv   — goscape-extra runtime copy; not in TS pack output.
 //     See pkg/pack/maps/pack.go for the deviation rationale.
-//   - client/maps/*, server/maps/* — goscape's own loose layout (assertion C).
+//   - server/maps/* — goscape's own layout (assertion C).
 func TestPackAll_Ref245FullTreeParity(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping full-tree parity test in short mode (takes ~10-20s)")
@@ -133,17 +132,12 @@ func TestPackAll_Ref245FullTreeParity(t *testing.T) {
 
 	// ── 3. Assertion B: no unexpected extra files ────────────────────────────
 	// Walk outDir; every file must either be in the manifest, on the explicit
-	// allowlist, or under goscape's own loose maps layout (client/maps/,
-	// server/maps/ — validated in assertion C). The data/symbols sibling
+	// allowlist, or one of goscape's map files (server/maps/, compared in
+	// assertion C). The data/symbols sibling
 	// PackAll writes is NOT walked: it is the Go-only .sym export.
 	allowlisted := map[string]bool{
 		"data/pack/server/maps/free2play.csv": true,
 		"data/pack/server/maps/multiway.csv":  true,
-	}
-	// Prefixes for goscape's own loose maps layout (compared in assertion C).
-	looseMapPrefixes := []string{
-		"data/pack/client/maps/",
-		"data/pack/server/maps/",
 	}
 
 	var unexpected []string
@@ -159,10 +153,8 @@ func TestPackAll_Ref245FullTreeParity(t *testing.T) {
 		if allowlisted[manifestKey] {
 			return nil
 		}
-		for _, p := range looseMapPrefixes {
-			if strings.HasPrefix(manifestKey, p) {
-				return nil
-			}
+		if strings.HasPrefix(manifestKey, "data/pack/server/maps/") {
+			return nil
 		}
 		unexpected = append(unexpected, manifestKey)
 		return nil
@@ -172,8 +164,8 @@ func TestPackAll_Ref245FullTreeParity(t *testing.T) {
 			len(unexpected), strings.Join(unexpected, "\n  "))
 	}
 
-	// ── 4. Assertion C: loose maps against the reference's map store ─────────
-	assertLooseMapsMatchStore(t, filepath.Join(ref, "data", "pack", "server", "maps"), outDir)
+	// ── 4. Assertion C: the maps against the reference's map store ─────────
+	assertMapsMatchStore(t, filepath.Join(ref, "data", "pack", "server", "maps"), outDir)
 }
 
 // copyContentTree copies the content checkout at src to dst, skipping its
@@ -236,11 +228,10 @@ func readBlobStore(file string) (map[string][]byte, error) {
 	return blobs, nil
 }
 
-// assertLooseMapsMatchStore compares goscape's loose map files with the
-// reference's map store: the same mapsquares, the server's four parts byte
-// for byte, and the client's two the same land and scenery compressed (their
-// compressed bytes are in the Jag store, which the manifest covers).
-func assertLooseMapsMatchStore(t *testing.T, store, outDir string) {
+// assertMapsMatchStore compares goscape's map files with the reference's map
+// store: the same mapsquares, and their four parts byte for byte. (What the
+// client is sent is in the Jag store, which the manifest covers.)
+func assertMapsMatchStore(t *testing.T, store, outDir string) {
 	t.Helper()
 	want, err := readBlobStore(store)
 	if err != nil {
@@ -252,46 +243,34 @@ func assertLooseMapsMatchStore(t *testing.T, store, outDir string) {
 		t.Errorf("maps: %s is empty", store)
 	}
 
+	dir := filepath.Join(outDir, "server", "maps")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Errorf("maps: %v", err)
+	}
 	var diffs []string
-	compare := func(dir, parts string, read func([]byte) ([]byte, error)) {
-		seen := map[string]bool{}
-		entries, err := os.ReadDir(filepath.Join(outDir, dir, "maps"))
-		if err != nil {
-			t.Errorf("maps: %v", err)
+	seen := map[string]bool{}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasSuffix(name, ".csv") {
+			continue // goscape's copies of what the server reads besides
 		}
-		for _, e := range entries {
-			name := e.Name()
-			if strings.HasSuffix(name, ".csv") {
-				continue // goscape's copies of what the server reads besides
-			}
-			seen[name] = true
-			got, err := os.ReadFile(filepath.Join(outDir, dir, "maps", name))
-			if err == nil {
-				got, err = read(got)
-			}
-			switch wanted, ok := want[name]; {
-			case err != nil:
-				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: %v", dir, name, err))
-			case !ok:
-				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: not in the reference", dir, name))
-			case !bytes.Equal(got, wanted):
-				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: differs (%d bytes, reference %d)", dir, name, len(got), len(wanted)))
-			}
-		}
-		for name := range want {
-			if strings.Contains(parts, name[:1]) && !seen[name] {
-				diffs = append(diffs, fmt.Sprintf("%s/maps/%s: missing", dir, name))
-			}
+		seen[name] = true
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		switch wanted, ok := want[name]; {
+		case err != nil:
+			diffs = append(diffs, err.Error())
+		case !ok:
+			diffs = append(diffs, name+": not in the reference")
+		case !bytes.Equal(got, wanted):
+			diffs = append(diffs, fmt.Sprintf("%s: differs (%d bytes, reference %d)", name, len(got), len(wanted)))
 		}
 	}
-	compare("server", "mlno", func(b []byte) ([]byte, error) { return b, nil })
-	compare("client", "ml", func(b []byte) ([]byte, error) {
-		r, err := gzip.NewReader(bytes.NewReader(b))
-		if err != nil {
-			return nil, err
+	for name := range want {
+		if !seen[name] {
+			diffs = append(diffs, name+": missing")
 		}
-		return io.ReadAll(r)
-	})
+	}
 	t.Logf("maps: %d parts in the reference, %d differences", len(want), len(diffs))
 	if len(diffs) > 0 {
 		slices.Sort(diffs)

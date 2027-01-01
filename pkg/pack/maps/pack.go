@@ -26,10 +26,9 @@ var packWorldmap = worldmap.Pack
 // Pack ports TS map/Pack.js:packMaps at revision 244.
 //
 // Walks <srcDir>/maps/*.jm2; for each, parses the four sections,
-// encodes the land/loc/npc/obj streams, writes:
+// encodes the land/loc/npc/obj streams, writes the land and the locs to the
+// client's cache, gzipped (archive 4), and for the server:
 //
-//	<outDir>/client/maps/m<XZ>  — gzip land    (TS Pack.js:275 @ 9aadcec4)
-//	<outDir>/client/maps/l<XZ>  — gzip loc     (TS Pack.js:356 @ 9aadcec4)
 //	<outDir>/server/maps/m<XZ>  — raw land
 //	<outDir>/server/maps/l<XZ>  — raw loc
 //	<outDir>/server/maps/n<XZ>  — raw npc
@@ -60,11 +59,7 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		return nil
 	}
 
-	mapsClient := filepath.Join(outDir, "client", "maps")
 	mapsServer := filepath.Join(outDir, "server", "maps")
-	if err := os.MkdirAll(mapsClient, 0o755); err != nil {
-		return err
-	}
 	if err := os.MkdirAll(mapsServer, 0o755); err != nil {
 		return err
 	}
@@ -111,8 +106,6 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 		}
 		mapXZ := base[1:] // drop leading "m"
 
-		clientMap := filepath.Join(mapsClient, "m"+mapXZ)
-		clientLoc := filepath.Join(mapsClient, "l"+mapXZ)
 		serverMap := filepath.Join(mapsServer, "m"+mapXZ)
 		serverLoc := filepath.Join(mapsServer, "l"+mapXZ)
 		serverNpc := filepath.Join(mapsServer, "n"+mapXZ)
@@ -134,10 +127,11 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			return err
 		}
 
-		if err := writeLand(m, clientMap, serverMap); err != nil {
+		land, locs := encodeLand(m), encodeLocs(m)
+		if err := os.WriteFile(serverMap, land, 0o644); err != nil {
 			return err
 		}
-		if err := writeLocs(m, clientLoc, serverLoc); err != nil {
+		if err := os.WriteFile(serverLoc, locs, 0o644); err != nil {
 			return err
 		}
 		if err := writeNpcs(m, serverNpc); err != nil {
@@ -147,25 +141,21 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 			return err
 		}
 
-		// TS Pack.js:449-450 @ 9aadcec4:
-		//   cache.write(4, MapPack.getByName(`m${mapX}_${mapZ}`), fs.readFileSync(mapFile), 1)
-		//   cache.write(4, MapPack.getByName(`l${mapX}_${mapZ}`), fs.readFileSync(locFile), 1)
+		// TS Pack.js:275, :356 and :449-450 @ 9aadcec4.
 		if cache != nil && mapPack != nil {
-			mID := mapPack.GetByName("m" + mapXZ)
-			if mID >= 0 {
-				mBytes, err := os.ReadFile(clientMap)
-				if err != nil {
-					return fmt.Errorf("maps.Pack: read client map %q: %w", clientMap, err)
+			for _, part := range []struct {
+				name string
+				data []byte
+			}{{"m" + mapXZ, land}, {"l" + mapXZ, locs}} {
+				id := mapPack.GetByName(part.name)
+				if id < 0 {
+					continue
 				}
-				cache.Write(4, mID, mBytes, 1)
-			}
-			lID := mapPack.GetByName("l" + mapXZ)
-			if lID >= 0 {
-				lBytes, err := os.ReadFile(clientLoc)
-				if err != nil {
-					return fmt.Errorf("maps.Pack: read client loc %q: %w", clientLoc, err)
+				gz := gziputil.CompressGz(part.data, 0, len(part.data))
+				if gz == nil {
+					return fmt.Errorf("maps.Pack: gzip %s failed", part.name)
 				}
-				cache.Write(4, lID, lBytes, 1)
+				cache.Write(4, id, gz, 1)
 			}
 		}
 	}
@@ -191,12 +181,11 @@ func Pack(srcDir, outDir string, mapPack *pack.PackFile, cache *filestream.FileS
 // It is the production Pack's per-mapsquare encode loop WITHOUT the
 // client-cache registry ordering, archive-4 cache writes, id
 // checks, or worldmap rebuild — none of which the server-side collision
-// map needs. It reuses the same writeLand/writeLocs/writeNpcs/writeObjs
+// map needs. It reuses the same encodeLand/encodeLocs/writeNpcs/writeObjs
 // encoders Pack uses (so the server-stream bytes are identical), but does not
 // require any sprites/fonts/flo config in outDir.
 //
-// Client gzip files are written alongside (the shared encoders emit both) and
-// can be ignored by server-only callers. A missing <srcDir>/maps is a no-op.
+// A missing <srcDir>/maps is a no-op.
 //
 // Intended for callers that need only the loose server maps a fresh GameMap
 // consumes (e.g. integration tests pointing gamemap.Init at a temp dir);
@@ -207,11 +196,7 @@ func PackServerMaps(srcDir, outDir string) error {
 		return nil
 	}
 
-	mapsClient := filepath.Join(outDir, "client", "maps")
 	mapsServer := filepath.Join(outDir, "server", "maps")
-	if err := os.MkdirAll(mapsClient, 0o755); err != nil {
-		return err
-	}
 	if err := os.MkdirAll(mapsServer, 0o755); err != nil {
 		return err
 	}
@@ -241,10 +226,10 @@ func PackServerMaps(srcDir, outDir string) error {
 		}
 		m := readMap(lines)
 
-		if err := writeLand(m, filepath.Join(mapsClient, "m"+mapXZ), filepath.Join(mapsServer, "m"+mapXZ)); err != nil {
+		if err := os.WriteFile(filepath.Join(mapsServer, "m"+mapXZ), encodeLand(m), 0o644); err != nil {
 			return err
 		}
-		if err := writeLocs(m, filepath.Join(mapsClient, "l"+mapXZ), filepath.Join(mapsServer, "l"+mapXZ)); err != nil {
+		if err := os.WriteFile(filepath.Join(mapsServer, "l"+mapXZ), encodeLocs(m), 0o644); err != nil {
 			return err
 		}
 		if err := writeNpcs(m, filepath.Join(mapsServer, "n"+mapXZ)); err != nil {
@@ -271,9 +256,9 @@ func copyIfExists(src, dst string) error {
 
 const tileStride = 4 * 64 * 64
 
-// writeLand encodes land data and writes gzip to clientPath, raw to serverPath.
-// TS Pack.js:140-278 @ 9aadcec4. Changed from bzip2 → gzip at rev-244.
-func writeLand(m mapData, clientPath, serverPath string) error {
+// encodeLand returns the land of a mapsquare as the client and the server read
+// it.
+func encodeLand(m mapData) []byte {
 	heightmap := make([]int16, tileStride)
 	overlayIDs := make([]int16, tileStride)
 	overlayShape := make([]int16, tileStride)
@@ -338,26 +323,16 @@ func writeLand(m mapData, clientPath, serverPath string) error {
 		}
 	}
 
-	raw := out.Data
-	// Rev-244: client file compressed with gzip (TS Pack.js:275 @ 9aadcec4).
-	// 225 used BZip2.compress; 244 replaced with compressGz.
-	compressed := gziputil.CompressGz(raw, 0, len(raw))
-	if compressed == nil {
-		return fmt.Errorf("maps.Pack: gzip compress land failed")
-	}
-	if err := os.WriteFile(clientPath, compressed, 0o644); err != nil {
-		return err
-	}
-	return os.WriteFile(serverPath, raw, 0o644)
+	return slices.Clone(out.Data)
 }
 
 type locRecord struct {
 	ID, Level, X, Z, Shape, Angle int
 }
 
-// writeLocs encodes loc data and writes gzip to clientPath, raw to serverPath.
-// TS Pack.js:281-359 @ 9aadcec4. Changed from bzip2 → gzip at rev-244.
-func writeLocs(m mapData, clientPath, serverPath string) error {
+// encodeLocs returns the locs of a mapsquare as the client and the server read
+// them.
+func encodeLocs(m mapData) []byte {
 	// 225 used map insertion order; 244 uses level→x→z nested loop.
 	// Go mirrors the 225 approach (collect+sort by id then coord) which
 	// produces identical output bytes: locs with the same id are emitted
@@ -408,16 +383,7 @@ func writeLocs(m mapData, clientPath, serverPath string) error {
 	}
 	out.PSmart(0) // end of map
 
-	raw := out.Data
-	// Rev-244: client file compressed with gzip (TS Pack.js:356 @ 9aadcec4).
-	compressed := gziputil.CompressGz(raw, 0, len(raw))
-	if compressed == nil {
-		return fmt.Errorf("maps.Pack: gzip compress loc failed")
-	}
-	if err := os.WriteFile(clientPath, compressed, 0o644); err != nil {
-		return err
-	}
-	return os.WriteFile(serverPath, raw, 0o644)
+	return slices.Clone(out.Data)
 }
 
 // writeNpcs encodes NPC spawn data and writes raw bytes to path.
