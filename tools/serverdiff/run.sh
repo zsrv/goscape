@@ -32,8 +32,12 @@ for _ in $(seq 1 600); do
     kill -0 $pid 2>/dev/null || { echo "server died:"; tail -5 "$log"; exit 1; }
     sleep 0.1
 done
-# goscape prints "DIFF ready" before its listeners are up
-[ "$side" = go ] && for _ in $(seq 1 100); do grep -q "goscape started" "$log" && break; sleep 0.1; done
+# goscape prints "DIFF ready" before its listeners are up, and takes no login
+# before the world has registered with the login service
+[ "$side" = go ] && for _ in $(seq 1 300); do
+    grep -q "goscape started" "$log" && grep -q "bridge registration done" "$log" && break
+    sleep 0.1
+done
 # Engine-TS connects to its login and friend servers 2 s after World.start()
 [ "$side" = ts ] && sleep 3
 "$WORK/bin/driver" -game "127.0.0.1:$SERVERDIFF_GAME_PORT" -ctrl "$ctrl" -prot "$WORK/prot.json" \
