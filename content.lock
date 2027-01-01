@@ -4,4 +4,4 @@
 # against the checksums this branch expects, so a wrong pin fails the build.
 repo   = LostCityRS/Content
 branch = 244
-commit = 2b4ea53ebfabca15ac32a353e2377d3df3849890
+commit = ac563634fe53d0670f9baee704659f02701345cd

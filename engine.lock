@@ -1,0 +1,7 @@
+# The commit of Engine-TS that this branch is a port of. `make reference` fetches
+# it, packs the content of content.lock with it, and runs the tests that compare
+# goscape with it. Bump it together with the pin of the same revision in
+# main:REFERENCES.md, and only with its changes ported (docs/PORTING.md).
+repo   = LostCityRS/Engine-TS
+branch = 244
+commit = 5514f75457b774109b8b627859b86606ce1f8820
