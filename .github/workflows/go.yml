@@ -21,15 +21,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath ./...
       - name: Test
-        run: go test ./...
-      - name: Format and vet
-        run: test -z "$(gofmt -l .)" && go vet ./...
+        run: make test
+      # An option that the code no longer has, or a value it refuses.
+      - name: The server reads the example configurations
+        run: make validate-example-configs
+
+  # Mistakes that no test shows: in the Go code, the shell scripts and the
+  # workflows. What each linter looks for is in its configuration
+  # (.golangci.yml, .shellcheckrc), which version in tools/tools.lock.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: make check-format
+      - name: Go code
+        run: make lint-go
+      - name: Shell scripts
+        if: always()
+        run: make lint-scripts
+      - name: Workflows
+        if: always()
+        run: make lint-workflows
 
   # The central database has two backends and two migration lineages
   # (pkg/gamedb/migrations/{sqlite,postgres}). Every other job here runs the
@@ -58,11 +84,13 @@ jobs:
       GOSCAPE_TEST_POSTGRES_DSN: postgres://goscape:goscape@localhost:5432/goscape_test?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Database-backed packages on PostgreSQL
-        run: go test ./pkg/gamedb/... ./modules/login/... ./modules/friends/... ./modules/account/... ./modules/hiscore/... ./modules/feed/... ./modules/playerdata/... ./modules/website/... ./modules/developer/... ./pkg/apiaccess/... ./pkg/feed/... ./pkg/experience/... ./pkg/charname/...
+        run: go test ./pkg/gamedb/... ./modules/login/... ./modules/friends/... ./modules/account/... ./modules/hiscore/... ./modules/feed/... ./modules/playerdata/... ./modules/website/... ./modules/developer/... ./pkg/apiaccess/... ./pkg/feed/... ./pkg/experience/... ./pkg/charname/... ./pkg/moderation/... ./cmd/goscape-cli/...
 
   # The image as a release publishes it, built from the pinned content and
   # started: see tools/image-check.sh.
@@ -70,12 +98,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Fetch the game content
         run: make content
       - name: Build the image
         run: make goscape-image OCI=docker IMAGE_TAG=check
       - name: Start it and see that it serves the game
         run: make image-check OCI=docker IMAGE_TAG=check
+
+  # The archives as a release has them, for every system, and the one for this
+  # machine used the way README.md says: see tools/dist-check.sh.
+  archives:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Every module has a licence to pass on
+        run: make check-notices
+      - name: Build the archives
+        run: make dist IMAGE_TAG=check
+      - name: Fetch the game content
+        run: make content
+      - name: Do what README.md says with one of them
+        run: tools/dist-check.sh dist/goscape-check-linux-amd64.tar.gz
 
   # Known vulnerabilities this code can reach (see `make vulncheck`). A red
   # run names the module to raise, or says that the fix is a newer Go.
@@ -91,6 +141,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -102,8 +154,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Race-detector tests (concurrent packages)
-        run: CGO_ENABLED=1 go test -race ./modules/... ./pkg/dskit/... ./pkg/io/...
+        run: make test-race
