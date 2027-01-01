@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/loginpb"
 )
 
 // fakeLoginClient is a test-only implementation of LoginClient that records

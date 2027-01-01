@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/goscape/goscape-services/pkg/telemetry"
 	"github.com/zsrv/goscape/pkg/coordgrid"
 	"github.com/zsrv/goscape/pkg/inventory"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
 // The two goscape extensions to the wealth events: a duel's stake changing

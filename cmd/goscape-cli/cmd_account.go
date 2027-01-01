@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 
-	"github.com/zsrv/goscape/pkg/accountpb"
+	"github.com/goscape/goscape-services/pkg/accountpb"
 )
 
 // runAccount is the `account` verb: a thin client over the

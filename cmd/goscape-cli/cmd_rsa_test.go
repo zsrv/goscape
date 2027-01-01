@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goscape/goscape-services/pkg/util/pemtoken"
 	"github.com/zsrv/goscape/pkg/io/protocol"
-	"github.com/zsrv/goscape/pkg/util/pemtoken"
 )
 
 func TestRunRSAInfo_DefaultKey(t *testing.T) {

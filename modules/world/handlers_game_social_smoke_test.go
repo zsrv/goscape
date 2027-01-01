@@ -3,8 +3,8 @@ package world
 import (
 	"testing"
 
+	util "github.com/goscape/goscape-services/pkg/util/jstring"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
-	util "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // TestNAI72AllSixOpcodesDispatch drives all 6 NAI-72 opcodes through one

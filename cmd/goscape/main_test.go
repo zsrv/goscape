@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/admin"
+	"github.com/goscape/goscape-services/pkg/admin"
 )
 
 func TestRun(t *testing.T) {

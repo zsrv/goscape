@@ -13,8 +13,8 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/zsrv/goscape/pkg/friendspb"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
+	"github.com/goscape/goscape-services/pkg/friendspb"
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 )
 
 const testWorldID = 42

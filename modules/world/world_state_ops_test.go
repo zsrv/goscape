@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	jstring "github.com/goscape/goscape-services/pkg/util/jstring"
 	io2 "github.com/zsrv/goscape/pkg/io/isaac"
 	"github.com/zsrv/goscape/pkg/script"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // Compile-time assertion that *Server implements WorldStateOps.

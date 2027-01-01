@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/goscape/goscape-services/pkg/tapper"
 	gameclient "github.com/zsrv/goscape/pkg/io/protocol/game/client"
-	"github.com/zsrv/goscape/pkg/tapper"
 )
 
 // rampBytes returns n bytes with distinct values, so a test can tell which

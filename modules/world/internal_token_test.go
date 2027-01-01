@@ -12,10 +12,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/zsrv/goscape/modules/friends"
-	"github.com/zsrv/goscape/modules/login"
-	"github.com/zsrv/goscape/pkg/loginpb"
-	"github.com/zsrv/goscape/pkg/util/testport"
+	"github.com/goscape/goscape-services/modules/friends"
+	"github.com/goscape/goscape-services/modules/login"
+	"github.com/goscape/goscape-services/pkg/loginpb"
+	"github.com/goscape/goscape-services/pkg/util/testport"
 )
 
 const internalTestToken = "0123456789abcdef0123456789abcdef"

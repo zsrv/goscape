@@ -13,11 +13,11 @@ import (
 	"github.com/drone/envsubst"
 	"go.yaml.in/yaml/v2"
 
+	"github.com/goscape/goscape-services/pkg/admin"
+	"github.com/goscape/goscape-services/pkg/dskit/flagext"
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/cmd/goscape/app"
-	"github.com/zsrv/goscape/pkg/admin"
-	"github.com/zsrv/goscape/pkg/dskit/flagext"
 	"github.com/zsrv/goscape/pkg/util/build"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 func main() {

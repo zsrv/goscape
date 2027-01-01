@@ -10,13 +10,13 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 
-	"github.com/zsrv/goscape/modules/account"
-	"github.com/zsrv/goscape/modules/friends"
-	"github.com/zsrv/goscape/pkg/accountpb"
-	"github.com/zsrv/goscape/pkg/dskit/services"
-	"github.com/zsrv/goscape/pkg/eventspb"
-	"github.com/zsrv/goscape/pkg/gamedb"
-	"github.com/zsrv/goscape/pkg/util/testport"
+	"github.com/goscape/goscape-services/modules/account"
+	"github.com/goscape/goscape-services/modules/friends"
+	"github.com/goscape/goscape-services/pkg/accountpb"
+	"github.com/goscape/goscape-services/pkg/dskit/services"
+	"github.com/goscape/goscape-services/pkg/eventspb"
+	"github.com/goscape/goscape-services/pkg/gamedb"
+	"github.com/goscape/goscape-services/pkg/util/testport"
 )
 
 // TestE2E_DisablingAnAccountEmptiesTheWorldOfIt runs the whole way from an

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/pkg/unpack/checksum"
 	"github.com/zsrv/goscape/pkg/unpack/clientinterface"
 	"github.com/zsrv/goscape/pkg/unpack/config"
@@ -17,7 +18,6 @@ import (
 	"github.com/zsrv/goscape/pkg/unpack/sprite"
 	"github.com/zsrv/goscape/pkg/unpack/versionlist"
 	"github.com/zsrv/goscape/pkg/unpack/worldmap"
-	"github.com/zsrv/goscape/pkg/util/log"
 )
 
 // runUnpack implements the `unpack` verb: dispatches to one of 16 family

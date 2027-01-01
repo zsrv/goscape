@@ -57,13 +57,8 @@ jobs:
         if: always()
         run: make lint-workflows
 
-  # The central database has two backends and two migration lineages
-  # (pkg/gamedb/migrations/{sqlite,postgres}). Every other job here runs the
-  # database-backed suites on in-memory SQLite, so without this one the
-  # PostgreSQL files and every query's PostgreSQL form would only ever run on
-  # a developer's machine that happens to have GOSCAPE_TEST_POSTGRES_DSN set.
-  # With the variable set, each test gets its own throwaway schema
-  # (pkg/gamedb/gamedbtest), so the packages can share the one database.
+  # The database and its migrations are tested on PostgreSQL where they are, in
+  # goscape-services. Here it is what these programs do with it themselves.
   postgres:
     runs-on: ubuntu-latest
     services:
@@ -90,7 +85,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Database-backed packages on PostgreSQL
-        run: go test ./pkg/gamedb/... ./modules/login/... ./modules/friends/... ./modules/account/... ./modules/hiscore/... ./modules/feed/... ./modules/playerdata/... ./modules/website/... ./modules/developer/... ./pkg/apiaccess/... ./pkg/feed/... ./pkg/experience/... ./pkg/charname/... ./pkg/moderation/... ./cmd/goscape-cli/...
+        run: go test ./cmd/... ./pkg/backup/...
 
   # The image as a release publishes it, built from the pinned content and
   # started: see tools/image-check.sh.
