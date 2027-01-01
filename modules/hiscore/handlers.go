@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -229,7 +230,7 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 		h.Set("Last-Modified", lastMod.UTC().Format(http.TimeFormat))
 	}
 
-	if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
+	if matches(r.Header.Values("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -238,6 +239,22 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 	if _, err := w.Write(body); err != nil {
 		a.log.Debug("hiscore: writing response", slog.Any("err", err))
 	}
+}
+
+// matches is whether one of the tags in If-None-Match is the one of the reply:
+// a list of them, in as many headers as there are, or *. A cache on the way
+// may have marked one as weak (W/"…"), which makes no difference here (RFC
+// 9110, 13.1.2). A tag of ours has no comma in it.
+func matches(headers []string, etag string) bool {
+	for _, h := range headers {
+		for tag := range strings.SplitSeq(h, ",") {
+			tag = strings.TrimSpace(tag)
+			if tag == "*" || strings.TrimPrefix(tag, "W/") == etag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *api) refuse(w http.ResponseWriter, r *apiaccess.Refusal) {

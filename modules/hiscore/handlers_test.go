@@ -76,16 +76,26 @@ func TestConditionalRequest_304(t *testing.T) {
 
 	mux := http.NewServeMux()
 	a.register(mux)
-	req := httptest.NewRequest(http.MethodGet, "/v1/skills", nil)
-	req.Header.Set("If-None-Match", etag)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusNotModified {
-		t.Fatalf("status = %d, want 304", rec.Code)
-	}
-	if rec.Body.Len() != 0 {
-		t.Errorf("304 carried a %d-byte body, want empty", rec.Body.Len())
+	for _, c := range []struct {
+		holds []string
+		want  int
+	}{
+		{[]string{etag}, http.StatusNotModified},
+		{[]string{"W/" + etag}, http.StatusNotModified},
+		{[]string{`"other", W/"another",` + etag}, http.StatusNotModified},
+		{[]string{`"other"`, etag}, http.StatusNotModified},
+		{[]string{"*"}, http.StatusNotModified},
+		{[]string{`"other"`}, http.StatusOK},
+		{[]string{strings.Trim(etag, `"`)}, http.StatusOK},
+		{[]string{""}, http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/skills", nil)
+		req.Header["If-None-Match"] = c.holds
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != c.want || (rec.Body.Len() == 0) != (c.want == http.StatusNotModified) {
+			t.Errorf("who holds %q: %d and %d bytes, want %d", c.holds, rec.Code, rec.Body.Len(), c.want)
+		}
 	}
 }
 
