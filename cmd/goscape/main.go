@@ -15,9 +15,9 @@ import (
 
 	"github.com/goscape/goscape-services/pkg/admin"
 	"github.com/goscape/goscape-services/pkg/dskit/flagext"
+	"github.com/goscape/goscape-services/pkg/util/build"
 	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/cmd/goscape/app"
-	"github.com/zsrv/goscape/pkg/util/build"
 )
 
 func main() {

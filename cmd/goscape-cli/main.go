@@ -12,7 +12,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/zsrv/goscape/pkg/util/build"
+	"github.com/goscape/goscape-services/pkg/util/build"
 )
 
 func main() {
