@@ -90,7 +90,7 @@ func TestClientProt244(t *testing.T) {
 		{OpcResumePauseButton, "RESUME_PAUSEBUTTON", 2, u},
 		{OpcCloseModal, "CLOSE_MODAL", 0, u},
 		{OpcResumePCountdialog, "RESUME_P_COUNTDIALOG", 4, u},
-		{OpcTutorialClickSide, "TUTORIAL_CLICKSIDE", 1, u},
+		{OpcTutorialClickSide, "TUT_CLICKSIDE", 1, u},
 
 		{OpcMoveOpClick, "MOVE_OPCLICK", -1, u},
 		{OpcReportAbuse, "REPORT_ABUSE", 10, u},
@@ -98,7 +98,7 @@ func TestClientProt244(t *testing.T) {
 		{OpcInvButtonD, "INV_BUTTOND", 7, u},
 		{OpcIgnorelistDel, "IGNORELIST_DEL", 8, u},
 		{OpcIgnorelistAdd, "IGNORELIST_ADD", 8, u},
-		{OpcIfPlayerDesign, "IF_PLAYERDESIGN", 13, u},
+		{OpcIfPlayerDesign, "IDK_SAVEDESIGN", 13, u},
 		{OpcChatSetmode, "CHAT_SETMODE", 3, u},
 		{OpcMessagePrivate, "MESSAGE_PRIVATE", -1, u},
 		{OpcFriendlistDel, "FRIENDLIST_DEL", 8, u},
@@ -144,17 +144,6 @@ func TestClientProt244(t *testing.T) {
 	for _, a := range absent {
 		if Ops[a.opcode].Name == a.name {
 			t.Errorf("Ops[%d]: %q must not be present (removed at 244)", a.opcode, a.name)
-		}
-	}
-
-	// Renamed entries must not appear under their old names anywhere in the table.
-	oldNames := map[string]bool{
-		"IDK_SAVEDESIGN": true,
-		"TUT_CLICKSIDE":  true,
-	}
-	for i := range Ops {
-		if oldNames[Ops[i].Name] {
-			t.Errorf("Ops[%d].Name = %q: old 225 name must not appear in 244 table", i, Ops[i].Name)
 		}
 	}
 }

@@ -8,7 +8,7 @@ const (
 	// `engine` directory (the Engine-TS checkout at the pin, node_modules
 	// installed, content packed into data/pack; the content checkout it was
 	// packed from beside it as ../content).
-	refEnv = "GOSCAPE_REF244_DIR"
+	refEnv = "GOSCAPE_REF_DIR"
 	// fixtureDir is the committed fixture, relative to the repository root.
 	fixtureDir = "pkg/pack/compiler/testdata/literals244"
 )

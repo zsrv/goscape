@@ -88,11 +88,6 @@ func (s *session) opObj(op, x, z int, obj string) {
 	s.send("OPOBJ"+string(rune('0'+op)), cat(p2(x), p2(z), p2(s.h.names.id("obj", obj))))
 }
 
-// opLoc sends OPLOC<op> (OpLocDecoder: g2 x, g2 z, g2 loc).
-func (s *session) opLoc(op, x, z int, loc string) {
-	s.send("OPLOC"+string(rune('0'+op)), cat(p2(x), p2(z), p2(s.h.names.id("loc", loc))))
-}
-
 // opNpc sends OPNPC<op> (OpNpcDecoder: g2 nid). A real client puts
 // ANTICHEAT_OPLOGIC2 between the route and OPNPC3, and ANTICHEAT_OPLOGIC4
 // between the route and OPNPC5, counting npc indexes that are multiples of

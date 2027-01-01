@@ -69,15 +69,6 @@ func NewScriptFileParser(input, sourceName string) *Parser {
 	}
 }
 
-// NewScriptParser constructs a Parser positioned at the single-script
-// entry rule (parses one `[trigger,name]` block).
-func NewScriptParser(input, sourceName string) *Parser {
-	return &Parser{
-		lx:         lexer.NewLexer(input, sourceName),
-		sourceName: sourceName,
-	}
-}
-
 // NewClientScriptParser constructs a Parser positioned at the
 // clientScript entry rule (one ClientScript reference, used for
 // e.g. cc_setonop).
@@ -140,16 +131,6 @@ func (p *Parser) ParseScriptFile() *ast.ScriptFile {
 		return nil
 	}
 	return sf
-}
-
-// ParseScript parses the input as a single script production.
-func (p *Parser) ParseScript() *ast.Script {
-	p.ensureStream()
-	s := p.parseScript()
-	if p.numErrors > 0 {
-		return nil
-	}
-	return s
 }
 
 // ParseClientScript parses the input as a single clientScript expression.

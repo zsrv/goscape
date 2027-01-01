@@ -1,26 +1,36 @@
 package ondemand
 
 import (
+	"math"
 	"net/http"
 	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/cache"
+	"github.com/zsrv/goscape/pkg/util/jsnum"
 )
 
-// publicMimeTypes mirrors web.ts:26-32 MIME_TYPES. The TS fallback Content-Type
-// for unknown extensions is "text/plain" (web.ts:117), not the stdlib
-// application/octet-stream sniff — so we mirror the map explicitly rather than
-// rely on mime.TypeByExtension / http.ServeFile's sniffing.
+// publicMimeTypes are the types Engine-TS's static files (@fastify/static) have,
+// for what may lie in public_dir. Anything else is application/octet-stream.
+// They are written out here so that they do not depend on the computer's own
+// table, which mime.TypeByExtension reads.
 var publicMimeTypes = map[string]string{
-	".js":   "application/javascript",
-	".mjs":  "application/javascript",
-	".css":  "text/css",
-	".html": "text/html",
-	".wasm": "application/wasm",
-	".sf2":  "application/octet-stream",
+	".css":   "text/css; charset=utf-8",
+	".gif":   "image/gif",
+	".html":  "text/html; charset=utf-8",
+	".ico":   "image/vnd.microsoft.icon",
+	".jpg":   "image/jpeg",
+	".js":    "application/javascript; charset=utf-8",
+	".json":  "application/json; charset=utf-8",
+	".mid":   "audio/midi",
+	".mjs":   "application/javascript; charset=utf-8",
+	".png":   "image/png",
+	".svg":   "image/svg+xml",
+	".txt":   "text/plain; charset=utf-8",
+	".wasm":  "application/wasm",
+	".webp":  "image/webp",
+	".woff2": "font/woff2",
 }
 
 // archiveRoutes maps URL prefix → archive-0 file index.
@@ -54,47 +64,26 @@ var archiveRoutes = []struct {
 // archiveCRCMatches reports whether the trailing portion of an archive route
 // parses as the CRC that archive currently has.
 //
-// TS parses with tryParseInt(crc, -1) and compares against CrcTable[file], so
-// an absent or unparseable suffix yields -1 and can never match a real CRC.
-// The CRC is a signed int32 on the wire (CrcTable holds getcrc output), so the
-// comparison is done in int32 space; parsing into uint32 and comparing would
-// reject every negative CRC.
+// It reads the number as TS does (tryParseInt(crc, -1)): what follows the
+// digits is ignored, and no number at all is -1. CRCs are signed.
 func archiveCRCMatches(suffix string, file int) bool {
 	snap := cache.CRC()
 	if snap == nil || file < 0 || file >= len(snap.Table) {
 		return false
 	}
-	got, err := strconv.ParseInt(suffix, 10, 64)
-	if err != nil {
-		return false
+	got := jsnum.ParseInt(suffix)
+	if math.IsNaN(got) {
+		got = -1
 	}
-	return int32(got) == int32(snap.Table[file])
+	return got == float64(int32(snap.Table[file]))
 }
 
-// isValidMapName matches the m{x}_{z} / l{x}_{z} cache-key convention used
-// by goscape-client (see client.go:9479 / 9496). Anything else is rejected
-// so the path joined under data/pack/client/maps cannot escape that dir
-// via "..", absolute paths, or unexpected segments.
-func isValidMapName(s string) bool {
-	if len(s) < 4 || (s[0] != 'm' && s[0] != 'l') {
-		return false
-	}
-	underscore := -1
-	for i := 1; i < len(s); i++ {
-		c := s[i]
-		if c == '_' {
-			if underscore != -1 {
-				return false
-			}
-			underscore = i
-			continue
-		}
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	// require at least one digit on each side of the single underscore
-	return underscore > 1 && underscore < len(s)-1
+// routeParam returns what follows name in a path of Engine-TS's route
+// "<name>:param", which is one segment: a path that goes on behind a slash is
+// not of that route.
+func routeParam(path, name string) (string, bool) {
+	param, ok := strings.CutPrefix(path, name)
+	return param, ok && !strings.Contains(param, "/")
 }
 
 func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
@@ -108,8 +97,8 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// /crc — archive checksums (unchanged from 225).
-	if strings.HasPrefix(r.URL.Path, "/crc") {
+	// /crc:cachebust — archive checksums, whatever follows.
+	if _, ok := routeParam(r.URL.Path, "/crc"); ok {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.WriteHeader(http.StatusOK)
 		w.Write(cache.CRC().Bytes)
@@ -122,7 +111,7 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 	// Missing-file posture: 404 (established goscape-ondemand posture; TS would
 	// 500 via Bun non-null assertion on cache.read(0, N)! — decision row).
 	for _, ar := range archiveRoutes {
-		if strings.HasPrefix(r.URL.Path, ar.prefix) {
+		if crc, ok := routeParam(r.URL.Path, ar.prefix); ok {
 			// CRC gate — TS web.ts:164-250 @1d25566c. Engine-TS 8139461a
 			// moved these routes from unconditional prefix matches to
 			// `/<name>:crc` handlers that 404 unless the trailing value
@@ -132,7 +121,7 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 			//
 			// /crc itself stays ungated (handled above): it is how the client
 			// learns the CRCs in the first place.
-			if !archiveCRCMatches(r.URL.Path[len(ar.prefix):], ar.file) {
+			if !archiveCRCMatches(crc, ar.file) {
 				http.NotFound(w, r)
 				return
 			}
@@ -146,21 +135,6 @@ func (a *OnDemand) RootHandler(w http.ResponseWriter, r *http.Request) {
 	// serves either, and PackAll.ts no longer emits the backing
 	// data/pack/ondemand.zip or data/pack/server/build artifacts. Routes
 	// removed; the rev244-b6-* exceptions are retired (see docs/PORTING.md, T26).
-
-	// /maps/ — goscape-specific HTTP cache fallback for per-zone map/loc files.
-	// No analog in 244 web.ts; kept as-is for the goscape-client CacheHTTPFallback
-	// arrangement. Revisit at B6 when the client arrangement changes.
-	// The name is constrained to ^[ml]\d+_\d+$ to guarantee the joined path
-	// resolves under data/pack/client/maps.
-	if name, ok := strings.CutPrefix(r.URL.Path, "/maps/"); ok {
-		if !isValidMapName(name) {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, filepath.Join("data", "pack", "client", "maps", name))
-		return
-	}
 
 	// /rs2.cgi Java applet bootstrap — mirrors web.ts:88-113. Matched before
 	// the public/ fallback to preserve TS dispatch order.
@@ -195,6 +169,9 @@ func (a *OnDemand) serveArchive(w http.ResponseWriter, r *http.Request, archive,
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
+	// Without it net/http sends an archive in chunks, and a client cannot tell
+	// how much there is, nor a proxy that some of it is missing.
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	w.Write(data)
 }
@@ -233,7 +210,7 @@ func (a *OnDemand) servePublic(w http.ResponseWriter, r *http.Request) bool {
 
 	ct, ok := publicMimeTypes[strings.ToLower(path.Ext(r.URL.Path))]
 	if !ok {
-		ct = "text/plain"
+		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
 

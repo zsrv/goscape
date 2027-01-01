@@ -83,30 +83,3 @@ func TestListDirTrailingSlashNormalized(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
-
-func TestFileStatCaches(t *testing.T) {
-	ClearFsCache()
-	root := t.TempDir()
-	p := filepath.Join(root, "f")
-	if err := os.WriteFile(p, []byte("a"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	info, err := FileStat(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Size() != 1 {
-		t.Fatalf("size=%d", info.Size())
-	}
-	// Modify file; cached size should persist.
-	if err := os.WriteFile(p, []byte("longer"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	info2, err := FileStat(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info2.Size() != 1 {
-		t.Fatalf("expected cached size=1, got %d", info2.Size())
-	}
-}

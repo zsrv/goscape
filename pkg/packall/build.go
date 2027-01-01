@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/pack"
 )
@@ -45,15 +45,20 @@ type Edit struct{ Old, New []byte }
 // finished files can be moved into place with a rename.
 const stageRoot = ".build"
 
-// Build packs like PackAll and puts the result in outDir only when every
-// stage has succeeded: a failed build leaves the pack that was there as it
-// was, and a server that is serving from outDir keeps doing so while the build
-// runs. It returns what the build changed.
+// packDirs are the directories of a pack whose files are all the packer's. What
+// a pack has beside them, every pack has.
+var packDirs = []string{"client", "mapview", "server"}
+
+// Build packs like PackAll and puts the result in outDir when every stage has
+// succeeded: a failed build leaves the pack that was there as it was, and a
+// server that is serving from outDir keeps doing so while the build runs.
 //
-// Engine-TS reaches the same with a journal of the files it overwrote
-// (Packer.build, Build.rollback @fba2f4a3), on top of a packer that rebuilds
-// only what a changed source touches. goscape's packer rewrites its outputs, so
-// it writes them to a copy of the pack and moves that into place.
+// It packs everything, in an empty directory, so that what comes out never
+// depends on the pack that was there. Files that come out as they were are left
+// alone, and Build reports the others.
+//
+// Engine-TS packs only what a changed source touches, with a journal of the
+// files it overwrote (Packer.build, Build.rollback @fba2f4a3).
 //
 // dataPackDir is PackAll's; anything but outDir is read where it is.
 func Build(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) (Result, error) {
@@ -61,6 +66,7 @@ func Build(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) (Resu
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return Result{}, fmt.Errorf("build: %w", err)
 	}
+	removeAbandoned(root)
 	stage, err := os.MkdirTemp(root, "stage-")
 	if err != nil {
 		return Result{}, fmt.Errorf("build: %w", err)
@@ -70,11 +76,6 @@ func Build(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) (Resu
 		_ = os.Remove(root) // stays if another build is running
 	}()
 
-	// The stages decide what to rebuild by comparing file times, so the copy
-	// keeps them.
-	if err := copyPack(outDir, stage); err != nil {
-		return Result{}, fmt.Errorf("build: copy the current pack: %w", err)
-	}
 	if filepath.Clean(dataPackDir) == filepath.Clean(outDir) {
 		dataPackDir = stage
 	}
@@ -88,68 +89,22 @@ func Build(srcDir, outDir, dataPackDir, rawDir string, verify pack.Verify) (Resu
 	return res, nil
 }
 
-// copyPack copies the pack in dir to stage. What is in dir but not in a pack
-// is left alone: hidden files other than .stamps are not the packer's.
-func copyPack(dir, stage string) error {
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+// removeAbandoned deletes what builds that were killed have left behind. A
+// build takes seconds; an hour old is not one that is running.
+func removeAbandoned(root string) {
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+			_ = os.RemoveAll(filepath.Join(root, e.Name()))
 		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil || rel == "." {
-			return err
-		}
-		if strings.HasPrefix(d.Name(), ".") && d.Name() != ".stamps" {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		to := filepath.Join(stage, rel)
-		if d.IsDir() {
-			return os.MkdirAll(to, 0o755)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		return copyFile(path, to)
-	})
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil // no pack yet
 	}
-	return err
 }
 
-func copyFile(from, to string) (err error) {
-	in, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
-	}
-	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm()|0o200)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	return os.Chtimes(to, info.ModTime(), info.ModTime())
-}
-
-// publish moves every file the build wrote from stage to outDir and reports
-// which of them differ from the ones they replace.
+// publish moves the files of stage that differ from those in outDir there, and
+// deletes those that are not in the pack any more. It reports which.
 func publish(stage, outDir string) (Result, error) {
 	res := Result{Changed: map[string]bool{}}
 	squares := map[[2]int]*MapChange{}
-	moved := map[string]bool{}
 
 	err := filepath.WalkDir(stage, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -163,57 +118,54 @@ func publish(stage, outDir string) (Result, error) {
 		if d.IsDir() {
 			return os.MkdirAll(to, 0o755)
 		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		if old, err := os.Stat(to); err == nil && old.Size() == info.Size() && old.ModTime().Equal(info.ModTime()) {
-			return nil // the copy, not written since
-		}
 		after, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		before, err := os.ReadFile(to)
+		if err == nil && bytes.Equal(before, after) {
+			return nil
+		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		if err := os.Rename(path, to); err != nil {
 			return err
 		}
-		moved[filepath.ToSlash(rel)] = true
-		if err == nil && bytes.Equal(before, after) {
-			return nil
-		}
 		res.note(filepath.ToSlash(rel), before, after, squares)
-		return nil
+		return os.WriteFile(path, nil, 0o644) // it is in the pack, for what follows
 	})
 	if err != nil {
 		return res, err
 	}
 
-	// The map packer deletes the files of a square that has left the content.
-	for _, dir := range []string{"server/maps", "client/maps"} {
-		entries, err := os.ReadDir(filepath.Join(outDir, dir))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return res, err
-		}
-		for _, e := range entries {
-			if _, err := os.Stat(filepath.Join(stage, dir, e.Name())); err == nil || !errors.Is(err, fs.ErrNotExist) {
-				continue
+	for _, dir := range packDirs {
+		err := filepath.WalkDir(filepath.Join(outDir, dir), func(path string, d fs.DirEntry, err error) error {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
 			}
-			if moved[dir+"/"+e.Name()] {
-				continue
+			if err != nil || d.IsDir() {
+				return err
 			}
-			path := filepath.Join(outDir, dir, e.Name())
+			rel, err := filepath.Rel(outDir, path)
+			if err != nil {
+				return err
+			}
+			if _, err := os.Stat(filepath.Join(stage, rel)); !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 			before, err := os.ReadFile(path)
 			if err != nil {
-				return res, err
+				return err
 			}
 			if err := os.Remove(path); err != nil {
-				return res, err
+				return err
 			}
-			res.note(dir+"/"+e.Name(), before, nil, squares)
+			res.note(filepath.ToSlash(rel), before, nil, squares)
+			return nil
+		})
+		if err != nil {
+			return res, err
 		}
 	}
 
@@ -246,9 +198,7 @@ func (r *Result) note(rel string, before, after []byte, squares map[[2]int]*MapC
 	case strings.HasPrefix(rel, "main_file_cache."):
 		r.Changed["ondemand"] = true
 	case dir == "client":
-		if !strings.HasPrefix(name, "maps/") { // goscape's loose copy; the client's are in the cache
-			r.Changed["client"] = true
-		}
+		r.Changed["client"] = true
 	case dir == "server":
 		square, isMap := strings.CutPrefix(name, "maps/")
 		if !isMap {

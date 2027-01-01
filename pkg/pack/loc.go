@@ -278,12 +278,8 @@ func resolveLocModels(srcModels []string, modelPack *PackFile, debugname string)
 // Server gets: opcode 61 (category), opcode 249 (params), opcode 250
 // (debugname). Client gets everything else (1, 2, 3, 14-74).
 //
-// modelFlags is accepted for TS ConfigPackCallback parity and not written:
-// what a loc's models are flagged for depends on where the loc is used
-// (pkg/pack/modelflags).
-//
 // TS source: tools/pack/config/LocConfig.ts:170-434.
-func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
+func packLocConfigs(configs map[string][]ConfigLine, locPack, modelPack *PackFile) (server, client *PackedData, err error) {
 	server = NewPackedData(locPack.Max)
 	client = NewPackedData(locPack.Max)
 

@@ -1,6 +1,6 @@
-# 244 reference-cache manifest: Engine-TS aade159f + Content 2b4ea53eb, with
+# 244 reference-cache manifest: Engine-TS 5514f754 + Content ac563634f, with
 # @lostcityrs/runescript 0.9.8.
-# Taken 2026-12-25 from a build of those commits (node 26, `node --import tsx tools/pack/Build.ts`).
+# Taken 2027-01-01 from a build of those commits (node 26, `node --import tsx tools/pack/Build.ts`).
 # gzip members are stock zlib 1.3.1 level-6 (OS byte zeroed): see pkg/io/gziputil CompressSZGz (T17b).
 #
 # Scope: the files goscape's PackAll emits that upstream's packer emits too:
@@ -21,9 +21,9 @@ d1affb10b139c2037c3e546aae903c597a1d3c092c8e0314b08e25f47b363741  data/pack/main
 1ccbee449edadca7f9deeb176650285e6a55c93e53a2dbc159002ce89c2decbd  data/pack/main_file_cache.idx3
 6f4b0a86553c2d0cf60163eea790fb6fb38748cca4e083adbd106d0a39065a3e  data/pack/main_file_cache.idx4
 77f22d84b3e7ea7e2b43200a71697c83576b67cfab9ebe27a1c2500efe04c95c  data/pack/mapview/worldmap.jag
-8106f63cac57f86ea7558a3dd333b401e2cad8761b9902a02df7adef0d0751ca  data/pack/server/category.dat
-6b6b0773a40a4024f18e0db3342be1b531dd9d3914fd87e9bb71424063d46359  data/pack/server/dbrow.dat
-3c8fe71e0f33799f42e0c3c091607b886f2502be462f6dff180ce1bf278d60e4  data/pack/server/dbrow.idx
+4aa8ca741e9ff86b8daec8bd6a8172b656acd4815301431d5f487ce5e666a0ff  data/pack/server/category.dat
+3b311b9ad3a52414526b05f20e9a1493e529b90414b047d9412df8b5d629bb80  data/pack/server/dbrow.dat
+c69a45e538f364cf9dd14e0990522c3541d47d4dcc9ea49ad476d47e17a0100e  data/pack/server/dbrow.idx
 e65f6042068ec4998fe74c1ab8de29179162d060822b22f7635ab2ea4c619db3  data/pack/server/dbtable.dat
 b717e7a41e3b3ba2dd72a4eb60a711ff9dea61cda404e0a4942a880d6aa6dc3d  data/pack/server/dbtable.idx
 37b10ef47c1f9f881cbb9a2b797b22ffd8c786a2d2176adaa12f5eabba52105b  data/pack/server/enum.dat
@@ -43,12 +43,12 @@ fb93a4dc1581aa9e9e2e3c7309d685c686ffe879c5df2dbd487557f3c47dc3b2  data/pack/serv
 6e87275bbb7b59bfae93049b6ecce2a103fe80d5dd8c4e2477600f088e804609  data/pack/server/mesanim.idx
 87d4d18c1e6aab700312fae88df251319f91c461f33439da768d5ae417943d56  data/pack/server/npc.dat
 707159bfe46ae861d8fc96b1f3d976b785ed99ac42a862f9b43b09d0e8367d75  data/pack/server/npc.idx
-1b5ed9ebec7a6421db28c954a698f1a42959095eda7e4e6204e364cabab562eb  data/pack/server/obj.dat
+655294df3e4c3e98e44ee2af3b7b29e646cb4a087b75a74e96bde93a5ee5bf21  data/pack/server/obj.dat
 0db9819aebbd6ac92be64d1e741743a8fb1ea756c0b9e23ff508b6384ff79866  data/pack/server/obj.idx
 dcc8aee12dc24d25767604bd94e8013d4c8b3d1271a9d34105182462c71eb7ec  data/pack/server/param.dat
 6b3f4663ae72cd720e7c6a446362615f29e75baffbaae98e2c32a07c7f7fe0be  data/pack/server/param.idx
-1a7b3471e3f39d15817a1b1c63d448f1c3546b62a407b1b488496a1582e65640  data/pack/server/script.dat
-fe14a7bda82e5221bcb3bff7c9111d378de41eb3a9f928ae7f0782548ece2243  data/pack/server/script.idx
+cee0378862e0385c622dc2feb3f0696f16bd461ff70d013abeaaeadebbe7b7c7  data/pack/server/script.dat
+4f1b4ae4ee981043a047e3577c1c13c8cb5a5677c920f1c4ba4720e0bb106ee2  data/pack/server/script.idx
 005cc137647c2f2254e6d450110fc9f3433efb27be6d86050880550d714ff3b5  data/pack/server/seq.dat
 81abbd49ca7e1b27ce3db91573a3605cbbad6a999fcd475c498028913dbd910f  data/pack/server/seq.idx
 3e0c4e604028d7d94e8c4cfe1f11431e14dbb92db3eee7d2e7c202d1e1b9a618  data/pack/server/spotanim.dat

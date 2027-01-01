@@ -17,7 +17,7 @@ func TestGameLogin_LogValueRedacts(t *testing.T) {
 		ArchiveChecksums: [9]uint32{0xdeadbeef},
 		ISAACSeed:        [4]uint32{0x11223344},
 		UID:              42,
-		Revision:         244,
+		Revision:         1,
 		LowMemory:        true,
 	}
 	var buf bytes.Buffer
@@ -30,7 +30,7 @@ func TestGameLogin_LogValueRedacts(t *testing.T) {
 			t.Fatalf("log leaked %q:\n%s", forbidden, out)
 		}
 	}
-	for _, want := range []string{"username=alice", "revision=244", "uid=42", "low_memory=true", "password=[redacted]"} {
+	for _, want := range []string{"username=alice", "revision=1", "uid=42", "low_memory=true", "password=[redacted]"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("log missing %q:\n%s", want, out)
 		}
