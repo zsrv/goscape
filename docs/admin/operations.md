@@ -34,6 +34,35 @@ Keep a copy somewhere else than on the same disk, and try now and then whether a
 starts with it. The copies hold password hashes and mail addresses: treat them like the
 database itself.
 
+### With `goscape-cli`
+
+`goscape-cli`, which every release and every image has beside the server, makes a copy of
+both while the game goes on:
+
+```bash
+goscape-cli backup --database=data/goscape.db --saves-dir=data/players --out-dir=backups --keep=14
+```
+
+Each copy is a folder in `--out-dir` that is called by its time in UTC, such as
+`20270101T043000Z`, and the command says which one it has made. A folder that is there is
+complete. `--keep` deletes the oldest ones when there are more. Leave `--database` out with
+PostgreSQL, and back that up [with its own tools](#backing-up-the-postgresql-database).
+
+Run it on the machine the server runs on, as the user it runs as, every night from cron or
+a systemd timer. In a container, use `docker exec <container> goscape-cli backup …` with an
+`--out-dir` that is on a volume.
+
+The Helm chart does it every night with `backup.enabled=true`, to a volume of its own; see
+[its README](https://github.com/goscape/helm-charts/tree/main/charts/goscape#backup-and-restore).
+
+To put one back, stop the server, run this, and start it again:
+
+```bash
+goscape-cli restore --from-dir=backups/20270101T043000Z --database=data/goscape.db --saves-dir=data/players
+```
+
+The rest of this section is for other ways to do it.
+
 ### Backing up the SQLite database
 
 The SQLite backend runs in **WAL mode** (write-ahead logging), so the on-disk state
@@ -59,7 +88,7 @@ PostgreSQL — a logical dump (`pg_dump`) or your cluster's physical/base-backup
 mechanism. Remember that the `.sav` player files are **not** in PostgreSQL: back up
 the `login.save_path` directory on the login host separately.
 
-### Restoring
+### Restoring by hand
 
 1. Stop the server.
 2. Put the database back.
