@@ -5,30 +5,21 @@ import (
 	"github.com/zsrv/goscape/pkg/pathfinder/loc"
 )
 
-//var Flags = collision.NewFlagMap()
-//var RouteFinder = routefinder.NewPathFinderAPI(Flags, routefinder.routefinderDefaultSearchMapSize, routefinder.routefinderDefaultRingBufferSize)
-//var StepValidator = routefinder.NewStepValidator(Flags)
-//var LineValidator = routefinder.NewLineValidator(Flags)
-//var LineRouteFinder = routefinder.NewLineRouteFinder(Flags)
-//var NaiveRouteFinder = routefinder.NewNaiveRouteFinder(StepValidator)
-
+// PathFinderAPI is the collision map of a world and what goes by it.
 type PathFinderAPI struct {
 	Flags            collision.FlagMap
 	RouteFinder      RouteFinder
 	StepValidator    StepValidator
 	LineValidator    LineValidator
-	LineRouteFinder  LineRouteFinder
 	NaiveRouteFinder NaiveRouteFinder
 }
 
-// new one for each world
 func NewPathFinderAPI() PathFinderAPI {
 	var pf PathFinderAPI
 	pf.Flags = collision.NewFlagMap()
 	pf.RouteFinder = NewRouteFinderDefault(pf.Flags)
 	pf.StepValidator = NewStepValidator(pf.Flags)
 	pf.LineValidator = NewLineValidator(pf.Flags)
-	pf.LineRouteFinder = NewLineRouteFinder(pf.Flags)
 	pf.NaiveRouteFinder = NewNaiveRouteFinder(pf.StepValidator)
 	return pf
 }
@@ -335,9 +326,4 @@ func (pf PathFinderAPI) changeWallL(x, z, level, angle int, blockRange, add bool
 		pf.changeWallL(x, z, level, angle, false, add)
 		return
 	}
-}
-
-// Deprecated: use loc.LayerOf
-func LocShapeLayer(shape loc.Shape) loc.Layer {
-	return 0
 }
