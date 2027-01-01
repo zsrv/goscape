@@ -491,3 +491,46 @@ func TestProcessWorldQueue_SelfRequeue(t *testing.T) {
 		})
 	}
 }
+
+// A script that goes to wait in the world's queue takes only itself off the
+// player or npc it ran on. What else is paused there stays: a player who ran
+// into such a script while their death script waited never died.
+func TestWorldDelay_KeepsTheOtherPausedScript(t *testing.T) {
+	waiting := func() *script.ScriptState {
+		return &script.ScriptState{
+			Script: &script.ScriptFile{Name: "[proc,waits]"}, Execution: script.WorldSuspended,
+			IntStack: make([]int, script.StackCapacity), StringStack: make([]string, script.StackCapacity),
+		}
+	}
+
+	t.Run("player", func(t *testing.T) {
+		s := newTestServer(t)
+		p, _ := newTestPlayer(t)
+		p.client.server = s
+		death := &script.ScriptState{Script: &script.ScriptFile{Name: "[queue,death]"}, Execution: script.Suspended}
+		p.activeScript = death
+		state := waiting()
+		state.PushInt(5)
+		s.resumeOrFinish(state, p, false)
+		if p.activeScript != death {
+			t.Errorf("activeScript is not the script that was paused")
+		}
+		if len(s.worldScriptQueue) != 1 {
+			t.Errorf("world queue: got %d scripts, want 1", len(s.worldScriptQueue))
+		}
+	})
+	t.Run("npc", func(t *testing.T) {
+		s, n := buildNpcForIntegration(t)
+		death := &script.ScriptState{Script: &script.ScriptFile{Name: "[ai_queue3,_]"}, Execution: script.NpcSuspended}
+		n.activeScript = death
+		state := waiting()
+		state.PushInt(5)
+		s.resumeOrFinishNpc(state, n)
+		if n.activeScript != death {
+			t.Errorf("activeScript is not the script that was paused")
+		}
+		if len(s.worldScriptQueue) != 1 {
+			t.Errorf("world queue: got %d scripts, want 1", len(s.worldScriptQueue))
+		}
+	})
+}

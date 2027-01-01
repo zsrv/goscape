@@ -581,7 +581,7 @@ func (m *mockPlayer) EnqueueScriptArgs(id uint32, delay int, intArgs []int, stri
 	return m.enqueueScriptArgsReturnErr
 }
 func (m *mockPlayer) StoreActiveScript(s *ScriptState)         { m.stored = s }
-func (m *mockPlayer) ClearActiveScript()                       { m.cleared++ }
+func (m *mockPlayer) ClearActiveScript(_ *ScriptState)         { m.cleared++ }
 func (m *mockPlayer) OnScriptFinishedOrAborted(_ *ScriptState) {}
 func (m *mockPlayer) Playtime() int                            { return m.playtime }
 
