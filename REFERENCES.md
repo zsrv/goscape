@@ -14,7 +14,7 @@ the portable URL / branch / commit do.
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source; every ported Go region maps to a TS function | https://github.com/LostCityRS/Engine-TS | `225` | `ba0a2ae0c8792bc24dda88c819331c0e1a3313c1` |
-| Content | game content (`.rs2` scripts, configs, maps) packed and served by the server | https://github.com/LostCityRS/Content | `225` | `db45ea28d4c665ed39651c41fc08aed513092df2` |
+| Content | game content (`.rs2` scripts, configs, maps) packed and served by the server | https://github.com/LostCityRS/Content | `225` | `96e0bf579393f77917c42ebc1a64374d8f237ebe` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `225-clean` | `cc3781de9e45265c52711dca850cd154f03c3a2c` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | Engine | engine reference (Java) | https://github.com/LostCityRS/Engine | `main` | `5b5584280d910511ac5635e1025b9fd2912a8264` |
@@ -31,6 +31,10 @@ regardless of where those branches point now.)
 
 Notes:
 
+> **Re-pinned 2027-01-01** — Content `db45ea28d` → `96e0bf579`, 7 commits: food that
+> heals as in 2005, experience by the npc fought, and a run of fixes. Scripts and
+> parameters only, no engine change.
+>
 > **Content moved again the same day**, `88b48be9c` → `db45ea28d`: scripts and
 > parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-225
 > content sync", has the detail.
@@ -53,7 +57,7 @@ Notes:
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `244` | `aade159fef33a21cb9fdbf260fe0f03493cae0e7` |
-| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `244` | `2b4ea53ebfabca15ac32a353e2377d3df3849890` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `244` | `ac563634fe53d0670f9baee704659f02701345cd` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `244` | `01f1608842acb12901f7e4f3df25553f641cc86e` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | gzip | the pack's gzip is node's `node:zlib` (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline | — | — | — |
@@ -67,6 +71,10 @@ reference.)
 
 Notes:
 
+> **Re-pinned 2027-01-01** — Content `2b4ea53eb` → `ac563634f`, 7 commits: food that
+> heals as in 2005, experience by the npc fought, and a run of fixes. Scripts and
+> parameters only, no engine change.
+>
 > **Content moved again the same day**, `f1b50fa24` → `2b4ea53eb`: scripts and
 > parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-244
 > content sync", has the detail.
@@ -98,7 +106,7 @@ Notes:
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `245.2` | `8a984057262b3f0361abcc52ccd2e8ea613bbdd1` |
-| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `245.2` | `ea36254dab1c67e381987730f0e93deb0fc507c0` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `245.2` | `17f3561e3f0de2eef5f34ff7f053e55d50664f07` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `245.2` | `176a85f7b423111c878a476e1ead048745e377c0` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | gzip | the pack's gzip is node's `node:zlib` (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline | — | — | — |
@@ -108,6 +116,10 @@ rev-245.2 pins. Go branch `rev-245.2` is cut from `rev-244` at `602586fd`.)
 
 Notes:
 
+> **Re-pinned 2027-01-01** — Content `ea36254da` → `17f3561e3`, 8 commits: food that
+> heals as in 2005, experience by the npc fought, and a run of fixes. Scripts and
+> parameters only, no engine change.
+>
 > **Content moved again the same day**, `8e793e291` → `ea36254da`: scripts and
 > parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-245.2
 > content sync", has the detail.
@@ -138,7 +150,7 @@ Notes:
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `254` | `6a3536c5ccb2cac2860e01bae12ba8025f40635b` |
-| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `254` | `a490bb8bce03315bb46f5aaadb9ab17fef638ac1` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `254` | `abeed6f953c486d489067dc3ba3e31f1ab27cb45` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `254` | `2e629784c3dcb671ee3aab134f9cb91d614d8094` |
 | rsbuf | renderer/info reference crate — `@2004scape/rsbuf` bumps `^244.1.0` → `254.1.0` at the 254 pin; `pkg/rsbuf` re-audited against it | https://github.com/2004scape/rsbuf | `254` | `304955d5cd6896dbcd76fb2bb17736ea426cae3e` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
@@ -151,6 +163,10 @@ moved. Go branch `rev-254` is cut from `rev-245.2` at `17602d17`.)
 
 Notes:
 
+> **Re-pinned 2027-01-01** — Content `a490bb8bc` → `abeed6f95`, 13 commits: food that
+> heals as in 2005, experience by the npc fought, and a run of fixes. Scripts and
+> parameters only, no engine change.
+>
 > **Content moved again the same day**, `8753909ab` → `a490bb8bc`: scripts and
 > parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-254
 > content sync", has the detail.
@@ -194,7 +210,7 @@ Notes:
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `274` | `fba2f4a338d920ca8e6c905eca175243718f78a7` |
-| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `274` | `cc79618bfe0a9144df3f667ad8074b2f8b386f45` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `274` | `3df1439d3b7e5097b6c6ae793a76b9411af5c155` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `274` | `32f30626156783de9f142306eb73a2243909dacf` |
 | rsbuf | cross-check reference only; the crate dependency is DROPPED at 274 (ported into Engine-TS `src/network/rsbuf/`) | https://github.com/2004scape/rsbuf | `274` | `669116109588ab5f5d9de8c24aace1d335da5399` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
@@ -250,13 +266,16 @@ Notes:
 8. **Content moved again the same day**: `77056a8b9` → `cc79618bf`, scripts and
    parameters only, no engine change. docs/PORTING.md on the Go branch, "rev-274
    content sync", has the detail.
+9. **Re-pinned 2027-01-01**: Content `cc79618bf` → `3df1439d3`, 16 commits: food
+   that heals as in 2005, experience by the npc fought, and a run of fixes.
+   Scripts and parameters only, no engine change.
 
 ## rev-289 — Go branch `rev-289`
 
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `289` | `d27dc32057ef024149732132639e6db28ee86f2c` |
-| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `289` | `a922d4220611f13384058fed2843c512cd06cca1` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `289` | `8b055829b5e3c4356e35a8f50fed11d921595c8a` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `289` | `6834c7255f559db5f1702b8b0e5e7286a7d61244` |
 | Client-TS | second client reference: reads better than the 289 Client-Java (note 3), and the source of goscape-client's icon references | https://github.com/LostCityRS/Client-TS | `289` | `5368ee96217eedcd37f9ad645826ec24a007dc0d` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
@@ -278,13 +297,16 @@ Notes:
    constants are folded into the code. Diff it against 274 with that in mind;
    `tools/javaref/followup/README.md` on goscape-client's `rev-289` branch says
    what not to take from it.
+4. **Re-pinned 2027-01-01**: Content `a922d4220` → `8b055829b`, 20 commits: food
+   that heals as in 2005, experience by the npc fought, and a run of fixes.
+   Scripts and parameters only, no engine change.
 
 ## rev-291 — Go branch `rev-291`
 
 | Repo | Role | URL | Branch | Pinned commit |
 |---|---|---|---|---|
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `291` | `4da090dee43e92c4b64ee9f36f864456228381b6` |
-| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `291` | `53addb8621847fc68172a150aa5b2266c1f78f04` |
+| Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `291` | `0547baf42f3472d56c13c777847a35158ed2e019` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `291` | `5f3450abc438eecf1f6ad4ffb1afbf20ce07365f` |
 | Client-TS | second client reference, and the source of goscape-client's icon references | https://github.com/LostCityRS/Client-TS | `291` | `635441bd2e2463356b00b080e3d579faccd97941` |
 | RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
@@ -301,6 +323,9 @@ Notes:
    parameters that did nothing are gone, so its diff against 289 is noise. The
    `@ObfuscatedName` of a class, field or method is the same in both and says
    what became of it.
+4. **Re-pinned 2027-01-01**: Content `53addb862` → `0547baf42`, 24 commits: the
+   Slayer skill, food that heals as in 2005, more of the music tab and a run of
+   fixes. Scripts and parameters only, no engine change.
 
 ## Future revisions
 
