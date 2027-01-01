@@ -49,22 +49,10 @@ func paramLookup(s *ScriptState, params objtype.ParamMap, paramID int, op string
 			}
 		}
 	}
-	// Fall through to ParamType defaults — either the param key is
-	// missing OR the stored value is the wrong runtime type (h-config-3).
-	// TS ParamHelper.getStringParam
-	// (ParamHelper.ts:10-16) returns `defaultValue ?? 'null'` — when the
-	// ParamType's defaultString is unset (TS field default `null`), TS
-	// pushes the literal string "null". goscape stores DefaultString as a
-	// Go `string` (zero-value ""), so an unset defaultString surfaces as
-	// "" — map that case to "null" to match TS. (The int side has no
-	// equivalent; TS ParamType.defaultInt defaults to -1, which goscape
-	// already preserves as the zero-value of int32 sign-extended.)
+	// The param is not set, or is set to a value of the other kind: the
+	// default of its type.
 	if isString {
-		if pt.DefaultString == "" {
-			s.PushString("null")
-		} else {
-			s.PushString(pt.DefaultString)
-		}
+		s.PushString(pt.DefaultString)
 	} else {
 		s.PushInt(int(pt.DefaultInt))
 	}
