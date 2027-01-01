@@ -227,7 +227,7 @@ func (RestrictionEvent_Kind) EnumDescriptor() ([]byte, []int) {
 
 // AuthEnvelope wraps every event published to the events.auth Kafka topic.
 // Envelope fields use tags 1-99; oneof payload variants use tags 100+.
-// Never reuse a tag. New fields must be optional (proto3 default).
+// Never reuse a tag.
 type AuthEnvelope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
@@ -235,22 +235,22 @@ type AuthEnvelope struct {
 	Ts            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ts,proto3" json:"ts,omitempty"`
 	AccountId     int64                  `protobuf:"varint,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	WorldId       int32                  `protobuf:"varint,5,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
-	// revision is the wire revision of the binary that emitted this event
-	// (the revision.Expected constant). One world_id can be served by
-	// several revisions at once, so revision is part of the event's origin.
-	// 0 means the event was emitted by a build that predates this field.
+	// revision is the wire revision of the world the event comes from. One
+	// world_id can be served by several revisions at once, so revision is part
+	// of the event's origin.
+	// 0, with an empty profile and world_id 0, is an event of no world: a
+	// restriction that staff gave outside the game, an account that was deleted.
 	Revision uint32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
-	// profile is the deployment profile the emitting module was configured
-	// with (default "main"). account_id is global across profiles, so
-	// profile is what separates the same account seen under two deployments.
-	// "" means the event was emitted by a build that predates this field.
+	// profile is the deployment profile of the world the event comes from
+	// (default "main"). account_id is global across profiles, so profile is
+	// what separates the same account seen under two deployments.
 	Profile string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
 	// portal_account_id is the portal account that owns the character
 	// account_id names: the person, where account_id is one of their
 	// characters. One portal account can own several characters, and this is
 	// what ties them together. 0 means none is known: the login service runs
-	// with auth_mode: local (there are no portal accounts then), the name
-	// belongs to no character, or the event predates this field.
+	// with auth_mode: local (there are no portal accounts then), or the name
+	// belongs to no character.
 	PortalAccountId int64 `protobuf:"varint,8,opt,name=portal_account_id,json=portalAccountId,proto3" json:"portal_account_id,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
@@ -439,22 +439,21 @@ func (*AuthEnvelope_AccountDeleted) isAuthEnvelope_Payload() {}
 type LoginEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Ip    string                 `protobuf:"bytes,1,opt,name=ip,proto3" json:"ip,omitempty"`
-	// Client-supplied metadata (game-server-known; currently unpopulated).
-	ClientBuild string `protobuf:"bytes,10,opt,name=client_build,json=clientBuild,proto3" json:"client_build,omitempty"`
-	OsFamily    string `protobuf:"bytes,11,opt,name=os_family,json=osFamily,proto3" json:"os_family,omitempty"`
-	Locale      string `protobuf:"bytes,12,opt,name=locale,proto3" json:"locale,omitempty"`
-	SoftwareId  string `protobuf:"bytes,13,opt,name=software_id,json=softwareId,proto3" json:"software_id,omitempty"`
 	// uid is the raw client login-protocol UID (random.dat identifier).
-	Uid int32 `protobuf:"varint,27,opt,name=uid,proto3" json:"uid,omitempty"`
+	Uid int32 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	// session_uuid is this login's own id. The world uses it for everything it
+	// says about the stay: the recording of the session, the logout, public chat
+	// and script errors carry it too. A player who reconnects gets a new one.
+	SessionUuid string `protobuf:"bytes,3,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
 	// account_age_days is how many whole days ago the portal account was
 	// registered. Unset: not known.
-	AccountAgeDays *uint32 `protobuf:"varint,28,opt,name=account_age_days,json=accountAgeDays,proto3,oneof" json:"account_age_days,omitempty"`
+	AccountAgeDays *uint32 `protobuf:"varint,4,opt,name=account_age_days,json=accountAgeDays,proto3,oneof" json:"account_age_days,omitempty"`
 	// disposable_email is true when the account's address is at a provider of
 	// throwaway mailboxes, by the account service's list.
-	DisposableEmail bool `protobuf:"varint,29,opt,name=disposable_email,json=disposableEmail,proto3" json:"disposable_email,omitempty"`
+	DisposableEmail bool `protobuf:"varint,5,opt,name=disposable_email,json=disposableEmail,proto3" json:"disposable_email,omitempty"`
 	// discord_age_days is how many whole days ago the Discord account linked to
 	// the portal account was made. Unset: none is linked, or not known.
-	DiscordAgeDays *uint32 `protobuf:"varint,30,opt,name=discord_age_days,json=discordAgeDays,proto3,oneof" json:"discord_age_days,omitempty"`
+	DiscordAgeDays *uint32 `protobuf:"varint,6,opt,name=discord_age_days,json=discordAgeDays,proto3,oneof" json:"discord_age_days,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -496,39 +495,18 @@ func (x *LoginEvent) GetIp() string {
 	return ""
 }
 
-func (x *LoginEvent) GetClientBuild() string {
-	if x != nil {
-		return x.ClientBuild
-	}
-	return ""
-}
-
-func (x *LoginEvent) GetOsFamily() string {
-	if x != nil {
-		return x.OsFamily
-	}
-	return ""
-}
-
-func (x *LoginEvent) GetLocale() string {
-	if x != nil {
-		return x.Locale
-	}
-	return ""
-}
-
-func (x *LoginEvent) GetSoftwareId() string {
-	if x != nil {
-		return x.SoftwareId
-	}
-	return ""
-}
-
 func (x *LoginEvent) GetUid() int32 {
 	if x != nil {
 		return x.Uid
 	}
 	return 0
+}
+
+func (x *LoginEvent) GetSessionUuid() string {
+	if x != nil {
+		return x.SessionUuid
+	}
+	return ""
 }
 
 func (x *LoginEvent) GetAccountAgeDays() uint32 {
@@ -569,8 +547,12 @@ type LogoutEvent struct {
 	// from entering it to being removed, reconnects included. After a lost
 	// connection that counts the time the world waited for them.
 	SessionSeconds uint32 `protobuf:"varint,2,opt,name=session_seconds,json=sessionSeconds,proto3" json:"session_seconds,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// session_uuid is the session that ended: LoginEvent's, or a later one if
+	// the player has reconnected since. Empty for a login that no login service
+	// was asked about.
+	SessionUuid   string `protobuf:"bytes,3,opt,name=session_uuid,json=sessionUuid,proto3" json:"session_uuid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LogoutEvent) Reset() {
@@ -615,6 +597,13 @@ func (x *LogoutEvent) GetSessionSeconds() uint32 {
 		return x.SessionSeconds
 	}
 	return 0
+}
+
+func (x *LogoutEvent) GetSessionUuid() string {
+	if x != nil {
+		return x.SessionUuid
+	}
+	return ""
 }
 
 // LoginFailedEvent is a login the login service refused. Only a completed
@@ -693,13 +682,12 @@ func (x *LoginFailedEvent) GetReason() LoginFailedEvent_Reason {
 	return LoginFailedEvent_REASON_UNSPECIFIED
 }
 
-// RestrictionEvent is a ban or a mute that a staff member issued from the
-// game, or the lifting of one. The envelope's account_id is the account
-// restricted.
+// RestrictionEvent is a ban or a mute that a staff member issued, or the
+// lifting of one. The envelope's account_id is the account restricted.
 //
-// A ban or mute belongs to the account, not to one world or profile, and the
-// request that carries it names neither, so the envelope's world_id is 0 and
-// its profile is empty; its revision is the login service's own.
+// A ban or mute belongs to the account and holds in every world and profile.
+// The envelope's world_id, profile and revision are those of the world it was
+// given in, and 0 and empty for one that was given outside the game.
 type RestrictionEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  RestrictionEvent_Kind  `protobuf:"varint,1,opt,name=kind,proto3,enum=events.v1.RestrictionEvent_Kind" json:"kind,omitempty"`
@@ -784,9 +772,9 @@ func (x *RestrictionEvent) GetStaffAccountId() int64 {
 // Erasing a second time must therefore do no harm. No character of that name
 // or id will exist again.
 //
-// The deletion belongs to no world or profile, so the envelope's world_id is 0
-// and its profile is empty; its revision is the login service's own. Its
-// portal_account_id is 0: the owner's account is no longer on record.
+// The deletion belongs to no world, so the envelope's world_id and revision
+// are 0 and its profile is empty. Its portal_account_id is 0: the owner's
+// account is no longer on record.
 type AccountDeletedEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// deleted_unix_ms is when the account was deleted, in milliseconds since the
@@ -853,26 +841,21 @@ const file_events_v1_auth_proto_rawDesc = "" +
 	"\flogin_failed\x18f \x01(\v2\x1b.events.v1.LoginFailedEventH\x00R\vloginFailed\x12?\n" +
 	"\vrestriction\x18g \x01(\v2\x1b.events.v1.RestrictionEventH\x00R\vrestriction\x12I\n" +
 	"\x0faccount_deleted\x18h \x01(\v2\x1e.events.v1.AccountDeletedEventH\x00R\x0eaccountDeletedB\t\n" +
-	"\apayload\"\xe6\x02\n" +
+	"\apayload\"\x84\x02\n" +
 	"\n" +
 	"LoginEvent\x12\x0e\n" +
-	"\x02ip\x18\x01 \x01(\tR\x02ip\x12!\n" +
-	"\fclient_build\x18\n" +
-	" \x01(\tR\vclientBuild\x12\x1b\n" +
-	"\tos_family\x18\v \x01(\tR\bosFamily\x12\x16\n" +
-	"\x06locale\x18\f \x01(\tR\x06locale\x12\x1f\n" +
-	"\vsoftware_id\x18\r \x01(\tR\n" +
-	"softwareId\x12\x10\n" +
-	"\x03uid\x18\x1b \x01(\x05R\x03uid\x12-\n" +
-	"\x10account_age_days\x18\x1c \x01(\rH\x00R\x0eaccountAgeDays\x88\x01\x01\x12)\n" +
-	"\x10disposable_email\x18\x1d \x01(\bR\x0fdisposableEmail\x12-\n" +
-	"\x10discord_age_days\x18\x1e \x01(\rH\x01R\x0ediscordAgeDays\x88\x01\x01B\x13\n" +
+	"\x02ip\x18\x01 \x01(\tR\x02ip\x12\x10\n" +
+	"\x03uid\x18\x02 \x01(\x05R\x03uid\x12!\n" +
+	"\fsession_uuid\x18\x03 \x01(\tR\vsessionUuid\x12-\n" +
+	"\x10account_age_days\x18\x04 \x01(\rH\x00R\x0eaccountAgeDays\x88\x01\x01\x12)\n" +
+	"\x10disposable_email\x18\x05 \x01(\bR\x0fdisposableEmail\x12-\n" +
+	"\x10discord_age_days\x18\x06 \x01(\rH\x01R\x0ediscordAgeDays\x88\x01\x01B\x13\n" +
 	"\x11_account_age_daysB\x13\n" +
-	"\x11_discord_age_daysJ\x04\b\x02\x10\n" +
-	"J\x04\b\x0e\x10\x1b\"\xa8\x02\n" +
+	"\x11_discord_age_days\"\xcb\x02\n" +
 	"\vLogoutEvent\x125\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1d.events.v1.LogoutEvent.ReasonR\x06reason\x12'\n" +
-	"\x0fsession_seconds\x18\x02 \x01(\rR\x0esessionSeconds\"\xb8\x01\n" +
+	"\x0fsession_seconds\x18\x02 \x01(\rR\x0esessionSeconds\x12!\n" +
+	"\fsession_uuid\x18\x03 \x01(\tR\vsessionUuid\"\xb8\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15REASON_USER_INITIATED\x10\x01\x12\x17\n" +
