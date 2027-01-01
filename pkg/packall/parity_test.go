@@ -21,13 +21,13 @@ import (
 // gate. It runs PackAll over the real 225 content and asserts that the output
 // matches the reference build by Engine-TS b6191b0c from Content 96e0bf579.
 //
-// The test is skipped unless GOSCAPE_REF225_DIR is set to the engine directory
+// The test is skipped unless GOSCAPE_REF_DIR is set to the engine directory
 // of a Server225-ref checkout, e.g.:
 //
-//	GOSCAPE_REF225_DIR=/path/to/Server225-ref/engine go test ./pkg/packall/ \
+//	GOSCAPE_REF_DIR=/path/to/Server225-ref/engine go test ./pkg/packall/ \
 //	  -run Ref225FullTreeParity -v -count=1
 //
-// Content is derived as $GOSCAPE_REF225_DIR/../content and packed from a
+// Content is derived as $GOSCAPE_REF_DIR/../content and packed from a
 // private copy: the packer regenerates pack/*.pack index files inside its
 // source tree, and the reference checkout must stay untouched. rawDir is the
 // repo's data/raw (contains the wordenc blob; not the engine copy).
@@ -58,16 +58,16 @@ func TestPackAll_Ref225FullTreeParity(t *testing.T) {
 		t.Skip("skipping full-tree parity test in short mode (takes ~10-20s)")
 	}
 
-	ref := os.Getenv("GOSCAPE_REF225_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF225_DIR not set; to run: " +
-			"GOSCAPE_REF225_DIR=/path/to/Server225-ref/engine " +
+		t.Skip("GOSCAPE_REF_DIR not set; to run: " +
+			"GOSCAPE_REF_DIR=/path/to/Server225-ref/engine " +
 			"go test ./pkg/packall/ -run Ref225FullTreeParity -v -count=1")
 	}
 
 	refContentDir := filepath.Join(ref, "..", "content")
 	if _, err := os.Stat(refContentDir); err != nil {
-		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF225_DIR/../content): %v", refContentDir, err)
+		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF_DIR/../content): %v", refContentDir, err)
 	}
 	// Pack a private copy: PackAll writes the generated pack/*.pack indexes
 	// back into its source tree.
