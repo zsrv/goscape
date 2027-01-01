@@ -491,6 +491,50 @@ one. Behind a reverse proxy or a gateway, list the proxy in
 the per-address limits become one bucket for the whole site, and every visitor
 looks like one network to the guessing limit.
 
+## Software for your staff
+
+The portal's admin pages are for looking after accounts, one at a time. Software of your
+own can do more for a team of staff: a page with a player's history, a bot that bans from a
+chat room, a list of worlds. It asks **StaffService**, a gRPC service on the same port as
+AccountService (`2006`):
+
+| What it can do | Calls |
+|---|---|
+| Find characters and accounts, and see who is in the game, banned or muted | `SearchCharacters`, `GetCharacter`, `ListOnline`, `ListRestricted`, `SearchAccounts`, `GetAccount` |
+| Act on a character | `RestrictCharacter` (ban, mute, change or end it), `KickCharacter`, `RenameCharacter` |
+| Act on an account | `SetAccountStatus`, `ResetTwoFactor`, `SendPasswordReset`, `SendVerification`, `RequestAccountDeletion`, `CancelAccountDeletion` |
+| Speak to the worlds | `ListWorlds`, `Broadcast`, `ScheduleShutdown` |
+
+The contract, with a comment on every call, is `proto/staff/staff.proto` on each revision
+branch. Switch it on with a key of its own:
+
+```yaml
+account:
+  staff_token: "${ACCOUNT_STAFF_TOKEN}"          # 32 characters or more: openssl rand -hex 32
+  friends_server_addresses: ["127.0.0.1:2005"]   # for kicks, messages and stopping worlds
+internal_grpc:
+  token: "${GOSCAPE_INTERNAL_GRPC_TOKEN}"        # the login service uses the same port
+```
+
+Each request carries `authorization: Bearer <staff_token>`. Without a key set, every call
+is refused.
+
+- **The key can do less than `account.admin_token`**, so that staff software need not hold
+  that one. No answer has a password, a link or another secret in it. No call changes who
+  is an administrator, and accounts of administrators and characters with a staff level
+  are out of its reach.
+- **Your software says who did it.** Every call that changes something has a `by`: the
+  staff member and their reason. Both go into the audit log, and the reason nowhere else.
+  goscape cannot tell whether it is true, so give the key to nothing that does not make
+  sure of who its users are; [logging in with a portal account](single-sign-on.md) is made
+  for that.
+- **A character is a number here**, its `account.id`, which the event records have as well.
+  It stays the same when the character is renamed. Do not show it to players: what they and
+  the public APIs go by is another one.
+- **Keep the port private.** It has no encryption of its own. With the Helm chart it is
+  `goscape.account.staffService`, which also opens the port in the NetworkPolicy for the
+  pods you name.
+
 ## What it records
 
 - **The audit log** (the portal's admin pages) has a row for each of the above:
@@ -535,6 +579,7 @@ looks like one network to the guessing limit.
 | `account.rename.hold` | `2160h` | How long nobody else can have a name that a character gave up. |
 | `account.deletion.wait` | `720h` | How long after an owner's request the account is deleted; `0` offers no deletion. |
 | `account.friends_server_addresses` | `[]` | Friends services asked to log an account's characters out. |
+| `account.staff_token` | `""` | The key for [software for your staff](#software-for-your-staff); empty switches the service off. |
 | `account.session.cookie_domain` | `""` | Parent domain for the session cookie. |
 | `account.website.origins` | `[]` | Origins that may read the session and be a `returnTo` target. |
 | `account.oidc.signing_keys` / `clients` | `[]` | [Other software](single-sign-on.md) that logs people in with their account. |
