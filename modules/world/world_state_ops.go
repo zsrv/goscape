@@ -8,62 +8,29 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// enqueueRelayAction posts a closure onto the relay action queue.
-// Non-blocking: drops the action if the queue is full (matches
-// NAI-S5A-D-WORLDEVENTS-DROP-ON-FULL server-side posture). Called by
-// WorldStateOps methods on the per-world subscriber goroutine.
-//
-// A dropped action represents one lost RELAY_* event. Logged at Warn
-// so operators see queue pressure. In practice the queue is sized
-// generously (64) and tick cadence is sub-second, so drops should be
-// rare.
+// enqueueRelayAction has the tick run action on its next turn. It is for the
+// goroutines that are not the tick: the stream of the friends service
+// (friend lists, private messages) and what other worlds ask of this one.
+// Nothing is dropped and nobody waits. There is no limit, because what
+// arrives between two ticks is bounded by what the services send.
 func (s *Server) enqueueRelayAction(action func()) {
-	select {
-	case s.relayActionQueue <- action:
-	default:
-		s.log.Warn("relay action queue full; dropping action")
-	}
+	s.relayMu.Lock()
+	s.relayActions = append(s.relayActions, action)
+	s.relayMu.Unlock()
 }
 
-// drainRelayActions runs every pending action on the queue. Must be
-// invoked from the tick goroutine. Non-blocking — exits as soon as the
-// queue is empty. Actions are executed in FIFO order in the same
-// iteration; they observe and mutate tick-owned state directly.
+// drainRelayActions runs what was asked for so far, in the order in which it
+// was asked. Tick goroutine only. What is added meanwhile waits for the next
+// tick.
 //
 // Placement: top of tick loop body, between the rebuildResult drain and
 // processShutdown so that a RELAY_SHUTDOWN that arrived this iteration
 // can take effect on this same tick.
 func (s *Server) drainRelayActions() {
-	for {
-		select {
-		case action := <-s.relayActionQueue:
-			action()
-		default:
-			return
-		}
-	}
-}
-
-// enqueueRemoval posts a lifecycle-critical closure (player removal on
-// disconnect) for execution on the next tick. Unlike enqueueRelayAction
-// this NEVER drops: a dropped removal ghosts the player in-world for the
-// 100-tick no-response timeout while the tick keeps writing into a dead
-// connection's buffers. Unbounded by design — growth is bounded by the
-// number of concurrently disconnecting players.
-func (s *Server) enqueueRemoval(action func()) {
-	s.removalMu.Lock()
-	s.removalQueue = append(s.removalQueue, action)
-	s.removalMu.Unlock()
-}
-
-// drainRemovals runs every pending removal in FIFO order. Must be invoked
-// from the tick goroutine, before drainRelayActions, so a disconnect
-// enqueued last tick is processed before any relay traffic this tick.
-func (s *Server) drainRemovals() {
-	s.removalMu.Lock()
-	actions := s.removalQueue
-	s.removalQueue = nil
-	s.removalMu.Unlock()
+	s.relayMu.Lock()
+	actions := s.relayActions
+	s.relayActions = nil
+	s.relayMu.Unlock()
 	for _, action := range actions {
 		action()
 	}

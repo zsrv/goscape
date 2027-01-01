@@ -1053,8 +1053,7 @@ func TestFriendsClient_E2E_OnPrivateMessageEmitsWirePacket(t *testing.T) {
 		}
 	}()
 
-	// The dispatcher enqueues on s.relayActionQueue, which is drained from
-	// the tick-goroutine seat (the test goroutine here) before the write.
+	// The dispatcher leaves the write to the tick: the test goroutine here.
 	//
 	// Wire layout (friendlist snapshot first, then ignorelist —
 	// handler.go SubscribeUpdates; the empty friendlist snapshot still
