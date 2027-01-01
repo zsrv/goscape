@@ -37,7 +37,7 @@ func TestRetryBridgeRegistrationStopsOnShutdown(t *testing.T) {
 	s := newTestServer(t)
 	s.bridgeRetryDelay = time.Millisecond
 	var calls atomic.Int32
-	s.retryBridgeRegistration("friends WorldConnect", func(ctx context.Context) error {
+	s.retryBridgeRegistration("login WorldStartup", func(ctx context.Context) error {
 		calls.Add(1)
 		return errors.New("always down")
 	})
@@ -89,7 +89,7 @@ func TestRetryBridgeRegistrationOpensLoginGate(t *testing.T) {
 func TestRetryBridgeRegistrationShutdownJoins(t *testing.T) {
 	s := newTestServer(t)
 	s.bridgeRetryDelay = time.Millisecond
-	s.retryBridgeRegistration("friends WorldConnect", func(ctx context.Context) error {
+	s.retryBridgeRegistration("login WorldStartup", func(ctx context.Context) error {
 		return errors.New("always down")
 	})
 	time.Sleep(5 * time.Millisecond) // let the loop start spinning

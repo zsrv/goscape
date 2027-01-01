@@ -90,7 +90,7 @@ func TestNewFriendsClientUsesInjectedDialer(t *testing.T) {
 	// WorldConnect is the one unary friends RPC that returns its error
 	// (arch-29.3), so it reports transport failure directly instead of only
 	// logging it the way the fire-and-forget calls do.
-	if err := c.WorldConnect(ctx, 10, "main"); err != nil {
+	if err := c.WorldConnect(ctx, 10, "main", nil); err != nil {
 		t.Fatalf("WorldConnect over bufconn: %v", err)
 	}
 }

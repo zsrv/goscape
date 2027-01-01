@@ -1,8 +1,10 @@
 package world
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"time"
@@ -25,6 +27,7 @@ const (
 //
 // Each iteration:
 //   - SubscribeWorldEvents(ctx, req) → stream
+//   - announce: who is in the world
 //   - Recv loop dispatches WorldEvent variants to WorldEventsDispatcher
 //   - On error/EOF: log, exp-backoff, reconnect (unless ctx canceled)
 //
@@ -36,6 +39,12 @@ type worldEventsSubscriber struct {
 	profile    string
 	dispatcher WorldEventsDispatcher
 	log        *slog.Logger
+
+	// announce says who is in the world, each time that the stream has been
+	// opened: the friends service may have been restarted, and knows of nobody
+	// then. It does not wait. failed is called if the service has not got it;
+	// the stream ends then, and is opened again. nil: nothing is said.
+	announce func(failed func(error))
 }
 
 func newWorldEventsSubscriber(client FriendsClient, worldID int32, profile string, dispatcher WorldEventsDispatcher, log *slog.Logger) *worldEventsSubscriber {
@@ -94,6 +103,8 @@ func nextWorldEventsBackoff(d time.Duration) time.Duration {
 // runOnce opens a single stream and drains it. Returns when the stream
 // ends (error or EOF).
 func (s *worldEventsSubscriber) runOnce(ctx context.Context) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	stream, err := s.client.SubscribeWorldEvents(ctx, &friendspb.SubscribeWorldEventsRequest{
 		WorldId: s.worldID,
 		Profile: s.profile,
@@ -101,10 +112,13 @@ func (s *worldEventsSubscriber) runOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if s.announce != nil {
+		s.announce(func(err error) { cancel(fmt.Errorf("say who is in the world: %w", err)) })
+	}
 	for {
 		ev, err := stream.Recv()
 		if err != nil {
-			return err
+			return cmp.Or(context.Cause(ctx), err)
 		}
 		s.dispatch(ev)
 	}
