@@ -105,16 +105,11 @@ type ActivePlayer interface {
 	// when the script goes on somewhere else than on this entity.
 	ClearActiveScript(state *ScriptState)
 
-	// OnScriptFinishedOrAborted is the post-Execute tail for the
-	// Finished or Aborted execution states. If state matches the
-	// player's currently stored activeScript, nulls activeScript;
-	// additionally calls CloseModal(false) when no MAIN modal is
-	// open. Mirrors TS Player.executeScript tail (Player.ts:2143-2148).
-	// Player-only modal clause; the symmetric ActiveNpc method has no
-	// modal handling.
-	//
-	// NAI-54 closure of NAI-53-F1.
-	OnScriptFinishedOrAborted(state *ScriptState)
+	// OnScriptFinished is what follows a script that has finished. If it
+	// is the one that was paused on the player, the player has no paused
+	// script any more, and the windows of a dialogue close (TS
+	// Player.executeScript).
+	OnScriptFinished(state *ScriptState)
 
 	// Playtime returns the number of ticks the player has been online
 	// this session, used by the TIMESPENT / GETTIMESPENT opcodes.
