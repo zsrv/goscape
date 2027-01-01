@@ -8,15 +8,48 @@ import (
 	"github.com/zsrv/goscape/pkg/script"
 )
 
-// NAI-147 T5 — TS Player.ts:1114 3-part guard
-// `!target || !hasInteraction() || !canAccess()`. Pins the new
-// short-circuit branch + regression-fences existing happy paths.
-//
-// NAI-155: the `!canAccess()` arm was removed from the tryInteract inner
-// guard (gate moved to processInteraction call sites). Tests in this file
-// now pin the remaining !target and !hasInteraction() guards. The delayed/
-// canAccess behavior at the call-site level is pinned by
-// interaction_canaccess_gate_test.go.
+// The guard at the head of TS Player.tryInteract:
+// `!target || !hasInteraction() || !canAccess()`.
+
+// A walk trigger can open a window in the same tick, before the interaction
+// it stands in the way of: a chapter screen of Monkey Madness, say. The
+// window stays open and the interaction waits.
+func TestTryInteract_WalkTriggerOpensAWindow(t *testing.T) {
+	s := newTestServer(t)
+	s.cfg.NodeClientRoutefinder = true
+	s.scriptProvider = script.NewProvider()
+	s.scriptProvider.RegisterAt(7, &script.ScriptFile{
+		Name:             "[walktrigger,test]",
+		Opcodes:          []script.Opcode{script.OpPushConstantInt, script.OpIfOpenMain, script.OpReturn},
+		IntOperands:      []int32{321, 0, 0},
+		StringOperands:   []string{"", "", ""},
+		InstructionCount: 3,
+	})
+	s.scriptProvider.Register(&script.ScriptFile{
+		Name:             "[opnpc1,_]",
+		LookupKey:        script.LookupKeyForType(script.TriggerOpNpc1, 7),
+		Opcodes:          []script.Opcode{script.OpReturn},
+		IntOperands:      []int32{0},
+		StringOperands:   []string{""},
+		InstructionCount: 1,
+	})
+	p, wait := makeInteractionPlayer(t, s, 100, 100, 0)
+	defer wait()
+	npc := makeInteractionNpc(t, s, 1, 101, 100, 0)
+	npc.typ = &objtype.NpcType{ID: 7}
+	npc.typeId = 7
+	p.SetInteraction(InteractionEngine, npc, 1, -1)
+	p.walktrigger = 7
+
+	p.processInteraction()
+
+	if p.modalMain != 321 {
+		t.Errorf("modalMain: got %d, want 321: the window was closed again", p.modalMain)
+	}
+	if p.target == nil {
+		t.Error("the interaction is gone; it has to wait for the window")
+	}
+}
 
 func TestTryInteract_FollowOp_ShortCircuits(t *testing.T) {
 	s := newTestServer(t)
