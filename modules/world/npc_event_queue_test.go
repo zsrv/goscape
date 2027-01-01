@@ -172,6 +172,27 @@ func TestNpcTurnEventsDespawnEnqueuesEvent(t *testing.T) {
 	}
 }
 
+// An npc whose own script deletes it in the turn its lifetime ends still gets
+// its ai_despawn script (TS Npc.turn asks only for the removal itself
+// whether the npc is there).
+func TestNpcTurnEventsDespawnOfAnNpcAlreadyGone(t *testing.T) {
+	s := newServerForScriptTest(t)
+	s.currentTick = 100
+	s.scriptProvider = script.NewProvider()
+	n := newNpcForLifecycleTest(t)
+	n.server = s
+	n.lifecycle = NpcLifecycleDespawn
+	n.lifecycleTick = 1
+	s.scriptProvider.Register(buildTimerSetScript(t, script.TriggerAiDespawn, n.typeId, 5))
+
+	s.removeNpc(n, -1)
+	n.turn(s)
+
+	if len(s.npcEventQueue) != 1 {
+		t.Errorf("npcEventQueue: got len %d, want 1 (the ai_despawn script)", len(s.npcEventQueue))
+	}
+}
+
 // TestNewNpcHoldsTypRegenRate: rev-254 caches the period in n.regenInterval,
 // refreshed from the live type ONLY at each proc (TS Npc.ts:511-518
 // @2e3bcf43, dbfb82be). Verify the NPC holds the type pointer with the
