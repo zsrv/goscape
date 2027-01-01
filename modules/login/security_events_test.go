@@ -10,7 +10,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/eventspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
@@ -168,18 +167,18 @@ func TestPlayerBanAndMute_EmitRestrictionEvents(t *testing.T) {
 	cap := capture(t)
 
 	until := time.Now().Add(48 * time.Hour).Truncate(time.Millisecond)
-	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "mod1", Username: "target", Until: timestamppb.New(until),
 	}); err != nil {
 		t.Fatalf("PlayerBan: %v", err)
 	}
 	past := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
-	if _, err := h.PlayerMute(t.Context(), &loginpb.PlayerMuteRequest{
+	if _, err := h.PlayerMute(t.Context(), &loginpb.PlayerMuteRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "not_an_account", Username: "target", Until: timestamppb.New(past),
 	}); err != nil {
 		t.Fatalf("PlayerMute: %v", err)
 	}
-	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "mod1", Username: "nobody", Until: timestamppb.New(until),
 	}); err != nil {
 		t.Fatalf("PlayerBan (unknown name): %v", err)
@@ -210,10 +209,9 @@ func TestPlayerBanAndMute_EmitRestrictionEvents(t *testing.T) {
 		if env.AccountId != target {
 			t.Errorf("account = %d, want the restricted account %d", env.AccountId, target)
 		}
-		// Account-wide, and the request names no world: no world, no profile,
-		// this binary's revision.
-		if env.WorldId != 0 || env.Profile != "" || env.Revision != revision.Expected {
-			t.Errorf("origin = world %d profile %q revision %d; want 0, empty, %d", env.WorldId, env.Profile, env.Revision, revision.Expected)
+		// It holds everywhere; what the envelope names is where it was given.
+		if env.WorldId != 9 || env.Profile != "beta" || env.Revision != 254 {
+			t.Errorf("origin = world %d profile %q revision %d; want 9, beta, 254", env.WorldId, env.Profile, env.Revision)
 		}
 		if env.EventId == "" || env.Ts == nil || env.SchemaVersion != 1 {
 			t.Errorf("envelope is missing its id, time or schema version: %v", env)
@@ -412,7 +410,7 @@ func TestRestrictionEvent_NamesTheOwnerAndStaysOnTheCharacter(t *testing.T) {
 	cap := capture(t)
 
 	until := time.Now().Add(48 * time.Hour).Truncate(time.Millisecond)
-	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "mod1", Username: "zezima", Until: timestamppb.New(until),
 	}); err != nil {
 		t.Fatalf("PlayerBan: %v", err)

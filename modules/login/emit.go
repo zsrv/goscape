@@ -8,7 +8,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/eventspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
@@ -114,9 +113,8 @@ func emitLoginFailed(accountID, portalAccountID int64, req *loginpb.PlayerLoginR
 }
 
 // emitAccountDeleted says that a character is gone because its owner's account
-// was deleted. As with a ban (pkg/moderation), no world or profile is behind it, so the
-// envelope carries world 0, an empty profile, and this binary's revision; the
-// owner is no longer on record.
+// was deleted. No world is behind it, so the envelope names none, and no
+// revision or profile; the owner is no longer on record.
 func emitAccountDeleted(accountID int64, deletedAt time.Time) {
 	telemetry.Get().EmitAuth(&eventspb.AuthEnvelope{
 		SchemaVersion: 1,
@@ -124,7 +122,7 @@ func emitAccountDeleted(accountID int64, deletedAt time.Time) {
 		Ts:            timestamppb.Now(),
 		AccountId:     accountID,
 		WorldId:       0,
-		Revision:      revision.Expected,
+		Revision:      0,
 		Profile:       "",
 		Payload: &eventspb.AuthEnvelope_AccountDeleted{
 			AccountDeleted: &eventspb.AccountDeletedEvent{DeletedUnixMs: deletedAt.UnixMilli()},

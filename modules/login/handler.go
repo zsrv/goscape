@@ -23,6 +23,8 @@ import (
 	"github.com/zsrv/goscape/pkg/gamedb"
 	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/moderation"
+	"github.com/zsrv/goscape/pkg/playersave"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // handler implements loginpb.LoginServiceServer.
@@ -42,6 +44,10 @@ type handler struct {
 	// saving lets one save of a character be handled at a time.
 	saving saveLocks
 }
+
+// hopTimerSince is the first revision in which a player who changes worlds has
+// to wait.
+const hopTimerSince = 254
 
 // extractIP strips the port from a "host:port" remote address.
 // If the address cannot be parsed, it is returned unchanged.
@@ -340,11 +346,13 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		} else {
 			return buildLoginResponse(loginpb.LoginResult_LOGIN_RESULT_ALREADY_LOGGED_IN, account, nil), nil
 		}
-	} else if account.StaffModLevel < 2 &&
+	} else if req.Revision >= hopTimerSince &&
+		account.StaffModLevel < 2 &&
 		account.LoggedOut != 0 &&
 		account.LoggedOut != int(req.NodeId) &&
 		account.LogoutTime.Valid {
-		// Hop timer — TS LoginServer.ts:327-346 @2e3bcf43: a non-staff
+		// Hop timer — TS LoginServer.ts:327-346 @2e3bcf43, and not in the
+		// revisions before, whose clients cannot show it: a non-staff
 		// account (staffmodlevel < 2) that gracefully logged out of a
 		// DIFFERENT world (logged_out != 0 && != nodeId) still inside the
 		// NODE_HOP_TIME cooldown is rejected with response 10 carrying the
@@ -390,7 +398,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 				// than resume the session with no character data.
 				return nil, status.Errorf(codes.DataLoss, "reconnect save read for %q: %v", req.Username, err)
 			}
-			if !verifySave(b) {
+			if !playersave.Valid(b) {
 				return nil, status.Errorf(codes.DataLoss, "reconnect save verify failed for %q", req.Username)
 			}
 			saveBytes = b
@@ -465,7 +473,7 @@ func (h *handler) playerLogin(ctx context.Context, req *loginpb.PlayerLoginReque
 		} else {
 			return nil, status.Errorf(codes.Internal, "read save: %v", err)
 		}
-	} else if !verifySave(saveBytes) {
+	} else if !playersave.Valid(saveBytes) {
 		// Safety check (TS LoginServer.ts:364-367, PlayerLoading.verify): an
 		// existing save with bad magic/version/CRC must not be served to the
 		// world. Reject the login (rollback drops the just-inserted session
@@ -595,7 +603,7 @@ func (h *handler) PlayerLogout(ctx context.Context, req *loginpb.PlayerLogoutReq
 	// (LoginServer.ts:496-498 @fba2f4a3).
 	if save != nil {
 		save.done()
-		if err := updateHiscores(ctx, h.db, account, req.Save, req.Profile); err != nil {
+		if err := updateHiscores(ctx, h.db, account, req.Save, req.Profile, skill.Of(req.Revision)); err != nil {
 			h.log.Warn("updateHiscores failed; logout unaffected",
 				slog.String("username", req.Username),
 				slog.String("profile", req.Profile),
@@ -708,7 +716,7 @@ func (h *handler) nameNow(ctx context.Context, username string) (string, error) 
 
 // PlayerBan bans a character, or ends its ban.
 func (h *handler) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) (*loginpb.PlayerBanResponse, error) {
-	if err := h.moderate(ctx, moderation.Ban, req.Staff, req.Username, req.Until.AsTime()); err != nil {
+	if err := h.moderate(ctx, moderation.Ban, req); err != nil {
 		return nil, err
 	}
 	return &loginpb.PlayerBanResponse{}, nil
@@ -716,7 +724,7 @@ func (h *handler) PlayerBan(ctx context.Context, req *loginpb.PlayerBanRequest) 
 
 // PlayerMute mutes a character, or ends its mute.
 func (h *handler) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest) (*loginpb.PlayerMuteResponse, error) {
-	if err := h.moderate(ctx, moderation.Mute, req.Staff, req.Username, req.Until.AsTime()); err != nil {
+	if err := h.moderate(ctx, moderation.Mute, req); err != nil {
 		return nil, err
 	}
 	return &loginpb.PlayerMuteResponse{}, nil
@@ -728,13 +736,21 @@ func (h *handler) PlayerMute(ctx context.Context, req *loginpb.PlayerMuteRequest
 // TS has `// todo: audit log` at both spots and reads `_staff` off the message
 // without using it; what pkg/moderation writes is that record. It changes
 // nothing a player or a world can observe.
-func (h *handler) moderate(ctx context.Context, kind moderation.Kind, staff, username string, until time.Time) error {
-	username, err := h.nameNow(ctx, username)
+func (h *handler) moderate(ctx context.Context, kind moderation.Kind, req interface {
+	GetStaff() string
+	GetUsername() string
+	GetUntil() *timestamppb.Timestamp
+	GetNodeId() int32
+	GetRevision() uint32
+	GetProfile() string
+}) error {
+	username, err := h.nameNow(ctx, req.GetUsername())
 	if err != nil {
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 	if _, err := moderation.Apply(ctx, h.db, h.log, moderation.Order{
-		Kind: kind, Character: username, Until: until, Staff: staff, InGame: true,
+		Kind: kind, Character: username, Until: req.GetUntil().AsTime(), Staff: req.GetStaff(), InGame: true,
+		World: req.GetNodeId(), Revision: req.GetRevision(), Profile: req.GetProfile(),
 	}); err != nil {
 		return status.Errorf(codes.Internal, "%v", err)
 	}

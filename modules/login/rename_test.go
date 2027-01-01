@@ -14,7 +14,8 @@ import (
 
 	"github.com/zsrv/goscape/pkg/charname"
 	"github.com/zsrv/goscape/pkg/loginpb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/playersave/playersavetest"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // renamed gives a character another name, as the account portal does.
@@ -60,7 +61,7 @@ func TestRenamedCharacter(t *testing.T) {
 		}
 	}
 	save := func(playtime int) []byte {
-		return makeSaveWithStats(int32(playtime), [objtype.PlayerStatCount]int32{})
+		return playersavetest.Make(int32(playtime), [skill.Slots]int32{})
 	}
 	saved := func(want []byte, what string) {
 		t.Helper()

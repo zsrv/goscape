@@ -5,13 +5,17 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/zsrv/goscape/pkg/playersave"
 )
 
 // The players' saves are files under save_path, a folder for each profile:
@@ -190,11 +194,11 @@ func (d saveDir) wouldResetSave(profile, file string, save []byte) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if !verifySave(there) {
+	if !playersave.Valid(there) {
 		return false, fmt.Errorf("the save that is there, %s, is not valid", filepath.Join(string(d), profile, file))
 	}
-	before, ok := savePlaytime(there)
-	now, ok2 := savePlaytime(save)
+	before, ok := playersave.Playtime(there)
+	now, ok2 := playersave.Playtime(save)
 	return ok && ok2 && before > now, nil
 }
 
@@ -209,7 +213,7 @@ func (d saveDir) wouldResetSave(profile, file string, save []byte) (bool, error)
 // name, or the one it had when it was created (accountRow.SaveName).
 func (h *handler) judge(profile, file string, save []byte) (*newSave, error) {
 	problem := ""
-	if !verifySave(save) {
+	if !playersave.Valid(save) {
 		problem = "the save is invalid"
 	} else if reset, err := h.saves().wouldResetSave(profile, file+".sav", save); err != nil {
 		return nil, err
@@ -249,3 +253,19 @@ func (h *handler) rejectSave(profile, file string, save []byte, problem string) 
 }
 
 func (h *handler) saves() saveDir { return saveDir(h.cfg.SavePath) }
+
+// saveLocks lets one save of a character be handled at a time. Whether a save
+// may be written depends on the one that is there (wouldResetSave), and
+// the two steps together have to be one: an autosave that was held up must not
+// go over the save of the logout that came after it. Characters share a lock
+// now and then, which only makes one wait for the other.
+type saveLocks [64]sync.Mutex
+
+var saveLockSeed = maphash.MakeSeed()
+
+// lock waits for its turn and returns what ends it.
+func (l *saveLocks) lock(profile, file string) (unlock func()) {
+	m := &l[maphash.String(saveLockSeed, profile+"/"+file)%uint64(len(l))]
+	m.Lock()
+	return m.Unlock
+}

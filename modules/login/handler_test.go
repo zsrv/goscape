@@ -17,7 +17,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/zsrv/goscape/pkg/loginpb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/playersave/playersavetest"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // newTestHandler creates a handler with an in-memory DB and a temp save directory.
@@ -803,12 +804,12 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 	h, _ := newTestHandler(t)
 	id := int(insertTestAccount(t, h.db, "logouths", "pw"))
 
-	var levels [objtype.PlayerStatCount]int
+	var levels [skill.Slots]int
 	for i := range levels {
 		levels[i] = 1
 	}
-	levels[objtype.PlayerStatAttack] = 25
-	save := makeSaveWithStats(0, statsForLevels(levels))
+	levels[attack] = 25
+	save := playersavetest.Make(0, statsForLevels(levels))
 
 	resp, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{
 		NodeId: 1, Profile: "main", Username: "logouths", Save: save,
@@ -823,7 +824,7 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 	if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore_large", id, 0); !found {
 		t.Error("PlayerLogout did not export hiscores (hiscore_large type 0 missing)")
 	}
-	if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, objtype.PlayerStatAttack+1); !found {
+	if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, attack+1); !found {
 		t.Error("PlayerLogout did not export the attack hiscore row (level 25 >= 15)")
 	}
 }
@@ -832,9 +833,9 @@ func TestPlayerLogout_WritesHiscores(t *testing.T) {
 // as it is, and does not reach the hiscores; the logout itself goes through.
 // TS LoginServer.writeSave @fba2f4a3.
 func TestRefusedSaveIsKept(t *testing.T) {
-	good := makeSaveWithStats(500, [objtype.PlayerStatCount]int32{})
-	older := makeSaveWithStats(100, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
-	corrupt := makeSaveWithStats(900, [objtype.PlayerStatCount]int32{objtype.PlayerStatAttack: 100_000})
+	good := playersavetest.Make(500, [skill.Slots]int32{})
+	older := playersavetest.Make(100, [skill.Slots]int32{attack: 100_000})
+	corrupt := playersavetest.Make(900, [skill.Slots]int32{attack: 100_000})
 	corrupt[30]++
 
 	for name, refused := range map[string][]byte{"older": older, "corrupt": corrupt} {
@@ -874,7 +875,7 @@ func TestRefusedSaveIsKept(t *testing.T) {
 				if !bytes.Equal(read("zezima.sav.rejected"), refused) {
 					t.Error("no copy of the refused save")
 				}
-				if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, objtype.PlayerStatAttack+1); found {
+				if _, _, _, found := queryHiscoreRow(t, h.db, "hiscore", id, attack+1); found {
 					t.Error("the refused save is in the hiscores")
 				}
 			})
@@ -1165,7 +1166,7 @@ func TestPlayerLogin_HopTimer(t *testing.T) {
 		t.Helper()
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
 			SessionUuid: uuid.New().String(),
-			NodeId:      10, Profile: "main", Username: "bob", Password: "pw",
+			NodeId:      10, Profile: "main", Revision: 254, Username: "bob", Password: "pw",
 			RemoteAddress: "5.6.7.8:5", Uid: 1, // distinct IP — stays under the rate limit
 		})
 		if err != nil {
@@ -1239,6 +1240,30 @@ func TestPlayerLogin_HopTimer(t *testing.T) {
 			t.Errorf("0s-window case: got %v, want OK", got)
 		}
 	})
+}
+
+// The revisions before 254 have no hop timer.
+func TestPlayerLogin_HopTimerByRevision(t *testing.T) {
+	h := hopTimerFixture(t, 11, 10*time.Second, 0)
+	for _, revision := range []uint32{254, 274, 289, 291, 225, 244, 245} {
+		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+			SessionUuid: uuid.New().String(), NodeId: 10, Profile: "main", Revision: revision,
+			Username: "bob", Password: "pw", RemoteAddress: "5.6.7.8:5",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := loginpb.LoginResult_LOGIN_RESULT_HOP_TIMER
+		if revision < 254 {
+			want = loginpb.LoginResult_LOGIN_RESULT_OK
+			if _, err := h.db.Exec(h.db.Rebind(`UPDATE account_login SET logged_in = 0`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if resp.Result != want {
+			t.Errorf("revision %d: %v, want %v", revision, resp.Result, want)
+		}
+	}
 }
 
 // TestPlayerLogin_MessageCountWired RE-PINNED at 2e3bcf43: TS deleted

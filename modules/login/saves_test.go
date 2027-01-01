@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/codes"
 
 	"github.com/zsrv/goscape/pkg/loginpb"
+	"github.com/zsrv/goscape/pkg/playersave"
 )
 
 // files returns what is under a folder, by its path in it.
@@ -154,7 +155,7 @@ func TestWouldResetSave(t *testing.T) {
 
 	for what, change := range map[string]func([]byte){
 		"something else":    func(b []byte) { b[0] = 0 },
-		"a version to come": func(b []byte) { b[3] = savMaxVersion + 1 },
+		"a version to come": func(b []byte) { b[3] = playersave.MaxVersion + 1 },
 		"a wrong checksum":  func(b []byte) { b[len(b)-1] ^= 0xff },
 	} {
 		broken := makeValidSave(100)

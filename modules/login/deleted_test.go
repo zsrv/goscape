@@ -11,7 +11,8 @@ import (
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/loginpb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/playersave/playersavetest"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 func markDeleted(t *testing.T, h *handler, name string) {
@@ -118,7 +119,7 @@ func TestDeletedCharactersAreAnnounced(t *testing.T) {
 		var got, wanted []int64
 		for _, env := range cap.envelopes {
 			ev := env.GetAccountDeleted()
-			if ev == nil || env.WorldId != 0 || env.Profile != "" || env.Revision == 0 || env.PortalAccountId != 0 {
+			if ev == nil || env.WorldId != 0 || env.Profile != "" || env.Revision != 0 || env.PortalAccountId != 0 {
 				t.Errorf("event %v", env)
 			}
 			if env.AccountId == ids["today"] && ev.GetDeletedUnixMs() != now.Add(-time.Hour).UnixMilli() {
@@ -150,7 +151,7 @@ func TestDeletedCharactersAreAnnounced(t *testing.T) {
 // come back to the hiscores when it leaves.
 func TestDeletedCharacter_StaysOffTheHiscores(t *testing.T) {
 	h, _ := newTestHandler(t)
-	var xps [objtype.PlayerStatCount]int32
+	var xps [skill.Slots]int32
 	for i := range xps {
 		xps[i] = 10_000_000
 	}
@@ -159,7 +160,7 @@ func TestDeletedCharacter_StaysOffTheHiscores(t *testing.T) {
 	}
 	markDeleted(t, h, "gone")
 	for _, name := range []string{"gone", "stays"} {
-		if _, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{NodeId: 1, Profile: "main", Username: name, Save: makeSaveWithStats(100, xps)}); err != nil {
+		if _, err := h.PlayerLogout(t.Context(), &loginpb.PlayerLogoutRequest{NodeId: 1, Profile: "main", Username: name, Save: playersavetest.Make(100, xps)}); err != nil {
 			t.Fatal(err)
 		}
 	}
