@@ -7,7 +7,7 @@ it.**
 
 ## Quick start
 
-Requirements: Go ≥ 1.26.
+Requirements: Go ≥ 1.27, and a packed game in `data/pack` (`make content pack`).
 
 ```bash
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape \

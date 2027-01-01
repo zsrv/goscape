@@ -95,8 +95,9 @@ All ship disabled (`enable: false`) and are inert until switched on:
 Requirements: Go ≥ 1.27.
 
 ```bash
-# Build the server and the CLI
-make            # or: go build ./cmd/goscape ./cmd/goscape-cli
+# Build the server and the command line tool into bin/ (`make help` lists
+# everything there is)
+make
 
 # Fetch the game content this branch is made for (data/src/, see content.lock)
 # and pack it (data/pack/ — the server's config/script/map cache). Build
@@ -112,6 +113,29 @@ See `examples/bundled/README.md` for the example config, ports, and data locatio
 `examples/bundled/scripts/fake-login.sh` for a one-shot login smoke test (needs `grpcurl`).
 For the complete set of tunables, see `examples/full-config-reference.yaml`.
 
+## From a release
+
+Each [release](https://github.com/goscape/goscape/releases) has an archive for Linux,
+macOS, Windows and FreeBSD with both programs, the example configurations and what else
+the server looks for. The game's content is Lost City's and is not in it. In the unpacked
+folder, fetch the commit that `content.lock` names, pack it, and start the server:
+
+```bash
+git clone https://github.com/LostCityRS/Content data/src
+git -C data/src checkout "$(sed -n 's/^commit *= *//p' content.lock)"
+./goscape-cli pack
+./goscape --config.file examples/bundled/goscape.yaml
+```
+
+`THIRD_PARTY_NOTICES` has the licences of what is built into the programs, and
+`sbom.spdx.json` lists it for software. Archives and images are signed by GitHub as built
+by this repository's release workflow:
+
+```bash
+gh attestation verify goscape-rev289-v1.0.0-linux-amd64.tar.gz --repo goscape/goscape
+gh attestation verify oci://ghcr.io/goscape/goscape:rev289 --repo goscape/goscape
+```
+
 ## Container image
 
 Every release is also an image for amd64 and arm64, with the game files in it:
@@ -124,6 +148,10 @@ rather than `127.0.0.1`, and the `cache_path` of `ondemand` and of `world` is
 docker run -v "$PWD/goscape.yaml:/etc/goscape/goscape.yaml:ro" -p 8080:8080 -p 43594:43594 \
   ghcr.io/goscape/goscape:rev289 --config.file=/etc/goscape/goscape.yaml
 ```
+
+There is no shell in it. For a health check, the server can ask the one that runs whether
+it is ready: `goscape --config.file=/etc/goscape/goscape.yaml --health` (it needs
+`admin.listen` in the config file, say `127.0.0.1:9095`).
 
 `make content goscape-image` builds it from a checkout, with podman, or with docker if you
 add `OCI=docker`.
@@ -147,7 +175,8 @@ add `OCI=docker`.
 ## Tests
 
 ```bash
-go test ./...
+go test ./...     # or: make test
+make lint         # the linters; `make help` lists the other checks
 ```
 
 The suite is green out of the box. Tests that exercise the world server's `Reload`
