@@ -458,6 +458,23 @@ func (s *Server) runNpcScript(
 	s.resumeOrFinishNpc(state, npc)
 }
 
+// runNpcScriptOnce runs sf on npc and is done with it, paused or not. TS runs
+// two kinds of script so, with ScriptRunner.execute and without
+// Npc.executeScript around it: the one a walk trigger starts and the one a
+// hunt starts by findnewmode=queueN. If such a script delays the npc, the
+// npc is delayed, and the rest of the script never runs.
+func (s *Server) runNpcScriptOnce(sf *script.ScriptFile, npc script.ActiveNpc, trigger script.ServerTriggerType, intArgs []int) {
+	if sf == nil {
+		return
+	}
+	state := s.buildNpcScriptState(sf, npc, nil, trigger, intArgs, nil)
+	if err := s.executeScript(state, nil); err != nil {
+		s.logScriptExecuteError("npc script execute error", state, err)
+		s.reportScriptError(state, err, nil, npc)
+	}
+	script.Release(state)
+}
+
 // resumeOrFinishNpc is the shared post-Execute handler for both fresh
 // NPC-anchored runs (from runNpcScript) and resumed runs (from
 // Npc.turn()). Mirrors resumeOrFinish at modules/world/script.go:30
@@ -547,8 +564,9 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 // Engine-TS/.../Npc.ts:527-536.
 //
 // Behaviour:
-//   - No-op while delayed (TS gates via the isValid return in
-//     turn(); Go gates internally).
+//   - An npc that was delayed at the start of its turn does not get
+//     here. One that became so since, by a script of its own hunt, does,
+//     and its timer goes on.
 //   - No-op when timerInterval <= 0 (unset or explicitly disabled
 //     via SetTimer with a non-positive value).
 //   - timerClock increments once per call when conditions pass.
@@ -557,7 +575,7 @@ func (s *Server) resumeOrFinishNpc(state *script.ScriptState, npc script.ActiveN
 //     type, timerClock stays at threshold and retries every tick —
 //     matches TS's "script may be registered later" semantics.
 func (s *Server) processNpcTimer(n *Npc) {
-	if n.delayed || n.timerInterval <= 0 {
+	if n.timerInterval <= 0 {
 		return
 	}
 	n.timerClock++
