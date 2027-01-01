@@ -118,10 +118,6 @@ func (s *Store) SetEmailVerified(ctx context.Context, id int64) error {
 	return s.updateAccount(ctx, id, "email_verified = 1")
 }
 
-func (s *Store) SetPasswordHash(ctx context.Context, id int64, phc string) error {
-	return s.updateAccount(ctx, id, "password_hash = ?", phc)
-}
-
 func (s *Store) SetAccountStatus(ctx context.Context, id int64, status string) error {
 	if status != StatusActive && status != StatusDisabled {
 		return fmt.Errorf("account: invalid status %q", status)

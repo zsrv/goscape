@@ -82,7 +82,7 @@ func TestStore_CreateAndFetchAccount(t *testing.T) {
 	if err := s.SetAccountStatus(ctx, id, StatusDisabled); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
-	if err := s.SetPasswordHash(ctx, id, "$argon2id$new"); err != nil {
+	if err := s.SetPassword(ctx, id, "$argon2id$new"); err != nil {
 		t.Fatalf("set hash: %v", err)
 	}
 	acct, err = s.AccountByID(ctx, id)

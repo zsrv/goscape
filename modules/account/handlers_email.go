@@ -230,12 +230,9 @@ func (p *portal) handleConfirmEmail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// The login name changed: every session of the account ends, as for a
-	// new password. Characters in the game are not touched; they log in
-	// with a character name and the password, and neither changed.
-	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
-		p.log.Warn("session sweep failed", slog.Any("err", err))
-	}
+	// The login name changed, and every session of the account ended with it,
+	// as for a new password. Characters in the game are not touched; they log
+	// in with a character name and the password, and neither changed.
 	if a := ctxAccount(r); a != nil && a.ID == accountID {
 		p.clearSessionCookie(w)
 	}

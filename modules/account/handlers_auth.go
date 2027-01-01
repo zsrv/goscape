@@ -310,7 +310,9 @@ func (p *portal) notifyLoginLock(accountID int64, via string) {
 }
 
 func (p *portal) handleLogout(w http.ResponseWriter, r *http.Request) {
-	p.endSession(w, r)
+	if !p.endSession(w, r) {
+		return
+	}
 	http.Redirect(w, r, p.returnOr(r, "/?msg=Logged+out"), http.StatusFound)
 }
 
@@ -484,41 +486,19 @@ func (p *portal) handleReset(w http.ResponseWriter, r *http.Request) {
 		p.notHashed(w, err)
 		return
 	}
-	accountID, err := p.store.ConsumeToken(r.Context(), TokenPurposeResetPassword, HashToken(token))
+	accountID, err := p.store.ResetPassword(r.Context(), HashToken(token), phc)
 	if errors.Is(err, ErrNotFound) {
 		noLink()
 		return
 	}
 	if err != nil {
-		p.log.Error("reset consume failed", slog.Any("err", err))
+		p.log.Error("password not reset", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if err := p.store.SetPasswordHash(r.Context(), accountID, phc); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	// The reset link was delivered to the account's address, which is what
-	// verification establishes. Without this a visitor who registered,
-	// never verified and then reset the password could still not log in.
-	if err := p.store.SetEmailVerified(r.Context(), accountID); err != nil {
-		p.log.Warn("verify on reset failed", slog.Any("err", err))
-	}
-	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
-		p.log.Warn("session sweep failed", slog.Any("err", err))
-	}
-	// A change of address asked for under the old password and not yet
-	// confirmed is dropped: resetting the password is what the old address
-	// is told to do when it did not ask for the change.
-	if err := p.store.CancelEmailChange(r.Context(), accountID); err != nil {
-		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
-	}
-	// So is a deletion, for the same reason and in the same words.
+	// A deletion that was asked for under the old password is stopped: this is
+	// what the mail about it says to do for somebody who did not ask for it.
 	kept := p.cancelDeletion(r.Context(), accountID, 0, "password reset")
-	// Game logins that wait for approval were made with the old password.
-	if err := p.store.DeleteLoginApprovals(r.Context(), accountID); err != nil {
-		p.log.Warn("waiting game logins not dropped", slog.Any("err", err))
-	}
 	// Whoever is in the game on the old password leaves it, as every
 	// portal session just did.
 	p.games.end(accountID, "password reset")
