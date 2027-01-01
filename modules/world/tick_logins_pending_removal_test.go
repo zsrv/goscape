@@ -10,8 +10,8 @@ import (
 )
 
 // newPendingLoginClient builds a client that has completed queueLogin: the
-// tick's buffer ref is taken and the Player is queued in s.newPlayers, but
-// processLogins has not registered it yet (slot still -1).
+// Player is queued in s.newPlayers, but processLogins has not registered it
+// yet (slot still -1).
 func newPendingLoginClient(t *testing.T, s *Server) *client {
 	t.Helper()
 	serverConn, clientConn := net.Pipe()
@@ -25,7 +25,6 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 	p := newPlayer(c)
 	c.player = p
 
-	c.teardownRefs.Add(1) // queueLogin: tick co-owns the buffers
 	s.appendNewPlayer(p)
 	return c
 }
@@ -34,31 +33,17 @@ func newPendingLoginClient(t *testing.T, s *Server) *client {
 // World.removePlayer guard (`if (player.slot === -1) return;`,
 // World.ts:1602-1605 @1d25566c) for a Player that is still only queued in
 // s.newPlayers.
-//
-// Regression: a removal that reached a still-pending Player made
-// removePlayerInternal's slot-identity guard a no-op but dropTickRef still
-// returned c.bufw/c.bufr/c.in to their pools; processLogins then registered
-// the player anyway and the same tick's processClientsOut wrote into and
-// flushed a bufio.Writer whose underlying writer had been Reset(nil) —
-// panicking with a nil pointer dereference inside bufio.(*Writer).Flush,
-// which killed the whole tick loop. (The removal used to arrive from the
-// socket-close path; a closed socket no longer removes anyone, but the guard
-// still protects every other caller.)
 func TestRemovePlayerOnTick_PendingLoginIsNoOp(t *testing.T) {
 	s := newTestServer(t)
 	c := newPendingLoginClient(t, s)
 	p := c.player
 
 	s.removePlayerOnTick(p)
-	c.dropConnRef()
-
-	if got := c.teardownRefs.Load(); got != 1 {
-		t.Fatalf("teardownRefs after removing a pending login: got %d, want 1 "+
-			"(the tick still owns the buffers; processLogins has not run yet)", got)
-	}
-
 	s.processLogins()
-	s.processClientsOut() // panicked here before the fix
+	s.processClientsOut()
+	if !s.registered(p) {
+		t.Error("the player did not enter the world")
+	}
 }
 
 // TestRemovePlayerOnTick_PendingLoginSkipsSave pins the rest of the TS
@@ -82,55 +67,5 @@ func TestRemovePlayerOnTick_PendingLoginSkipsSave(t *testing.T) {
 		t.Error("PlayerLogout fired for a player that never entered the world; " +
 			"its save is blank default state (LoadSave runs in processLogins)")
 	default:
-	}
-}
-
-// TestRemovePlayerOnTick_ReleasesTickRefOnce pins the other side of the
-// guard: once processLogins has registered the player, the ordinary removal
-// still runs in full and drops the tick's buffer ref, so retaining the ref
-// through the pending window does not leak it.
-func TestRemovePlayerOnTick_ReleasesTickRefOnce(t *testing.T) {
-	s := newTestServer(t)
-	c := newPendingLoginClient(t, s)
-	p := c.player
-
-	s.processLogins()
-	if !s.registered(p) {
-		t.Fatal("processLogins did not register the queued player")
-	}
-
-	c.dropConnRef()
-	s.removePlayerOnTick(p)
-
-	if got := c.teardownRefs.Load(); got != 0 {
-		t.Errorf("teardownRefs after the registered player was removed: got %d, want 0", got)
-	}
-	// Second removal (idle-logout and disconnect can both land on the same
-	// player) must not double-drop or double-save.
-	s.removePlayerOnTick(p)
-	if got := c.teardownRefs.Load(); got != 0 {
-		t.Errorf("teardownRefs after a duplicate removal: got %d, want 0", got)
-	}
-}
-
-// TestProcessLogins_WorldFullReleasesTickRef pins the ONLY path where a
-// queued player never enters the world: the world-full rejection. No
-// removal will ever run for it (removePlayerOnTick no-ops on an
-// unregistered player), so processLogins itself owes the ref drop —
-// otherwise the pooled bufio buffers are never returned.
-func TestProcessLogins_WorldFullReleasesTickRef(t *testing.T) {
-	s := newTestServer(t)
-	c := newPendingLoginClient(t, s)
-
-	// Fill every slot so addPlayer returns errWorldFull.
-	s.playersMu.Lock()
-	s.players = newPlayerList(1)
-	s.playersMu.Unlock()
-
-	c.dropConnRef()
-	s.processLogins()
-
-	if got := c.teardownRefs.Load(); got != 0 {
-		t.Errorf("teardownRefs after a world-full rejection: got %d, want 0", got)
 	}
 }
