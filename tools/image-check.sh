@@ -51,6 +51,10 @@ n=$(size /crc) && [ "$n" -ge 36 ] || fail "no checksums of the client's archives
 want=$(wc -c <public/SCC1_Florestan.sf2)
 n=$(size /SCC1_Florestan.sf2) && [ "$n" -eq "$want" ] || fail "the instruments are not served: $n bytes, not $want"
 
+backup=$("$oci" exec "$cid" /usr/bin/goscape-cli backup \
+	--database=run/goscape.db --saves-dir=run/players --out-dir=run/backup --keep=1 2>&1) ||
+	fail "goscape-cli backup, beside the server: $backup"
+
 for program in goscape goscape-cli; do
 	version=$("$oci" run --rm --entrypoint "/usr/bin/$program" "$image" --version)
 	case $version in
