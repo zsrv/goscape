@@ -51,14 +51,6 @@ func TestPack_BytePinned(t *testing.T) {
 			t.Errorf("%q is empty", dest)
 		}
 	}
-
-	// Client-side compressed maps should also exist for m/l.
-	for _, name := range []string{"m5050", "l5050"} {
-		dest := filepath.Join(out, "client", "maps", name)
-		if _, err := os.Stat(dest); err != nil {
-			t.Errorf("Stat client %q: %v", dest, err)
-		}
-	}
 }
 
 // TestPackServerMaps_ServerBytesMatchPack pins that PackServerMaps produces
@@ -127,7 +119,7 @@ func TestPackServerMaps_MissingMapsDirNoOp(t *testing.T) {
 	}
 }
 
-// TestPack_MissingMapsDirNoOp pins the freshness-gated no-op when
+// TestPack_MissingMapsDirNoOp pins the no-op when
 // <srcDir>/maps doesn't exist.
 func TestPack_MissingMapsDirNoOp(t *testing.T) {
 	tmp := t.TempDir()

@@ -116,10 +116,10 @@ func TestRun(t *testing.T) {
 // ---- parity test ----
 
 // TestChecksumParity is the env-gated full parity test for checksum.Run.
-// It requires GOSCAPE_REF289_DIR to point at the engine directory of a
+// It requires GOSCAPE_REF_DIR to point at the engine directory of a
 // Server289-ref checkout. Run with:
 //
-//	GOSCAPE_REF289_DIR=/path/to/Server289-ref/engine \
+//	GOSCAPE_REF_DIR=/path/to/Server289-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/checksum/ -run TestChecksumParity -v -count=1 -timeout 600s
 func TestChecksumParity(t *testing.T) {

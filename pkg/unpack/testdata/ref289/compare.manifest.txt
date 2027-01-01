@@ -1,5 +1,5 @@
-# What Engine-TS's unpack tool of the family "compare" does: Engine-TS d27dc3205 on the
-# client cache it packed from Content a922d4220, starting from that content.
+# What Engine-TS's unpack tool of the family "compare" does: Engine-TS 5ff1ee8e5 on the
+# client cache it packed from Content 8b055829b, starting from that content.
 # Written by tools/unpackref; pkg/unpack/unpacktest compares goscape's tool.
 #
 # ADDED, MODIFIED, DELETED: the files that differ afterwards, with the sha256 of

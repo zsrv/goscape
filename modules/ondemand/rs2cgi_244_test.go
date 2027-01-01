@@ -74,7 +74,7 @@ func TestRs2CgiTokenGateOn_EmitsCookieSetter(t *testing.T) {
 			NodeID:            10,
 			Members:           true,
 			WsTokenProtection: true,
-			PubPEM:            []byte(testRSAPEM),
+			PubPEM:            testRSAPEM,
 		},
 	}
 
@@ -106,7 +106,7 @@ func TestRs2CgiTokenGateOn_BadPEM_Serves500(t *testing.T) {
 		cfg: Config{
 			NodeID:            10,
 			WsTokenProtection: true,
-			PubPEM:            []byte("not a PEM block"),
+			PubPEM:            "not a PEM block",
 		},
 	}
 
@@ -141,31 +141,31 @@ func TestWsTokenProtectionConfigFieldDefault(t *testing.T) {
 //   - gate on + valid PubPEM: Validate returns nil
 func TestConfigValidate_PEMStartupFatal(t *testing.T) {
 	t.Run("gate off, empty PEM, passes", func(t *testing.T) {
-		cfg := Config{WsTokenProtection: false, PubPEM: nil}
+		cfg := Config{WsTokenProtection: false, PubPEM: ""}
 		if err := cfg.Validate(); err != nil {
 			t.Fatalf("gate off: Validate() = %v, want nil", err)
 		}
 	})
 	t.Run("gate off, garbage PEM, passes", func(t *testing.T) {
-		cfg := Config{WsTokenProtection: false, PubPEM: []byte("not a pem")}
+		cfg := Config{WsTokenProtection: false, PubPEM: "not a pem"}
 		if err := cfg.Validate(); err != nil {
 			t.Fatalf("gate off with garbage PEM: Validate() = %v, want nil", err)
 		}
 	})
 	t.Run("gate on, empty PEM, fails", func(t *testing.T) {
-		cfg := Config{WsTokenProtection: true, PubPEM: nil}
+		cfg := Config{WsTokenProtection: true, PubPEM: ""}
 		if err := cfg.Validate(); err == nil {
 			t.Fatal("gate on + empty PEM: Validate() = nil, want error")
 		}
 	})
 	t.Run("gate on, garbage PEM, fails", func(t *testing.T) {
-		cfg := Config{WsTokenProtection: true, PubPEM: []byte("not a pem block")}
+		cfg := Config{WsTokenProtection: true, PubPEM: "not a pem block"}
 		if err := cfg.Validate(); err == nil {
 			t.Fatal("gate on + garbage PEM: Validate() = nil, want error")
 		}
 	})
 	t.Run("gate on, valid PEM, passes", func(t *testing.T) {
-		cfg := Config{WsTokenProtection: true, PubPEM: []byte(testRSAPEM)}
+		cfg := Config{WsTokenProtection: true, PubPEM: testRSAPEM}
 		if err := cfg.Validate(); err != nil {
 			t.Fatalf("gate on + valid PEM: Validate() = %v, want nil", err)
 		}

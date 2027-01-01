@@ -238,8 +238,8 @@ func (pf *PackFile) content() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// SaveIfChanged is Save that leaves a file with the same content — and its
-// mtime, which the freshness gates read — untouched, as TS IdPack.save()
+// SaveIfChanged is Save that leaves a file with the same content untouched, as
+// TS IdPack.save()
 // (tools/pack/core/IdPack.ts) does. The validators and the unpack tools use it.
 func (pf *PackFile) SaveIfChanged() error {
 	path := filepath.Join(pf.SrcDir, "pack", pf.Type+".pack")

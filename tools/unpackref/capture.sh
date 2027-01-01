@@ -3,7 +3,7 @@
 # packed, one tool at a time on a fresh copy of the content, and keeps what each
 # of them wrote. pkg/unpack's reference tests hold goscape's tools to it.
 #
-#   GOSCAPE_REF289_DIR=<engine> tools/unpackref/capture.sh [family ...]
+#   GOSCAPE_REF_DIR=<engine> tools/unpackref/capture.sh [family ...]
 #
 # <engine> is an Engine-TS checkout at the pin this branch ports, node_modules
 # installed and its content packed (data/pack), with the content checkout it was
@@ -12,7 +12,7 @@
 # captured, and the manifests go to pkg/unpack/testdata/ref289.
 set -euo pipefail
 
-engine="$(realpath "${GOSCAPE_REF289_DIR:?set it to the engine directory of a reference build}")"
+engine="$(realpath "${GOSCAPE_REF_DIR:?set it to the engine directory of a reference build}")"
 root="$(dirname "$engine")"
 repo="$(git rev-parse --show-toplevel)"
 out="$root/unpack-ref"
@@ -53,9 +53,9 @@ capture() {
 	fi
 	rm -rf "$w"
 	mkdir -p "$w/engine/data"
-	cp -r "$root/content" "$w/content"
+	cp -R "$root/content" "$w/content"
 	rm -rf "$w/content/.git"
-	cp -r "$out/cache" "$w/engine/data/unpack"
+	cp -R "$out/cache" "$w/engine/data/unpack"
 	local e
 	for e in src tools node_modules package.json tsconfig.json; do
 		ln -s "$engine/$e" "$w/engine/$e"

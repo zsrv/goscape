@@ -33,12 +33,13 @@ func TestItemsOf(t *testing.T) {
 	}
 }
 
-// TestItems_FromAPackedCache reads the cache the server would, when there is one.
+// TestItems_FromAPackedCache reads the game that Engine-TS has packed.
 func TestItems_FromAPackedCache(t *testing.T) {
-	cacheDir := filepath.Join("..", "..", "data", "pack")
-	if _, err := os.Stat(filepath.Join(cacheDir, "server", "obj.dat")); err != nil {
-		t.Skipf("no packed cache: %v", err)
+	ref := os.Getenv("GOSCAPE_REF_DIR")
+	if ref == "" {
+		t.Skip("GOSCAPE_REF_DIR is not set")
 	}
+	cacheDir := filepath.Join(ref, "data", "pack")
 	out := filepath.Join(t.TempDir(), "items.json")
 	var stdout, stderr bytes.Buffer
 	if code := dispatch([]string{"items", "--cache", cacheDir, "--out", out}, &stdout, &stderr); code != 0 {

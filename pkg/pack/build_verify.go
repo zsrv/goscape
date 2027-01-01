@@ -119,8 +119,8 @@ func BuildVerify(data []uint8, length int, expected int32) error {
 // before. The superseded pre-save values are recorded in the history comment
 // on TestBuildVerifyMagicNumbers_AppearExactlyOnce.
 //
-// The values are those of Engine-TS d27dc320 (rev-289), whose content is
-// a922d422.
+// The values are those of Engine-TS 5ff1ee8e (rev-289), whose content is
+// 8b055829.
 const (
 	TitleCRCMagic     int32 = -564448443  // archive (0, 1) — TS sprite/Images.ts packTitle
 	InterfaceCRCMagic int32 = 123011849   // archive (0, 3) — TS interface/Interfaces.ts

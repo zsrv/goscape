@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/zsrv/goscape/pkg/dskit/services"
 )
@@ -40,7 +41,9 @@ func NewServerService(serv *Server, servicesToWaitFor func() []services.Service)
 		serv.Shutdown()
 
 		// if not closed yet, wait until the server stops
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("server stopped")
 		return nil
 	}

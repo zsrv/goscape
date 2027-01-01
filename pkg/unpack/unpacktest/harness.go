@@ -36,13 +36,13 @@ func RefDir(t *testing.T) string {
 }
 
 // EngineDir returns the engine directory of the reference build,
-// GOSCAPE_REF289_DIR, skipping the test when the variable is unset. Its
+// GOSCAPE_REF_DIR, skipping the test when the variable is unset. Its
 // content tree is beside it.
 func EngineDir(t *testing.T) string {
 	t.Helper()
-	env := os.Getenv("GOSCAPE_REF289_DIR")
+	env := os.Getenv("GOSCAPE_REF_DIR")
 	if env == "" {
-		t.Skip("GOSCAPE_REF289_DIR not set; set it to the engine directory of a reference build")
+		t.Skip("GOSCAPE_REF_DIR not set; set it to the engine directory of a reference build")
 	}
 	return filepath.Clean(env)
 }

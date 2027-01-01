@@ -1,443 +1,190 @@
-# Based on ~/Code/github.com/grafana/loki/Makefile
-# TODO: Switch docker to ??? for CI
+# How goscape is built, packed, checked and released. `make help` lists what
+# there is; CI (.github/workflows) runs the same targets.
 
-SHELL = /usr/bin/env bash -o pipefail
-
+SHELL := /usr/bin/env bash -o pipefail
 .DEFAULT_GOAL := all
+.DELETE_ON_ERROR:
 
-CI ?= false
+help: ## list the targets
+	@awk 'BEGIN { FS = ":.*## " } \
+		/^##@ / { printf "\n%s\n", substr($$0, 5) } \
+		/^[a-z-]+:.*## / { printf "  %-26s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+.PHONY: help
 
-# Ensure you run `make release-workflows` after changing this
-GO_VERSION         := 1.27.5
+##@ Building
 
-# The scanner `make vulncheck` runs. A fixed version, so that a scan result
-# changes only when the code or the vulnerability database does.
-GOVULNCHECK_VERSION := v1.11.0
+# The Go that builds the images. What builds here is the one on the PATH, or
+# the one that go.mod asks for if that is newer.
+GO_VERSION := 1.27.5
 
-# What `make api-lint` and `make api-breaking` run. CI has the same versions,
-# as released binaries (.github/workflows/api.yml); set VACUUM or OASDIFF to a
-# binary to save the first run from building them.
-VACUUM_VERSION     := v0.44.0
-OASDIFF_VERSION    := v1.46.0
-VACUUM             ?= go run github.com/daveshanley/vacuum@$(VACUUM_VERSION)
-OASDIFF            ?= go run github.com/oasdiff/oasdiff@$(OASDIFF_VERSION)
+# What the binaries say they are (goscape --version).
+IMAGE_TAG    ?= $(shell tools/version.sh)
+GIT_REVISION ?= $(shell git rev-parse --short=7 HEAD)
 
-IMAGE_TAG          ?= $(shell ./tools/image-tag)
-GIT_REVISION       := $(shell git rev-parse --short HEAD)
-GIT_BRANCH         := $(shell git rev-parse --abbrev-ref HEAD)
+BUILD_PACKAGE := github.com/zsrv/goscape/pkg/util/build
+GO_LDFLAGS    := -X $(BUILD_PACKAGE).Version=$(IMAGE_TAG) -X $(BUILD_PACKAGE).Revision=$(GIT_REVISION)
+GO_BUILD      := CGO_ENABLED=0 go build -trimpath
 
-# Golang environment
-GOOS               ?= $(shell go env GOOS)
-GOHOSTOS           ?= $(shell go env GOHOSTOS)
-GOARCH             ?= $(shell go env GOARCH)
-GOARM              ?= $(shell go env GOARM)
-GOEXPERIMENT       ?= $(shell go env GOEXPERIMENT)
+# Where the binaries go. GOOS and GOARCH choose the system they are for; it has
+# to be one of 64 bits, because the collision flags take more than 32.
+BIN_DIR ?= bin
+EXE     := $(if $(filter windows,$(GOOS)),.exe)
 
-# Build flags
-VPREFIX            := github.com/zsrv/goscape/pkg/util/build
-GO_LDFLAGS         := -X $(VPREFIX).Branch=$(GIT_BRANCH) \
-                      -X $(VPREFIX).Version=$(IMAGE_TAG) \
-                      -X $(VPREFIX).Revision=$(GIT_REVISION) \
-                      -X $(VPREFIX).BuildUser=$(shell whoami)@$(shell hostname) \
-                      -X $(VPREFIX).BuildDate=$(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
+all: goscape goscape-cli ## build the server and the command line tool into bin/
 
-GO_FLAGS := -trimpath -ldflags "-s -w $(GO_LDFLAGS)"
+goscape: ## build the server
+	$(GO_BUILD) -ldflags "-s -w $(GO_LDFLAGS)" -o $(BIN_DIR)/goscape$(EXE) ./cmd/goscape
 
-# Per some websites I've seen to add `-gcflags "all=-N -l"`, the gcflags seem poorly if at all documented
-# the best I could dig up is -N disables optimizations and -l disables inlining which should make debugging match source better.
-# Also remove the -s and -w flags present in the normal build which strip the symbol table and the DWARF symbol table.
-DEBUG_GO_FLAGS := -gcflags "all=-N -l" -trimpath -ldflags "$(GO_LDFLAGS)"
+goscape-cli: ## build the command line tool
+	$(GO_BUILD) -ldflags "-s -w $(GO_LDFLAGS)" -o $(BIN_DIR)/goscape-cli$(EXE) ./cmd/goscape-cli
 
-# Cache packing (baked into the goscape image)
-CACHE_SRC_DIR ?= data/src
-CACHE_RAW_DIR ?= data/raw
-CACHE_OUT_DIR ?= data/pack
-# Extra `goscape-cli pack` flags. Empty means Engine-TS's defaults: build
-# verification on, which only the pinned Content tree passes. To pack any
-# other content:  make pack PACK_FLAGS=--verify=false
-# (see `goscape-cli pack -h` for --verify, --verify-folder and --verify-pack).
-PACK_FLAGS ?=
+debug: ## build both for a debugger: bin/goscape-debug, bin/goscape-cli-debug
+	$(GO_BUILD) -gcflags "all=-N -l" -ldflags "$(GO_LDFLAGS)" -o $(BIN_DIR)/goscape-debug$(EXE) ./cmd/goscape
+	$(GO_BUILD) -gcflags "all=-N -l" -ldflags "$(GO_LDFLAGS)" -o $(BIN_DIR)/goscape-cli-debug$(EXE) ./cmd/goscape-cli
 
-# Image names
-IMAGE_PREFIX      ?= goscape
-GOSCAPE_IMAGE     := $(IMAGE_PREFIX)/goscape:$(IMAGE_TAG)
-GOSCAPE_CLI_IMAGE := $(IMAGE_PREFIX)/goscape-cli:$(IMAGE_TAG)
+dist: ## build the archives of a release into dist/, for every system
+	IMAGE_TAG=$(IMAGE_TAG) tools/dist.sh
 
-# Images are built with podman, or with docker: `make images OCI=docker`.
-OCI            ?= podman
-# Further flags for the build, such as --platform=linux/arm64 (this machine's
-# architecture is the default) or --build-arg GOPROXY=https://proxy.example.com.
-OCI_FLAGS      ?=
-OCI_BUILD       = $(OCI) build \
-                  --build-arg GO_VERSION=$(GO_VERSION) \
-                  --build-arg IMAGE_TAG=$(IMAGE_TAG) \
-                  --build-arg GIT_REVISION=$(GIT_REVISION) \
-                  --build-arg GIT_BRANCH=$(GIT_BRANCH) \
-                  $(OCI_FLAGS)
+clean: ## delete what was built (not the content, nor the packed game)
+	rm -rf bin dist
+.PHONY: all goscape goscape-cli debug dist clean
 
-# Adapted from https://www.thapaliya.com/en/writings/well-documented-makefiles/
-help: ## Display this help
-	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-45s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
-
-.PHONY: all images check-generated-files goscape goscape-debug goscape-cli pack pack-incremental lint test clean protos proto
-.PHONY: format check-format
-.PHONY: content goscape-image goscape-cli-image image-check
-.PHONY: check-mod
-.PHONY: migrate migrate-image lint-markdown
-.PHONY: validate-example-configs
-.PHONY: clean clean-protos
-.PHONY: dev-k3d-goscape dev-k3d-down
-
-#############
-# Variables #
-#############
-
-# We don't want find to scan inside a bunch of directories, to accelerate the
-# 'make: Entering directory '/src/loki' phase.
-DONT_FIND := -name tools -prune -o -name vendor -prune -o -name operator -prune -o -name .git -prune -o -name .cache -prune -o -name .pkg -prune -o
-
-# Protobuf files
-PROTO_DEFS := $(shell find . $(DONT_FIND) -type f -name '*.proto' -print)
-
-################
-# Main Targets #
-################
-
-all: goscape goscape-cli ## build all executables (goscape, goscape-cli)
-
-# This is really a check for the CI to make sure generated files are built and checked in manually
-check-generated-files: fmt-proto protos
-	@if ! (git diff --exit-code -- $(PROTO_DEFS) $$(find . $(DONT_FIND) -type f -name '*.pb.go' -print)); then \
-		echo "\nChanges found in generated files"; \
-		echo "Run 'make check-generated-files' and commit the changes to fix this error."; \
-		echo "If you are actively developing these files you can ignore this error"; \
-		echo "(Don't forget to check in the generated files when finished)\n"; \
-		exit 1; \
-	fi
-
-###########
-# goscape #
-###########
-
-.PHONY: cmd/goscape/goscape cmd/goscape/goscape-debug
-goscape: cmd/goscape/goscape ## build goscape executable
-goscape-debug: cmd/goscape/goscape-debug ## build goscape debug executable
-
-cmd/goscape/goscape:
-	CGO_ENABLED=0 go build $(GO_FLAGS) -o $@ ./$(@D)
-
-cmd/goscape/goscape-debug:
-	CGO_ENABLED=0 go build $(DEBUG_GO_FLAGS) -o $@ ./$(@D)
-
-###############
-# goscape-cli #
-###############
-
-.PHONY: cmd/goscape-cli/goscape-cli
-goscape-cli: cmd/goscape-cli/goscape-cli ## build goscape-cli executable
-goscape-cli-debug: cmd/goscape-cli/goscape-cli-debug ## build debug goscape-cli executable
-
-cmd/goscape-cli/goscape-cli:
-	CGO_ENABLED=0 go build $(GO_FLAGS) -o $@ ./cmd/goscape-cli
-
-cmd/goscape-cli/goscape-cli-debug:
-	CGO_ENABLED=0 go build $(DEBUG_GO_FLAGS) -o ./cmd/goscape-cli/goscape-cli-debug ./cmd/goscape-cli
+##@ The game
 
 # The content has a repository of its own; content.lock names the commit that
 # this branch is made for. What is there already is left alone: it may be
 # somebody's own.
-CONTENT_REPO   := $(shell sed -n 's/^repo[[:space:]]*=[[:space:]]*//p' content.lock)
-CONTENT_COMMIT := $(shell sed -n 's/^commit[[:space:]]*=[[:space:]]*//p' content.lock)
-content: ## fetch the game content this branch is made for into $(CACHE_SRC_DIR)
-	@set -e; dir=$(CACHE_SRC_DIR); \
-	if [ -e "$$dir" ]; then \
-		if [ -e "$$dir/.git" ] && [ "$$(git -C "$$dir" rev-parse HEAD)" = "$(CONTENT_COMMIT)" ]; then \
-			echo "$$dir is at $(CONTENT_COMMIT) already"; exit 0; \
-		fi; \
-		echo "$$dir is there already and is not the content of content.lock; move it away first" >&2; exit 1; \
-	fi; \
-	rm -rf "$$dir.part"; mkdir -p "$$dir.part"; \
-	git -C "$$dir.part" init -q; \
-	git -C "$$dir.part" fetch -q --depth 1 https://github.com/$(CONTENT_REPO).git $(CONTENT_COMMIT); \
-	git -C "$$dir.part" -c advice.detachedHead=false checkout -q FETCH_HEAD; \
-	mv "$$dir.part" "$$dir"; \
-	echo "$$dir is at $(CONTENT_COMMIT)"
+CACHE_SRC_DIR ?= data/src
+CACHE_RAW_DIR ?= data/raw
+CACHE_OUT_DIR ?= data/pack
+# More flags for `goscape-cli pack`. Without any, the checksums of the content
+# are verified, as Engine-TS does, and only the content of content.lock passes.
+# To pack any other: make pack PACK_FLAGS=--verify=false
+PACK_FLAGS ?=
 
-# `pack` wipes $(CACHE_OUT_DIR) first so a full rebuild is the default. The
-# packer's own format stamp (pkg/pack.FormatVersion) already forces a rebuild
-# when the byte layout changes, but that only helps someone running THIS
-# binary; a clean default also covers the cases the stamp cannot see, such as
-# a half-finished pack from an interrupted run. Use `pack-incremental` for the
-# fast inner loop when you know only content changed.
-.PHONY: pack
-pack: goscape-cli ## pack the game cache from $(CACHE_SRC_DIR) into $(CACHE_OUT_DIR) (full rebuild)
-	rm -rf $(CACHE_OUT_DIR)
-	CGO_ENABLED=0 ./cmd/goscape-cli/goscape-cli pack \
-		--src-dir $(CACHE_SRC_DIR) \
-		--raw-dir $(CACHE_RAW_DIR) \
-		--out-dir $(CACHE_OUT_DIR) \
-		$(PACK_FLAGS)
+content: ## fetch the game content this branch is made for into data/src
+	tools/fetch-lock.sh content.lock $(CACHE_SRC_DIR)
 
-.PHONY: pack-incremental
-pack-incremental: goscape-cli ## pack incrementally, reusing up-to-date artifacts in $(CACHE_OUT_DIR)
-	CGO_ENABLED=0 ./cmd/goscape-cli/goscape-cli pack \
-		--src-dir $(CACHE_SRC_DIR) \
-		--raw-dir $(CACHE_RAW_DIR) \
-		--out-dir $(CACHE_OUT_DIR) \
-		$(PACK_FLAGS)
+pack: goscape-cli ## pack the game from data/src into data/pack
+	$(BIN_DIR)/goscape-cli$(EXE) pack --src-dir $(CACHE_SRC_DIR) --raw-dir $(CACHE_RAW_DIR) --out-dir $(CACHE_OUT_DIR) $(PACK_FLAGS)
+.PHONY: content pack
 
-#############
-# Releasing #
-#############
+##@ Images
 
-GOX = gox $(GO_FLAGS) -output="dist/{{.Dir}}-{{.OS}}-{{.Arch}}"
+# With podman, or with docker: make goscape-image OCI=docker
+OCI ?= podman
+# More flags for the build, such as --platform=linux/arm64 (this machine's is
+# the default) or --build-arg GOPROXY=https://proxy.example.com.
+OCI_FLAGS    ?=
+IMAGE_PREFIX ?= goscape
+OCI_BUILD     = $(OCI) build \
+	--build-arg GO_VERSION=$(GO_VERSION) \
+	--build-arg IMAGE_TAG=$(IMAGE_TAG) \
+	--build-arg GIT_REVISION=$(GIT_REVISION) \
+	$(OCI_FLAGS)
 
-SKIP_ARM ?= false
-dist: clean
-ifeq ($(SKIP_ARM),true)
-	CGO_ENABLED=0 $(GOX) -osarch="linux/amd64 darwin/amd64 windows/amd64 freebsd/amd64" ./cmd/goscape
-	CGO_ENABLED=0 $(GOX) -osarch="linux/amd64 darwin/amd64 windows/amd64 freebsd/amd64" ./cmd/goscape-cli
-else
-	# 64-bit only: the collision flag set runs past bit 31, so
-	# pkg/pathfinder/collision does not compile for GOARCH=arm or 386.
-	CGO_ENABLED=0 $(GOX) -osarch="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 freebsd/amd64" ./cmd/goscape
-	CGO_ENABLED=0 $(GOX) -osarch="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 freebsd/amd64" ./cmd/goscape-cli
-endif
-	for i in dist/*; do zip -j -m $$i.zip $$i; done
-	pushd dist && sha256sum * > SHA256SUMS && popd
+images: goscape-image goscape-cli-image ## build both images
 
-packages: dist
-	@tools/packaging/nfpm.sh
+goscape-image: ## build the server's image, the game included (needs `make content`)
+	$(OCI_BUILD) --build-arg PACK_FLAGS="$(PACK_FLAGS)" -t $(IMAGE_PREFIX)/goscape:$(IMAGE_TAG) -f cmd/goscape/Dockerfile .
 
-publish: packages
-	./tools/release
+goscape-cli-image: ## build the command line tool's image
+	$(OCI_BUILD) -t $(IMAGE_PREFIX)/goscape-cli:$(IMAGE_TAG) -f cmd/goscape-cli/Dockerfile .
 
-# Included file contains dynamically created make targets for cross-compiling
-include crosscompile.mk
+image-check: ## start the server's image and see that it serves the game
+	OCI=$(OCI) tools/image-check.sh $(IMAGE_PREFIX)/goscape:$(IMAGE_TAG)
+.PHONY: images goscape-image goscape-cli-image image-check
 
-########
-# Lint #
-########
+##@ Checking
 
-ifeq ($(UNAME_S),Linux)
-LINT_FLAGS=--timeout=15m --build-tags=linux
-else
-LINT_FLAGS=--timeout=15m
-endif
-lint: ## run linters
-	go version
-	golangci-lint version
-	golangci-lint run -v $(LINT_FLAGS)
+# Every program these run is in tools/tools.lock, with its version.
+TOOL := tools/tool.sh
 
-########
-# Test #
-########
+test: ## run the tests
+	go test ./...
 
-test: all ## run the unit tests
-	go test $(GO_FLAGS) -covermode=atomic -coverprofile=coverage.txt -p=4 ./... | tee test_results.txt
+test-race: ## run the tests of what works concurrently with the race detector
+	CGO_ENABLED=1 go test -race ./modules/... ./pkg/dskit/... ./pkg/io/...
 
-compare-coverage:
-	./tools/diff_coverage.sh $(old) $(new) $(packages)
+# How long each target gets: make fuzz FUZZTIME=10m
+FUZZTIME ?= 1m
+fuzz: ## run each fuzz target for a while
+	tools/fuzz.sh $(FUZZTIME)
 
-#########
-# Clean #
-#########
+reference: ## compare with Engine-TS: pack with it, run the tests that need it
+	tools/reference.sh
 
-clean-protos:
-	find . $(DONT_FIND) -type f -name '*.pb.go' -print0 | xargs -0 -r rm -f
+lint: lint-go lint-scripts lint-workflows ## run all linters
 
-clean: ## clean the generated files
-	#rm -rf .cache
-	rm -rf cmd/goscape/goscape
-	rm -rf cmd/goscape-cli/goscape-cli
-	rm -rf dist/
-	go clean ./...
+lint-go: ## look for mistakes in the Go code (.golangci.yml)
+	$(TOOL) golangci-lint run
 
-#############
-# Protobufs #
-#############
+lint-scripts: ## look for mistakes in the shell scripts
+	git ls-files -z '*.sh' | xargs -0 $(TOOL) shellcheck -x
 
-protos: clean-protos
-	buf generate
+lint-workflows: ## look for mistakes in the workflows
+	SHELLCHECK_OPTS=--severity=warning $(TOOL) actionlint -shellcheck "$(CURDIR)/tools/shellcheck"
+	$(TOOL) zizmor --offline --no-progress .github/workflows
 
-##########
-# Images #
-##########
+format: ## format the Go code
+	gofmt -w $$(git ls-files '*.go' ':!*.pb.go')
 
-images: goscape-image goscape-cli-image
+check-format: ## fail if `make format` would change something
+	@unformatted=$$(gofmt -l $$(git ls-files '*.go' ':!*.pb.go')); \
+	if [ -n "$$unformatted" ]; then echo "not formatted; run 'make format':"; echo "$$unformatted"; exit 1; fi
 
-goscape-image: ## build the goscape image (needs the content: `make content`)
-	$(OCI_BUILD) --build-arg PACK_FLAGS="$(PACK_FLAGS)" -t $(GOSCAPE_IMAGE) -f cmd/goscape/Dockerfile .
+check-notices: ## fail if a module we build with has no licence text to pass on
+	go run ./tools/notices -check ./cmd/goscape ./cmd/goscape-cli
 
-goscape-cli-image: ## build the goscape-cli image
-	$(OCI_BUILD) -t $(GOSCAPE_CLI_IMAGE) -f cmd/goscape-cli/Dockerfile .
-
-image-check: ## start the goscape image and see that it serves the game
-	OCI=$(OCI) tools/image-check.sh $(GOSCAPE_IMAGE)
-
-########
-# Misc #
-########
-
-# Targets can depend on ALWAYS_BUILD to run regardless of whether the target is
-# up-to-date or not because PHONY targets are always rebuilt.
-.PHONY: ALWAYS_BUILD
-ALWAYS_BUILD:
-
-# support go modules
-check-mod:
-	GO111MODULE=on GOPROXY=https://proxy.golang.org go mod download
-	GO111MODULE=on GOPROXY=https://proxy.golang.org go mod verify
-	GO111MODULE=on GOPROXY=https://proxy.golang.org go mod tidy
-	GO111MODULE=on GOPROXY=https://proxy.golang.org go mod vendor
-	@git diff --exit-code -- go.sum go.mod vendor/ || \
-	    (echo "Run 'go mod download && go mod verify && go mod tidy && go mod vendor' and check in changes to vendor/ to fix failed check-mod."; exit 1)
-
-lint-jsonnet:
-	@RESULT=0; \
-	for f in $$(find . -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print); do \
-		jsonnetfmt -- "$$f" | diff -u "$$f" -; \
-		RESULT=$$(($$RESULT + $$?)); \
-	done; \
-	for d in $$(find . -name '*-mixin' -a -type d -print); do \
-		if [ -e "$$d/jsonnetfile.json" ]; then \
-			echo "Installing dependencies for $$d"; \
-			pushd "$$d" >/dev/null && jb install && popd >/dev/null; \
-		fi; \
-	done; \
-	for m in $$(find . -name 'mixin.libsonnet' -not -path '*/vendor/*' -print); do \
-			echo "Linting $$m"; \
-			mixtool lint -J $$(dirname "$$m")/vendor "$$m"; \
-			if [ $$? -ne 0 ]; then \
-				RESULT=1; \
-			fi; \
-	done; \
-	exit $$RESULT
-
-fmt-jsonnet:
-	@find . -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print | \
-		xargs -n 1 -- jsonnetfmt -i
-
-
-fmt-proto:
-	echo '$(PROTO_DEFS)' | \
-		xargs -n 1 -- buf format -w
-
-
-lint-scripts:
-    # Ignore https://github.com/koalaman/shellcheck/wiki/SC2312
-	@find . -name '*.sh' -not -path '*/vendor/*' -print0 | \
-		xargs -0 -n1 shellcheck -e SC2312 -x -o all
-
-
-# search for dead link in our documentation.
-# To avoid being rate limited by Github you can use an env variable GITHUB_TOKEN to pass a github token API.
-# see https://github.com/settings/tokens
-lint-markdown:
-	lychee --verbose --config .lychee.toml ./*.md  ./docs/**/*.md ./cmd/**/*.md ./clients/**/*.md ./tools/**/*.md
-
-
-format:
-	find . $(DONT_FIND) -name '*.pb.go' -prune -o \
-		-type f -name '*.go' -exec gofmt -w -s {} \;
-	find . $(DONT_FIND) -name '*.pb.go' -prune -o \
-		-type f -name '*.go' -exec goimports -w -local github.com/zsrv/goscape {} \;
-
-
-# Diff base for check-format, derived from the current branch. Known failure
-# modes: an unpushed local branch makes origin/<branch> unresolvable (check-format
-# hard-fails), and a detached HEAD resolves to the literal "HEAD" and thus
-# origin/HEAD. Acceptable while check-format is not wired into CI.
-GIT_TARGET_BRANCH ?= $(shell git rev-parse --abbrev-ref HEAD)
-check-format: format
-	git diff --name-only HEAD origin/$(GIT_TARGET_BRANCH) -- "*.go" | xargs --no-run-if-empty git diff --exit-code -- \
-	|| (echo "Please format code by running 'make format' and committing the changes" && false)
-
-###################
-# Example Configs #
-###################
-EXAMPLES_CONFIG_PATH := examples
-EXAMPLES_SKIP_VALIDATION_FLAG := "example:skip-validation=true"
-
-# Validate every example config under ./examples by loading it through the
-# server's strict config decoder (an unknown key is a fatal boot error). A
-# file may opt out by containing the EXAMPLES_SKIP_VALIDATION_FLAG marker
-# (for partial snippets that are not complete configs).
-validate-example-configs: goscape
-	@for f in $$(grep -L $(EXAMPLES_SKIP_VALIDATION_FLAG) $$(find $(EXAMPLES_CONFIG_PATH) -name '*.yaml')); do \
-		echo "Validating provided example config: $$f"; \
-		./cmd/goscape/goscape --config.file=$$f --config.verify=true || exit 1; \
+# The server reads each with the decoder it starts with: a key it does not
+# know is an error.
+validate-example-configs: goscape ## have the server read every example configuration
+	@for f in $$(git ls-files 'examples/*.yaml'); do \
+		echo "$$f"; $(BIN_DIR)/goscape$(EXE) --config.file="$$f" --config.verify || exit 1; \
 	done
 
-dev-k3d-goscape:
-	$(MAKE) -C $(CURDIR)/tools/dev/k3d goscape
-
-dev-k3d-down:
-	$(MAKE) -C $(CURDIR)/tools/dev/k3d down
-
 # Known vulnerabilities, from the Go vulnerability database, in the modules
-# this code requires and in the Go release that runs the scan. govulncheck
-# follows the call graph and reports only what the code can reach, so every
-# finding is one to act on: raise the module it names, or build with a newer
-# Go. CI runs this on each push to a revision branch and, from the default
-# branch, once a day for all of them (a new advisory can make an unchanged
-# commit vulnerable).
-.PHONY: vulncheck
-vulncheck: ## scan for known vulnerabilities the code can reach
-	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+# this code requires and in the Go release that runs the scan. Only what the
+# code can reach is reported, so each finding is one to act on: raise the
+# module it names, or build with a newer Go. The default branch also runs this
+# once a day for every revision, because a new advisory can make an unchanged
+# commit vulnerable.
+vulncheck: ## look for known vulnerabilities that the code can reach
+	$(TOOL) govulncheck ./...
+.PHONY: test test-race fuzz reference lint lint-go lint-scripts lint-workflows format check-format check-notices validate-example-configs vulncheck
 
-# The OpenAPI documents (modules/*/openapi.yaml). That a document says what the
-# code does is for each module's openapi_test.go; these two are about the
-# document itself: that it is written the way all of ours are, and that it does
-# not take away what software already relies on. API_BASE is what to compare
-# with: by default this revision's branch as GitHub has it.
-API_REVISION := $(shell sed -n 's/^const Expected = //p' pkg/io/protocol/revision/revision.go)
-API_BASE     ?= $(shell git for-each-ref --count=1 --format='%(refname:short)' 'refs/remotes/origin/rev-$(API_REVISION)*')
+##@ APIs
 
-.PHONY: api-lint
+# What to compare with: by default this revision's branch as GitHub has it.
+REVISION := $(shell sed -n 's/^const Expected = //p' pkg/io/protocol/revision/revision.go)
+API_BASE ?= $(shell git for-each-ref --count=1 --format='%(refname:short)' 'refs/remotes/origin/rev-$(REVISION)*')
+
+protos: ## generate the Go code of the gRPC services and the events
+	find pkg -type f -name '*.pb.go' -delete
+	$(TOOL) buf generate
+
+proto-format: ## format the protobuf files
+	$(TOOL) buf format -w
+
+proto-lint: ## hold the protobuf files to buf.yaml, and to their format
+	$(TOOL) buf lint
+	$(TOOL) buf format --diff --exit-code
+
+check-generated-files: protos ## fail if the generated code is not what the protobuf files say
+	@if [ -n "$$(git status --porcelain -- 'pkg/**/*.pb.go')" ]; then \
+		git --no-pager diff --stat -- 'pkg/**/*.pb.go'; git status --short -- 'pkg/**/*.pb.go'; \
+		echo "the generated code was not up to date; commit what changed"; exit 1; \
+	fi
+
+proto-breaking: ## fail on a change to the services or the events that breaks their users
+	tools/apicheck/breaking.sh proto "$(API_BASE)" $(TOOL) buf
+
+# That an API's document says what the code does is for the openapi_test.go
+# beside it. These two are about the document itself: that it is written the
+# way all of ours are, and that it does not take away what software relies on.
 api-lint: ## hold the API documents to tools/apicheck/ruleset.yaml
-	tools/apicheck/lint.sh $(VACUUM)
+	tools/apicheck/lint.sh $(TOOL) vacuum
 
-.PHONY: api-breaking
 api-breaking: ## fail on a change to an API that breaks its users
-	tools/apicheck/breaking.sh $(API_BASE) $(OASDIFF)
-
-# Snyk is used to scan for vulnerabilities
-.PHONY: snyk
-snyk: goscape-image goscape-cli-image
-	snyk container test $(IMAGE_PREFIX)/goscape:$(IMAGE_TAG) --file=cmd/goscape/Dockerfile
-	snyk container test $(IMAGE_PREFIX)/goscape-cli:$(IMAGE_TAG) --file=cmd/goscape-cli/Dockerfile
-	snyk code test
-
-.PHONY: scan-vulnerabilities
-scan-vulnerabilities: snyk
-
-.PHONY: release-workflows
-release-workflows:
-	pushd $(CURDIR)/.github && jb update && popd
-	jsonnet -SJ .github/vendor -m .github/workflows -V GO_VERSION=$(GO_VERSION) .github/release-workflows.jsonnet
-
-.PHONY: release-workflows-check
-release-workflows-check:
-	@$(MAKE) release-workflows
-	@echo "Checking diff"
-	@git diff --exit-code --ignore-space-at-eol -- ".github/workflows/*release*" || (echo "Please build release workflows by running 'make release-workflows'" && false)
-
-.PHONY: update-goscape-release-sha
-update-goscape-release-sha:
-	@echo "Updating loki-release SHA in .github/jsonnetfile.json"
-	@NEW_SHA=$$(curl -s https://api.github.com/repos/zsrv/goscape-release/commits/main | jq -r .sha); \
-	jq --arg new_sha "$$NEW_SHA" '.dependencies[] |= if .source.git.remote == "https://github.com/zsrv/goscape-release.git" then .version = $$new_sha else . end' .github/jsonnetfile.json > .github/jsonnetfile.json.tmp && \
-	mv .github/jsonnetfile.json.tmp .github/jsonnetfile.json
-	@echo "Updated successfully"
-	@$(MAKE) release-workflows
-
-.PHONY: flake-update
-flake-update:
-	@docker run -v $(CURDIR):/goscape \
-		--workdir /goscape \
-		nixos/nix \
-		nix \
-		--extra-experimental-features nix-command \
-		--extra-experimental-features flakes \
-		flake update
+	tools/apicheck/breaking.sh openapi "$(API_BASE)" $(TOOL) oasdiff
+.PHONY: protos proto-format proto-lint check-generated-files proto-breaking api-lint api-breaking

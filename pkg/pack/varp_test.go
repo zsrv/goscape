@@ -229,7 +229,7 @@ func TestPackVarpConfigs_BytePin(t *testing.T) {
 	// way is to bump pf.Max directly for the test fixture.
 	pf.Max = 2
 
-	server, client, err := packVarpConfigs(cfgs, pf, nil)
+	server, client, err := packVarpConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestPackVarpConfigs_ProtectFalseEmitsOpcode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server, _, err := packVarpConfigs(cfgs, pf, nil)
+	server, _, err := packVarpConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestPackVarpConfigs_ProtectTrueOmitsOpcode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server, _, err := packVarpConfigs(cfgs, pf, nil)
+	server, _, err := packVarpConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +356,7 @@ func TestPackVarpConfigs_TransmitFalseOmitsOpcode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server, _, err := packVarpConfigs(cfgs, pf, nil)
+	server, _, err := packVarpConfigs(cfgs, pf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +388,7 @@ func packVarpFixture(t *testing.T, body string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = packVarpConfigs(cfgs, pf, nil)
+	_, _, err = packVarpConfigs(cfgs, pf)
 	return err
 }
 

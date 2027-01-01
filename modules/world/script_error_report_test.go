@@ -22,11 +22,11 @@ import (
 // breaks, in font p12 — or "Something went wrong." on a node without debug or
 // in production, and what is logged is what the reference prints.
 //
-// Needs the reference cache for the font (GOSCAPE_REF289_DIR).
+// Needs the reference cache for the font (GOSCAPE_REF_DIR).
 func TestScriptError_ReferenceReport(t *testing.T) {
 	cache := ref289Cache()
 	if cache == "" {
-		t.Skip("GOSCAPE_REF289_DIR not set")
+		t.Skip("GOSCAPE_REF_DIR not set")
 	}
 	fonts, err := fonttype.Load(cache)
 	if err != nil {
