@@ -23,13 +23,13 @@ import (
 // matches the reference cache built by Engine-TS e7dcb1f9 from Content
 // 0547baf42.
 //
-// The test is skipped unless GOSCAPE_REF291_DIR is set to the engine directory
+// The test is skipped unless GOSCAPE_REF_DIR is set to the engine directory
 // of a Server291-ref checkout, e.g.:
 //
-//	GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine go test ./pkg/packall/ \
+//	GOSCAPE_REF_DIR=/path/to/Server291-ref/engine go test ./pkg/packall/ \
 //	  -run Ref291FullTreeParity -v -count=1
 //
-// Content is derived as $GOSCAPE_REF291_DIR/../content and packed from a
+// Content is derived as $GOSCAPE_REF_DIR/../content and packed from a
 // private copy: the packer regenerates pack/*.pack index files inside its
 // source tree, and the reference checkout must stay untouched. rawDir is the
 // repo's data/raw (contains the wordenc blob; not the engine copy).
@@ -61,16 +61,16 @@ func TestPackAll_Ref291FullTreeParity(t *testing.T) {
 		t.Skip("skipping full-tree parity test in short mode (takes ~10-20s)")
 	}
 
-	ref := os.Getenv("GOSCAPE_REF291_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF291_DIR not set; to run: " +
-			"GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine " +
+		t.Skip("GOSCAPE_REF_DIR not set; to run: " +
+			"GOSCAPE_REF_DIR=/path/to/Server291-ref/engine " +
 			"go test ./pkg/packall/ -run Ref291FullTreeParity -v -count=1")
 	}
 
 	refContentDir := filepath.Join(ref, "..", "content")
 	if _, err := os.Stat(refContentDir); err != nil {
-		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF291_DIR/../content): %v", refContentDir, err)
+		t.Fatalf("contentDir %q not found (derived from GOSCAPE_REF_DIR/../content): %v", refContentDir, err)
 	}
 	// Pack a private copy: PackAll writes the generated pack/*.pack indexes
 	// back into its source tree.
@@ -319,16 +319,16 @@ func TestPackAll_OrigCacheParity(t *testing.T) {
 	orig := os.Getenv("GOSCAPE_ORIG_CACHE_DIR")
 	if orig == "" {
 		t.Skip("GOSCAPE_ORIG_CACHE_DIR not set; to run set " +
-			"both GOSCAPE_ORIG_CACHE_DIR and GOSCAPE_REF291_DIR")
+			"both GOSCAPE_ORIG_CACHE_DIR and GOSCAPE_REF_DIR")
 	}
 	if _, err := os.Stat(filepath.Join(orig, "main_file_cache.dat")); err != nil {
 		t.Skipf("original cache absent (%s): %v", orig, err)
 	}
 
-	ref := os.Getenv("GOSCAPE_REF291_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF291_DIR not set (needed for 274 content); to run set " +
-			"both GOSCAPE_REF291_DIR and GOSCAPE_ORIG_CACHE_DIR")
+		t.Skip("GOSCAPE_REF_DIR not set (needed for 274 content); to run set " +
+			"both GOSCAPE_REF_DIR and GOSCAPE_ORIG_CACHE_DIR")
 	}
 	// Pack a private copy (PackAll writes pack/*.pack into its source tree).
 	contentDir := filepath.Join(t.TempDir(), "content")

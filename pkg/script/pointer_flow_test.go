@@ -550,9 +550,9 @@ func TestPointerFlow_SyntheticScripts(t *testing.T) {
 // TestPointerFlow_ReferenceContent walks every script of the reference pack.
 // No instruction the compiler accepted may find goscape's bits short.
 func TestPointerFlow_ReferenceContent(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF291_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF291_DIR not set")
+		t.Skip("GOSCAPE_REF_DIR not set")
 	}
 	pack := filepath.Join(ref, "data", "pack")
 	p := NewProvider()
