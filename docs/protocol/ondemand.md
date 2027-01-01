@@ -40,7 +40,7 @@ for every player. Any non-upgrade `GET /` request falls through to
 | Path (prefix) | Serves | Content-Type |
 |---|---|---|
 | `/` (exactly) | A redirect to `/rs2.cgi` | — |
-| `/crc` | The archive CRC table (see below) | `application/octet-stream` |
+| `/crc<anything>` | The archive CRC table (see below) | `application/octet-stream` |
 | `/title` | Archive 0, file 1 | `application/octet-stream` |
 | `/config` | Archive 0, file 2 | `application/octet-stream` |
 | `/interface` | Archive 0, file 3 | `application/octet-stream` |
@@ -49,7 +49,6 @@ for every player. Any non-upgrade `GET /` request falls through to
 | `/textures` | Archive 0, file 6 | `application/octet-stream` |
 | `/wordenc` | Archive 0, file 7 | `application/octet-stream` |
 | `/sounds` | Archive 0, file 8 | `application/octet-stream` |
-| `/maps/{name}` | A per-zone map/loc file from `data/pack/client/maps/{name}` | `application/octet-stream` |
 | `/rs2.cgi` | The client bootstrap HTML page (see below) | `text/html` |
 | *(fallback)* | A static file from the configured `public_dir`, if any | mapped by extension |
 | *(no match)* | `404 Not Found` | — |
@@ -59,9 +58,7 @@ Notes:
 - The eight archive routes each serve `cache.Read(0, N)` from the module's
   read-only cache, and only for the CRC the archive has: the client asks for
   `/title<crc>`, and any other number returns **404**, as a missing file does.
-- `/maps/{name}` only accepts names matching `^[ml]\d+_\d+$` (the `m{x}_{z}` /
-  `l{x}_{z}` cache-key convention); anything else is 404, which also blocks path
-  traversal out of the maps directory.
+  What follows the name, here and after `/crc`, has no slash in it.
 - The `/rs2.cgi` handler renders a JS/WebSocket client bootstrap by default, or
   the Java-applet bootstrap when `plugin=1` **and** debug mode is on. It fills in
   node id, low-memory, members, and (for the applet) a port offset of
@@ -92,7 +89,7 @@ Two operational routes are registered alongside the OnDemand handlers
 | Path | Method | Serves |
 |---|---|---|
 | `/healthz` | GET | Readiness probe: `200` when ticking, `503` during a slow cold boot |
-| `/debug/status` | GET | JSON snapshot (tick age, current tick, players online, tick ms) |
+| `/debug/status` | GET | JSON snapshot (tick age, current tick, players online, tick ms); only with `ondemand.debug_status_enabled: true` |
 
 These are goscape operational endpoints, not part of the RS2 client protocol.
 
@@ -133,19 +130,15 @@ HTTP routes expose (`title`=1, `config`=2, `interface`=3, `media`=4,
 `versionlist`=5, `textures`=6, `wordenc`=7, `sounds`=8). Archive index `0`
 file `0` is conventionally absent, so its CRC slot is zero.
 
-The `/maps/` HTTP route is separate from the dat/idx store: it serves loose
-per-zone files from `data/pack/client/maps/`.
-
 ### What the client fetches, and how
 
 The route/frame names above map directly to the client's cache needs:
 
-- Over **HTTP**, a JS/WebSocket client fetches `/crc` to check freshness, then
-  the archive-0 routes (`/title`, `/config`, …) and `/maps/{name}` for map/loc
-  data.
-- Over the **TCP OnDemand channel** (op 15), a native client streams cache files
-  by `(archive, file)` with a priority, which is how it pulls in on-demand assets
-  (models, animations, and other content) after the initial connection.
+- Over **HTTP**, a client fetches `/crc` to check freshness, then the archive-0
+  routes (`/title`, `/config`, …).
+- Over the **OnDemand channel** (op 15), a client streams cache files by
+  `(archive, file)` with a priority: models, animations, songs and maps, after the
+  initial connection. A browser client does the same through the WebSocket.
 
 ### Revision 225
 
@@ -154,7 +147,8 @@ versionlist. Its packed cache is a directory of files below
 `<cache-path>/client/`: `/crc` has the CRCs of `title`, `config`, `interface`,
 `media`, `models`, `textures`, `wordenc` and `sounds` and no trailer; the routes
 of those names serve the files; a song is `/<name>_<crc>.mid`. Jingles and maps
-come over the game connection.
+come over the game connection. `/maps/m<x>_<z>` and `/maps/l<x>_<z>` have the maps too: that
+is goscape's own, for a client that asks for a map it has no connection for.
 
 (These client-side behaviours are described from the server routes that serve
 them and the porting comments in the handlers, which cite the upstream
