@@ -219,8 +219,13 @@ func (p *portal) clearSessionCookie(w http.ResponseWriter) {
 	}
 }
 
-// clientIP is the address the portal takes for the caller's: it keys the
-// rate limiters and is written to audit rows and sessions.
+// clientIP is the address the portal takes for the caller's: it is written to
+// audit rows and sessions, and says from which network a login comes.
 func (p *portal) clientIP(r *http.Request) string {
 	return clientip.From(r, p.trustedProxies)
+}
+
+// limitKey is whom a limit on the callers of a form counts.
+func (p *portal) limitKey(r *http.Request) string {
+	return clientip.LimitKey(r, p.trustedProxies)
 }

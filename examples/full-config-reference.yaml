@@ -874,7 +874,8 @@ hiscore:
   # and is the intended mechanism for bulk reads.
   # CLI: --hiscore.leaderboard-max-rank (default: 500000)
   leaderboard_max_rank: 500000
-  # Requests/minute from one address without a token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
+  # Requests/minute from one address (with IPv6 from one /64) without a token.
+  # 0 disables. CLI: --hiscore.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
   # the caller's address taken from X-Forwarded-For. Empty means the
@@ -953,8 +954,8 @@ feed:
   # Streams this process serves in all. 0 is no limit.
   # CLI: --feed.max-streams (default: 1000)
   max_streams: 1000
-  # Requests/minute from one address with tokens that are not known, which
-  # each cost a look at the database. 0 disables.
+  # Requests/minute from one address (with IPv6 from one /64) with tokens that
+  # are not known, which each cost a look at the database. 0 disables.
   # CLI: --feed.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
@@ -1041,8 +1042,8 @@ playerdata:
   # Game profile that is read when a request names none; see hiscore.profile.
   # CLI: --playerdata.profile (default: main)
   profile: main
-  # Requests/minute from one address with tokens that have not been seen
-  # before, which each cost a look at the database. An app has a new token for
+  # Requests/minute from one address (with IPv6 from one /64) with tokens that
+  # have not been seen before, which each cost a look at the database. An app has a new token for
   # each of its players every hour. 0 disables.
   # CLI: --playerdata.backstop-rate (default: 600)
   backstop_rate: 600
@@ -1136,8 +1137,8 @@ website:
   # connection's own address, which behind a proxy is one address, and so one
   # request_limit, for every visitor. (No CLI flag.)
   trusted_proxies: []
-  # Pages one address may ask for in a minute. 0 switches the limit off.
-  # CLI: --website.request-limit (default: 120)
+  # Pages one address (with IPv6 one /64) may ask for in a minute. 0 switches
+  # the limit off. CLI: --website.request-limit (default: 120)
   request_limit: 120
 
   # --- HTTP listener (inlined dskit server.Config) ---
@@ -1258,8 +1259,8 @@ developer:
   # Reverse proxies in front of the site, as CIDRs; see website.trusted_proxies.
   # (No CLI flag.)
   trusted_proxies: []
-  # Pages one address may ask for in a minute. 0 switches the limit off.
-  # CLI: --developer.request-limit (default: 120)
+  # Pages one address (with IPv6 one /64) may ask for in a minute. 0 switches
+  # the limit off. CLI: --developer.request-limit (default: 120)
   request_limit: 120
 
   # --- HTTP listener (inlined dskit server.Config) ---

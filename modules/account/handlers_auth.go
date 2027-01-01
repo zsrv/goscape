@@ -17,8 +17,11 @@ const (
 	registerWindow = time.Hour
 	loginLimit     = 10
 	loginWindow    = 5 * time.Minute
-	mailLimit      = 3
-	mailWindow     = time.Hour
+	// loginLimitAll is for all emails together: an address that nobody has
+	// costs as much work as one that somebody has, and there are always more.
+	loginLimitAll = 100
+	mailLimit     = 3
+	mailWindow    = time.Hour
 )
 
 func validEmail(email string) bool {
@@ -48,7 +51,7 @@ func (p *portal) handleRegisterForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.Allow("register:"+p.clientIP(r), registerLimit, registerWindow) {
+	if !p.rl.Allow("register:"+p.limitKey(r), registerLimit, registerWindow) {
 		http.Error(w, "too many registrations from this address — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -171,7 +174,8 @@ func (p *portal) handleLogin(w http.ResponseWriter, r *http.Request) {
 	throttled := func() {
 		http.Error(w, "too many login attempts — try again later", http.StatusTooManyRequests)
 	}
-	if !p.rl.Allow("login:"+p.clientIP(r)+":"+email, loginLimit, loginWindow) {
+	if !p.rl.Allow("logins:"+p.limitKey(r), loginLimitAll, loginWindow) ||
+		!p.rl.Allow("login:"+p.limitKey(r)+":"+email, loginLimit, loginWindow) {
 		throttled()
 		return
 	}
@@ -350,7 +354,7 @@ func (p *portal) handleResendForm(w http.ResponseWriter, r *http.Request) {
 // resend button for a visitor who cannot log in yet (handleLogin refuses
 // an unverified address). Same reply whatever the address is.
 func (p *portal) handleResendPublic(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.Allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+p.limitKey(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -409,7 +413,7 @@ func (p *portal) handleForgotForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
-	if !p.rl.Allow("mail:"+p.clientIP(r), mailLimit, mailWindow) {
+	if !p.rl.Allow("mail:"+p.limitKey(r), mailLimit, mailWindow) {
 		http.Error(w, "too many emails requested — try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -420,7 +424,12 @@ func (p *portal) handleForgot(w http.ResponseWriter, r *http.Request) {
 	// pad closes). The goroutine uses its own context: the request's
 	// dies as soon as we render below.
 	if acct, err := p.store.AccountByEmail(r.Context(), r.FormValue("email")); err == nil {
-		p.mailAsync(func(ctx context.Context) error { return p.sendResetEmail(ctx, acct) })
+		p.mailAsync(func(ctx context.Context) error {
+			if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
+				return nil // the reply says nothing of it
+			}
+			return p.sendResetEmail(ctx, acct)
+		})
 	}
 	p.render(w, r, "message.html", "If that email has an account, a reset link is on its way.")
 }
