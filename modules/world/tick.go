@@ -1075,7 +1075,7 @@ func (s *Server) processInfo() {
 	if s.objTypes != nil && s.invTypes != nil {
 		for _, p := range players {
 			if p.masks&MaskAppearance != 0 || p.appearanceBuf == nil {
-				p.generateAppearance(s.objTypes, s.invTypes, s.currentTick)
+				s.generateAppearance(p)
 			}
 		}
 	}
