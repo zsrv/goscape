@@ -195,8 +195,8 @@ func TestDefaultOp_DebugnameComOverride_TBranch(t *testing.T) {
 
 // TestDefaultOp_DebugnameTBranch_PlayerTUnconditional pins TS L1086:
 // the `com !== -1` guard applies only to APNPCT. APPLAYERT/APLOCT/APOBJT
-// enter the com branch unconditionally and fall through to the numeric
-// targetSubject form when com is -1.
+// enter the com branch unconditionally, and TS prints targetSubject itself when
+// there is no such component.
 func TestDefaultOp_DebugnameTBranch_PlayerTUnconditional(t *testing.T) {
 	s, p, received := makeDefaultOpFixture(t)
 	s.cfg.NodeDebug = true
@@ -209,8 +209,8 @@ func TestDefaultOp_DebugnameTBranch_PlayerTUnconditional(t *testing.T) {
 	p.client.flushWrite()
 	got := <-received
 
-	if !bytes.Contains(got, []byte(",-1]")) {
-		t.Errorf("debug message numeric com fallback (PlayerT, com=-1) missing; got %x", got)
+	if !bytes.Contains(got, []byte(",[object Object]]")) {
+		t.Errorf("debug message of a component that does not exist (PlayerT, com=-1): got %q", got)
 	}
 }
 
