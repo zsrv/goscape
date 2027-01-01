@@ -2,6 +2,7 @@ package hiscore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -35,6 +36,9 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger, serv *server.Serv
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if cfg.Revision == 0 {
+		return nil, errors.New("hiscore: no revision of the game is set")
+	}
 	h := &Hiscore{cfg: cfg, dbCfg: dbCfg, log: logger, serv: serv}
 	h.Service = services.NewBasicService(h.starting, h.running, h.stopping)
 	return h, nil
@@ -55,7 +59,7 @@ func (h *Hiscore) starting(ctx context.Context) error {
 		db.Close()
 		return fmt.Errorf("hiscore: build api: %w", err)
 	}
-	players, err := newMadeUp(ctx, h.cfg.Profile, h.log)
+	players, err := newMadeUp(ctx, h.cfg.Profile, a.skills, h.log)
 	if err != nil {
 		db.Close()
 		return fmt.Errorf("hiscore: test environment: %w", err)
@@ -128,7 +132,9 @@ func NewHiscoreService(h *Hiscore, serv *server.Server) services.Service {
 		// release its database pool — no in-flight handler can still be
 		// querying by that point.
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("hiscore server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("hiscore server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -5,20 +5,21 @@ import (
 	"flag"
 	"fmt"
 	"time"
-
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 )
 
 type Config struct {
 	Enabled        bool          `yaml:"enabled"`
-	Revision       uint16        `yaml:"revision"`
 	RingBufferSize int           `yaml:"ring_buffer_size"`
 	DrainInterval  time.Duration `yaml:"drain_interval"`
 	DrainBatchMax  int           `yaml:"drain_batch_max"`
 	StopTimeout    time.Duration `yaml:"stop_timeout"`
-	WorldID        int32         `yaml:"world_id"`
-	Profile        string        `yaml:"profile"`
 	Kafka          KafkaConfig   `yaml:"kafka"`
+
+	// What every record says of where it was made. The app sets these: the
+	// wire revision of the binary, and the id and profile of its world.
+	Revision uint16 `yaml:"-"`
+	WorldID  int32  `yaml:"-"`
+	Profile  string `yaml:"-"`
 }
 
 type KafkaConfig struct {
@@ -30,15 +31,6 @@ type KafkaConfig struct {
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	f.BoolVar(&c.Enabled, "packetcapture.enabled", false,
 		"Enable wire-tap capture into Kafka topic events.replay_packets.")
-	c.Revision = revision.Expected
-	f.Func("packetcapture.revision", "Wire-protocol revision tag for captured rows (must match the binary's compiled revision).", func(s string) error {
-		var v uint16
-		if _, err := fmt.Sscanf(s, "%d", &v); err != nil {
-			return err
-		}
-		c.Revision = v
-		return nil
-	})
 	f.IntVar(&c.RingBufferSize, "packetcapture.ring-buffer-size", 65536,
 		"Capacity of the replay-capture ring buffer.")
 	f.DurationVar(&c.DrainInterval, "packetcapture.drain-interval", 10*time.Millisecond,
@@ -56,11 +48,7 @@ func (c *Config) Validate() error {
 		return nil
 	}
 	if c.Revision == 0 {
-		return errors.New("packetcapture: revision must be > 0 when enabled")
-	}
-	if c.Revision != revision.Expected {
-		return fmt.Errorf("packetcapture: configured revision %d does not match binary revision %d",
-			c.Revision, uint16(revision.Expected))
+		return errors.New("packetcapture: the app has to say which revision it speaks")
 	}
 	if c.RingBufferSize < 1 || c.RingBufferSize > 1<<20 {
 		return fmt.Errorf("packetcapture: ring_buffer_size must be in [1, %d], got %d", 1<<20, c.RingBufferSize)

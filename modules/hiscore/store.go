@@ -1,10 +1,12 @@
 package hiscore
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/gamedb"
@@ -17,9 +19,12 @@ import (
 var ErrNotFound = errors.New("hiscore: not found")
 
 // Store is the module's only SQL surface.
-type Store struct{ db *gamedb.DB }
+type Store struct {
+	db    *gamedb.DB
+	ranks *ranks
+}
 
-func NewStore(db *gamedb.DB) *Store { return &Store{db: db} }
+func NewStore(db *gamedb.DB) *Store { return &Store{db: db, ranks: newRanks()} }
 
 // Account is a visible account resolved from its safe name or public id. ID is
 // goscape's own key and stays inside; PublicID is the one to hand out.
@@ -42,8 +47,8 @@ type Account struct {
 // Query sites that MUST carry this predicate — if one drifts, ranks
 // disagree between endpoints:
 //   - lookupAccount, below
-//   - the rank subquery in cardQuery, below
 //   - boardSelect, below
+//   - stepsQuery and betweenQuery, in ranks.go
 //
 // Drift is caught by TestPlayerCard_HiddenRowsDoNotConsumeRanks,
 // TestLeaderboardByOffset_ExcludesHidden and
@@ -108,47 +113,16 @@ type Card struct {
 	Skills  []Entry
 }
 
-// cardQuery ranks every row a player holds in one table. The correlated
-// subquery counts visible rows strictly ahead under the total ordering
-// (value DESC, date ASC, account_id ASC), so rank is 1-based and unique.
-//
-// The subquery repeats the visibility filter deliberately: without it,
-// hidden accounts would consume ranks here but not on the leaderboard,
-// and the two endpoints would disagree.
-//
-// %[1]s is the table name, always from TableForType (a compile-time
-// constant), never from request input.
-//
-// Placeholder order: (1) visibility cutoff inside the subquery,
-// (2) profile, (3) account_id.
-const cardQuery = `
-SELECT h.type, h.level, h.value, h.date,
-       1 + (SELECT COUNT(*)
-              FROM %[1]s r
-              JOIN account ra ON ra.id = r.account_id
-             WHERE r.profile = h.profile
-               AND r.type = h.type
-               AND ra.staff_mod_level <= 1
-               AND (ra.banned_until IS NULL OR ra.banned_until < ?)
-               AND (r.value > h.value
-                 OR (r.value = h.value
-                     AND (r.date < h.date
-                       OR (r.date = h.date AND r.account_id < h.account_id)))))
-  FROM %[1]s h
- WHERE h.profile = ? AND h.account_id = ?
- ORDER BY h.type ASC`
-
 // PlayerCard returns the player's overall standing plus every per-stat
-// row they hold, each with its rank. Two queries — one per table —
-// rather than one per stat.
+// row they hold, each with its rank (see ranks.go for how exact it is).
 //
 // now is normalized to UTC once here, before either query runs; see
 // LookupAccountByName for why an un-normalized now is unsafe against
 // TEXT-stored DATETIME columns.
 //
 // Precondition: PlayerCard does not check whether accountID itself is
-// visible — the visibility filter above applies only to the competing
-// rows counted for rank. A caller reaching this from untrusted input
+// visible — the visibility filter applies only to the competing rows
+// counted for rank. A caller reaching this from untrusted input
 // must gate accountID through one of the lookups first, which returns
 // ErrNotFound for a hidden account; a caller that deliberately wants a
 // hidden account's own card (an admin tool, say) may skip that gate.
@@ -173,13 +147,29 @@ func (s *Store) PlayerCard(ctx context.Context, profile string, accountID int64,
 	return card, nil
 }
 
-// entriesFor runs cardQuery against one table. table must be a
-// compile-time constant. now must already be normalized to UTC — the
-// only caller, PlayerCard, does that once before calling entriesFor
-// twice, rather than normalizing it again per table here.
+// entriesFor is the player's rows of one table, with their ranks. table must
+// be a compile-time constant. now must already be normalized to UTC.
 func (s *Store) entriesFor(ctx context.Context, table, profile string, accountID int64, now time.Time) ([]Entry, error) {
-	q := fmt.Sprintf(cardQuery, table)
-	rows, err := s.db.QueryContext(ctx, s.db.Rebind(q), now, profile, accountID)
+	out, err := s.rowsOf(ctx, table, profile, accountID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		e := &out[i]
+		e.Rank, err = s.rank(ctx, boardKey{table, profile, e.Type}, step{value: e.ValueX10, date: e.UpdatedAt, account: accountID}, now)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// rowsQuery is a player's rows of a table, in no order: asked for them in the
+// order of their types, SQLite reads every player's. %s is the table.
+const rowsQuery = `SELECT type, level, value, date FROM %s WHERE profile = ? AND account_id = ?`
+
+func (s *Store) rowsOf(ctx context.Context, table, profile string, accountID int64) ([]Entry, error) {
+	rows, err := s.db.QueryContext(ctx, s.db.Rebind(fmt.Sprintf(rowsQuery, table)), profile, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("hiscore: card query %s: %w", table, err)
 	}
@@ -188,7 +178,7 @@ func (s *Store) entriesFor(ctx context.Context, table, profile string, accountID
 	var out []Entry
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.Type, &e.Level, &e.ValueX10, &e.UpdatedAt, &e.Rank); err != nil {
+		if err := rows.Scan(&e.Type, &e.Level, &e.ValueX10, &e.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("hiscore: card scan %s: %w", table, err)
 		}
 		e.UpdatedAt = e.UpdatedAt.UTC() // PostgreSQL's come in the server's zone
@@ -197,6 +187,7 @@ func (s *Store) entriesFor(ctx context.Context, table, profile string, accountID
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("hiscore: card rows %s: %w", table, err)
 	}
+	slices.SortFunc(out, func(a, b Entry) int { return cmp.Compare(a.Type, b.Type) })
 	return out, nil
 }
 
@@ -215,7 +206,7 @@ type Row struct {
 // boardSelect is the shared projection and visibility filter for both
 // paging modes. %[1]s is the table name (compile-time constant). The
 // predicate is inlined here rather than shared with lookupAccount
-// or cardQuery — see the visibility-rule comment above.
+// or the queries of ranks.go — see the visibility-rule comment above.
 //
 // The ORDER BY (boardOrder, appended by callers) matches
 // idx_%[1]s_rank exactly, so the engine serves it as an index range
@@ -230,6 +221,15 @@ SELECT h.account_id, a.public_id, a.username, h.level, h.value, h.date
 
 const boardOrder = `
  ORDER BY h.value DESC, h.date ASC, h.account_id ASC`
+
+// boardAfter is the condition of LeaderboardByCursor. Its first line says
+// nothing that the rest does not, but it is what the index is entered with: of
+// an OR none is, and every row before the page would be read.
+const boardAfter = `
+   AND h.value <= ?
+   AND (h.value < ?
+     OR (h.value = ? AND (h.date > ?
+       OR (h.date = ? AND h.account_id > COALESCE((SELECT id FROM account WHERE public_id = ?), 0)))))`
 
 // LeaderboardByOffset returns one page starting at a zero-based offset.
 // Rank is offset+index+1: the page is already in rank order and the
@@ -279,17 +279,14 @@ func (s *Store) LeaderboardByCursor(ctx context.Context, profile string, typ int
 
 	firstRank := int64(1)
 	if !cur.IsStart() {
-		q += `
-   AND (h.value < ?
-     OR (h.value = ? AND (h.date > ?
-       OR (h.date = ? AND h.account_id > COALESCE((SELECT id FROM account WHERE public_id = ?), 0)))))`
+		q += boardAfter
 		// cur.UpdatedAt is normalized to UTC here, same as every other
 		// now/timestamp crossing into SQL in this file (see
 		// LookupAccountByName): a hand-crafted cursor could carry a
 		// zone offset, and an unnormalized value would compare wrong
 		// against the UTC-stored TEXT date column.
 		cursorUpdatedAt := cur.UpdatedAt.UTC()
-		args = append(args, cur.ValueX10, cur.ValueX10, cursorUpdatedAt, cursorUpdatedAt, cur.PlayerID)
+		args = append(args, cur.ValueX10, cur.ValueX10, cur.ValueX10, cursorUpdatedAt, cursorUpdatedAt, cur.PlayerID)
 		firstRank = cur.Rank
 	}
 	q += boardOrder + `

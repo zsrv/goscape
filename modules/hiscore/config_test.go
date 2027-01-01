@@ -7,11 +7,15 @@ import (
 	"time"
 )
 
+// testRevision is the one that the tests are of which do not go through all.
+const testRevision = 291
+
 func defaultConfig(t *testing.T) Config {
 	t.Helper()
 	var cfg Config
 	fs := flag.NewFlagSet("test", flag.PanicOnError)
 	cfg.RegisterFlagsAndApplyDefaults(fs)
+	cfg.Revision = testRevision
 	return cfg
 }
 

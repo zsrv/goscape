@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -60,6 +61,7 @@ type api struct {
 	cfg     Config
 	env     apiaccess.Environment
 	store   *Store
+	skills  Skills
 	proxies []netip.Prefix     // cfg.TrustedProxies
 	limiter *ratelimit.Limiter // for callers without a token
 	gate    *apiaccess.Gate    // for registered software
@@ -81,6 +83,7 @@ func newAPI(cfg Config, store *Store, log *slog.Logger) (*api, error) {
 		cfg:     cfg,
 		env:     apiaccess.Production,
 		store:   store,
+		skills:  SkillsOf(cfg.Revision),
 		proxies: proxies,
 		limiter: ratelimit.New(),
 		gate:    apiaccess.NewGate(store.db, apiaccess.HiscoresV1, cfg.SharedAppRate, log),
@@ -204,7 +207,7 @@ func (a *api) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 func (a *api) handleSkills(w http.ResponseWriter, r *http.Request) {
 	a.writeJSON(w, r, struct {
 		Skills []Skill `json:"skills"`
-	}{Skills: Skills()}, time.Time{})
+	}{Skills: a.skills.All()}, time.Time{})
 }
 
 // writeJSON encodes v, sets caching headers, and honours If-None-Match.
@@ -229,7 +232,7 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 		h.Set("Last-Modified", lastMod.UTC().Format(http.TimeFormat))
 	}
 
-	if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
+	if matches(r.Header.Values("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -238,6 +241,22 @@ func (a *api) writeJSON(w http.ResponseWriter, r *http.Request, v any, lastMod t
 	if _, err := w.Write(body); err != nil {
 		a.log.Debug("hiscore: writing response", slog.Any("err", err))
 	}
+}
+
+// matches is whether one of the tags in If-None-Match is the one of the reply:
+// a list of them, in as many headers as there are, or *. A cache on the way
+// may have marked one as weak (W/"…"), which makes no difference here (RFC
+// 9110, 13.1.2). A tag of ours has no comma in it.
+func matches(headers []string, etag string) bool {
+	for _, h := range headers {
+		for tag := range strings.SplitSeq(h, ",") {
+			tag = strings.TrimSpace(tag)
+			if tag == "*" || strings.TrimPrefix(tag, "W/") == etag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *api) refuse(w http.ResponseWriter, r *apiaccess.Refusal) {
@@ -335,7 +354,7 @@ func (a *api) handlePlayer(w http.ResponseWriter, r *http.Request) {
 	resp := playerResponse{
 		Player:  player{ID: acct.PublicID, Name: jstring.ToDisplayName(acct.Username)},
 		Profile: profile,
-		Skills:  make([]skillEntry, 0, len(Skills())),
+		Skills:  make([]skillEntry, 0, len(a.skills.all)),
 	}
 	if card.Overall != nil {
 		e := entryToJSON(0, SkillOverall, *card.Overall)
@@ -344,7 +363,7 @@ func (a *api) handlePlayer(w http.ResponseWriter, r *http.Request) {
 			newest = card.Overall.UpdatedAt
 		}
 	}
-	for _, s := range Skills() {
+	for _, s := range a.skills.all {
 		if e, ok := byType[s.Type]; ok {
 			resp.Skills = append(resp.Skills, entryToJSON(s.Type, s.Name, e))
 			continue
@@ -401,7 +420,7 @@ type leaderboardResponse struct {
 }
 
 func (a *api) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
-	skill, ok := SkillByName(r.PathValue("skill"))
+	skill, ok := a.skills.ByName(r.PathValue("skill"))
 	if !ok {
 		a.writeError(w, http.StatusNotFound, codeSkillNotFound,
 			"There is no board of that name. /v1/skills lists the names; overall is one too.")

@@ -74,7 +74,7 @@ func TestPasswordResetFlow(t *testing.T) {
 	}
 
 	// A weak new password does NOT burn the token.
-	resp = postForm(t, client, srv.URL+"/forgot-password", url.Values{"email": {"a@example.com"}})
+	postForm(t, client, srv.URL+"/forgot-password", url.Values{"email": {"a@example.com"}})
 	p.mailWG.Wait()
 	link2 := extractLink(t, mailer.last(t).Body, "http://portal.test/reset-password?token=")
 	token2 := strings.SplitN(link2, "token=", 2)[1]

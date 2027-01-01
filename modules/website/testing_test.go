@@ -29,6 +29,7 @@ func testConfig(t *testing.T) Config {
 	c.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
 	c.Enable = true
 	c.PublicURL = "http://www.example.test"
+	c.Revision = 291
 	return c
 }
 

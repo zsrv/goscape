@@ -12,6 +12,7 @@ import (
 
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/kafkaotel"
+	"github.com/zsrv/goscape/pkg/shipper"
 	pkgtelemetry "github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -26,7 +27,7 @@ type Telemetry struct {
 	log *slog.Logger
 
 	client       *kgo.Client
-	shipper      *pkgtelemetry.Shipper
+	shipper      *shipper.Shipper
 	metrics      *pkgtelemetry.Metrics
 	shipperDone  chan struct{}
 	shipperCtx   context.Context
@@ -86,18 +87,19 @@ func (t *Telemetry) starting(ctx context.Context) error {
 	}
 	t.client = cli
 
-	buf := pkgtelemetry.NewRingBuffer(t.cfg.RingBufferSize)
+	buf := shipper.NewBuffer(t.cfg.RingBufferSize)
 	metrics, err := pkgtelemetry.NewMetrics(
 		otel.GetMeterProvider().Meter("github.com/zsrv/goscape/pkg/telemetry"),
-		buf)
+		cli, buf)
 	if err != nil {
 		cli.Close()
 		return fmt.Errorf("telemetry metrics: %w", err)
 	}
 	t.metrics = metrics
-	t.shipper = pkgtelemetry.NewShipper(cli, buf, t.cfg.DrainInterval, t.cfg.DrainBatchMax,
-		pkgtelemetry.WithMetrics(metrics), pkgtelemetry.WithLogger(t.log),
-		pkgtelemetry.WithStopTimeout(t.cfg.StopTimeout))
+	t.shipper = shipper.New(cli, buf, metrics.ShipperOptions(shipper.Options{
+		Name: "telemetry", Log: t.log,
+		Every: t.cfg.DrainInterval, Batch: t.cfg.DrainBatchMax, StopTimeout: t.cfg.StopTimeout,
+	}))
 
 	emitter := pkgtelemetry.NewEmitter(buf)
 	pkgtelemetry.Set(emitter)

@@ -10,9 +10,9 @@
 package hiscore
 
 import (
-	"sync"
+	"slices"
 
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // SkillOverall is the path/name selector for the aggregate board
@@ -27,44 +27,34 @@ type Skill struct {
 	Name string `json:"name"`
 }
 
-var (
-	skillsOnce sync.Once
-	skillList  []Skill
-	skillIndex map[string]Skill
-)
-
-// initSkills derives the board list from objtype rather than restating
-// it, so the API and the write path in modules/login cannot drift.
-func initSkills() {
-	skillsOnce.Do(func() {
-		skillIndex = map[string]Skill{SkillOverall: {Type: 0, Name: SkillOverall}}
-		for stat := range objtype.PlayerStatCount {
-			if !objtype.PlayerStatEnabled[stat] {
-				continue
-			}
-			s := Skill{Type: stat + 1, Name: objtype.PlayerStatNames[stat]}
-			skillList = append(skillList, s)
-			skillIndex[s.Name] = s
-		}
-	})
+// Skills are the boards of one revision of the game.
+type Skills struct {
+	all    []Skill
+	byName map[string]Skill
 }
 
-// Skills returns the enabled per-stat boards in stat order. It excludes
-// overall, which is not a stat.
-func Skills() []Skill {
-	initSkills()
-	out := make([]Skill, len(skillList))
-	copy(out, skillList)
-	return out
+// SkillsOf returns the boards of a revision. What skills there are is
+// pkg/skill's to say, for modules/login, which writes the boards, as well.
+func SkillsOf(revision uint32) Skills {
+	s := Skills{byName: map[string]Skill{SkillOverall: {Type: 0, Name: SkillOverall}}}
+	for _, k := range skill.Of(revision) {
+		board := Skill{Type: k.Stat + 1, Name: k.Name}
+		s.all = append(s.all, board)
+		s.byName[board.Name] = board
+	}
+	return s
 }
 
-// SkillByName resolves a selector, accepting "overall" in addition to
-// the enabled stat names. Matching is exact and case-sensitive; callers
-// normalize request input before calling.
-func SkillByName(name string) (Skill, bool) {
-	initSkills()
-	s, ok := skillIndex[name]
-	return s, ok
+// All returns the per-skill boards in the order of their types. It excludes
+// overall, which is not a skill.
+func (s Skills) All() []Skill { return slices.Clone(s.all) }
+
+// ByName resolves a selector, accepting "overall" in addition to the names of
+// skills. Matching is exact and case-sensitive; callers normalize request
+// input before calling.
+func (s Skills) ByName(name string) (Skill, bool) {
+	board, ok := s.byName[name]
+	return board, ok
 }
 
 // TableForType returns the table holding rows of the given type. The

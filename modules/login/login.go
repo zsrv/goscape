@@ -135,7 +135,9 @@ func (l *Login) running(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		l.srv.shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			l.log.Warn("server stopped with an error", slog.Any("err", err))
+		}
 		return nil
 	case err := <-serverDone:
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/zsrv/goscape/pkg/dskit/services"
 	"github.com/zsrv/goscape/pkg/kafkaotel"
 	pkgcapture "github.com/zsrv/goscape/pkg/packetcapture"
+	"github.com/zsrv/goscape/pkg/shipper"
 )
 
 // Module is the dskit service wrapper around pkg/packetcapture.Capture.
@@ -23,10 +24,12 @@ type Module struct {
 	metrics *pkgcapture.Metrics
 
 	client      *kgo.Client
-	shipper     *pkgcapture.Shipper
+	shipper     *shipper.Shipper
 	shipperDone chan struct{}
 	shipperCtx  context.Context
 	shipperStop context.CancelFunc
+
+	stopObserving func() error // the gauge of what waits
 }
 
 // New constructs the module after validating cfg.
@@ -95,10 +98,14 @@ func (m *Module) starting(ctx context.Context) error {
 		return fmt.Errorf("packetcapture kgo.NewClient: %w", err)
 	}
 
-	m.shipper = pkgcapture.NewShipper(m.client, m.capture.Ring(),
-		m.cfg.DrainInterval, m.cfg.DrainBatchMax, m.metrics,
-		pkgcapture.WithStopTimeout(m.cfg.StopTimeout),
-		pkgcapture.WithLogger(m.log))
+	if m.stopObserving, err = m.metrics.ObserveWaiting(m.client, m.capture.Ring()); err != nil {
+		m.client.Close()
+		return fmt.Errorf("packetcapture metrics: %w", err)
+	}
+	m.shipper = shipper.New(m.client, m.capture.Ring(), m.metrics.ShipperOptions(shipper.Options{
+		Name: "packetcapture", Log: m.log,
+		Every: m.cfg.DrainInterval, Batch: m.cfg.DrainBatchMax, StopTimeout: m.cfg.StopTimeout,
+	}))
 
 	m.shipperCtx, m.shipperStop = context.WithCancel(context.Background())
 	m.shipperDone = make(chan struct{})
@@ -124,6 +131,7 @@ func (m *Module) stopping(_ error) error {
 	}
 	m.shipperStop()
 	<-m.shipperDone
+	_ = m.stopObserving()
 	if m.client != nil {
 		m.client.Close()
 	}

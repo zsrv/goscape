@@ -26,9 +26,9 @@ func TestLimiter(t *testing.T) {
 		for range 3 {
 			use("k", true)
 		}
-		time.Sleep(time.Minute - 1)
+		time.Sleep(time.Minute - time.Nanosecond)
 		use("k", false)
-		time.Sleep(1)
+		time.Sleep(time.Nanosecond)
 		use("k", true)
 
 		long := strings.Repeat("x", 10_000)

@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/zsrv/goscape/modules/hiscore"
 	"github.com/zsrv/goscape/pkg/apiaccess"
 	events "github.com/zsrv/goscape/pkg/feed"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 func TestList(t *testing.T) {
@@ -152,8 +154,14 @@ func TestTokens(t *testing.T) {
 
 // The test environment is the one its description tells of.
 func TestMadeUp(t *testing.T) {
+	for _, revision := range skill.Revisions {
+		t.Run(fmt.Sprint(revision), func(t *testing.T) { testMadeUp(t, revision) })
+	}
+}
+
+func testMadeUp(t *testing.T, revision uint32) {
 	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
-	m := newMadeUp(func() time.Time { return now })
+	m := newMadeUp(func() time.Time { return now }, revision)
 	last, _ := m.last(t.Context())
 	read := func(after int64, f events.Filter, limit int) events.Page {
 		t.Helper()
@@ -164,7 +172,7 @@ func TestMadeUp(t *testing.T) {
 		return p
 	}
 	levels := map[string]map[string]int{}
-	for _, p := range hiscore.Testers() {
+	for _, p := range hiscore.Testers(revision) {
 		levels[p.ID] = p.Levels
 	}
 	all := read(events.FromStart, events.Filter{}, 1_000_000)

@@ -41,6 +41,9 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger, serv *server.Serv
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if cfg.Revision == 0 {
+		return nil, errors.New("website: no revision of the game is set")
+	}
 	w := &Website{cfg: cfg, dbCfg: dbCfg, log: logger, serv: serv}
 	w.Service = services.NewBasicService(w.starting, w.running, w.stopping)
 	return w, nil
@@ -105,7 +108,9 @@ func NewWebsiteService(w *Website, serv *server.Server) services.Service {
 	}
 	stoppingFn := func(_ error) error {
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("website server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("website server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -3,61 +3,59 @@ package hiscore
 import (
 	"testing"
 
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
-func TestSkills_MatchesEnabledStats(t *testing.T) {
-	got := Skills()
-	if len(got) != 20 {
-		t.Fatalf("Skills(): got %d entries, want 20 enabled stats", len(got))
-	}
-	for _, s := range got {
-		stat := s.Type - 1
-		if stat < 0 || stat >= objtype.PlayerStatCount {
-			t.Errorf("skill %q: type %d out of stat range", s.Name, s.Type)
-			continue
+// The boards are those of the skills that the revision has, whose names and
+// places are pkg/skill's.
+func TestSkillsOf(t *testing.T) {
+	for _, revision := range skill.Revisions {
+		skills := SkillsOf(revision)
+		want := skill.Of(revision)
+		got := skills.All()
+		if len(got) != len(want) || len(got) < 19 {
+			t.Fatalf("%d: %d boards, %d skills", revision, len(got), len(want))
 		}
-		if !objtype.PlayerStatEnabled[stat] {
-			t.Errorf("skill %q: type %d maps to disabled stat %d", s.Name, s.Type, stat)
+		for i, s := range got {
+			if s != (Skill{Type: want[i].Stat + 1, Name: want[i].Name}) {
+				t.Errorf("%d: board %+v of skill %+v", revision, s, want[i])
+			}
+			if by, ok := skills.ByName(s.Name); !ok || by != s {
+				t.Errorf("%d: %s is %+v", revision, s.Name, by)
+			}
 		}
-		if s.Name != objtype.PlayerStatNames[stat] {
-			t.Errorf("skill type %d: name %q, want %q", s.Type, s.Name, objtype.PlayerStatNames[stat])
+		if s, ok := skills.ByName(SkillOverall); !ok || s.Type != 0 {
+			t.Errorf("%d: overall is %+v, %v", revision, s, ok)
+		}
+		if _, ok := skills.ByName("slayer"); ok != (revision >= 291) {
+			t.Errorf("%d: a board for slayer: %v", revision, ok)
+		}
+		for _, name := range []string{"stat18", "stat19", "Attack", "nonsense", ""} { // callers normalize
+			if _, ok := skills.ByName(name); ok {
+				t.Errorf("%d: there is a board %q", revision, name)
+			}
 		}
 	}
 }
 
-func TestSkills_ExcludesOverall(t *testing.T) {
-	for _, s := range Skills() {
-		if s.Type == 0 || s.Name == SkillOverall {
-			t.Fatalf("Skills() must not contain overall, got %+v", s)
+// The test environment has the skills of its revision, each with somebody
+// first on its board.
+func TestMadeUp_EveryRevision(t *testing.T) {
+	for _, revision := range skill.Revisions {
+		skills := SkillsOf(revision)
+		made, err := newMadeUp(t.Context(), "main", skills, noopLogger())
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-}
-
-func TestSkillByName(t *testing.T) {
-	tests := []struct {
-		name     string
-		wantType int
-		wantOK   bool
-	}{
-		{"overall", 0, true},
-		{"attack", objtype.PlayerStatAttack + 1, true},
-		{"runecraft", objtype.PlayerStatRunecraft + 1, true},
-		{"slayer", objtype.PlayerStatSlayer + 1, true},
-		{"stat18", 0, false}, // slayer has the slot
-		{"stat19", 0, false}, // disabled reserved slot
-		{"Attack", 0, false}, // case-sensitive: callers normalize
-		{"nonsense", 0, false},
-		{"", 0, false},
-	}
-	for _, tc := range tests {
-		got, ok := SkillByName(tc.name)
-		if ok != tc.wantOK {
-			t.Errorf("SkillByName(%q): ok = %v, want %v", tc.name, ok, tc.wantOK)
-			continue
+		for _, s := range append(skills.All(), Skill{Name: SkillOverall}) {
+			rows, err := made.store.LeaderboardByOffset(t.Context(), "main", s.Type, 0, 1, testClock)
+			if err != nil || len(rows) != 1 || rows[0].Username != "tester_001" {
+				t.Errorf("%d: first in %s: %+v, %v", revision, s.Name, rows, err)
+			}
 		}
-		if ok && got.Type != tc.wantType {
-			t.Errorf("SkillByName(%q): type = %d, want %d", tc.name, got.Type, tc.wantType)
+		made.close()
+		if tester := Testers(revision)[0]; len(tester.Levels) != len(skills.all) || tester.Total != 99*len(skills.all) {
+			t.Errorf("%d: %+v", revision, tester)
 		}
 	}
 }

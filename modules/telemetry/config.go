@@ -20,7 +20,7 @@ func RegisterFlagsAndApplyDefaults(cfg *Config, f *flag.FlagSet) {
 // OTLPOnly reports whether the module runs in otlp-only mode: telemetry is
 // enabled but no Kafka broker is configured, so the module boots the global
 // OTel providers and registers NO Emitter and NO Kafka client. It is the
-// posture for a deployment that wants metrics, traces and logs over OTLP
+// posture for a deployment that wants metrics and traces over OTLP
 // without exporting any game events.
 func OTLPOnly(cfg *Config) bool {
 	return cfg.Enabled && len(cfg.Kafka.Brokers) == 0

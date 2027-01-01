@@ -88,15 +88,23 @@ The top-level `internal_grpc.token` is the shared secret goscape's own services 
 
 `account`, `hiscore`, `feed`, `playerdata`, `website` and `developer` are goscape extensions with no Engine-TS counterpart (outside the TS fidelity ledger). All default to `enable: false`; all but `hiscore`, `feed` and `playerdata` additionally require `public_url` when enabled (`developer` also `portal.url`), and game login only routes through it when `login.auth_mode: account` (plus `login.account_grpc_address`) is set — the default `local` mode is unchanged.
 
+`database.postgres.query_timeout` ends a query that PostgreSQL does not answer; every pool is made by `pkg/gamedb`, which also decides what SQLite is asked for (`synchronous=NORMAL`, transactions that take their lock at the beginning). Do not open a database anywhere else.
+
 Every check of a portal account's password — the website's login form, its "confirm with your current password" forms (`currentPassword`) and the game's `VerifyGameLogin` — goes through one gate, `modules/account/throttle.go` `loginGuard`: `begin` (may the password be looked at now?), then exactly one of `failed` / `passed`, and `seen` once a login has completed. It keeps one count of wrong passwords per account across both surfaces (`account.login_throttle`: waits from the 5th in a row, 30s doubling to 15m) and counts a network the account has logged in from apart from all others (`account.network`), so guessing from elsewhere cannot lock the owner out at home. A new place that checks an account password must go through the guard too; `VERIFY_RESULT_THROTTLED` reaches the client as `LOGIN_RESULT_RATE_LIMITED`. The statements in `store_throttle.go` are kept plain on purpose (no `CASE` over bound parameters, no `RETURNING`): they must mean the same on SQLite and PostgreSQL, and only SQLite runs in the default test suite.
 
 A NEW portal password — registration, change, reset — goes through `portal.validPassword`, never `ValidPortalPassword` alone: besides length and characters it refuses what somebody guessing would try first (`modules/account/guessable.go`: common words however decorated, runs of keys, repeats, and the words known of this account: its address, its characters, the site's name). It is short on purpose, because the limit above is what stops a guesser; it is not a leaked-password list. A password that is already set is never checked against it, and keeps working.
+
+A password is hashed, and compared, through `hashing` (`modules/account/password.go`) and nowhere else: each takes 64 MiB, and it is what bounds how many there are at once (`account.argon2.max_concurrent`).
+
+What lets somebody into an account ends when its password or its address changes: `Store.endAccess`, in the same transaction, for `SetPassword`, `ResetPassword` and `ApplyEmailChange`. A new portal table whose rows do that (a session, a code, a token, a link) belongs in it. An account whose address nobody has confirmed belongs to whoever reads its mail: registering again with that address takes the first password away (`registeredAgain`), and the mail lets its reader choose one.
 
 A game login has a second factor too, and it is the place, not a code (`modules/account/gameaddress.go` `addressGate`, `account.game_login.confirm_new_address`: `off`, `two_factor` — the default — or `all`). `VerifyGameLogin` asks it last, after the password, the account's status and its verified address: from a network the owner has approved (`portal_trusted_network`) the login goes on, from anywhere else it answers `VERIFY_RESULT_ADDRESS_UNCONFIRMED` → `LOGIN_RESULT_ADDRESS_UNCONFIRMED` → client byte 11, leaves a request (`portal_login_approval`) and tells the owner. The rule that must survive every change: **a place is approved only by something besides the password.** For an account with an authenticator app that is the second factor (a completed website login, turning two-factor login on, the dashboard's button — its session passed the second factor) and never the mailbox; for an account whose second factor is a mailed code it is either; for an account without two-factor login (`all` only) it is the mailbox (the mailed link, or verifying the address) and never anything a password-only session can do. `trustAfterSecondFactor` and `trustAfterMailbox` are the only two ways in, and each checks which kind of account it is looking at.
 
 Two-factor login on the website comes in two kinds, and `Store.SecondStep` is the only place that says which an account has: an authenticator app (`stepApp`), or a code by mail (`stepMail`, `modules/account/mailstep.go`), which stops somebody who has the password and does nothing against somebody who reads the mailbox. Where a second factor is *required* (staff characters, `admin_required`) only the app counts: compare with `stepApp` there, and with `stepNone` where any will do.
 
-What happened to an account is mailed to its owner (`modules/account/notices.go`): `tellOwner` after every change to how the account is got into, and `loginGuard.onNewPlace` after a login from a network it has not logged in from before.
+What happened to an account is mailed to its owner (`modules/account/notices.go`): `tellOwner` after every change to how the account is got into, and `loginGuard.onNewPlace` after a login from a network it has not logged in from before. A right password with a wrong second factor is told too, and is `login.2fa_failed` in the audit log (`secondFactorFailed`).
+
+Mail goes out through `Mailer.Send`, which takes 30 seconds at most, and never on the way of a request (`p.mailWG`). A sweep that mails many stops at the first failure and goes on the next time, so what says "told" is taken back for whoever was not (`UnclaimDeletionReminder`).
 
 A character with a staff level is refused while its account has no two-factor login with an app (`account.two_factor.staff_required`, on by default; `Store.StaffWithoutTwoFactor`): `VERIFY_RESULT_STAFF_NEEDS_TWO_FACTOR`, client byte 11, asked after the password and before the address gate. It is about that character alone: the account's others log in, and stay logged in, as before.
 
@@ -169,18 +177,16 @@ configured deployment profile (`world.node_profile`, or the originating
 world's profile off the request in `modules/login` and `modules/friends`).
 One world id can be served by several revisions and profiles at once and
 account ids are global across profiles, so neither pair alone identifies where
-an event came from. `0` / `""` mean the record predates these fields. Every
+an event came from. `0` / `""` mean that it is about no world: a deleted character, a restriction
+that staff gave from outside the game. Every
 `eventspb.*Envelope` composite literal must set both — stamping cannot be
 centralised, because `pkg/telemetry`/`modules/telemetry` are revision-neutral
 and import neither `pkg/io/protocol/revision` nor any module —
 and `cmd/goscape/app/origin_guard_test.go` fails, naming file:line, if a new
 emit site forgets. `pkg/packetcapture` borrows its profile the same inert way
-it borrows `world_id`. An auth event takes BOTH halves of its origin from the
-login request — the originating world's profile and, on
-`PlayerLoginRequest.revision`, that world's `revision.Expected` (falling back
-to the login binary's own when a pre-upgrade world sends `0`) — so one
-revision-agnostic login server may serve worlds of other revisions without
-misattributing their events to itself.
+it borrows `world_id`. What `modules/login` and
+`modules/friends` send has both halves of its origin, and the world id, from
+the world's request, since one of each serves worlds of every revision.
 
 Ask `telemetry.Enabled()` before making an event: a world makes thousands in a second, and most servers
 have nobody to take them (`TestEvents_AreOnlyMadeForSomebody` fails otherwise). Where a player is
@@ -202,14 +208,19 @@ A character in the game is a connection a world holds, not a row the account mod
 `modules/account/gamesessions.go` (`gameSessions.end`) asks the friends service to relay a kick for every
 character of an account that is logged in. Call it wherever an account's password stops being the way
 in — today: disabling the account (gRPC and admin page), a password reset, a password change. It is
-inert (and nil-safe) unless `account.friends_server_addresses` is set. `modules/account`, `pkg/accountpb`
-and the portal migrations are kept byte-identical on all six revision branches; where the branches'
-protocols differ (the kick request's `profile` field) the difference is handled inside the file rather
-than by forking it.
+inert (and nil-safe) unless `account.friends_server_addresses` is set.
+
+The services around the world know nothing of the game (`servicePackages` in
+`cmd/goscape/app/services_guard_test.go` names their packages; the test fails on an import of anything
+else). There is one version of them for the worlds of all revisions. What goes by the revision is asked
+of `pkg/skill` (which skills there are, experience and levels) and `pkg/playersave` (what may be a save)
+by a number: the one a world sends with its request in `modules/login` and `modules/friends`, and
+`Config.Revision`, which the app sets, in `modules/hiscore`, `modules/feed`, `modules/playerdata`,
+`modules/website` and the packet capture. Test what differs for every one of `skill.Revisions`.
 
 What staff do from outside the game goes through `StaffService` (`proto/staff/staff.proto`, `modules/account/staff_service.go`), for a staff portal or other software of the operator's own, on the account service's gRPC port with a key of its own (`account.staff_token`, off by default). Its key can do less than `account.admin_token`, and that is the point of it. What must stay: a call that changes something has a `By by` (who, and why) and goes through `begin`; the character or account it is about comes from `character` or `account`, which refuse whatever is an administrator's or has a staff level; no reply holds a link, a password or another secret, and none changes a group. `TestStaffService_EveryMethod` holds each method to that by its shape, so a new one is covered as soon as it is in the proto. A character is `account.id` there, since staff software knows it from the event records; this is not one of our JSON APIs. The work itself is shared with the portal's admin pages (`setStatus`, `resetTwoFactor`, `renameByAdmin`, `scheduleDeletion`): change it there, not in one of the two.
 
-A ban or mute is carried out in one place, `pkg/moderation` (`Apply`: the character's row, the event, the audit row, in this order), for the login service, which a world tells what happened in the game, and for `StaffService`. What a character that is in the game notices is not in it: the world has to be told besides (`gameSessions.restrict` in `modules/account/worlds.go`, which goes by the character's row each time, because it runs again some seconds later for a login that was on its way). A relay of the friends service says nothing about a world that is not connected; whoever needs an answer asks `ListWorlds` first. A reason that staff wrote is in the audit log only, never in an event, and goes when the account is deleted (`forgetReasons`).
+A ban or mute is carried out in one place, `pkg/moderation` (`Apply`: the character's row, the event, the audit row, in this order), for the login service, which a world tells what happened in the game, and for `StaffService`. What a character that is in the game notices is not in it: the world has to be told besides (`gameSessions.restrict` in `modules/account/worlds.go`, which goes by the character's row each time, because it runs again some seconds later for a login that was on its way). A relay of the friends service says whether the event went out to the world (`RelayResponse.sent`); a world that is not connected has not heard of it, and whoever acts for a person tells them so. A reason that staff wrote is in the audit log only, never in an event, and goes when the account is deleted (`forgetReasons`).
 
 Creating characters needs somebody to vouch for the account (`modules/account/gate.go`, `gate.providers`): its verified email address (`email`, one account a mailbox, no throwaway providers) or a linked Discord account (`discord`); either is enough, both are on by default, and Discord is never required while `email` is listed. `creationGate` is the only place that decides it.
 
@@ -228,7 +239,11 @@ a mute, that a login came to nothing (`takeLoginBack`) — goes through `Server.
 login service has it, on a goroutine that `saveWg` tracks, so that a stopping world waits for it
 (`world.shutdown_save_timeout`). So a logout can arrive twice, and late: `PlayerLogout` in `modules/login`
 changes nothing for a character who is in another world by then, and `saving` lets one save of a character
-be handled at a time. An autosave is sent once; the next one, or the logout, makes up for it.
+be handled at a time. Which world has a character is one statement over the character's row
+(`account_login`), so that two login services on one database cannot both let it in, and
+`session_uuid` there says which login it was: only that one can be taken back (`PlayerForceLogout`).
+Saves are files that `modules/login/saves.go` alone reads and writes: through an `os.Root`, in the folder
+of a profile whose name is checked, and written beside (`.new`) before they are moved to their place. An autosave is sent once; the next one, or the logout, makes up for it.
 
 Who is in a world is the world's to say: each time that it has opened its stream of events at the friends
 service, it sends the whole list (`announceWorld`, `modules/world/announce_world.go`). The list is made by
@@ -330,11 +345,17 @@ Each feature module lives under `modules/<name>/` and contains:
 
 **Experience history** (`pkg/experience`): what players gained, by the hour and the skill, kept for `experience.Keep`. The way of a gain: `Player.recordXP` adds it to `experienceReports` (`modules/world/experience_reports.go`; adds up in memory, reports once a minute, never waits), which calls the login service's `ReportExperience`, which calls `experience.Record`; a report that comes twice is counted once (`experience_source`). It is written only while `modules/playerdata` says that it serves it (`experience.Serving`). It says when somebody played: nothing that shows it may do so without that player's consent.
 
+**Ranks** (`modules/hiscore/ranks.go`): a rank is not counted from the top of the board for each request. Every 500th row is remembered for some minutes and a rank is counted from the last one above it, so the first 500 are exact and one further down can be some minutes old. A query over a board is made for the index that it has: `h.value <= ?` beside the exact condition, and no `ORDER BY` that would have SQLite take another one; measure a new one with some 100,000 players.
+
 **Website module** (`modules/website/`): server-rendered pages on `pkg/dskit/server`. It has no accounts, no forms of its own that change anything, and only reads the database; keep it that way. Who is logged in comes from the portal's session call (`pkg/portallogin`; the session cookie alone is passed on, and a portal that does not answer means a page for nobody, never an error). Ranks come from `modules/hiscore`'s store, so that the visibility rules exist once. News are Markdown files in `website.news_dir`, rendered by goldmark with raw HTML left out. `shared_login_test.go` runs the real portal and the real website side by side; it is what holds the two halves of the shared login together, since neither module imports the other outside that test.
 
 **Developer module** (`modules/developer/`): the developer portal, server-rendered, on `pkg/dskit/server`. Teams own everything; everybody has a personal one, and any other is entered by accepting an invitation. The portal logs nobody in, asks for no password and issues no token: that is `modules/account`'s. It needs a session whose account has a verified address and an authenticator app (`missing`; a code by mail does not do). What must stay: every page and form about something of a team's goes through `member()` and then through a store method that takes the account and finds the thing through `developer_member` (`change` for whatever writes: it takes the team's row first, so that a limit and "a team has a lead" hold when two people act at once); a thing of a team one is not in is a 404, never a 403; an app's secret and an invitation's link are shown on the one page that answers their creation and stored as a hash; the text a page says after an action comes from `notices` by its key, never from the address. What it says about an API comes from that API's own OpenAPI document (`catalogue.go`), with this deployment's addresses put in; an API without an address in `developer.apis` is not offered. Who may use what is decided here and nowhere else (`store_access.go`): access at once or after a review (`approval`), a higher limit always after a review, one open request for each app and permission. The administrators' pages (`/admin`) are for the account portal's `admin` group and 404 for everybody else; whatever they do is in `portal_audit_log`, and nobody is mailed about it, except that an API ends. `TestAccess` tries every route as everybody who must not get at it and fails on a route it does not know. The login of the two sites beside the portal is one package, `pkg/portallogin`.
 
 **Login / friends / account modules**: gRPC listeners. `account` runs two — the server-rendered portal over HTTP and `AccountService` over gRPC.
+
+**Who is online** (`modules/friends`) is what the worlds say: `WorldConnect` carries the whole list of a world and replaces what was known of it, logins and logouts change it in between, and a world without a stream for a minute (`worldAway`) has nobody online. Nothing on the two kinds of streams is dropped in silence: a player's holds the last state of each friend, and one who leaves too much unread is cut off to begin anew.
+
+**What goes to Kafka** (events, the packet capture) is pushed into a `pkg/shipper` buffer, which never waits and drops the oldest, and is taken from there by a `shipper.Shipper`. Never give the client a record with a context that ends with the stop: it drops it then. Topics with a character's events are keyed by `account_id`.
 
 ### Our JSON APIs
 
@@ -345,7 +366,7 @@ Each feature module lives under `modules/<name>/` and contains:
 - `make api-breaking` fails on a change that breaks software written for an API. Add instead of changing. One that is meant needs a commit whose message has a paragraph beginning `BREAKING CHANGE:`. An enum that can grow is `x-extensible-enum`.
 - What cannot be added is a new version beside the old one, and the old one is retired by the steps below; the formats of events and webhooks are part of their API's version.
 - Names are in camelCase, enum values and error codes in CamelCase. (OAuth and OpenID Connect names are those of their standards.)
-- A limit for each address goes by `clientip.From` with the module's `trusted_proxies`, never by a header otherwise: callers write headers too. The `log_source_ips_*` settings of the dskit server believe any, and are for the request log alone.
+- A limit for each address goes by `clientip.LimitKey` with the module's `trusted_proxies`: the address, or the /64 network of an IPv6 one, since whoever has one has all of it. `clientip.From` is for the address itself. Neither believes a header otherwise: callers write headers too. The `log_source_ips_*` settings of the dskit server believe any, and are for the request log alone.
 - An error is written with `pkg/problem`: RFC 9457, a stable `code`, `retryable`. Name the code for what is wrong (`PlayerNotFound`), and say in `detail` what to do.
 - A character is named by its **public id and its name together** (`{id, name}`). The id is `account.public_id`: random, for good, kept when the character is deleted. The database gives it (trigger on SQLite, default on PostgreSQL), so code that creates characters leaves it alone. `account.id` never leaves goscape, and that includes what looks opaque, like a paging cursor.
 

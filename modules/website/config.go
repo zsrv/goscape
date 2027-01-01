@@ -49,6 +49,10 @@ type Config struct {
 	// RequestLimit bounds the pages one address may ask for in a minute. 0
 	// switches the limit off.
 	RequestLimit int `yaml:"request_limit"`
+
+	// Revision is the revision of the game that is played here: what skills
+	// there are goes by it. The app root sets it.
+	Revision uint32 `yaml:"-"`
 }
 
 func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {

@@ -104,7 +104,9 @@ func (f *Friends) running(ctx context.Context) error {
 		f.subs.closeAll()
 		f.worldSubs.closeAll()
 		f.srv.shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			f.log.Warn("server stopped with an error", slog.Any("err", err))
+		}
 		return nil
 	case err := <-serverDone:
 		if err != nil {

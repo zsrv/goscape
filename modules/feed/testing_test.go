@@ -24,6 +24,7 @@ func noopLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 func defaultConfig() Config {
 	var cfg Config
 	cfg.RegisterFlagsAndApplyDefaults(flag.NewFlagSet("", flag.PanicOnError))
+	cfg.Revision = 291
 	return cfg
 }
 
@@ -79,7 +80,7 @@ func newWorld(t *testing.T, db *gamedb.DB, edit func(*Config)) *world {
 	if edit != nil {
 		edit(&cfg)
 	}
-	apis, err := newAPIs(cfg, database{db, time.Now}, newMadeUp(time.Now), apiaccess.NewGate(db, apiaccess.FeedV1, cfg.SharedAppRate, noopLogger()), noopLogger())
+	apis, err := newAPIs(cfg, database{db, time.Now}, newMadeUp(time.Now, cfg.Revision), apiaccess.NewGate(db, apiaccess.FeedV1, cfg.SharedAppRate, noopLogger()), noopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}

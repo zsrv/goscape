@@ -42,7 +42,7 @@ func newBoth(t *testing.T, edit func(*Config)) *both {
 	if b.a, err = newAPI(cfg, NewStore(b.db), noopLogger()); err != nil {
 		t.Fatal(err)
 	}
-	made, err := newMadeUp(t.Context(), cfg.Profile, noopLogger())
+	made, err := newMadeUp(t.Context(), cfg.Profile, SkillsOf(cfg.Revision), noopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestMadeUp(t *testing.T) {
 		return out
 	}
 	boards := []string{SkillOverall}
-	for _, s := range Skills() {
+	for _, s := range SkillsOf(testRevision).All() {
 		boards = append(boards, s.Name)
 	}
 	short := 0
@@ -261,7 +261,7 @@ func TestMadeUp(t *testing.T) {
 		t.Errorf("the last one, on overall alone: %s", w.Body)
 	}
 	// Other APIs' test environments have the same players.
-	testers := Testers()
+	testers := Testers(testRevision)
 	if len(testers) != madeUpPlayers {
 		t.Errorf("%d testers", len(testers))
 	}
@@ -286,7 +286,7 @@ func TestMadeUp(t *testing.T) {
 		}
 	}
 	// They are the same the next time, down to what a cache goes by.
-	made, err := newMadeUp(t.Context(), b.a.cfg.Profile, noopLogger())
+	made, err := newMadeUp(t.Context(), b.a.cfg.Profile, b.a.skills, noopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}

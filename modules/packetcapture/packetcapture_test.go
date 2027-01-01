@@ -5,8 +5,6 @@ import (
 	"os"
 	"testing"
 	"time"
-
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 )
 
 func TestNew_DisabledOK(t *testing.T) {
@@ -26,7 +24,7 @@ func TestNew_DisabledOK(t *testing.T) {
 func TestNew_EnabledRejectsMissingBrokers(t *testing.T) {
 	var c Config
 	c.Enabled = true
-	c.Revision = revision.Expected
+	c.Revision = 291
 	c.RingBufferSize = 1024
 	c.DrainBatchMax = 64
 	if _, err := New(c, slog.New(slog.NewTextHandler(os.Stderr, nil))); err == nil {

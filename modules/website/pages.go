@@ -50,6 +50,7 @@ type site struct {
 	news    *news
 	online  *online
 	scores  *hiscore.Store
+	skills  hiscore.Skills
 	now     func() time.Time
 }
 
@@ -69,6 +70,7 @@ func newSite(cfg Config, db *gamedb.DB, log *slog.Logger) (*site, error) {
 		news:    newNews(cfg.NewsDir, log, now),
 		online:  &online{db: db, profile: cfg.Profile, log: log, now: now},
 		scores:  hiscore.NewStore(db),
+		skills:  hiscore.SkillsOf(cfg.Revision),
 		now:     now,
 	}
 	files, err := fs.Glob(assetsFS, "templates/pages/*.html")
@@ -293,7 +295,7 @@ func (s *site) handleBoard(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = hiscore.SkillOverall
 	}
-	skill, ok := hiscore.SkillByName(name)
+	skill, ok := s.skills.ByName(name)
 	if !ok {
 		s.notFound(w, r, "hiscores", "There is no such skill.")
 		return
@@ -309,7 +311,7 @@ func (s *site) handleBoard(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, "hiscores", "hiscores table", err)
 		return
 	}
-	d := boardData{Skill: skill.Name, Skills: hiscore.Skills(), Page: page}
+	d := boardData{Skill: skill.Name, Skills: s.skills.All(), Page: page}
 	if page > 1 {
 		d.Prev = page - 1
 	}
@@ -377,7 +379,7 @@ func (s *site) handlePlayer(w http.ResponseWriter, r *http.Request) {
 	for _, e := range card.Skills {
 		byType[e.Type] = e
 	}
-	for _, sk := range hiscore.Skills() {
+	for _, sk := range s.skills.All() {
 		row := playerRow{Skill: sk.Name}
 		if e, ok := byType[sk.Type]; ok {
 			row = playerRowOf(sk.Name, e)

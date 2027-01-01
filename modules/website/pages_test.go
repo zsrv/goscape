@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/zsrv/goscape/pkg/portallogin"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 func TestPages(t *testing.T) {
@@ -274,6 +275,26 @@ func TestCommas(t *testing.T) {
 	for in, want := range map[int64]string{0: "0", 999: "999", 1000: "1,000", 1234567: "1,234,567", -1000: "-1,000", -100: "-100"} {
 		if got := commas(in); got != want {
 			t.Errorf("commas(%d) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The hiscores have the skills of the revision that is played.
+func TestHiscores_EveryRevision(t *testing.T) {
+	db := createTestDB(t)
+	addPlayer(t, db, "zezima", 0, 2_000_000)
+	for _, revision := range skill.Revisions {
+		cfg := testConfig(t)
+		cfg.Revision = revision
+		_, srv := newTestSite(t, cfg, db)
+		c, slayer := browser(t), revision >= 291
+		if resp, _ := get(t, c, srv.URL+"/hiscores/slayer"); (resp.StatusCode == 200) != slayer {
+			t.Errorf("%d: the slayer hiscores: %d", revision, resp.StatusCode)
+		}
+		for _, path := range []string{"/hiscores", "/hiscores/player/zezima"} {
+			if resp, body := get(t, c, srv.URL+path); resp.StatusCode != 200 || !strings.Contains(body, "Runecraft") || strings.Contains(body, "Slayer") != slayer {
+				t.Errorf("%d: %s: %d, slayer %v", revision, path, resp.StatusCode, strings.Contains(body, "Slayer"))
+			}
 		}
 	}
 }
