@@ -188,6 +188,26 @@ is designed to produce — see [byte-parity philosophy](deploying.md#byte-parity
     absolute path matches the reference build's — `goscape-cli smoke-pack -h`
     documents the exact caveat.
 
+## `items` and `packets` — what is in a cache, for other software
+
+A program that reads goscape's records, or shows something of the game, needs to know what
+item 995 is and what packet 98. Two commands write that as JSON:
+
+```bash
+goscape-cli items -cache data/pack -out items.json     # every item of a packed cache
+goscape-cli packets -out packets.json                  # the packets of this revision
+```
+
+`packets` has number, name and size of each packet, in both directions, under the names that
+Engine-TS gives them. Fields may be added to either; none is renamed or taken out.
+
+## `jag` — look into an archive
+
+The client's archives (`title`, `config`, `interface`, …) are JAG files with smaller files in
+them. `goscape-cli jag list <file>` says what is in one, `extract` takes one file out, and
+`dump` all of them. An archive has only a number for each name; where the name is not known,
+the number is shown and taken, as `0x<hash>`.
+
 ## Where to go next
 
 - **[Deploying scripts](deploying.md)** — the edit → compile → pack → reload dev
