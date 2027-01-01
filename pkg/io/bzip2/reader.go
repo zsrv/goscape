@@ -44,8 +44,7 @@ type ReaderConfig struct {
 
 func NewReader(r io.Reader, conf *ReaderConfig) (*Reader, error) {
 	zr := new(Reader)
-	zr.Reset(r)
-	return zr, nil
+	return zr, zr.Reset(r)
 }
 
 func (zr *Reader) Reset(r io.Reader) error {

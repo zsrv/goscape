@@ -68,9 +68,7 @@ func TestSymbolToType_LocalScalarReturnsNil(t *testing.T) {
 func TestVisitIdentifier_ResolvesBasicSymbol(t *testing.T) {
 	tc := newBasicCheckingFixture(t)
 	// Register the int type so SymbolTypeBasic uses its representation.
-	if err := tc.typeManager.RegisterByRepresentation(typ.PrimitiveInt); err != nil {
-		// already registered ok
-	}
+	_ = tc.typeManager.RegisterByRepresentation(typ.PrimitiveInt) // it may be there already
 	bs := &symbol.BasicSymbol{Name: "foo", Type: typ.PrimitiveInt}
 	tc.rootTable.Insert(symbol.SymbolTypeBasic(typ.PrimitiveInt), bs)
 	id := &ast.Identifier{Text: "foo"}

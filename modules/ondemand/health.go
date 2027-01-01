@@ -55,7 +55,7 @@ func RegisterHealthRoutes(mux *http.ServeMux, ready func(context.Context) (error
 		mux.HandleFunc("GET /debug/status", func(w http.ResponseWriter, r *http.Request) {
 			s, hasWorld := snap()
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{
+			_ = json.NewEncoder(w).Encode(map[string]any{
 				"world_wired":      hasWorld,
 				"ticking":          s.LastTick.Unix() > 0,
 				"last_tick_age_ms": time.Since(s.LastTick).Milliseconds(),

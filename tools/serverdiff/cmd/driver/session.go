@@ -447,7 +447,10 @@ func (h *harness) waitShort() {
 
 // dbg asks the server to evaluate a debugging expression (JavaScript with
 // World in scope on the Engine-TS side; a no-op on goscape) and records the
-// answer as a comment, which the comparison ignores.
+// answer as a comment, which the comparison ignores. For a scenario that is
+// being looked into (README.md); none that is finished has one.
+//
+//nolint:unused
 func (h *harness) dbg(expr string) {
 	fmt.Fprintln(h.ctrl, "dbg "+expr)
 	line, err := h.ctrlR.ReadString('\n')
