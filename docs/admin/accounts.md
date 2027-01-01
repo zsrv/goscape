@@ -36,9 +36,9 @@ up to `account.character_limit` of them.
 
 ## Enabling it
 
-The module ships disabled, and it is the one module that cannot run on defaults
-alone: `public_url` has no sensible default and the module refuses to start
-without it.
+The module ships disabled, and it cannot run on defaults alone: `public_url` has no
+sensible default and the module refuses to start without it. (The same goes for the
+`website` and `developer` modules.)
 
 ```yaml
 account:

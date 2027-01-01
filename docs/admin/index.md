@@ -31,8 +31,8 @@ file). The selectable targets are:
 Running `all` in one process gives you a self-contained server that needs no
 external services. Selecting a single target lets you split the server across
 several processes or hosts — for example, running the `login` service on its own
-machine. Two of the modules, `common` and `database`, are internal: they exist to
-wire the others together and are not meant to be chosen as a target directly.
+machine. Four of the modules, `common`, `database`, `telemetry` and `packetcapture`, are
+internal: the others bring them along, and none can be chosen as a target.
 
 ## Module dependency graph
 
@@ -97,14 +97,17 @@ Reading the graph:
 - **`database`** depends on `common`. It is also internal: it brings the central
   database schema up to date (runs migrations) before any database-using module
   starts. It holds no long-lived connection of its own.
-- **`login`** and **`friends`** each depend on `common` and `database`. They are the
-  two modules that read and write the central database, and each opens its own
-  connection pool.
+- **`login`**, **`friends`**, **`account`**, **`hiscore`**, **`feed`**, **`playerdata`**,
+  **`website`** and **`developer`** each depend on `common` and `database`. Each opens its
+  own connection pool to the central database.
 - **`world`** depends on `common`, `login`, and `friends` — the game server needs the
   login and friends services available before it accepts players.
 - **`ondemand`** depends on `common` and `world`.
-- **`all`** is a composite target that depends on `ondemand`, `friends`, `login`, and
-  `world`; pulling those in transitively pulls in `common` and `database` as well.
+- **`telemetry`** (metrics, traces and event export) is there for `world`, `login`,
+  `account`, `hiscore`, `feed` and `playerdata`, and **`packetcapture`** for `world`. Each
+  does something only when its own `enabled` is `true`. The graph leaves them out.
+- **`all`** is a composite target that depends on every module in the table above, and so
+  brings in `common` and `database` as well.
 
 ## Service lifecycle
 
@@ -183,11 +186,11 @@ second gRPC endpoint serving friends and ignore lists; the world module consults
 game clients never talk to it directly. The world server is a raw TCP listener that
 carries live gameplay; its port is the one a game client connects to.
 
-Behind these listeners is the **central database**, shared by the `login` and
-`friends` modules. By default this is a local SQLite database file, which is why the
+Behind these listeners is the **central database**, shared by every module but `world` and
+`ondemand`. By default this is a local SQLite database file, which is why the
 bundled configuration needs no external services. The backend can instead be set to
-PostgreSQL, which allows `login` and `friends` to run on different hosts against one
-shared network database. See [Configuration](configuration.md) for the `database:`
+PostgreSQL, which allows them to run on different hosts against one shared network
+database. See [Configuration](configuration.md) for the `database:`
 section.
 
 ## Data layout
@@ -198,8 +201,8 @@ directory:
 | Path | Contents |
 |------|----------|
 | `./data/pack` | The packed game cache (the `main_file_cache.dat` and `idx` files). The OnDemand server serves cache archives from here, and the world server reads map data from it. This is the default cache location. |
-| `data/goscape.db` | The central SQLite database, created on first run. Both `login` and `friends` are clients of it. |
-| `data/players/` | Player save files, one per account. |
+| `data/goscape.db` | The central SQLite database, created on first run, with two files beside it while the server runs (`-wal`, `-shm`). |
+| `data/players/` | Player save files, one per character and profile. |
 
 These locations are all configurable; the paths above are the defaults used by the
 bundled preset. For the full set of options — every key at its default — see the
