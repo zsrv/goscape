@@ -46,7 +46,14 @@ workflow or a script downloads a program.
 (game cache), `compile` (RuneScript), `rsa` (login key gen/info), `worldmap`,
 `jag`, `items` and `packets` (what is in a cache and in the protocol, as JSON for
 other software; what they write is what that software reads, so add to it and
-change nothing). Run `goscape-cli <cmd> --help` for flags.
+change nothing), `backup` and `restore`. Run `goscape-cli <cmd> --help` for flags.
+
+`backup` and `restore` are `pkg/backup`: the SQLite database and the saves, or with
+PostgreSQL the saves alone. What must stay: the database is copied before the saves, so
+that no character is in a copy without its save; a copy has its name only once it is
+complete; `restore` changes nothing before it has looked at the whole copy, and refuses
+while a program has the database open. A new place in which goscape keeps what cannot be
+made again has to be in both.
 
 ## Configuration
 
