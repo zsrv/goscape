@@ -2,8 +2,10 @@
 
 goscape is a Go rewrite of the LostCityRS
 [Engine-TS](https://github.com/LostCityRS/Engine-TS) RuneScape server, built to
-speak to the Lost City Java game client. It is a faithful 1:1 translation of the
-reference server, with one complete port per game revision.
+speak to the Lost City Java game client and to
+[goscape-client](https://github.com/goscape/goscape-client), its counterpart in Go. It is
+a faithful 1:1 translation of the reference server, with one complete port per game
+revision.
 
 You are reading the documentation for game revision **{{ revision }}**
 (branch `{{ revision_branch }}`). Use the **version selector in the site
@@ -24,10 +26,12 @@ scenarios, and an operations runbook.
 
 ### [Player's Guide](player/index.md)
 
-Play on a goscape server. goscape is a server, not a client — you connect
-through the LostCityRS Java client. This guide explains what you need to
-connect, how accounts and logging in work, and gives a reference tour of the
-game world for this revision: items, NPCs, locations, commands, music, and
+Play: by yourself with
+[goscape-singleplayer](https://github.com/goscape/goscape-singleplayer), one
+program with everything in it, or on somebody's server, in the browser or with
+[goscape-client](https://github.com/goscape/goscape-client). This guide explains
+how to get into the game, how accounts and logging in work, and gives a
+reference tour of the game world for this revision: items, NPCs, locations, commands, music, and
 places, all generated directly from the server's own game data.
 
 ### [RuneScript](runescript/index.md)

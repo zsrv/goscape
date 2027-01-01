@@ -113,13 +113,26 @@ if the config is valid, non-zero if it is not. Nothing binds a port.
 
 ## Connecting a client
 
-The Java game client reaches a running server through two of the
-listeners above: it fetches the game cache and the world bootstrap from the
-OnDemand HTTP server (port 8080), then connects to the world's TCP port (43594)
-for gameplay. Point the client's host at the machine running goscape. With the
-bundled preset every listener binds to `127.0.0.1`, so the client must run on the
-same machine; change the listen addresses (see the
-[Config reference](config-reference.md)) to accept connections from elsewhere.
+A client reaches a running server through two of the listeners above: it fetches the game's
+files from the OnDemand HTTP server (port 8080), then connects to the world's TCP port
+(43594) for the game itself.
+
+The [goscape-client](https://github.com/goscape/goscape-client/releases) of the same
+revision looks for both on its own machine, which is where the bundled preset has them, so
+it needs no flags:
+
+```bash
+./client
+```
+
+[The easiest ways to play](../player/index.md#the-easiest-ways-to-play) has the other
+clients, and how one is told of a server elsewhere. For that, change the listen addresses
+(see the [Config reference](config-reference.md)), which the preset binds to `127.0.0.1`,
+and read [Before you let other people in](deployment.md#before-you-let-other-people-in).
+
+To have a client **in the browser** as well, run goscape-client's web image beside the
+server; the [Compose setup](https://github.com/goscape/goscape/blob/main/compose/README.md)
+does, and the Helm chart does with `client.enabled`.
 
 To confirm the login service is answering without a full client, run the bundled
 smoke-test script, which sends one login request through `grpcurl`:
