@@ -113,21 +113,26 @@ func (c *Capture) pushSessionMarker(rec *kgo.Record) {
 	}
 }
 
-// Tap records a single packet. Safe when disabled.
+// Tap records a single packet of a session that has started. Safe when
+// disabled.
 func (c *Capture) Tap(accountID int64, sessionID string, dir tapper.Direction, opcode uint8, payload []byte, ts time.Time) {
 	if !c.enabled {
 		return
 	}
 	c.mu.Lock()
-	if s, ok := c.sessions[sessionID]; ok {
-		if dir == tapper.DirIn {
-			s.PacketCountIn++
-			s.ByteCountIn += uint64(len(payload))
-		} else {
-			s.PacketCountOut++
-			s.ByteCountOut += uint64(len(payload))
-		}
+	s, ok := c.sessions[sessionID]
+	if !ok {
+		c.mu.Unlock()
+		return
 	}
+	if dir == tapper.DirIn {
+		s.PacketCountIn++
+		s.ByteCountIn += uint64(len(payload))
+	} else {
+		s.PacketCountOut++
+		s.ByteCountOut += uint64(len(payload))
+	}
+	seq := s.PacketCountIn + s.PacketCountOut
 	c.mu.Unlock()
 
 	rec, err := EncodePacket(PacketRecord{
@@ -138,6 +143,7 @@ func (c *Capture) Tap(accountID int64, sessionID string, dir tapper.Direction, o
 		SessionID: sessionID,
 		Direction: dir,
 		Opcode:    opcode,
+		Seq:       seq,
 		Payload:   payload,
 		TS:        ts,
 	})

@@ -92,3 +92,22 @@ func From(r *http.Request, trusted []netip.Prefix) string {
 	}
 	return fallback
 }
+
+// limitPrefix6 is how much of an IPv6 address says whose it is. One line has
+// at least a /64, of which its owner can use every address.
+const limitPrefix6 = 64
+
+// LimitKey is who a limit for each address counts: the address of the request
+// (From), and for IPv6 the network it is in.
+func LimitKey(r *http.Request, trusted []netip.Prefix) string {
+	from := From(r, trusted)
+	ip, ok := Normalize(from)
+	if !ok || ip.Is4() {
+		return from
+	}
+	network, err := ip.Prefix(limitPrefix6)
+	if err != nil {
+		return from
+	}
+	return network.String()
+}

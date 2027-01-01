@@ -2,6 +2,7 @@ package login
 
 import (
 	"testing"
+	"uuid"
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/loginpb"
@@ -27,6 +28,7 @@ func TestPlayerLogin_EmitsAuthEnvelope(t *testing.T) {
 
 	h, _ := newTestHandler(t)
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid:   uuid.New().String(),
 		NodeId:        7,
 		Profile:       "main",
 		NodeMembers:   true,

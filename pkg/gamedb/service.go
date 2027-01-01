@@ -21,6 +21,9 @@ import (
 // on SQLite the processes share a file (same host) mediated by
 // busy_timeout, on Postgres golang-migrate takes an advisory lock.
 func NewMigratorService(cfg Config, logger *slog.Logger) services.Service {
+	// A migration takes as long as it takes, and so does the one of another
+	// process that this one waits for.
+	cfg.Postgres.QueryTimeout = 0
 	starting := func(ctx context.Context) error {
 		db, err := Open(cfg, logger)
 		if err != nil {

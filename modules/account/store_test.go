@@ -82,7 +82,7 @@ func TestStore_CreateAndFetchAccount(t *testing.T) {
 	if err := s.SetAccountStatus(ctx, id, StatusDisabled); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
-	if err := s.SetPasswordHash(ctx, id, "$argon2id$new"); err != nil {
+	if err := s.SetPassword(ctx, id, "$argon2id$new"); err != nil {
 		t.Fatalf("set hash: %v", err)
 	}
 	acct, err = s.AccountByID(ctx, id)
@@ -171,5 +171,20 @@ func TestStore_Audit(t *testing.T) {
 	}
 	if all, err := s.RecentAudit(ctx, 10, "", ""); err != nil || len(all) != 5 {
 		t.Fatalf("only empty targets must mean the whole log: n=%d err=%v", len(all), err)
+	}
+}
+
+// What somebody looks for means itself.
+func TestSearchAccounts_Literally(t *testing.T) {
+	s := openTestStore(t)
+	for _, email := range []string{"a_b@example.com", "axb@example.com", "a%b@example.com"} {
+		if _, err := s.CreateAccount(t.Context(), email, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for query, want := range map[string]int{"a_b": 1, "A%B": 1, "axb": 1, "example": 3, `\`: 0} {
+		if got, err := s.SearchAccounts(t.Context(), query); err != nil || len(got) != want {
+			t.Errorf("%q: %d found, %v; want %d", query, len(got), err, want)
+		}
 	}
 }

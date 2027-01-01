@@ -75,7 +75,7 @@ func (p *portal) notifyLoginApproval(n approvalNotice) {
 			how = fmt.Sprintf("If it was you, approve it by opening:\r\n\r\n%s/approve-login?token=%s\r\n\r\n"+
 				"The link is good for %s. Then log in to the game again.\r\n", p.cfg.PublicURL, raw, p.cfg.GameLogin.ApprovalTTL)
 		}
-		return p.mailer.Send(acct.Email, "A game login to your goscape account is waiting for you", head+how+tail)
+		return p.mailer.Send(ctx, acct.Email, "A game login to your goscape account is waiting for you", head+how+tail)
 	})
 }
 

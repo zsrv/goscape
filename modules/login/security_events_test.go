@@ -4,12 +4,12 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/zsrv/goscape/pkg/accountpb"
 	"github.com/zsrv/goscape/pkg/eventspb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
@@ -92,7 +92,8 @@ func TestPlayerLogin_RefusalEmitsLoginFailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cap := capture(t)
 			resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-				NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true,
+				SessionUuid: uuid.New().String(),
+				NodeId:      9, Profile: "beta", Revision: 254, NodeMembers: true,
 				Username: tc.username, Password: "wrongpw", Uid: 42, RemoteAddress: tc.remote,
 			})
 			if err != nil {
@@ -131,7 +132,8 @@ func TestPlayerLogin_OnlyRefusalsEmitLoginFailed(t *testing.T) {
 	h, _ := newTestHandler(t)
 	cap := capture(t)
 	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true,
 		Username: "fresh", Password: "pw", Uid: 1, RemoteAddress: "192.168.1.1:1",
 	}); err != nil {
 		t.Fatalf("PlayerLogin: %v", err)
@@ -145,7 +147,8 @@ func TestPlayerLogin_OnlyRefusalsEmitLoginFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", Username: "other", Password: "pw", RemoteAddress: "192.168.1.1:1",
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", Username: "other", Password: "pw", RemoteAddress: "192.168.1.1:1",
 	}); err == nil {
 		t.Fatal("PlayerLogin answered with the database closed; the test needs it to fail")
 	}
@@ -164,18 +167,18 @@ func TestPlayerBanAndMute_EmitRestrictionEvents(t *testing.T) {
 	cap := capture(t)
 
 	until := time.Now().Add(48 * time.Hour).Truncate(time.Millisecond)
-	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "mod1", Username: "target", Until: timestamppb.New(until),
 	}); err != nil {
 		t.Fatalf("PlayerBan: %v", err)
 	}
 	past := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
-	if _, err := h.PlayerMute(t.Context(), &loginpb.PlayerMuteRequest{
+	if _, err := h.PlayerMute(t.Context(), &loginpb.PlayerMuteRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "not_an_account", Username: "target", Until: timestamppb.New(past),
 	}); err != nil {
 		t.Fatalf("PlayerMute: %v", err)
 	}
-	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "mod1", Username: "nobody", Until: timestamppb.New(until),
 	}); err != nil {
 		t.Fatalf("PlayerBan (unknown name): %v", err)
@@ -206,10 +209,9 @@ func TestPlayerBanAndMute_EmitRestrictionEvents(t *testing.T) {
 		if env.AccountId != target {
 			t.Errorf("account = %d, want the restricted account %d", env.AccountId, target)
 		}
-		// Account-wide, and the request names no world: no world, no profile,
-		// this binary's revision.
-		if env.WorldId != 0 || env.Profile != "" || env.Revision != revision.Expected {
-			t.Errorf("origin = world %d profile %q revision %d; want 0, empty, %d", env.WorldId, env.Profile, env.Revision, revision.Expected)
+		// It holds everywhere; what the envelope names is where it was given.
+		if env.WorldId != 9 || env.Profile != "beta" || env.Revision != 254 {
+			t.Errorf("origin = world %d profile %q revision %d; want 9, beta, 254", env.WorldId, env.Profile, env.Revision)
 		}
 		if env.EventId == "" || env.Ts == nil || env.SchemaVersion != 1 {
 			t.Errorf("envelope is missing its id, time or schema version: %v", env)
@@ -273,7 +275,8 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 		cap := capture(t)
 		var err error
 		reply, err = h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      9, Profile: "beta", Revision: 254, NodeMembers: true,
 			Username: name, Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
 		})
 		if err != nil {
@@ -304,7 +307,8 @@ func TestAccountMode_EventsNameTheOwningAccount(t *testing.T) {
 	// So is a world that asks on behalf of a client that reconnects. That
 	// reply is built on its own path and leaves no login event.
 	reply, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 9, Profile: "beta", Revision: 254, NodeMembers: true, Reconnecting: true, HasSave: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      9, Profile: "beta", Revision: 254, NodeMembers: true, Reconnecting: true, HasSave: true,
 		Username: "zezima", Password: "pw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
 	})
 	if err != nil || reply.Result != loginpb.LoginResult_LOGIN_RESULT_RECONNECT_OK || reply.PortalAccountId != portalID {
@@ -378,7 +382,8 @@ func TestLocalMode_LoginEventsNameNoOwner(t *testing.T) {
 
 	cap := capture(t)
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 9, Profile: "beta", NodeMembers: true,
+		SessionUuid: uuid.New().String(),
+		NodeId:      9, Profile: "beta", NodeMembers: true,
 		Username: "zezima", Password: "wrongpw", Uid: 42, RemoteAddress: "192.168.1.1:12345",
 	})
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
@@ -405,7 +410,7 @@ func TestRestrictionEvent_NamesTheOwnerAndStaysOnTheCharacter(t *testing.T) {
 	cap := capture(t)
 
 	until := time.Now().Add(48 * time.Hour).Truncate(time.Millisecond)
-	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{
+	if _, err := h.PlayerBan(t.Context(), &loginpb.PlayerBanRequest{NodeId: 9, Profile: "beta", Revision: 254,
 		Staff: "mod1", Username: "zezima", Until: timestamppb.New(until),
 	}); err != nil {
 		t.Fatalf("PlayerBan: %v", err)

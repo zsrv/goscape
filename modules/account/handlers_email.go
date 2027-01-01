@@ -164,7 +164,7 @@ func (p *portal) sendEmailChangeMails(ctx context.Context, accountID int64, oldE
 		"If this was you, there is nothing to do here.\r\n\r\n"+
 		"If it was not you, somebody knows your password. Set a new one now:\r\n\r\n%s/forgot-password\r\n\r\n"+
 		"Setting a new password cancels the change and logs everyone out of the account.\r\n", newEmail, p.cfg.PublicURL)
-	if err := p.mailer.Send(oldEmail, "A change of your goscape email address was requested", notice); err != nil {
+	if err := p.mailer.Send(ctx, oldEmail, "A change of your goscape email address was requested", notice); err != nil {
 		p.log.Warn("email change notice not sent", slog.Int64("account", accountID), slog.Any("err", err))
 	}
 	if !p.rl.Allow("mail:"+newEmail, mailLimit, mailWindow) {
@@ -181,7 +181,7 @@ func (p *portal) sendEmailChangeMails(ctx context.Context, accountID int64, oldE
 	body := fmt.Sprintf("Somebody asked to use this email address for their goscape account.\r\n\r\n"+
 		"If that was you, confirm it by opening:\r\n\r\n%s\r\n\r\n"+
 		"The link expires in one hour. If it was not you, ignore this mail: nothing changes unless the link is opened.\r\n", link)
-	return p.mailer.Send(newEmail, "Confirm your new goscape email address", body)
+	return p.mailer.Send(ctx, newEmail, "Confirm your new goscape email address", body)
 }
 
 // handleSettingsEmailCancel drops a change that has not been confirmed.
@@ -230,12 +230,9 @@ func (p *portal) handleConfirmEmail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// The login name changed: every session of the account ends, as for a
-	// new password. Characters in the game are not touched; they log in
-	// with a character name and the password, and neither changed.
-	if err := p.store.DeleteAccountSessions(r.Context(), accountID); err != nil {
-		p.log.Warn("session sweep failed", slog.Any("err", err))
-	}
+	// The login name changed, and every session of the account ended with it,
+	// as for a new password. Characters in the game are not touched; they log
+	// in with a character name and the password, and neither changed.
 	if a := ctxAccount(r); a != nil && a.ID == accountID {
 		p.clearSessionCookie(w)
 	}
@@ -243,12 +240,12 @@ func (p *portal) handleConfirmEmail(w http.ResponseWriter, r *http.Request) {
 		"old="+oldEmail+"; new="+newEmail+"; ip="+p.clientIP(r)); err != nil {
 		p.log.Warn("audit failed", slog.Any("err", err))
 	}
-	p.mailAsync(func(context.Context) error {
+	p.mailAsync(func(ctx context.Context) error {
 		body := fmt.Sprintf("The email address of your goscape account was changed.\r\n\r\n"+
 			"New address: %s\r\n\r\n"+
 			"This address no longer receives mail for the account, and can no longer be used to log in or to reset its password.\r\n\r\n"+
 			"If this was not you, contact the administrators of this server and quote this message.\r\n", newEmail)
-		return p.mailer.Send(oldEmail, "Your goscape email address was changed", body)
+		return p.mailer.Send(ctx, oldEmail, "Your goscape email address was changed", body)
 	})
 	p.render(w, r, "message.html", "Your email address is now "+newEmail+". Log in with it from now on.")
 }

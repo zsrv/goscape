@@ -314,6 +314,11 @@ database:
     dsn: ""
     # Max open connections per service pool.
     max_open_conns: 8
+    # How long a query may take before it is given up, and how long a server
+    # that does not answer is waited for. It is set as the connections'
+    # statement_timeout, unless the DSN has one; set 0 (no limit) for a
+    # connection pooler that does not know that.
+    query_timeout: 30s
 
 
 # ----------------------------------------------------------------------------
@@ -355,13 +360,19 @@ login:
   # bcrypt work factor for password hashing (valid 4..31).
   # CLI: --login.bcrypt-cost (default: 10)
   bcrypt_cost: 10
-  # Profile name used in DB queries. CLI: --login.node-profile (default: main)
-  node_profile: main
   # Create accounts on first login. CLI: --login.auto-register (default: true)
   auto_register: true
   # Upgrade non-members to members on member worlds.
   # CLI: --login.auto-subscribe-members (default: true)
   auto_subscribe_members: true
+  # World-hop cooldown after a graceful logout on another world (hop-timer login
+  # reject). CLI: --login.node-hop-time (default: 45s)
+  node_hop_time: 45s
+  # How long the record of a login is kept: when it was, from which address,
+  # and the id that the events of the stay go by. 0 keeps it for good; anything
+  # else must be at least 24h.
+  # CLI: --login.session-retention (default: 4320h, 180 days)
+  session_retention: 4320h
   # Credential verification mode. "local" is the TS-faithful path: bcrypt
   # against account.password (with the lowercase quirk), auto_register
   # honored. "account" delegates to the account module's VerifyGameLogin
@@ -611,6 +622,11 @@ account:
     time: 2
     # CLI: --account.argon2-parallelism (default: 1)
     parallelism: 1
+    # Passwords hashed at once, each of which takes memory_kib: 4 need 256 MiB.
+    # Whoever tries to log in while there are that many waits up to 2 seconds
+    # and is turned away after that.
+    # CLI: --account.argon2-max-concurrent (default: 4)
+    max_concurrent: 4
   # How long records are kept that have no end of their own. The portal deletes
   # what is older when it starts and once an hour. 0 keeps them for good;
   # anything else must be at least 24h.
@@ -818,14 +834,22 @@ account:
     #     # Whether it may be told people's email address.
     #     email: true
   # SMTP relay for verification/reset email. Empty host disables outbound
-  # mail (links are logged instead).
+  # mail. What would be in it is logged instead, links to set a password
+  # included, so that is for trying things out.
   smtp:
     # CLI: --account.smtp-host (default: "")
     host: ""
     # CLI: --account.smtp-port (default: 587)
     port: 587
+    # Who the mail is from: no-reply@example.com, or
+    # "Example <no-reply@example.com>". Needed with a host.
     # CLI: --account.smtp-from (default: "")
     from: ""
+    # How the connection is encrypted: "auto" (TLS from the start on port 465,
+    # elsewhere STARTTLS when the relay offers it), "starttls" (no mail without
+    # it) or "implicit" (TLS from the start on any port).
+    # CLI: --account.smtp-tls (default: auto)
+    tls: auto
     # YAML-only (secret); no CLI flag.
     username: ""
     # YAML-only (secret); no CLI flag.
@@ -863,7 +887,8 @@ hiscore:
   # and is the intended mechanism for bulk reads.
   # CLI: --hiscore.leaderboard-max-rank (default: 500000)
   leaderboard_max_rank: 500000
-  # Requests/minute from one address without a token. 0 disables. CLI: --hiscore.backstop-rate (default: 120)
+  # Requests/minute from one address (with IPv6 from one /64) without a token.
+  # 0 disables. CLI: --hiscore.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
   # the caller's address taken from X-Forwarded-For. Empty means the
@@ -942,8 +967,8 @@ feed:
   # Streams this process serves in all. 0 is no limit.
   # CLI: --feed.max-streams (default: 1000)
   max_streams: 1000
-  # Requests/minute from one address with tokens that are not known, which
-  # each cost a look at the database. 0 disables.
+  # Requests/minute from one address (with IPv6 from one /64) with tokens that
+  # are not known, which each cost a look at the database. 0 disables.
   # CLI: --feed.backstop-rate (default: 120)
   backstop_rate: 120
   # Reverse proxies in front of it, as CIDRs: only on connections from these is
@@ -1030,8 +1055,8 @@ playerdata:
   # Game profile that is read when a request names none; see hiscore.profile.
   # CLI: --playerdata.profile (default: main)
   profile: main
-  # Requests/minute from one address with tokens that have not been seen
-  # before, which each cost a look at the database. An app has a new token for
+  # Requests/minute from one address (with IPv6 from one /64) with tokens that
+  # have not been seen before, which each cost a look at the database. An app has a new token for
   # each of its players every hour. 0 disables.
   # CLI: --playerdata.backstop-rate (default: 600)
   backstop_rate: 600
@@ -1125,8 +1150,8 @@ website:
   # connection's own address, which behind a proxy is one address, and so one
   # request_limit, for every visitor. (No CLI flag.)
   trusted_proxies: []
-  # Pages one address may ask for in a minute. 0 switches the limit off.
-  # CLI: --website.request-limit (default: 120)
+  # Pages one address (with IPv6 one /64) may ask for in a minute. 0 switches
+  # the limit off. CLI: --website.request-limit (default: 120)
   request_limit: 120
 
   # --- HTTP listener (inlined dskit server.Config) ---
@@ -1247,8 +1272,8 @@ developer:
   # Reverse proxies in front of the site, as CIDRs; see website.trusted_proxies.
   # (No CLI flag.)
   trusted_proxies: []
-  # Pages one address may ask for in a minute. 0 switches the limit off.
-  # CLI: --developer.request-limit (default: 120)
+  # Pages one address (with IPv6 one /64) may ask for in a minute. 0 switches
+  # the limit off. CLI: --developer.request-limit (default: 120)
   request_limit: 120
 
   # --- HTTP listener (inlined dskit server.Config) ---

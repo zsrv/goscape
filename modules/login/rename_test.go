@@ -8,12 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/zsrv/goscape/pkg/charname"
 	"github.com/zsrv/goscape/pkg/loginpb"
-	"github.com/zsrv/goscape/pkg/objtype"
+	"github.com/zsrv/goscape/pkg/playersave/playersavetest"
+	"github.com/zsrv/goscape/pkg/skill"
 )
 
 // renamed gives a character another name, as the account portal does.
@@ -38,7 +40,8 @@ func TestRenamedCharacter(t *testing.T) {
 	login := func(username string) (loginpb.LoginResult, []byte) {
 		t.Helper()
 		resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true, Username: username, Password: "pw", RemoteAddress: "192.168.1.1:1"})
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true, Username: username, Password: "pw", RemoteAddress: "192.168.1.1:1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,12 +56,12 @@ func TestRenamedCharacter(t *testing.T) {
 	}
 	autosave := func(username string, save []byte) {
 		t.Helper()
-		if _, err := h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{Profile: "main", Username: username, Save: save}); err != nil {
+		if _, err := h.PlayerAutosave(t.Context(), &loginpb.PlayerAutosaveRequest{NodeId: 1, Profile: "main", Username: username, Save: save}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	save := func(playtime int) []byte {
-		return makeSaveWithStats(int32(playtime), [objtype.PlayerStatCount]int32{})
+		return playersavetest.Make(int32(playtime), [skill.Slots]int32{})
 	}
 	saved := func(want []byte, what string) {
 		t.Helper()
@@ -74,7 +77,9 @@ func TestRenamedCharacter(t *testing.T) {
 		}
 		var got string
 		for _, e := range entries {
-			got += e.Name() + " "
+			if !e.IsDir() {
+				got += e.Name() + " "
+			}
 		}
 		if got != want {
 			t.Errorf("files: %q, want %q", got, want)
@@ -150,7 +155,7 @@ func TestRenamedCharacter(t *testing.T) {
 	if _, err := h.db.Exec(h.db.Rebind(`UPDATE account SET deleted_at = ? WHERE username = 'carol'`), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := deleteSaves(t.Context(), h.db, h.cfg.SavePath); err != nil || n != 2 {
+	if n, err := deleteSaves(t.Context(), h.db, h.saves(), time.Time{}); err != nil || n != 2 {
 		t.Errorf("deleted %d, %v", n, err)
 	}
 	other, err := accountByUsername(t.Context(), h.db, "alice", "main")
@@ -171,7 +176,8 @@ func TestPlayerLogin_RenamedMeanwhile(t *testing.T) {
 		t.Skip("this is SQLite's way to do it: ", err)
 	}
 	resp, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 1, Profile: "main", NodeMembers: true, Username: "alice", Password: "pw", RemoteAddress: "192.168.1.1:1"})
+		SessionUuid: uuid.New().String(),
+		NodeId:      1, Profile: "main", NodeMembers: true, Username: "alice", Password: "pw", RemoteAddress: "192.168.1.1:1"})
 	if err != nil || resp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {
 		t.Errorf("%v, %v", resp, err)
 	}

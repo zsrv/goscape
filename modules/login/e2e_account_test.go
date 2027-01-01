@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -145,7 +146,8 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 	lc := loginpb.NewLoginServiceClient(conn)
 
 	lresp, err := lc.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-		NodeId: 10, Profile: "main", Username: "e2ehero",
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "main", Username: "e2ehero",
 		Password: "goodpass33!", RemoteAddress: "127.0.0.1:9", Uid: 1,
 	})
 	if err != nil {
@@ -158,7 +160,8 @@ func TestE2E_PortalToGameLogin(t *testing.T) {
 	// Wrong password fails; wrong case fails (case-sensitive in account mode).
 	for _, pw := range []string{"wrong", "HUNTER22!"} {
 		lresp, err = lc.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
-			NodeId: 10, Profile: "main", Username: "e2ehero",
+			SessionUuid: uuid.New().String(),
+			NodeId:      10, Profile: "main", Username: "e2ehero",
 			Password: pw, RemoteAddress: "127.0.0.1:9", Uid: 1,
 		})
 		if err != nil || lresp.Result != loginpb.LoginResult_LOGIN_RESULT_INVALID_CREDENTIALS {

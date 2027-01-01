@@ -2,13 +2,17 @@ package packetcapture
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"google.golang.org/protobuf/proto"
 
+	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/tapper"
 )
 
@@ -110,5 +114,53 @@ func TestCapture_SessionEndedCarriesCounters(t *testing.T) {
 	if stats.PacketCountIn != 2 || stats.PacketCountOut != 1 ||
 		stats.ByteCountIn != 6 || stats.ByteCountOut != 1 {
 		t.Fatalf("counters wrong: %+v", stats)
+	}
+}
+
+// The packets of a session are numbered in the order in which they were
+// captured, whatever their direction: what the server sends in one tick has
+// next to the same time, and a client that is shown it in another order
+// misunderstands it.
+func TestCapture_PacketsOfASessionAreNumbered(t *testing.T) {
+	c := newTestCapture(true, 64)
+	const a, b = "11111111-2222-3333-4444-555555555555", "66666666-7777-8888-9999-000000000000"
+	now := time.Now()
+	c.SessionStarted(42, a, now)
+	c.SessionStarted(43, b, now)
+	for i := range 6 {
+		dir := tapper.DirOut
+		if i%3 == 0 {
+			dir = tapper.DirIn
+		}
+		c.Tap(42, a, dir, uint8(200-i), nil, now)
+		if i%2 == 0 {
+			c.Tap(43, b, dir, uint8(i), nil, now)
+		}
+	}
+	c.Tap(44, "a session nobody started", tapper.DirIn, 1, nil, now)
+	c.SessionEnded(42, a, now, tapper.CloseReasonLogout)
+	c.Tap(42, a, tapper.DirIn, 1, nil, now) // after its end
+
+	got := map[string][]uint64{}
+	opcodes := map[string][]uint32{}
+	for _, rec := range c.ring.PopBatch(64) {
+		var env eventspb.ReplayEnvelope
+		if err := proto.Unmarshal(rec.Value, &env); err != nil {
+			t.Fatal(err)
+		}
+		if p := env.GetPacket(); p != nil {
+			got[p.SessionId] = append(got[p.SessionId], p.Seq)
+			opcodes[p.SessionId] = append(opcodes[p.SessionId], p.Opcode)
+		}
+		if s := env.GetSession(); s.GetKind() == eventspb.SessionEvent_KIND_ENDED && s.PacketCountIn+s.PacketCountOut != 6 {
+			t.Errorf("the end counts %d in and %d out, want 6 together", s.PacketCountIn, s.PacketCountOut)
+		}
+	}
+	want := map[string][]uint64{a: {1, 2, 3, 4, 5, 6}, b: {1, 2, 3}}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("numbers = %v, want %v", got, want)
+	}
+	if want := []uint32{200, 199, 198, 197, 196, 195}; !slices.Equal(opcodes[a], want) {
+		t.Errorf("opcodes = %v, want %v", opcodes[a], want)
 	}
 }

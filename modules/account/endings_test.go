@@ -103,4 +103,6 @@ func TestEndings_Mail(t *testing.T) {
 
 type failingMailer struct{}
 
-func (failingMailer) Send(string, string, string) error { return errors.New("no mail server") }
+func (failingMailer) Send(context.Context, string, string, string) error {
+	return errors.New("no mail server")
+}

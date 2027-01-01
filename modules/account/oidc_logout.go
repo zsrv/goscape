@@ -1,6 +1,7 @@
 package account
 
 import (
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -74,7 +75,9 @@ func (p *portal) handleOIDCLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.account == acct.ID {
-		p.endSession(w, r)
+		if !p.endSession(w, r) {
+			return
+		}
 		p.leave(w, r, q.after())
 		return
 	}
@@ -109,14 +112,23 @@ func (p *portal) handleOIDCLogoutConfirm(w http.ResponseWriter, r *http.Request)
 		p.oidcRefuse(w, r, page)
 		return
 	}
-	p.endSession(w, r)
+	if !p.endSession(w, r) {
+		return
+	}
 	p.leave(w, r, q.after())
 }
 
-// endSession logs the browser out.
-func (p *portal) endSession(w http.ResponseWriter, r *http.Request) {
+// endSession logs the browser out, or answers the request and reports false: a
+// session that is still there is not to be told of as ended, and the browser
+// keeps its cookie to try again with.
+func (p *portal) endSession(w http.ResponseWriter, r *http.Request) bool {
 	if c, err := r.Cookie(sessionCookieName); err == nil {
-		_ = p.store.DeleteSession(r.Context(), HashToken(c.Value))
+		if err := p.store.DeleteSession(r.Context(), HashToken(c.Value)); err != nil {
+			p.log.Error("session not ended", slog.Any("err", err))
+			http.Error(w, "you are still logged in: something went wrong here — try again", http.StatusInternalServerError)
+			return false
+		}
 	}
 	p.clearSessionCookie(w)
+	return true
 }

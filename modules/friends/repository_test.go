@@ -178,10 +178,10 @@ func TestRepository_AddFriend_Idempotent(t *testing.T) {
 	ctx := t.Context()
 	seedAccount(t, db, 0xAAAA)
 	seedAccount(t, db, 0xBBBB)
-	if err := r.AddFriend(ctx, 0xAAAA, 0xBBBB); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xAAAA, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
-	if err := r.AddFriend(ctx, 0xAAAA, 0xBBBB); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xAAAA, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend (idempotent): %v", err)
 	}
 	got, err := r.GetFriends(ctx, 0xAAAA)
@@ -320,13 +320,13 @@ func TestRepository_GetFollowers_TraversesCorrectly(t *testing.T) {
 	for _, u := range []uint64{0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD, 0xEEEE} {
 		seedAccount(t, db, u)
 	}
-	if err := r.AddFriend(ctx, 0xAAAA, 0xBBBB); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xAAAA, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
-	if err := r.AddFriend(ctx, 0xCCCC, 0xBBBB); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xCCCC, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
-	if err := r.AddFriend(ctx, 0xDDDD, 0xEEEE); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xDDDD, 0xEEEE); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	got, err := r.GetFollowers(ctx, 0xBBBB)
@@ -371,7 +371,7 @@ func TestRepository_IsVisibleTo_ChatModeOff_Never(t *testing.T) {
 	seedAccount(t, db, 0xBBBB)
 	r.InitializeWorld(1, 10)
 	r.Register(1, 0xAAAA, 2, 0) // privateChat=OFF
-	if err := r.AddFriend(ctx, 0xAAAA, 0xBBBB); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xAAAA, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	visible, err := r.IsVisibleTo(ctx, 0xBBBB, 0xAAAA)
@@ -390,7 +390,7 @@ func TestRepository_IsVisibleTo_ChatModeFriends_OnlyFriends(t *testing.T) {
 	seedAccount(t, db, 0xBBBB)
 	r.InitializeWorld(1, 10)
 	r.Register(1, 0xAAAA, 1, 0) // privateChat=FRIENDS
-	if err := r.AddFriend(ctx, 0xAAAA, 0xBBBB); err != nil {
+	if err := r.AddFriend(ctx, 291, 0xAAAA, 0xBBBB); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	visible, err := r.IsVisibleTo(ctx, 0xBBBB, 0xAAAA)
@@ -576,7 +576,7 @@ func TestRepository_AddFriend_Idempotent_SQL(t *testing.T) {
 	seedAccount(t, db, target)
 
 	for i := range 3 {
-		if err := r.AddFriend(t.Context(), owner, target); err != nil {
+		if err := r.AddFriend(t.Context(), 291, owner, target); err != nil {
 			t.Fatalf("AddFriend iter %d: %v", i, err)
 		}
 	}
@@ -603,7 +603,7 @@ func TestRepository_AddFriend_RespectsProfileBoundary(t *testing.T) {
 	const owner = uint64(0xAAAA)
 	const target = uint64(0xBBBB)
 
-	if err := rMain.AddFriend(t.Context(), owner, target); err != nil {
+	if err := rMain.AddFriend(t.Context(), 291, owner, target); err != nil {
 		t.Fatalf("rMain AddFriend: %v", err)
 	}
 
@@ -634,7 +634,7 @@ func TestRepository_GetFollowers_FindsAllOwners(t *testing.T) {
 	}
 
 	for _, o := range owners {
-		if err := r.AddFriend(t.Context(), o, target); err != nil {
+		if err := r.AddFriend(t.Context(), 291, o, target); err != nil {
 			t.Fatalf("AddFriend %#x: %v", o, err)
 		}
 	}
@@ -666,7 +666,7 @@ func TestRepository_GetFriends_OrderIsStable(t *testing.T) {
 		seedAccount(t, db, t37)
 	}
 	for _, t37 := range targets {
-		if err := r.AddFriend(t.Context(), owner, t37); err != nil {
+		if err := r.AddFriend(t.Context(), 291, owner, t37); err != nil {
 			t.Fatalf("AddFriend %#x: %v", t37, err)
 		}
 	}
@@ -703,7 +703,7 @@ func TestRepository_Concurrent_RaceClean(t *testing.T) {
 			for i := range iterations {
 				u := base + uint64(i)
 				r.Register(1, u, int32(i%3), 0)
-				_ = r.AddFriend(ctx, u, u+1)
+				_ = r.AddFriend(ctx, 291, u, u+1)
 				r.SetChatMode(u, int32((i+1)%3))
 				_, _ = r.GetFriends(ctx, u)
 				_, _ = r.IsVisibleTo(ctx, u+1, u)
@@ -779,10 +779,10 @@ func TestIsVisibleToMany_ChatModeFriendsOnlyFriendsVisible(t *testing.T) {
 	seedAccount(t, db, 2)
 	seedAccount(t, db, 3)
 	// 100 added 2 and 3 as friends; 1 is not a friend.
-	if err := r.AddFriend(t.Context(), 100, 2); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 2); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
-	if err := r.AddFriend(t.Context(), 100, 3); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 3); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	got, err := r.IsVisibleToMany(t.Context(), []uint64{1, 2, 3}, 100)
@@ -806,7 +806,7 @@ func TestIsVisibleToMany_MatchesScalarIsVisibleTo(t *testing.T) {
 	r.Register(1, 100, 1, 0)
 	seedAccount(t, db, 100)
 	seedAccount(t, db, 2)
-	if err := r.AddFriend(t.Context(), 100, 2); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 100, 2); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 
@@ -909,7 +909,7 @@ func TestAddFriend_MissingTarget_NoInsert(t *testing.T) {
 	// TS FriendServerRepository.ts:219-222: `if (!account || !friendAccount) return`.
 	r, db := newTestRepo(t)
 	seedAccount(t, db, 1)
-	if err := r.AddFriend(t.Context(), 1, 2); err != nil { // 2 has no account
+	if err := r.AddFriend(t.Context(), 291, 1, 2); err != nil { // 2 has no account
 		t.Fatalf("AddFriend: %v", err)
 	}
 	friends, err := r.GetFriends(t.Context(), 1)
@@ -924,7 +924,7 @@ func TestAddFriend_MissingTarget_NoInsert(t *testing.T) {
 func TestAddFriend_MissingOwner_NoInsert(t *testing.T) {
 	r, db := newTestRepo(t)
 	seedAccount(t, db, 2)
-	if err := r.AddFriend(t.Context(), 1, 2); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 1, 2); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	if friends, _ := r.GetFriends(t.Context(), 1); len(friends) != 0 {
@@ -937,7 +937,7 @@ func TestAddFriend_BothExist_Persists(t *testing.T) {
 	r, db := newTestRepo(t)
 	seedAccount(t, db, 1)
 	seedAccount(t, db, 2)
-	if err := r.AddFriend(t.Context(), 1, 2); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 1, 2); err != nil {
 		t.Fatalf("AddFriend: %v", err)
 	}
 	friends, err := r.GetFriends(t.Context(), 1)
@@ -958,11 +958,11 @@ func TestAddFriend_NonMemberCap100(t *testing.T) {
 		seedAccount(t, db, target)
 	}
 	for _, target := range targets[:100] {
-		if err := r.AddFriend(t.Context(), 1, target); err != nil {
+		if err := r.AddFriend(t.Context(), 291, 1, target); err != nil {
 			t.Fatalf("AddFriend #%d: %v", target, err)
 		}
 	}
-	if err := r.AddFriend(t.Context(), 1, targets[100]); err != nil {
+	if err := r.AddFriend(t.Context(), 291, 1, targets[100]); err != nil {
 		t.Fatalf("AddFriend #101: %v", err)
 	}
 	friends, _ := r.GetFriends(t.Context(), 1)
@@ -972,6 +972,12 @@ func TestAddFriend_NonMemberCap100(t *testing.T) {
 }
 
 func TestAddFriend_MemberCap200(t *testing.T) {
+	for revision, want := range map[uint32]int{225: 100, 244: 102, 245: 102, 254: 102, 274: 102, 289: 102, 291: 102} {
+		t.Run(fmt.Sprint(revision), func(t *testing.T) { memberCap(t, revision, want) })
+	}
+}
+
+func memberCap(t *testing.T, revision uint32, want int) {
 	r, db := newTestRepo(t)
 	seedMemberAccount(t, db, 1)
 	targets := distinctUsername37s(2, 102) // 102 friends — over the non-member cap
@@ -979,13 +985,13 @@ func TestAddFriend_MemberCap200(t *testing.T) {
 		seedAccount(t, db, target)
 	}
 	for _, target := range targets {
-		if err := r.AddFriend(t.Context(), 1, target); err != nil {
+		if err := r.AddFriend(t.Context(), revision, 1, target); err != nil {
 			t.Fatalf("AddFriend #%d: %v", target, err)
 		}
 	}
 	friends, _ := r.GetFriends(t.Context(), 1)
-	if len(friends) != 102 {
-		t.Errorf("member cap: got %d friends, want 102 (limit 200)", len(friends))
+	if len(friends) != want {
+		t.Errorf("got %d friends, want %d", len(friends), want)
 	}
 }
 

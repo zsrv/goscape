@@ -41,6 +41,8 @@ type grpcServer struct {
 	// defaultGracefulStopBound when unset); tests may override it directly
 	// to keep the forced-Stop path fast.
 	grace time.Duration
+	// handler is what answers the calls.
+	handler *handler
 }
 
 func newGRPCServer(cfg Config, repos *repositories, subs *subscriptions, worldSubs *worldSubscriptions, log *slog.Logger) *grpcServer {
@@ -60,13 +62,15 @@ func newGRPCServer(cfg Config, repos *repositories, subs *subscriptions, worldSu
 	// the health service stays open for probes.
 	opts = append(opts, grpcauth.ServerOptions(cfg.InternalToken, log)...)
 	s := grpc.NewServer(opts...)
-	friendspb.RegisterFriendsServiceServer(s, &handler{
+	h := &handler{
 		repos:     repos,
 		subs:      subs,
 		worldSubs: worldSubs,
 		cfg:       cfg,
 		log:       log,
-	})
+		away:      worldAway,
+	}
+	friendspb.RegisterFriendsServiceServer(s, h)
 	reflection.Register(s)
 	// arch-29.5: Config literals built directly (tests, or any caller that
 	// skips RegisterFlagsAndApplyDefaults) leave GracefulShutdownTimeout at
@@ -76,7 +80,7 @@ func newGRPCServer(cfg Config, repos *repositories, subs *subscriptions, worldSu
 	if grace <= 0 {
 		grace = defaultGracefulStopBound
 	}
-	return &grpcServer{server: s, log: log, grace: grace}
+	return &grpcServer{server: s, log: log, grace: grace, handler: h}
 }
 
 // listen binds the TCP port and returns the listener. Called during
@@ -107,6 +111,7 @@ func (s *grpcServer) serve(lis net.Listener) error {
 // immediately; anything still open once the grace window elapses is cut
 // with a hard Stop (arch-29.4).
 func (s *grpcServer) shutdown() {
+	defer s.handler.background.stop()
 	done := make(chan struct{})
 	go func() {
 		s.server.GracefulStop()

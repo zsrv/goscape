@@ -149,7 +149,7 @@ func (p *portal) sendMailCode(r *http.Request, acct *PortalAccount, login bool) 
 		"If it was not you, somebody knows your password. Set a new one now:\r\n\r\n%s/forgot-password\r\n",
 		what, code, int(mailCodeTTL/time.Minute), p.clientIP(r), describeBrowser(r.UserAgent()), p.cfg.PublicURL)
 	email := acct.Email
-	p.mailAsync(func(context.Context) error { return p.mailer.Send(email, "Your goscape code", body) })
+	p.mailAsync(func(ctx context.Context) error { return p.mailer.Send(ctx, email, "Your goscape code", body) })
 	return nil
 }
 

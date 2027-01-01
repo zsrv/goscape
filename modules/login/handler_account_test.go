@@ -6,6 +6,8 @@ import (
 	"flag"
 	"net"
 	"testing"
+	"time"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -24,10 +26,14 @@ type stubAccountService struct {
 	resp   *accountpb.VerifyGameLoginResponse
 	err    error
 	gotReq *accountpb.VerifyGameLoginRequest
+	within time.Duration // how long the caller waits
 }
 
-func (s *stubAccountService) VerifyGameLogin(_ context.Context, req *accountpb.VerifyGameLoginRequest) (*accountpb.VerifyGameLoginResponse, error) {
+func (s *stubAccountService) VerifyGameLogin(ctx context.Context, req *accountpb.VerifyGameLoginRequest) (*accountpb.VerifyGameLoginResponse, error) {
 	s.gotReq = req
+	if end, ok := ctx.Deadline(); ok {
+		s.within = time.Until(end)
+	}
 	return s.resp, s.err
 }
 
@@ -105,7 +111,8 @@ func TestPlayerLogin_AccountMode(t *testing.T) {
 
 	req := func() *loginpb.PlayerLoginRequest {
 		return &loginpb.PlayerLoginRequest{
-			NodeId: 10, Profile: "main", Username: "zezima",
+			SessionUuid: uuid.New().String(),
+			NodeId:      10, Profile: "main", Username: "zezima",
 			Password: "MixedCase!", RemoteAddress: "9.9.9.9:1", Uid: 7,
 		}
 	}
@@ -174,5 +181,19 @@ func TestPlayerLogin_AccountMode(t *testing.T) {
 	}
 	if stub.gotReq != nil {
 		t.Fatal("account service must not be consulted for IP-banned logins")
+	}
+}
+
+// A world waits for 5 seconds for a login, and has to hear why it failed.
+func TestPlayerLogin_AccountMode_AnswersInTime(t *testing.T) {
+	h, _ := newTestHandler(t)
+	h.cfg.AuthMode = AuthModeAccount
+	stub := &stubAccountService{err: status.Error(codes.DeadlineExceeded, "slow")}
+	h.acct = stubAccountClient(t, stub)
+	_, err := h.PlayerLogin(t.Context(), &loginpb.PlayerLoginRequest{
+		SessionUuid: uuid.New().String(), NodeId: 1, Profile: "main", Username: "zezima", Password: "pw", RemoteAddress: "192.0.2.1:1"})
+	requireCode(t, err, codes.Unavailable)
+	if stub.within <= 0 || stub.within > 4*time.Second {
+		t.Errorf("the account service is given %v", stub.within)
 	}
 }
