@@ -155,7 +155,9 @@ func NewOndemandService(a *OnDemand, serv *server.Server, servicesToWaitFor func
 		serv.Shutdown()
 
 		// wait until the server goroutine exits
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("ondemand server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("ondemand server stopped")
 
 		// release the FileStream file handles after the HTTP server is done

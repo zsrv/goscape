@@ -31,7 +31,6 @@ type Writer struct {
 // least-significant bits of a byte (such as for deflate and brotli).
 func (pw *Writer) Init(w io.Writer, bigEndian bool) {
 	*pw = Writer{wr: w, bigEndian: bigEndian}
-	return
 }
 
 // BitsWritten reports the total number of bits issued to any Write method.

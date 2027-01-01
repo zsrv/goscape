@@ -6,10 +6,6 @@ import (
 	"github.com/zsrv/goscape/pkg/io/packet"
 )
 
-// magenta is the transparency sentinel: pixels of this colour are excluded
-// from the crop bounds and occupy palette entry 0.
-const magenta int32 = 0xff00ff
-
 // PixelBounds is the tight non-transparent extent of a bitmap, derived by
 // scanning rather than read from a .opt sidecar.
 type PixelBounds struct {
