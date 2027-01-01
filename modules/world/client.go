@@ -297,7 +297,9 @@ func (c *client) bufferData(data []byte) bool {
 func (c *client) write(data []byte) {
 	// TODO: return error?
 	c.bufw.Write(data)
-	applog.Trace(c.log, "sent data", "opcode", c.opcode, "num_bytes", len(data), "data", fmt.Sprintf("%v", data))
+	if applog.TraceEnabled(c.log) {
+		applog.Trace(c.log, "sent data", "opcode", c.opcode, "num_bytes", len(data), "data", fmt.Sprintf("%v", data))
+	}
 }
 
 // flushWrite hands bufw's bytes to the outbound writer. Never blocks on

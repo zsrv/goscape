@@ -246,7 +246,7 @@ func (w worldVarsView) addObj(level, x, z, typeID, count, duration, receiverID i
 	// Before the obj enters the world: Server.AddObj may merge it into a pile.
 	obj.SetDroppedOnDeath(onDeath)
 	w.s.AddObj(obj, receiverID, duration, dropperAccountID)
-	if w.s.cfg.NodeDebug && w.s.log != nil {
+	if w.s.cfg.NodeDebug && applog.TraceEnabled(w.s.log) {
 		applog.Trace(w.s.log, "nai128.obj.add",
 			"level", level,
 			"x", x,
@@ -277,7 +277,7 @@ func (w worldVarsView) EnqueueObjDelayed(level, x, z, typeID, count, duration, d
 	}
 	obj := entitypkg.NewObj(level, x, z, entitypkg.LifecycleDespawn, typeID, count)
 	w.s.enqueueObjDelayed(obj, receiverID, duration, delay, dropperAccountID)
-	if w.s.cfg.NodeDebug && w.s.log != nil {
+	if w.s.cfg.NodeDebug && applog.TraceEnabled(w.s.log) {
 		applog.Trace(w.s.log, "nai134.obj.delayed.enqueue",
 			"level", level, "x", x, "z", z,
 			"typeID", typeID, "count", count,
