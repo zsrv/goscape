@@ -28,7 +28,7 @@ func TestNpcStoreAndClearActiveScript(t *testing.T) {
 		t.Errorf("StoreActiveScript: got %v, want %v", n.activeScript, state)
 	}
 
-	n.ClearActiveScript()
+	n.ClearActiveScript(state)
 	if n.activeScript != nil {
 		t.Errorf("ClearActiveScript: got %v, want nil", n.activeScript)
 	}
@@ -389,8 +389,6 @@ func TestNpcTurnReentryQueueAppendDuringIteration(t *testing.T) {
 func TestResumeOrFinishNpcDefaultBranchClearsScript(t *testing.T) {
 	s, n := buildNpcForIntegration(t)
 
-	n.activeScript = &script.ScriptState{}
-
 	sf := &script.ScriptFile{
 		Name:    "default_branch_script",
 		Opcodes: []script.Opcode{script.OpReturn},
@@ -398,6 +396,7 @@ func TestResumeOrFinishNpcDefaultBranchClearsScript(t *testing.T) {
 	state := script.Init(sf, nil, false, nil, nil)
 	state.ActiveNpc = n
 	state.Execution = script.CountDialog // synthetic non-Running, non-terminal state
+	n.activeScript = state
 
 	s.resumeOrFinishNpc(state, n)
 
@@ -1092,11 +1091,7 @@ func TestResumeOrFinishNpc_WorldSuspended_EnqueuesAndClearsActiveScript(t *testi
 	if got := s.worldScriptQueue[0].script; got != state {
 		t.Errorf("enqueued script identity: got %p, want %p", got, state)
 	}
-	// NAI-156: the WorldSuspended arm now calls ClearActiveScript() to
-	// mirror TS Npc.ts:219-220 (WORLD_SUSPENDED arm does not assign
-	// activeNpc.activeScript). Symmetric to player-path NAI-155 fix at
-	// script.go:148. The resume gate (tick.go) is doubly guarded so a
-	// nil activeScript here produces no false-resume.
+	// The script waits in the world's queue now, not on the npc.
 	if got := n.activeScript; got != nil {
 		t.Errorf("npc.activeScript: got %p, want nil (WorldSuspended must clear; NAI-156)", got)
 	}
