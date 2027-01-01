@@ -11,10 +11,15 @@ share most of their code but not all of it.
 
 ## Supported branches
 
-Each `rev-N` branch is a complete, self-contained port of one game revision, and
-all of them are maintained. Fixes normally land on the newest branch (`rev-291`)
+Each `rev-N` branch is a complete port of one game revision, and all of them are
+maintained. Fixes normally land on the newest branch (`rev-291`)
 and are backported to the others where the code is shared. `main` carries
 documentation only.
+
+The logins, the account portal, the websites and the APIs are the same on every
+branch and live in
+[goscape-services](https://github.com/goscape/goscape-services). Report what you
+find in them here or there, whichever you like.
 
 ## Trust model
 

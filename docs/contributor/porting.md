@@ -55,9 +55,11 @@ operation, not a rewrite.
    toolchain swap). Because branch names move, **the commit hash is the pin**;
    record the full hash, not just the branch name.
 
-6. **Keep the branch self-contained.** Do not share code packages across revision
+6. **Keep the engine on the branch.** Do not share engine code across revision
    branches — each revision is an independent faithful translation and must be
    free to diverge with its upstream. Copy-and-adapt rather than extract-and-share.
+   The services around the game (goscape-services) are the exception: they know no
+   revision, and a new branch imports them as they are.
 
 7. **Carry the deviation tracker forward.** `docs/PORTING.md` rows that still apply
    travel with the new branch; close rows using the closure shapes defined there

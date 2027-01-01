@@ -15,7 +15,7 @@ This page documents both at wire revision {{ revision }}, from
 
 ## HTTP surface
 
-The HTTP OnDemand server is a `pkg/dskit/server` HTTP mux. Routes are registered
+The HTTP OnDemand server is a mux of Go's `net/http`. Routes are registered
 in `cmd/goscape/app/modules.go` (the module wiring) and dispatched by
 `modules/ondemand/handler.go`. It listens on `ondemand.http-listen-address`
 (default `127.0.0.1`).

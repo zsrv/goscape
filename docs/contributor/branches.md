@@ -2,8 +2,8 @@
 
 goscape ships **one Go port per game revision, and one branch per revision**.
 There is no single "latest" engine branch that accumulates every revision;
-instead each supported revision has its own long-lived branch that is a complete,
-self-contained server for exactly that revision. This page explains how those
+instead each supported revision has its own long-lived branch that is a complete
+server for exactly that revision. This page explains how those
 branches relate to one another and how each is tied to its upstream sources.
 
 ## One port per revision, cut from the nearest prior
@@ -35,11 +35,17 @@ Reading the chain: `rev-244` was cut from `rev-225` at commit `b1bfd65a`;
 initial-port history.
 
 Each branch stands on its own: it has its own engine code, its own tooling, and
-its own CI. Revision branches deliberately **do not share code packages** — a
+its own CI. Revision branches deliberately **do not share engine code** — a
 fix that applies to several revisions is translated into each branch
 independently rather than factored into a shared library, because each branch is
 a faithful translation of a *different* upstream revision and must be free to
 diverge with it.
+
+What is no translation of a revision is shared: the logins, the account portal, the
+website, the APIs and the database are in
+[goscape-services](https://github.com/goscape/goscape-services), a module that each
+branch imports at the version its `go.mod` names. See
+[Architecture](architecture.md#two-modules).
 
 ## "The pin is the commit hash"
 

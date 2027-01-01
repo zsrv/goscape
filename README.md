@@ -15,6 +15,10 @@ from the default branch — `go install github.com/zsrv/goscape/cmd/goscape@rev-
 The module path still names the account this repository was in before it moved to
 the `goscape` organization; GitHub sends Go on to where it is now.
 
+What does not depend on the revision (the logins, the account portal, the
+website, the APIs, the friend lists) is a module of its own, which every branch
+imports: [goscape-services](https://github.com/goscape/goscape-services).
+
 To try all of it on your own machine, with nothing but Docker, go to
 [`compose`](compose/README.md). For Kubernetes there is a
 [Helm chart](https://github.com/goscape/helm-charts).
@@ -26,8 +30,7 @@ Third-party attribution: [`NOTICE`](NOTICE).
 
 ## Branch model
 
-Every `rev-N` branch is a **complete, self-contained port** of that game
-revision. The branches form a lineage: each is cut from the nearest prior
+Every `rev-N` branch is a **complete port** of that game revision. The branches form a lineage: each is cut from the nearest prior
 revision branch and carries the upstream delta forward.
 
 | Branch | Contents |

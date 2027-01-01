@@ -160,8 +160,8 @@ curl http://localhost:8082/v1/openapi.yaml
 The document is built into the server, so it always belongs to the version
 that is answering. The server's tests validate every real response against
 it, which means a field cannot be added to or dropped from a response
-without the document changing too. In the source tree it is
-`modules/hiscore/openapi.yaml`.
+without the document changing too. In the source it is
+[`modules/hiscore/openapi.yaml`](https://github.com/goscape/goscape-services/blob/main/modules/hiscore/openapi.yaml).
 
 New fields can appear in a response at any time, and new error codes can be
 added, so a client must ignore what it does not know. What the document already

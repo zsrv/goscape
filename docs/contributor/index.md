@@ -56,11 +56,15 @@ revision**. The split matters for anyone browsing the source:
   documentation site is built from the same cross-revision sources, which it
   injects verbatim so the pins and lessons never drift from their canonical
   files.
-- **Each `rev-N` branch is one complete, self-contained port** of that game
-  revision — its own engine code, tooling, and tests. Revision branches are not
-  meant to share code packages; each is an independent faithful translation.
+- **Each `rev-N` branch is one complete port** of that game revision — its own
+  engine code, tooling, and tests. Revision branches are not meant to share engine
+  code; each is an independent faithful translation.
   Revision-specific docs (the branch's own `README.md`, `CLAUDE.md`,
   `docs/PORTING.md`, and `docs/PORTING-CLOSED.md`) live on the branch, not on `main`.
+- **What no revision decides is in [goscape-services](https://github.com/goscape/goscape-services)**,
+  a Go module that every branch imports: logins, the account portal, the website, the
+  APIs, the friend lists, the database. Most of it has no counterpart in Engine-TS. The
+  [Architecture](architecture.md#two-modules) page has the dividing line.
 
 The [Branch model](branches.md) page explains the lineage of those branches and
 the "the pin is the commit hash" doctrine that ties each one to an exact upstream

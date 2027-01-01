@@ -53,9 +53,9 @@ delta). That makes it a branch operation:
 4. **Record** the new reference commits in `REFERENCES.md` under `## rev-N` —
    including the Content and RuneScriptTS pins, which move together with the
    engine (the pack byte-parity baseline shifts with all three).
-5. Each revision branch is self-contained (its own code, tooling, CI). Do
-   **not** share code packages across revisions — independent faithful
-   translations.
+5. Each revision branch has its own engine, tooling and CI. Do **not** share
+   engine code across revisions — independent faithful translations. Only the
+   services around the game are shared (goscape-services): they know no revision.
 6. **Carry the tracker forward.** `PORTING.md` rows that still apply travel
    with the branch; close rows using the closure shapes defined in
    `PORTING.md` §Tracking conventions (FIXED / EXCEPTION-DOCUMENTED /

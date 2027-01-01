@@ -62,15 +62,16 @@ CI holds every revision branch to more, and all of it can be run locally, with t
 versions of the same programs (`tools/tools.lock`), which `make` fetches:
 
 - **`make lint`** looks for mistakes in the Go code, the shell scripts and the workflows;
-  `make check-format` and `make check-generated-files` see that nobody has to run
-  `make format` or `make protos` after you.
-- **`make proto-lint proto-breaking api-lint api-breaking`** hold the gRPC services, the
-  events and the [public APIs](../admin/hiscores-api.md) to their rules, and say what would
-  break software that uses them.
+  `make check-format` sees that nobody has to run `make format` after you.
 - **`make check-notices`**: every module that is built in needs a licence text that can be
   passed on.
 - **`make test-race`** and **`make fuzz`**, and with a checkout of Engine-TS beside it
   **`make reference`**, which compares goscape with it.
+- In [goscape-services](https://github.com/goscape/goscape-services) also
+  **`make proto-lint proto-breaking api-lint api-breaking`**, which hold the gRPC services,
+  the events and the [public APIs](../admin/hiscores-api.md) to their rules, and say what
+  would break software that uses them, and **`make check-generated-files`**, which sees that
+  nobody has to run `make protos` after you.
 - **No known vulnerability the code can reach.** `make vulncheck` runs
   [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck) against
   the Go vulnerability database (it needs the network). It follows the call

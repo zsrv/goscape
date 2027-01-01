@@ -17,6 +17,10 @@ docs-site tooling. The server lives on the revision branches:
 | `rev-291` | newest revision; default target for engine fixes |
 | `rev-289`, `rev-274`, `rev-254`, `rev-245.2`, `rev-244`, `rev-225` | earlier revisions, all maintained |
 
+A change to the logins, the account portal, the website, the developer portal, the
+APIs or the friend lists does not belong here at all: they are the same for every
+revision and live in [goscape-services](https://github.com/goscape/goscape-services).
+
 Branch from the revision you are fixing. If a bug affects several revisions, fix
 it on the newest affected branch first; backports follow, and it is fine to leave
 those to a maintainer.
