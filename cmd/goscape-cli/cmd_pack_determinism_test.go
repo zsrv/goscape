@@ -38,13 +38,11 @@ func TestRunPack_DeterministicOutput(t *testing.T) {
 	rawDir := makeRawDir(t, src)
 
 	out1 := t.TempDir()
-	seedWorldmapJagStub(t, out1) // 254: keep the packMaps worldmap gate closed
 	var stderr1 bytes.Buffer
 	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out1, "--raw-dir", rawDir}, io.Discard, &stderr1); code != 0 {
 		t.Fatalf("run 1: runPack returned %d; stderr=%s", code, stderr1.String())
 	}
 	out2 := t.TempDir()
-	seedWorldmapJagStub(t, out2) // 254: keep the packMaps worldmap gate closed
 	var stderr2 bytes.Buffer
 	if code := runPack([]string{"--src-dir", src, "--verify=false", "--verify-folder=false", "--out-dir", out2, "--raw-dir", rawDir}, io.Discard, &stderr2); code != 0 {
 		t.Fatalf("run 2: runPack returned %d; stderr=%s", code, stderr2.String())
@@ -68,7 +66,7 @@ func TestRunPack_DeterministicOutput(t *testing.T) {
 
 func firstDiffOffsetDeterminism(a, b []byte) int {
 	n := min(len(b), len(a))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if a[i] != b[i] {
 			return i
 		}

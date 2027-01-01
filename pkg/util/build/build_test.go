@@ -2,16 +2,14 @@ package build
 
 import (
 	"runtime"
-	"strings"
 	"testing"
 )
 
-func TestVersionString(t *testing.T) {
-	Version, Revision, Branch = "v1", "abc1234", "rev-274"
-	got := String()
-	for _, want := range []string{"v1", "abc1234", "rev-274", runtime.Version()} {
-		if !strings.Contains(got, want) {
-			t.Errorf("String() = %q missing %q", got, want)
-		}
+func TestString(t *testing.T) {
+	version, revision := Version, Revision
+	t.Cleanup(func() { Version, Revision = version, revision })
+	Version, Revision = "rev291-v1.0.0", "abc1234"
+	if got, want := String(), "rev291-v1.0.0 (commit abc1234, "+runtime.Version()+")"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
 	}
 }

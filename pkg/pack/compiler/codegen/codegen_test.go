@@ -555,18 +555,6 @@ func TestCodeGenerator_LocalVar_Push(t *testing.T) {
 	}
 }
 
-// TestCodeGenerator_GameVar_Plain_And_Dot is skipped until T14 smoke
-// wires a game-var symbol fixture.
-func TestCodeGenerator_GameVar_Plain_And_Dot(t *testing.T) {
-	t.Skip("requires game-var symbol fixture; revisit in T14 smoke")
-}
-
-// TestCodeGenerator_ConstantVariableExpression_VisitsSub is skipped until
-// T14 smoke wires a constant-variable fixture.
-func TestCodeGenerator_ConstantVariableExpression_VisitsSub(t *testing.T) {
-	t.Skip("requires constant fixture; revisit in T14 smoke")
-}
-
 // TestCodeGenerator_Parenthesized_VisitsInner pins that `return((42))` emits
 // PushConstantInt + Return (plus default Return). The outer parentheses are
 // stripped by visitParenthesized → inner IntegerLiteral stub (T5) emits push.
@@ -751,24 +739,6 @@ func TestCodeGenerator_ProcCall_NoArgs(t *testing.T) {
 	}
 }
 
-// TestCodeGenerator_JumpCall is skipped until jump-call parse syntax and a
-// label-trigger fixture are available.
-func TestCodeGenerator_JumpCall(t *testing.T) {
-	t.Skip("requires jump-call parse syntax + label trigger fixture; revisit T14")
-}
-
-// TestCodeGenerator_CommandCall_NoDynHandler_DefaultPath is skipped until the
-// command registry and T10 StringLiteral emission are available.
-func TestCodeGenerator_CommandCall_NoDynHandler_DefaultPath(t *testing.T) {
-	t.Skip("requires command registry + T10 StringLiteral (mes(\"hello\")); revisit T14 smoke")
-}
-
-// TestCodeGenerator_CommandCall_DynamicHandler_Override is skipped until the
-// command-symbol-registry helper and dynamic-handler dispatch e2e are available.
-func TestCodeGenerator_CommandCall_DynamicHandler_Override(t *testing.T) {
-	t.Skip("requires command-symbol-registry helper + dyn handler dispatch e2e; revisit T14 smoke")
-}
-
 // --- T10: literals + JoinedString + Identifier ----------------------------------
 
 // TestCodeGenerator_IntegerLiteral_Plain pins that `return(42);` in a proc
@@ -863,14 +833,6 @@ func TestCodeGenerator_JoinedString_TwoParts(t *testing.T) {
 	if rs.Blocks[0].Instructions[2].Operand.(int) != 2 {
 		t.Errorf("JoinString count: got %v, want 2", rs.Blocks[0].Instructions[2].Operand)
 	}
-}
-
-// TestCodeGenerator_Identifier_StringFallback is skipped because wiring an
-// un-referenced string-typed Identifier requires a fixture not available until
-// T14 smoke. (NAI-207-D-IDENT-STRFB-T14: un-ref'd string identifier context
-// deferred to T14 integration smoke.)
-func TestCodeGenerator_Identifier_StringFallback(t *testing.T) {
-	t.Skip("requires fixture for un-referenced string-typed identifier; covered by NAI-207 T14 smoke")
 }
 
 // --- T11: ClientScriptExpression ------------------------------------------------

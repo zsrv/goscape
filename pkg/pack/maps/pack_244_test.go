@@ -11,6 +11,9 @@ package maps
 // TS citations: tools/pack/map/Pack.js @ 9aadcec4.
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,64 +34,13 @@ func writeFile244(t *testing.T, path, content string) {
 	}
 }
 
-// TestPack_ClientFilesAreGzip pins TS Pack.js:275,356 @ 9aadcec4:
-//
-//	fs.writeFileSync(mapFile, compressGz(data))   // land
-//	fs.writeFileSync(locFile, compressGz(data))   // loc
-//
-// Client m/l files must start with gzip magic 0x1f 0x8b.
-// Server m/l files must remain raw (not gzip-compressed).
-func TestPack_ClientFilesAreGzip(t *testing.T) {
-	tmp := t.TempDir()
-	src := filepath.Join(tmp, "src")
-	mapsDir := filepath.Join(src, "maps")
-	if err := os.MkdirAll(mapsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeFile244(t, filepath.Join(mapsDir, "m5050.jm2"), strings.Join([]string{
-		"==== MAP ====", "0 5 7: h10 o2 u3",
-		"==== LOC ====", "0 5 7: 100",
-	}, "\n"))
-
-	out := filepath.Join(tmp, "out")
-	if err := Pack(src, out, nil, nil, Checks{}); err != nil {
-		t.Fatalf("Pack: %v", err)
-	}
-
-	// Client files must be gzip-compressed.
-	for _, name := range []string{"m5050", "l5050"} {
-		path := filepath.Join(out, "client", "maps", name)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Errorf("client %q: %v", name, err)
-			continue
-		}
-		if len(data) < 2 || data[0] != 0x1f || data[1] != 0x8b {
-			t.Errorf("client %q: want gzip magic 0x1f 0x8b, got %#x", name, data[:min(2, len(data))])
-		}
-	}
-
-	// Server files must NOT be gzip-compressed.
-	for _, name := range []string{"m5050", "l5050"} {
-		path := filepath.Join(out, "server", "maps", name)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Errorf("server %q: %v", name, err)
-			continue
-		}
-		if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
-			t.Errorf("server %q: must NOT be gzip-compressed", name)
-		}
-	}
-}
-
 // TestPack_CacheWritesArchive4 pins TS Pack.js:449-450 @ 9aadcec4:
 //
 //	cache.write(4, MapPack.getByName(`m${mapX}_${mapZ}`), fs.readFileSync(mapFile), 1)
 //	cache.write(4, MapPack.getByName(`l${mapX}_${mapZ}`), fs.readFileSync(locFile), 1)
 //
-// The writes happen unconditionally at the end of the per-file loop.
-// Written bytes are the on-disk client-file content (gzip).
+// What is written is the same land and locs the server gets, gzipped, and
+// nowhere but to the cache.
 func TestPack_CacheWritesArchive4(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")
@@ -125,6 +77,10 @@ func TestPack_CacheWritesArchive4(t *testing.T) {
 		t.Fatalf("Pack: %v", err)
 	}
 
+	if _, err := os.Stat(filepath.Join(out, "client")); err == nil {
+		t.Error("the client's maps were written beside the cache too")
+	}
+
 	// Both cache entries must contain gzip data (client file bytes).
 	for _, tc := range []struct {
 		archive, file int
@@ -141,6 +97,24 @@ func TestPack_CacheWritesArchive4(t *testing.T) {
 		if data[0] != 0x1f || data[1] != 0x8b {
 			t.Errorf("cache(%d,%d) %s: want gzip magic, got %#x %#x",
 				tc.archive, tc.file, tc.label, data[0], data[1])
+			continue
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The store's version number follows the gzip stream.
+		zr.Multistream(false)
+		got, err := io.ReadAll(zr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := os.ReadFile(filepath.Join(out, "server", "maps", tc.label))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: the client is sent %x, the server reads %x", tc.label, got, want)
 		}
 	}
 }

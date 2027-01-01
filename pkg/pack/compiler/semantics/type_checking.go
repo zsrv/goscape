@@ -291,14 +291,6 @@ func (tc *TypeChecker) visitNodeOrNull(n ast.Node) {
 	tc.Visit(n)
 }
 
-// visitNodes calls visitNodeOrNull for every element of nodes. Mirrors TS
-// private visitNodes(nodes: readonly Node[] | null | undefined).
-func (tc *TypeChecker) visitNodes(nodes []ast.Node) {
-	for _, n := range nodes {
-		tc.visitNodeOrNull(n)
-	}
-}
-
 // getSafeType returns e.Type if e is non-nil and has a resolved type, or
 // MetaError otherwise. Mirrors TS getSafeType(expr).
 // Uses getType() from dynamic_command.go to read ExpressionBase.Type through

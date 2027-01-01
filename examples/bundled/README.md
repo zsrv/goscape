@@ -1,13 +1,13 @@
 # Bundled example config
 
 The goscape game server is self-contained: the `login`, `friends` and `hiscore`
-modules persist to one local SQLite central database, and the `ondemand` (HTTP)
-and `world` (TCP) modules are plain network listeners. **No external services
-are required to run it.**
+modules persist to local SQLite, and the `ondemand` (HTTP) and `world` (TCP)
+modules are plain network listeners. **No external services are required to run
+it.**
 
 ## Quick start
 
-Requirements: Go ≥ 1.26.
+Requirements: Go ≥ 1.27, and a packed game in `data/pack` (`make content pack`).
 
 ```bash
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape \
@@ -36,7 +36,7 @@ go run ./cmd/goscape --config.file examples/bundled/goscape.yaml --config.verify
 | 2004 | login  | gRPC login service |
 | 2005 | friends | gRPC friends service |
 | 8082 | hiscore | read-only hiscores JSON API (guide: docs site, Administrator's Guide → Hiscores API) |
-| 43594 | world | TCP game server (port from world config) |
+| 43594 | world | TCP game server |
 
 ## Data
 

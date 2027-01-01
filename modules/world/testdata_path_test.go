@@ -16,10 +16,10 @@ import (
 // differs between revisions, so another revision's script.dat would run as
 // other commands.
 //
-// Resolved from GOSCAPE_REF245_DIR (pointing at .../engine, pack derived as
+// Resolved from GOSCAPE_REF_DIR (pointing at .../engine, pack derived as
 // data/pack); returns "" when the env var is unset.
 func ref245Cache() string {
-	if ref := os.Getenv("GOSCAPE_REF245_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		return filepath.Join(ref, "data", "pack")
 	}
 	return ""
@@ -34,22 +34,22 @@ func ref245Cache() string {
 // packTestServerMapsLoose). The other cache data (loc.dat, script.dat, ...)
 // still resolves from ref245Cache, which has it.
 //
-// Resolved from GOSCAPE_REF245_DIR (content derived as a sibling of
+// Resolved from GOSCAPE_REF_DIR (content derived as a sibling of
 // .../engine); returns "" when the env var is unset.
 func ref245Content() string {
-	if ref := os.Getenv("GOSCAPE_REF245_DIR"); ref != "" {
+	if ref := os.Getenv("GOSCAPE_REF_DIR"); ref != "" {
 		return filepath.Join(ref, "..", "content")
 	}
 	return ""
 }
 
 // ref245CacheDir returns the reference cache-pack dir, skipping the test when
-// GOSCAPE_REF245_DIR is unset or the reference checkout is not present.
+// GOSCAPE_REF_DIR is unset or the reference checkout is not present.
 func ref245CacheDir(t *testing.T) string {
 	t.Helper()
 	cache := ref245Cache()
 	if cache == "" {
-		t.Skip("Server245.2-ref cache unavailable: GOSCAPE_REF245_DIR not set")
+		t.Skip("Server245.2-ref cache unavailable: GOSCAPE_REF_DIR not set")
 	}
 	if _, err := os.Stat(cache); err != nil {
 		t.Skipf("Server245.2-ref cache unavailable: %v", err)
@@ -90,7 +90,7 @@ func packTestServerMapsLoose(t *testing.T) string {
 	t.Helper()
 	content := ref245Content()
 	if content == "" {
-		t.Skip("Server245.2-ref content unavailable: GOSCAPE_REF245_DIR not set")
+		t.Skip("Server245.2-ref content unavailable: GOSCAPE_REF_DIR not set")
 	}
 	if _, err := os.Stat(filepath.Join(content, "maps")); err != nil {
 		t.Skipf("Server245.2-ref content maps unavailable: %v", err)

@@ -168,7 +168,7 @@ func scenarioRespawnLong(h *harness) {
 		panic("the weaponsmaster was not killed in 200 ticks")
 	}
 	h.logf("# target gone from view at tick %d", h.tick)
-	for tick := 0; tick < 900; tick++ {
+	for tick := range 900 {
 		if tick == 400 {
 			a.rc.mouse = false
 			h.logf("# the user stops moving the mouse")
@@ -523,11 +523,9 @@ func scenarioWitch(h *harness) {
 	witch := a.npcOfType("nora_t_hagg")
 	h.logf("# witch nid %d at %d,%d; player at %d,%d", witch.nid, witch.x, witch.z, a.px, a.pz)
 	x, z := a.px, a.pz
-	out := false
-	for tick := 0; tick < 150 && !out; tick++ {
+	for tick := range 150 {
 		if abs(a.px-x)+abs(a.pz-z) > 10 {
 			h.logf("# thrown out, to %d,%d", a.px, a.pz)
-			out = true
 			break
 		}
 		// walk after her until she notices

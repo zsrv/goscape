@@ -76,11 +76,11 @@ func TestFirstNonViable(t *testing.T) {
 
 // TestFirstNonViable_ReferenceContent: the grammar takes every script file of
 // the reference content — the files the reference compiler compiles. Needs
-// GOSCAPE_REF245_DIR (the reference `engine` directory).
+// GOSCAPE_REF_DIR (the reference `engine` directory).
 func TestFirstNonViable_ReferenceContent(t *testing.T) {
-	ref := os.Getenv("GOSCAPE_REF245_DIR")
+	ref := os.Getenv("GOSCAPE_REF_DIR")
 	if ref == "" {
-		t.Skip("GOSCAPE_REF245_DIR not set")
+		t.Skip("GOSCAPE_REF_DIR not set")
 	}
 	files, tokens := 0, 0
 	start := time.Now()

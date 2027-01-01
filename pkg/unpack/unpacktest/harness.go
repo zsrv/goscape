@@ -30,30 +30,30 @@ import (
 //
 // Upstream deleted those tools (Engine-TS 8139461a), so the capture cannot be
 // made again and stays with the content of its day (cbcfe6706), while
-// GOSCAPE_REF245_DIR moves on with upstream. GOSCAPE_REF245_UNPACK_DIR names
+// GOSCAPE_REF_DIR moves on with upstream. GOSCAPE_REF_UNPACK_DIR names
 // the engine directory of the checkout with the capture; without it the one
-// of GOSCAPE_REF245_DIR is taken, if it has a capture.
+// of GOSCAPE_REF_DIR is taken, if it has a capture.
 func RefDir(t *testing.T) string {
 	t.Helper()
-	env := cmp.Or(os.Getenv("GOSCAPE_REF245_UNPACK_DIR"), os.Getenv("GOSCAPE_REF245_DIR"))
+	env := cmp.Or(os.Getenv("GOSCAPE_REF_UNPACK_DIR"), os.Getenv("GOSCAPE_REF_DIR"))
 	if env == "" {
-		t.Skip("GOSCAPE_REF245_UNPACK_DIR and GOSCAPE_REF245_DIR not set; set one to the engine directory of a checkout with unpack-ref/")
+		t.Skip("GOSCAPE_REF_UNPACK_DIR and GOSCAPE_REF_DIR not set; set one to the engine directory of a checkout with unpack-ref/")
 	}
 	root := filepath.Dir(filepath.Clean(env))
 	if _, err := os.Stat(filepath.Join(root, "unpack-ref")); err != nil {
-		t.Skipf("no captured unpack output: %v (GOSCAPE_REF245_UNPACK_DIR names a checkout with one)", err)
+		t.Skipf("no captured unpack output: %v (GOSCAPE_REF_UNPACK_DIR names a checkout with one)", err)
 	}
 	return root
 }
 
 // EngineDir returns the engine directory of the current reference build,
-// GOSCAPE_REF245_DIR, skipping the test when the variable is unset. Its
+// GOSCAPE_REF_DIR, skipping the test when the variable is unset. Its
 // content tree is beside it.
 func EngineDir(t *testing.T) string {
 	t.Helper()
-	env := os.Getenv("GOSCAPE_REF245_DIR")
+	env := os.Getenv("GOSCAPE_REF_DIR")
 	if env == "" {
-		t.Skip("GOSCAPE_REF245_DIR not set; set it to the engine directory of a reference build")
+		t.Skip("GOSCAPE_REF_DIR not set; set it to the engine directory of a reference build")
 	}
 	return filepath.Clean(env)
 }

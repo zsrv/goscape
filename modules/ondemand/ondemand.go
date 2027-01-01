@@ -15,20 +15,12 @@ import (
 	"github.com/zsrv/goscape/pkg/world/connhandler"
 )
 
-// TODO: tracer
-
 // OnDemand serves assets to game clients.
 type OnDemand struct {
-	//services.Service
-
 	cfg Config
 	log *slog.Logger
 
-	// Subservices manager
-	subservices        *services.Manager
-	subservicesWatcher *services.FailureWatcher
-
-	Server *server.Server // TODO: mine
+	Server *server.Server
 
 	// sourceIPs extracts the client IP from request headers. Mirrors the
 	// dskit server's own extractor (see pkg/dskit/server.BuildHTTPMiddleware)
@@ -163,7 +155,9 @@ func NewOndemandService(a *OnDemand, serv *server.Server, servicesToWaitFor func
 		serv.Shutdown()
 
 		// wait until the server goroutine exits
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("ondemand server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("ondemand server stopped")
 
 		// release the FileStream file handles after the HTTP server is done

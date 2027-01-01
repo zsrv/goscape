@@ -445,18 +445,6 @@ func (h *harness) waitShort() {
 	h.collect()
 }
 
-// dbg asks the server to evaluate a debugging expression (JavaScript with
-// World in scope on the Engine-TS side; a no-op on goscape) and records the
-// answer as a comment, which the comparison ignores.
-func (h *harness) dbg(expr string) {
-	fmt.Fprintln(h.ctrl, "dbg "+expr)
-	line, err := h.ctrlR.ReadString('\n')
-	if err != nil {
-		panic(err)
-	}
-	h.logf("# dbg %s => %s", expr, strings.TrimSpace(line))
-}
-
 // refusals records how many scripts goscape's run-time pointer guard stopped
 // during the scenario (pkg/script GuardRefusals; DEVIATION SYNC289-D5). The
 // guard has no counterpart in Engine-TS, which answers the command with an

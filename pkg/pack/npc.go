@@ -319,12 +319,9 @@ func parseNpcConfigFor(modelPack, categoryPack, seqPack, huntPack *PackFile, lk 
 // a TS oversight; mirrored here for byte-exact parity.
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
-// modelFlags is accepted for TS ConfigPackCallback parity and not written:
-// what an npc's models are flagged for depends on where the npc is used
-// (pkg/pack/modelflags).
 //
 // TS source: tools/pack/config/NpcConfig.ts:267-510.
-func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile, modelFlags []int) (server, client *PackedData, err error) {
+func packNpcConfigs(configs map[string][]ConfigLine, npcPack *PackFile) (server, client *PackedData, err error) {
 	server = NewPackedData(npcPack.Max)
 	client = NewPackedData(npcPack.Max)
 

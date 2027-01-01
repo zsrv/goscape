@@ -153,8 +153,8 @@ func TestLenientSites_PackIndices(t *testing.T) {
 		{Key: "frame1", Value: 3}, {Key: "delay1", Value: 2},
 	}}
 	withoutZero := map[string][]ConfigLine{"s": {{Key: "frame1", Value: 3}, {Key: "delay1", Value: 2}}}
-	_, a := packSeqConfigs(withZero, seqPack, nil)
-	_, b := packSeqConfigs(withoutZero, seqPack, nil)
+	_, a := packSeqConfigs(withZero, seqPack)
+	_, b := packSeqConfigs(withoutZero, seqPack)
 	if !bytes.Equal(a.Dat.Data, b.Dat.Data) {
 		t.Errorf("seq: zero-suffix keys changed the output:\n got % x\nwant % x", a.Dat.Data, b.Dat.Data)
 	}
@@ -191,7 +191,7 @@ func TestLenientSites_PackIndices(t *testing.T) {
 	mesPack := newTestPF("mesanim", map[int]string{0: "m"})
 	pd := packMesAnimConfigs(map[string][]ConfigLine{"m": {
 		{Key: "len", Value: 1}, {Key: "len2.5", Value: 2}, {Key: "len1x", Value: 3}, {Key: "len 4 ", Value: 4},
-	}}, mesPack, nil)
+	}}, mesPack)
 	wantMes := []byte{0, 1, 1, 0, 1, 2, 0, 2, 4, 0, 4, 250, 'm', 10, 0}
 	if !bytes.Equal(pd.Dat.Data, wantMes) {
 		t.Errorf("mesanim len keys: got % x, want % x", pd.Dat.Data, wantMes)

@@ -1,0 +1,3 @@
+# For `make lint-scripts`: a script that reads another one is looked at with it.
+external-sources=true
+source-path=SCRIPTDIR
