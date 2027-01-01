@@ -1,182 +1,131 @@
 package friends
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/zsrv/goscape/pkg/friendspb"
 )
 
-func TestWorldSubscriptions_RegisterDeregister(t *testing.T) {
-	s := newWorldSubscriptions(noopLogger())
-	sub := newWorldSubscriber("main", 1)
-	s.register(sub)
-	// Send routes to the registered subscriber.
-	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send("main", 1, ev)
-	select {
-	case got := <-sub.ch:
-		if got != ev {
-			t.Fatalf("got %v, want %v", got, ev)
-		}
-	default:
-		t.Fatal("expected event in channel; got none")
-	}
-	s.deregister(sub)
-	// Now send is a silent no-op (no subscriber).
-	s.send("main", 1, ev)
-	select {
-	case <-sub.ch:
-		t.Fatal("expected no event after deregister")
-	default:
-	}
+func kick(name uint64) *friendspb.WorldEvent {
+	return &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Kick{Kick: &friendspb.KickEvent{Username37: name}}}
 }
 
-func TestWorldSubscriptions_DupRegisterKicksPrior(t *testing.T) {
+func TestWorldSubscriptions(t *testing.T) {
 	s := newWorldSubscriptions(noopLogger())
-	prior := newWorldSubscriber("main", 1)
-	s.register(prior)
-	next := newWorldSubscriber("main", 1)
-	s.register(next)
-	// Prior's done is closed; next is current.
-	select {
-	case <-prior.done:
-	default:
-		t.Fatal("expected prior.done to be closed by register-on-conflict")
+	ctx := t.Context()
+	if s.send(ctx, "main", 1, kick(1)) || s.connected("main", 1) {
+		t.Error("a world that is not there was reached")
 	}
-	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send("main", 1, ev)
-	select {
-	case <-next.ch:
-	default:
-		t.Fatal("expected event to route to next, not prior")
+	got := make(chan uint64, 8)
+	serve := func(sub *worldSubscriber) {
+		s.register(sub)
+		go sub.serve(ctx, func(ev *friendspb.WorldEvent) error { got <- ev.GetKick().Username37; return nil })
 	}
-	select {
-	case <-prior.ch:
-		t.Fatal("event routed to prior; should have gone to next only")
-	default:
+	first, second := newWorldSubscriber("main", 1), newWorldSubscriber("main", 1)
+	serve(first)
+	if !s.send(ctx, "main", 1, kick(1)) || <-got != 1 {
+		t.Error("the world was not reached")
 	}
-}
+	if s.send(ctx, "beta", 1, kick(1)) || s.send(ctx, "main", 2, kick(1)) {
+		t.Error("another world was reached")
+	}
 
-func TestWorldSubscriptions_DeregisterIdentityChecked(t *testing.T) {
-	s := newWorldSubscriptions(noopLogger())
-	prior := newWorldSubscriber("main", 1)
-	s.register(prior)
-	next := newWorldSubscriber("main", 1)
-	s.register(next) // kicks prior
-	// Deregistering the (now-stale) prior must NOT remove next.
-	s.deregister(prior)
-	// next must still be registered: send routes to it.
-	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send("main", 1, ev)
-	select {
-	case <-next.ch:
-	default:
-		t.Fatal("expected event after stale deregister; got none")
+	// Another stream of the same world takes the place of the first.
+	serve(second)
+	<-first.gone
+	s.deregister(first)
+	if !s.send(ctx, "main", 1, kick(2)) || <-got != 2 || !s.connected("main", 1) {
+		t.Error("the second stream was not reached")
 	}
-}
-
-// TestWorldSubscriptions_CloseAll mirrors TestSubscriptions_CloseAll
-// (arch-29.4) for the world-events registry: closeAll releases every
-// live subscriber's done channel exactly once and empties the registry
-// so a subsequent register does not see (and re-close) a stale entry.
-func TestWorldSubscriptions_CloseAll(t *testing.T) {
-	s := newWorldSubscriptions(noopLogger())
-	a := newWorldSubscriber("main", 1)
-	b := newWorldSubscriber("main", 2)
-	s.register(a)
-	s.register(b)
-
 	s.closeAll()
-
-	for _, sub := range []*worldSubscriber{a, b} {
-		select {
-		case <-sub.done:
-		default:
-			t.Fatalf("expected sub.done closed by closeAll")
-		}
+	<-second.gone
+	if s.connected("main", 1) {
+		t.Error("still connected after the end")
 	}
-	s.mu.Lock()
-	n := len(s.by)
-	s.mu.Unlock()
-	if n != 0 {
-		t.Fatalf("expected registry emptied by closeAll, got %d entries", n)
-	}
-
-	// A late registration for a key closeAll already cleared must not
-	// panic and must not itself be pre-closed.
-	c := newWorldSubscriber("main", 1)
-	s.register(c)
-	select {
-	case <-c.done:
-		t.Fatalf("newly registered subscriber's done must not be closed")
-	default:
-	}
+	s.register(newWorldSubscriber("main", 1)) // closes nothing twice
 }
 
-func TestWorldSubscriptions_SendNoSubscriberSilent(t *testing.T) {
-	s := newWorldSubscriptions(noopLogger())
-	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	// Should not panic, should not block.
-	s.send("main", 42, ev)
+// Whoever sends an event is told whether it went out, and is not told that it
+// did not when it still may.
+func TestWorldSubscriptions_Sent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newWorldSubscriptions(noopLogger())
+		sub := newWorldSubscriber("main", 1)
+		s.register(sub)
+		var got []uint64
+		reads := make(chan bool)
+		end := make(chan error, 1)
+		go func() {
+			end <- sub.serve(t.Context(), func(ev *friendspb.WorldEvent) error {
+				if !<-reads {
+					return errors.New("the connection broke")
+				}
+				got = append(got, ev.GetKick().Username37)
+				return nil
+			})
+		}()
+		send := func(name uint64, patience time.Duration) <-chan bool {
+			sent := make(chan bool, 1)
+			go func() {
+				ctx, cancel := context.WithTimeout(t.Context(), patience)
+				defer cancel()
+				sent <- s.send(ctx, "main", 1, kick(name))
+			}()
+			synctest.Wait()
+			return sent
+		}
+		one := send(1, time.Minute)
+		two := send(2, time.Second)
+		if <-two {
+			t.Error("2 is said to have been sent while the world read nothing")
+		}
+		three := send(3, time.Minute)
+		reads <- true
+		if !<-one {
+			t.Error("1 is said not to have been sent")
+		}
+		reads <- true
+		if !<-three {
+			t.Error("3 is said not to have been sent")
+		}
+		if len(got) != 2 || got[0] != 1 || got[1] != 3 {
+			t.Errorf("the world got %d", got)
+		}
+		four, five := send(4, time.Minute), send(5, time.Minute)
+		reads <- false
+		if <-four || <-five || <-end == nil {
+			t.Error("something was sent on a broken connection")
+		}
+	})
 }
 
-// TestWorldSubscriptions_ProfileIsolation pins the (profile, worldId) re-key
-// introduced for rev-244 multi-profile: sending to "beta"/worldId must reach
-// only the beta worldSubscriber, leaving the "main" subscriber's channel
-// empty. The test fails if the map is re-keyed back to plain worldId.
-func TestWorldSubscriptions_ProfileIsolation(t *testing.T) {
-	s := newWorldSubscriptions(noopLogger())
-	const worldId int32 = 1
-
-	mainSub := newWorldSubscriber("main", worldId)
-	betaSub := newWorldSubscriber("beta", worldId)
-	s.register(mainSub)
-	s.register(betaSub)
-
-	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	s.send("beta", worldId, ev)
-
-	// betaSub must receive the event.
-	select {
-	case got := <-betaSub.ch:
-		if got != ev {
-			t.Fatalf("betaSub: got %v, want %v", got, ev)
+// A world that reads nothing is cut off, so that it connects again, and is no
+// world that a relay reaches until it has.
+func TestWorldSubscriptions_Full(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newWorldSubscriptions(noopLogger())
+		sub := newWorldSubscriber("main", 1)
+		s.register(sub)
+		go sub.serve(t.Context(), func(*friendspb.WorldEvent) error { <-sub.done; return errors.New("gone") })
+		sent := make(chan bool, maxWaitingEvents+1)
+		for range maxWaitingEvents + 1 {
+			go func() { sent <- s.send(t.Context(), "main", 1, kick(1)) }()
 		}
-	default:
-		t.Fatal("betaSub: expected event; got none")
-	}
-
-	// mainSub must remain empty — profiles are isolated.
-	select {
-	case <-mainSub.ch:
-		t.Fatal("mainSub: received event targeted at beta profile; profiles are not isolated")
-	default:
-	}
-}
-
-func TestWorldSubscriptions_DropOnFull(t *testing.T) {
-	s := newWorldSubscriptions(noopLogger())
-	sub := newWorldSubscriber("main", 1)
-	s.register(sub)
-	ev := &friendspb.WorldEvent{Event: &friendspb.WorldEvent_Reload{Reload: &friendspb.ReloadEvent{}}}
-	// Fill the buffer.
-	for range worldSubscriberBufferSize {
-		s.send("main", 1, ev)
-	}
-	// Overflow event is dropped (not blocking the caller).
-	s.send("main", 1, ev)
-	// Drain to verify exactly worldSubscriberBufferSize events queued.
-	got := 0
-drain:
-	for {
-		select {
-		case <-sub.ch:
-			got++
-		default:
-			break drain
+		synctest.Wait()
+		if !s.connected("main", 1) {
+			t.Fatal("cut off too early")
 		}
-	}
-	if got != worldSubscriberBufferSize {
-		t.Fatalf("got %d events, want %d", got, worldSubscriberBufferSize)
-	}
+		if s.send(t.Context(), "main", 1, kick(1)) || s.connected("main", 1) {
+			t.Error("not cut off")
+		}
+		for range maxWaitingEvents + 1 {
+			if <-sent {
+				t.Error("said to have been sent")
+			}
+		}
+	})
 }

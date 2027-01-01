@@ -60,7 +60,7 @@ func TestReportFeedEvents(t *testing.T) {
 
 // The sweep that goes after deleted characters keeps the feed tidy as well.
 func TestSweepTidiesTheFeed(t *testing.T) {
-	h, dir := newTestHandler(t)
+	h, _ := newTestHandler(t)
 	id := insertTestAccount(t, h.db, "zezima", "pw")
 	if err := feed.Serving(t.Context(), h.db, time.Now()); err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestSweepTidiesTheFeed(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { sweepDeleted(ctx, h.db, dir, noopLogger(), time.Hour); close(done) }()
+	go func() { newHousekeeping(h.db, h.cfg, noopLogger()).run(ctx, time.Hour); close(done) }()
 	defer func() { stop(); <-done }()
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
 		last, err := feed.Last(t.Context(), h.db)

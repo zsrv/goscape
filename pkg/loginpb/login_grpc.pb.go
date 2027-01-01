@@ -44,12 +44,11 @@ type LoginServiceClient interface {
 	PlayerMute(ctx context.Context, in *PlayerMuteRequest, opts ...grpc.CallOption) (*PlayerMuteResponse, error)
 	// goscape extension: what happened to the world's players that other
 	// software may be told (the public event feed, pkg/feed). The login service
-	// decides what gets into it. A login service that is older than the world
-	// does not know the call, and the world goes on without it.
+	// decides what gets into it.
 	ReportFeedEvents(ctx context.Context, in *ReportFeedEventsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// goscape extension: what the world's players gained in experience since the
 	// last report, for the history that players can let other software see
-	// (pkg/experience). As above, an older login service does not know the call.
+	// (pkg/experience).
 	ReportExperience(ctx context.Context, in *ReportExperienceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
@@ -164,12 +163,11 @@ type LoginServiceServer interface {
 	PlayerMute(context.Context, *PlayerMuteRequest) (*PlayerMuteResponse, error)
 	// goscape extension: what happened to the world's players that other
 	// software may be told (the public event feed, pkg/feed). The login service
-	// decides what gets into it. A login service that is older than the world
-	// does not know the call, and the world goes on without it.
+	// decides what gets into it.
 	ReportFeedEvents(context.Context, *ReportFeedEventsRequest) (*emptypb.Empty, error)
 	// goscape extension: what the world's players gained in experience since the
 	// last report, for the history that players can let other software see
-	// (pkg/experience). As above, an older login service does not know the call.
+	// (pkg/experience).
 	ReportExperience(context.Context, *ReportExperienceRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedLoginServiceServer()
 }

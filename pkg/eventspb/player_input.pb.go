@@ -24,58 +24,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type MouseClickEvent_Button int32
-
-const (
-	MouseClickEvent_BUTTON_UNSPECIFIED MouseClickEvent_Button = 0
-	MouseClickEvent_BUTTON_LEFT        MouseClickEvent_Button = 1
-	MouseClickEvent_BUTTON_RIGHT       MouseClickEvent_Button = 2
-	MouseClickEvent_BUTTON_MIDDLE      MouseClickEvent_Button = 3
-)
-
-// Enum value maps for MouseClickEvent_Button.
-var (
-	MouseClickEvent_Button_name = map[int32]string{
-		0: "BUTTON_UNSPECIFIED",
-		1: "BUTTON_LEFT",
-		2: "BUTTON_RIGHT",
-		3: "BUTTON_MIDDLE",
-	}
-	MouseClickEvent_Button_value = map[string]int32{
-		"BUTTON_UNSPECIFIED": 0,
-		"BUTTON_LEFT":        1,
-		"BUTTON_RIGHT":       2,
-		"BUTTON_MIDDLE":      3,
-	}
-)
-
-func (x MouseClickEvent_Button) Enum() *MouseClickEvent_Button {
-	p := new(MouseClickEvent_Button)
-	*p = x
-	return p
-}
-
-func (x MouseClickEvent_Button) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MouseClickEvent_Button) Descriptor() protoreflect.EnumDescriptor {
-	return file_events_v1_player_input_proto_enumTypes[0].Descriptor()
-}
-
-func (MouseClickEvent_Button) Type() protoreflect.EnumType {
-	return &file_events_v1_player_input_proto_enumTypes[0]
-}
-
-func (x MouseClickEvent_Button) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MouseClickEvent_Button.Descriptor instead.
-func (MouseClickEvent_Button) EnumDescriptor() ([]byte, []int) {
-	return file_events_v1_player_input_proto_rawDescGZIP(), []int{2, 0}
-}
-
 type PlayerInputEnvelope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
@@ -83,22 +31,16 @@ type PlayerInputEnvelope struct {
 	Ts            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ts,proto3" json:"ts,omitempty"`
 	AccountId     int64                  `protobuf:"varint,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"` // partition key
 	WorldId       int32                  `protobuf:"varint,5,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
-	// revision is the wire revision of the binary that emitted this event
-	// (the revision.Expected constant). One world_id can be served by
-	// several revisions at once, so revision is part of the event's origin.
-	// 0 means the event was emitted by a build that predates this field.
+	// revision is the wire revision of the world the event comes from. One
+	// world_id can be served by several revisions at once, so revision is part
+	// of the event's origin.
 	Revision uint32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
-	// profile is the deployment profile the emitting module was configured
-	// with (default "main"). account_id is global across profiles, so
-	// profile is what separates the same account seen under two deployments.
-	// "" means the event was emitted by a build that predates this field.
+	// profile is the deployment profile of the world the event comes from
+	// (default "main"). account_id is global across profiles, so profile is
+	// what separates the same account seen under two deployments.
 	Profile string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
-	//	*PlayerInputEnvelope_MouseMove
-	//	*PlayerInputEnvelope_MouseClick
-	//	*PlayerInputEnvelope_Camera
-	//	*PlayerInputEnvelope_Keystroke
 	//	*PlayerInputEnvelope_PrivateChat
 	Payload       isPlayerInputEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
@@ -191,42 +133,6 @@ func (x *PlayerInputEnvelope) GetPayload() isPlayerInputEnvelope_Payload {
 	return nil
 }
 
-func (x *PlayerInputEnvelope) GetMouseMove() *MouseMoveEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*PlayerInputEnvelope_MouseMove); ok {
-			return x.MouseMove
-		}
-	}
-	return nil
-}
-
-func (x *PlayerInputEnvelope) GetMouseClick() *MouseClickEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*PlayerInputEnvelope_MouseClick); ok {
-			return x.MouseClick
-		}
-	}
-	return nil
-}
-
-func (x *PlayerInputEnvelope) GetCamera() *CameraEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*PlayerInputEnvelope_Camera); ok {
-			return x.Camera
-		}
-	}
-	return nil
-}
-
-func (x *PlayerInputEnvelope) GetKeystroke() *KeystrokeEvent {
-	if x != nil {
-		if x, ok := x.Payload.(*PlayerInputEnvelope_Keystroke); ok {
-			return x.Keystroke
-		}
-	}
-	return nil
-}
-
 func (x *PlayerInputEnvelope) GetPrivateChat() *PrivateChatEvent {
 	if x != nil {
 		if x, ok := x.Payload.(*PlayerInputEnvelope_PrivateChat); ok {
@@ -240,275 +146,11 @@ type isPlayerInputEnvelope_Payload interface {
 	isPlayerInputEnvelope_Payload()
 }
 
-type PlayerInputEnvelope_MouseMove struct {
-	MouseMove *MouseMoveEvent `protobuf:"bytes,100,opt,name=mouse_move,json=mouseMove,proto3,oneof"`
-}
-
-type PlayerInputEnvelope_MouseClick struct {
-	MouseClick *MouseClickEvent `protobuf:"bytes,101,opt,name=mouse_click,json=mouseClick,proto3,oneof"`
-}
-
-type PlayerInputEnvelope_Camera struct {
-	Camera *CameraEvent `protobuf:"bytes,102,opt,name=camera,proto3,oneof"`
-}
-
-type PlayerInputEnvelope_Keystroke struct {
-	Keystroke *KeystrokeEvent `protobuf:"bytes,103,opt,name=keystroke,proto3,oneof"`
-}
-
 type PlayerInputEnvelope_PrivateChat struct {
-	PrivateChat *PrivateChatEvent `protobuf:"bytes,104,opt,name=private_chat,json=privateChat,proto3,oneof"`
+	PrivateChat *PrivateChatEvent `protobuf:"bytes,100,opt,name=private_chat,json=privateChat,proto3,oneof"`
 }
-
-func (*PlayerInputEnvelope_MouseMove) isPlayerInputEnvelope_Payload() {}
-
-func (*PlayerInputEnvelope_MouseClick) isPlayerInputEnvelope_Payload() {}
-
-func (*PlayerInputEnvelope_Camera) isPlayerInputEnvelope_Payload() {}
-
-func (*PlayerInputEnvelope_Keystroke) isPlayerInputEnvelope_Payload() {}
 
 func (*PlayerInputEnvelope_PrivateChat) isPlayerInputEnvelope_Payload() {}
-
-type MouseMoveEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	X             int32                  `protobuf:"varint,1,opt,name=x,proto3" json:"x,omitempty"`
-	Y             int32                  `protobuf:"varint,2,opt,name=y,proto3" json:"y,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MouseMoveEvent) Reset() {
-	*x = MouseMoveEvent{}
-	mi := &file_events_v1_player_input_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MouseMoveEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MouseMoveEvent) ProtoMessage() {}
-
-func (x *MouseMoveEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_player_input_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MouseMoveEvent.ProtoReflect.Descriptor instead.
-func (*MouseMoveEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_player_input_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *MouseMoveEvent) GetX() int32 {
-	if x != nil {
-		return x.X
-	}
-	return 0
-}
-
-func (x *MouseMoveEvent) GetY() int32 {
-	if x != nil {
-		return x.Y
-	}
-	return 0
-}
-
-type MouseClickEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	X             int32                  `protobuf:"varint,1,opt,name=x,proto3" json:"x,omitempty"`
-	Y             int32                  `protobuf:"varint,2,opt,name=y,proto3" json:"y,omitempty"`
-	Button        MouseClickEvent_Button `protobuf:"varint,3,opt,name=button,proto3,enum=events.v1.MouseClickEvent_Button" json:"button,omitempty"`
-	TargetKind    string                 `protobuf:"bytes,4,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"`
-	TargetId      int64                  `protobuf:"varint,5,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MouseClickEvent) Reset() {
-	*x = MouseClickEvent{}
-	mi := &file_events_v1_player_input_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MouseClickEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MouseClickEvent) ProtoMessage() {}
-
-func (x *MouseClickEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_player_input_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MouseClickEvent.ProtoReflect.Descriptor instead.
-func (*MouseClickEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_player_input_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *MouseClickEvent) GetX() int32 {
-	if x != nil {
-		return x.X
-	}
-	return 0
-}
-
-func (x *MouseClickEvent) GetY() int32 {
-	if x != nil {
-		return x.Y
-	}
-	return 0
-}
-
-func (x *MouseClickEvent) GetButton() MouseClickEvent_Button {
-	if x != nil {
-		return x.Button
-	}
-	return MouseClickEvent_BUTTON_UNSPECIFIED
-}
-
-func (x *MouseClickEvent) GetTargetKind() string {
-	if x != nil {
-		return x.TargetKind
-	}
-	return ""
-}
-
-func (x *MouseClickEvent) GetTargetId() int64 {
-	if x != nil {
-		return x.TargetId
-	}
-	return 0
-}
-
-type CameraEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Yaw           float32                `protobuf:"fixed32,1,opt,name=yaw,proto3" json:"yaw,omitempty"`
-	Pitch         float32                `protobuf:"fixed32,2,opt,name=pitch,proto3" json:"pitch,omitempty"`
-	Zoom          float32                `protobuf:"fixed32,3,opt,name=zoom,proto3" json:"zoom,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CameraEvent) Reset() {
-	*x = CameraEvent{}
-	mi := &file_events_v1_player_input_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CameraEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CameraEvent) ProtoMessage() {}
-
-func (x *CameraEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_player_input_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CameraEvent.ProtoReflect.Descriptor instead.
-func (*CameraEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_player_input_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *CameraEvent) GetYaw() float32 {
-	if x != nil {
-		return x.Yaw
-	}
-	return 0
-}
-
-func (x *CameraEvent) GetPitch() float32 {
-	if x != nil {
-		return x.Pitch
-	}
-	return 0
-}
-
-func (x *CameraEvent) GetZoom() float32 {
-	if x != nil {
-		return x.Zoom
-	}
-	return 0
-}
-
-type KeystrokeEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyCode       uint32                 `protobuf:"varint,1,opt,name=key_code,json=keyCode,proto3" json:"key_code,omitempty"`
-	Modifiers     uint32                 `protobuf:"varint,2,opt,name=modifiers,proto3" json:"modifiers,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *KeystrokeEvent) Reset() {
-	*x = KeystrokeEvent{}
-	mi := &file_events_v1_player_input_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *KeystrokeEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*KeystrokeEvent) ProtoMessage() {}
-
-func (x *KeystrokeEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_player_input_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use KeystrokeEvent.ProtoReflect.Descriptor instead.
-func (*KeystrokeEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_player_input_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *KeystrokeEvent) GetKeyCode() uint32 {
-	if x != nil {
-		return x.KeyCode
-	}
-	return 0
-}
-
-func (x *KeystrokeEvent) GetModifiers() uint32 {
-	if x != nil {
-		return x.Modifiers
-	}
-	return 0
-}
 
 // PrivateChatEvent is the only record of a PM — chat is Kafka-only
 // (documented TS divergence: TS persists a private_chat DB row instead;
@@ -527,7 +169,7 @@ type PrivateChatEvent struct {
 
 func (x *PrivateChatEvent) Reset() {
 	*x = PrivateChatEvent{}
-	mi := &file_events_v1_player_input_proto_msgTypes[5]
+	mi := &file_events_v1_player_input_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -539,7 +181,7 @@ func (x *PrivateChatEvent) String() string {
 func (*PrivateChatEvent) ProtoMessage() {}
 
 func (x *PrivateChatEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_events_v1_player_input_proto_msgTypes[5]
+	mi := &file_events_v1_player_input_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -552,7 +194,7 @@ func (x *PrivateChatEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrivateChatEvent.ProtoReflect.Descriptor instead.
 func (*PrivateChatEvent) Descriptor() ([]byte, []int) {
-	return file_events_v1_player_input_proto_rawDescGZIP(), []int{5}
+	return file_events_v1_player_input_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *PrivateChatEvent) GetRecipientAccountId() int64 {
@@ -580,7 +222,7 @@ var File_events_v1_player_input_proto protoreflect.FileDescriptor
 
 const file_events_v1_player_input_proto_rawDesc = "" +
 	"\n" +
-	"\x1cevents/v1/player_input.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa8\x04\n" +
+	"\x1cevents/v1/player_input.proto\x12\tevents.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc0\x02\n" +
 	"\x13PlayerInputEnvelope\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12*\n" +
@@ -589,37 +231,9 @@ const file_events_v1_player_input_proto_rawDesc = "" +
 	"account_id\x18\x04 \x01(\x03R\taccountId\x12\x19\n" +
 	"\bworld_id\x18\x05 \x01(\x05R\aworldId\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\rR\brevision\x12\x18\n" +
-	"\aprofile\x18\a \x01(\tR\aprofile\x12:\n" +
-	"\n" +
-	"mouse_move\x18d \x01(\v2\x19.events.v1.MouseMoveEventH\x00R\tmouseMove\x12=\n" +
-	"\vmouse_click\x18e \x01(\v2\x1a.events.v1.MouseClickEventH\x00R\n" +
-	"mouseClick\x120\n" +
-	"\x06camera\x18f \x01(\v2\x16.events.v1.CameraEventH\x00R\x06camera\x129\n" +
-	"\tkeystroke\x18g \x01(\v2\x19.events.v1.KeystrokeEventH\x00R\tkeystroke\x12@\n" +
-	"\fprivate_chat\x18h \x01(\v2\x1b.events.v1.PrivateChatEventH\x00R\vprivateChatB\t\n" +
-	"\apayload\",\n" +
-	"\x0eMouseMoveEvent\x12\f\n" +
-	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
-	"\x01y\x18\x02 \x01(\x05R\x01y\"\xfe\x01\n" +
-	"\x0fMouseClickEvent\x12\f\n" +
-	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
-	"\x01y\x18\x02 \x01(\x05R\x01y\x129\n" +
-	"\x06button\x18\x03 \x01(\x0e2!.events.v1.MouseClickEvent.ButtonR\x06button\x12\x1f\n" +
-	"\vtarget_kind\x18\x04 \x01(\tR\n" +
-	"targetKind\x12\x1b\n" +
-	"\ttarget_id\x18\x05 \x01(\x03R\btargetId\"V\n" +
-	"\x06Button\x12\x16\n" +
-	"\x12BUTTON_UNSPECIFIED\x10\x00\x12\x0f\n" +
-	"\vBUTTON_LEFT\x10\x01\x12\x10\n" +
-	"\fBUTTON_RIGHT\x10\x02\x12\x11\n" +
-	"\rBUTTON_MIDDLE\x10\x03\"I\n" +
-	"\vCameraEvent\x12\x10\n" +
-	"\x03yaw\x18\x01 \x01(\x02R\x03yaw\x12\x14\n" +
-	"\x05pitch\x18\x02 \x01(\x02R\x05pitch\x12\x12\n" +
-	"\x04zoom\x18\x03 \x01(\x02R\x04zoom\"I\n" +
-	"\x0eKeystrokeEvent\x12\x19\n" +
-	"\bkey_code\x18\x01 \x01(\rR\akeyCode\x12\x1c\n" +
-	"\tmodifiers\x18\x02 \x01(\rR\tmodifiers\"n\n" +
+	"\aprofile\x18\a \x01(\tR\aprofile\x12@\n" +
+	"\fprivate_chat\x18d \x01(\v2\x1b.events.v1.PrivateChatEventH\x00R\vprivateChatB\t\n" +
+	"\apayload\"n\n" +
 	"\x10PrivateChatEvent\x120\n" +
 	"\x14recipient_account_id\x18\x01 \x01(\x03R\x12recipientAccountId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
@@ -637,31 +251,20 @@ func file_events_v1_player_input_proto_rawDescGZIP() []byte {
 	return file_events_v1_player_input_proto_rawDescData
 }
 
-var file_events_v1_player_input_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_events_v1_player_input_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_events_v1_player_input_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_events_v1_player_input_proto_goTypes = []any{
-	(MouseClickEvent_Button)(0),   // 0: events.v1.MouseClickEvent.Button
-	(*PlayerInputEnvelope)(nil),   // 1: events.v1.PlayerInputEnvelope
-	(*MouseMoveEvent)(nil),        // 2: events.v1.MouseMoveEvent
-	(*MouseClickEvent)(nil),       // 3: events.v1.MouseClickEvent
-	(*CameraEvent)(nil),           // 4: events.v1.CameraEvent
-	(*KeystrokeEvent)(nil),        // 5: events.v1.KeystrokeEvent
-	(*PrivateChatEvent)(nil),      // 6: events.v1.PrivateChatEvent
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*PlayerInputEnvelope)(nil),   // 0: events.v1.PlayerInputEnvelope
+	(*PrivateChatEvent)(nil),      // 1: events.v1.PrivateChatEvent
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 }
 var file_events_v1_player_input_proto_depIdxs = []int32{
-	7, // 0: events.v1.PlayerInputEnvelope.ts:type_name -> google.protobuf.Timestamp
-	2, // 1: events.v1.PlayerInputEnvelope.mouse_move:type_name -> events.v1.MouseMoveEvent
-	3, // 2: events.v1.PlayerInputEnvelope.mouse_click:type_name -> events.v1.MouseClickEvent
-	4, // 3: events.v1.PlayerInputEnvelope.camera:type_name -> events.v1.CameraEvent
-	5, // 4: events.v1.PlayerInputEnvelope.keystroke:type_name -> events.v1.KeystrokeEvent
-	6, // 5: events.v1.PlayerInputEnvelope.private_chat:type_name -> events.v1.PrivateChatEvent
-	0, // 6: events.v1.MouseClickEvent.button:type_name -> events.v1.MouseClickEvent.Button
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	2, // 0: events.v1.PlayerInputEnvelope.ts:type_name -> google.protobuf.Timestamp
+	1, // 1: events.v1.PlayerInputEnvelope.private_chat:type_name -> events.v1.PrivateChatEvent
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_events_v1_player_input_proto_init() }
@@ -670,10 +273,6 @@ func file_events_v1_player_input_proto_init() {
 		return
 	}
 	file_events_v1_player_input_proto_msgTypes[0].OneofWrappers = []any{
-		(*PlayerInputEnvelope_MouseMove)(nil),
-		(*PlayerInputEnvelope_MouseClick)(nil),
-		(*PlayerInputEnvelope_Camera)(nil),
-		(*PlayerInputEnvelope_Keystroke)(nil),
 		(*PlayerInputEnvelope_PrivateChat)(nil),
 	}
 	type x struct{}
@@ -681,14 +280,13 @@ func file_events_v1_player_input_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_v1_player_input_proto_rawDesc), len(file_events_v1_player_input_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   6,
+			NumEnums:      0,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_events_v1_player_input_proto_goTypes,
 		DependencyIndexes: file_events_v1_player_input_proto_depIdxs,
-		EnumInfos:         file_events_v1_player_input_proto_enumTypes,
 		MessageInfos:      file_events_v1_player_input_proto_msgTypes,
 	}.Build()
 	File_events_v1_player_input_proto = out.File

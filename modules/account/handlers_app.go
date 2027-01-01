@@ -231,26 +231,15 @@ func (p *portal) handleSettingsPassword(w http.ResponseWriter, r *http.Request) 
 		fail(err.Error())
 		return
 	}
-	phc, err := HashPassword(newPW, p.cfg.Argon2)
+	phc, err := p.hashing.hash(r.Context(), newPW)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		p.notHashed(w, err)
 		return
 	}
-	if err := p.store.SetPasswordHash(r.Context(), acct.ID, phc); err != nil {
+	if err := p.store.SetPassword(r.Context(), acct.ID, phc); err != nil {
+		p.log.Error("password not changed", slog.Any("err", err))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
-	}
-	if err := p.store.DeleteAccountSessions(r.Context(), acct.ID); err != nil {
-		p.log.Warn("session sweep failed", slog.Any("err", err))
-	}
-	// A change of address that was asked for under the old password and
-	// not confirmed yet is dropped with it.
-	if err := p.store.CancelEmailChange(r.Context(), acct.ID); err != nil {
-		p.log.Warn("pending email change not cancelled", slog.Any("err", err))
-	}
-	// Game logins that wait for approval were made with the old password.
-	if err := p.store.DeleteLoginApprovals(r.Context(), acct.ID); err != nil {
-		p.log.Warn("waiting game logins not dropped", slog.Any("err", err))
 	}
 	// The password is also the game password: characters that are in the
 	// game on the old one leave it, like the portal sessions above.

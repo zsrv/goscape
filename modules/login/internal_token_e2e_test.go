@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -94,7 +95,8 @@ func TestE2E_InternalTokenLoginToAccount(t *testing.T) {
 		return loginpb.NewLoginServiceClient(conn)
 	}
 	req := &loginpb.PlayerLoginRequest{
-		NodeId: 10, Profile: "main", Username: "nobody",
+		SessionUuid: uuid.New().String(),
+		NodeId:      10, Profile: "main", Username: "nobody",
 		Password: "whatever", RemoteAddress: "127.0.0.1:9", Uid: 1,
 	}
 

@@ -76,6 +76,7 @@ func (s *Server) emitLogout(p *Player) {
 			Logout: &eventspb.LogoutEvent{
 				Reason:         p.logoutReason,
 				SessionSeconds: uint32(stay / time.Second),
+				SessionUuid:    p.session,
 			},
 		},
 	})

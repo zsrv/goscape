@@ -25,7 +25,6 @@ import (
 
 	"github.com/zsrv/goscape/pkg/eventspb"
 	"github.com/zsrv/goscape/pkg/gamedb"
-	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/telemetry"
 )
 
@@ -54,6 +53,11 @@ type Order struct {
 	// else could have one of that name.
 	InGame bool
 	By     int64
+	// World, Revision and Profile are of the world that it was given in, for
+	// the event. Nothing when it was not given in the game.
+	World    int32
+	Revision uint32
+	Profile  string
 	// Reason is what staff wrote about it, on one line. It is for the audit
 	// log only and never for the event.
 	Reason string
@@ -178,9 +182,8 @@ func look(ctx context.Context, db *gamedb.DB, o Order) (who, error) {
 	return w, nil
 }
 
-// emit publishes the order. A ban or mute is on the character everywhere, and
-// no world or profile is behind it, so the envelope carries world 0, an empty
-// profile, and this binary's revision.
+// emit publishes the order. A ban or mute is on the character everywhere; what
+// the envelope says of a world is where it was given.
 func emit(o Order, w who, now time.Time) {
 	kind := eventspb.RestrictionEvent_KIND_MUTE
 	if o.Kind == Ban {
@@ -192,9 +195,9 @@ func emit(o Order, w who, now time.Time) {
 		Ts:              timestamppb.New(now),
 		AccountId:       w.character,
 		PortalAccountId: w.owner,
-		WorldId:         0,
-		Revision:        revision.Expected,
-		Profile:         "",
+		WorldId:         o.World,
+		Revision:        o.Revision,
+		Profile:         o.Profile,
 		Payload: &eventspb.AuthEnvelope_Restriction{
 			Restriction: &eventspb.RestrictionEvent{
 				Kind:           kind,

@@ -1,6 +1,7 @@
 package account
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -18,7 +19,7 @@ type recordingMailer struct {
 	sent []sentMail
 }
 
-func (m *recordingMailer) Send(to, subject, body string) error {
+func (m *recordingMailer) Send(_ context.Context, to, subject, body string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, sentMail{to, subject, body})

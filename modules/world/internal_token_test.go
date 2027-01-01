@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -86,14 +87,15 @@ func TestInternalToken_WorldToLoginAndFriends(t *testing.T) {
 			t.Fatalf("WorldStartup: %v", err)
 		}
 		resp, err := lc.PlayerLogin(ctx, &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", NodeMembers: true,
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", NodeMembers: true,
 			Username: "tokenholder", Password: "pw", Uid: 1, RemoteAddress: "127.0.0.1:1",
 		})
 		if err != nil {
 			t.Fatalf("PlayerLogin: %v", err)
 		}
-		if resp.SessionUuid == "" {
-			t.Fatalf("PlayerLogin returned no session: %v", resp)
+		if resp.AccountId == 0 {
+			t.Fatalf("PlayerLogin: %v", resp)
 		}
 
 		fc, err := NewFriendsClient(friendsAddr, log, friendsDialOptions(cfg)...)
@@ -117,7 +119,8 @@ func TestInternalToken_WorldToLoginAndFriends(t *testing.T) {
 			t.Fatalf("WorldStartup: got %v, want Unauthenticated", err)
 		}
 		if _, err := lc.PlayerLogin(ctx, &loginpb.PlayerLoginRequest{
-			NodeId: 1, Profile: "main", Username: "stranger", Password: "pw", RemoteAddress: "127.0.0.1:1",
+			SessionUuid: uuid.New().String(),
+			NodeId:      1, Profile: "main", Username: "stranger", Password: "pw", RemoteAddress: "127.0.0.1:1",
 		}); status.Code(err) != codes.Unauthenticated {
 			t.Fatalf("PlayerLogin: got %v, want Unauthenticated", err)
 		}

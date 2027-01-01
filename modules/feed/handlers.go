@@ -113,8 +113,7 @@ func (a *api) register(mux *http.ServeMux) {
 	})
 }
 
-// clientIP is the address a request came from, which the limit on tokens that
-// are not known goes by.
+// clientIP is the address a request came from, for log lines.
 func (a *api) clientIP(r *http.Request) string { return clientip.From(r, a.proxies) }
 
 // caller is who a request that was let through is from.
@@ -135,7 +134,7 @@ func (a *api) guard(h func(http.ResponseWriter, *http.Request, caller)) http.Han
 			return
 		}
 		app, err := a.gate.Admit(r.Context(), token, a.env, func() bool {
-			return a.cfg.BackstopRate == 0 || a.strangers.Allow(a.clientIP(r), a.cfg.BackstopRate, time.Minute)
+			return a.cfg.BackstopRate == 0 || a.strangers.Allow(clientip.LimitKey(r, a.proxies), a.cfg.BackstopRate, time.Minute)
 		})
 		if refusal, ok := errors.AsType[*apiaccess.Refusal](err); ok {
 			a.metrics.Request(r.Context(), a.env, true, false)

@@ -46,7 +46,7 @@ func New(cfg Config, dbCfg gamedb.Config, logger *slog.Logger, serv *server.Serv
 	return w, nil
 }
 
-func (w *Website) starting(context.Context) error {
+func (w *Website) starting(ctx context.Context) error {
 	db, err := gamedb.Open(w.dbCfg, w.log)
 	if err != nil {
 		return fmt.Errorf("website: open central database: %w", err)
@@ -59,6 +59,7 @@ func (w *Website) starting(context.Context) error {
 	}
 	s.register(w.serv.HTTP)
 	w.db = db
+	db.CheckProfile(ctx, w.log, "website.profile", w.cfg.Profile)
 	w.log.Info("website registered", slog.String("public_url", w.cfg.PublicURL), slog.String("portal", w.cfg.Portal.URL))
 	return nil
 }

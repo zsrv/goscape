@@ -4,31 +4,39 @@
 package ratelimit
 
 import (
+	"crypto/sha256"
 	"sync"
 	"time"
 )
 
 // Limiter counts by key. The zero value is not usable; see New.
+//
+// Keys come from whoever calls (addresses, emails), and a flood is when a limit
+// is needed, so what a call costs does not depend on how many keys there are,
+// and neither their number nor their length is without a bound.
 type Limiter struct {
 	mu      sync.Mutex
-	windows map[string]*window
+	windows map[string]window
+	sweep   time.Time // when to look for windows that are over
 }
 
 type window struct {
-	start  time.Time
-	count  int
-	length time.Duration // the length this entry was created with, for eviction
+	end   time.Time
+	count int
 }
 
-// evictionThreshold bounds Limiter.windows: keys come from input an attacker
-// controls (addresses, emails), so without a bound a sustained flood of
-// distinct keys grows the map without limit. Once the map reaches this size,
-// Allow sweeps every entry whose own window is over before it proceeds, which
-// is cheap beside the flood it takes to keep the map above the threshold.
-const evictionThreshold = 4096
+const (
+	// maxWindows is how many keys are counted at once. Once there are more,
+	// some other key's count is given up for each that is new.
+	maxWindows = 100_000
+	// sweepEvery is how often windows that are over are removed.
+	sweepEvery = 30 * time.Second
+	// maxKey is how long a key is at most that is kept as it is.
+	maxKey = 64
+)
 
 func New() *Limiter {
-	return &Limiter{windows: make(map[string]*window)}
+	return &Limiter{windows: make(map[string]window)}
 }
 
 // Forget drops a key's count: a limit on wrong codes counts the wrong ones
@@ -36,27 +44,43 @@ func New() *Limiter {
 func (l *Limiter) Forget(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.windows, key)
+	delete(l.windows, short(key))
 }
 
 // Allow counts one use of key and reports whether it is within limit for
 // the current window of the given length.
 func (l *Limiter) Allow(key string, limit int, length time.Duration) bool {
+	key = short(key)
+	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := time.Now()
-	if len(l.windows) >= evictionThreshold {
+	if now.After(l.sweep) {
 		for k, w := range l.windows {
-			if now.Sub(w.start) >= w.length {
+			if !now.Before(w.end) {
 				delete(l.windows, k)
 			}
 		}
+		l.sweep = now.Add(sweepEvery)
 	}
 	w, ok := l.windows[key]
-	if !ok || now.Sub(w.start) >= length {
-		l.windows[key] = &window{start: now, count: 1, length: length}
-		return true
+	if !ok && len(l.windows) >= maxWindows {
+		for k := range l.windows { // whichever comes first, which is another each time
+			delete(l.windows, k)
+			break
+		}
+	}
+	if !ok || !now.Before(w.end) {
+		w = window{end: now.Add(length)}
 	}
 	w.count++
+	l.windows[key] = w
 	return w.count <= limit
+}
+
+func short(key string) string {
+	if len(key) <= maxKey {
+		return key
+	}
+	sum := sha256.Sum256([]byte(key))
+	return string(sum[:])
 }

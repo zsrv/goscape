@@ -4,10 +4,10 @@
 --
 -- FK posture: account-referencing columns that goscape itself
 -- reads/writes carry REFERENCES account(id) ON DELETE CASCADE — a
--- goscape extension over TS (the prisma schemas @2e3bcf43 declare zero
+-- goscape extension over TS (the 274 prisma schemas declare zero
 -- @relation fields). Deliberate exceptions:
 --   * ignorelist.value — raw username string, NO FK: TS addIgnore
---     (FriendServerRepository.ts:249-294) never checks the target, so
+--     (FriendServerRepository.ts:247-296) never checks the target, so
 --     you can ignore usernames that don't exist.
 --   * public_chat.session_uuid — NO FK: headless players emit uuids
 --     with no session row (world sends p.sessionOrHeadless()).
@@ -160,7 +160,7 @@ CREATE TABLE wealth_event (
 
 CREATE INDEX idx_wealth_event_recipient ON wealth_event (recipient_id);
 
--- ==== friends tables: TS shape @2e3bcf43 + goscape FK extensions ====
+-- ==== friends tables: TS 274 shape + goscape FK extensions ====
 
 CREATE TABLE friendlist (
     profile           TEXT    NOT NULL,

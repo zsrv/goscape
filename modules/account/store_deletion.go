@@ -136,6 +136,16 @@ func (s *Store) ClaimDeletionReminders(ctx context.Context, now, until time.Time
 	return mine, nil
 }
 
+// UnclaimDeletionReminder has a reminder that could not be sent be claimed
+// again.
+func (s *Store) UnclaimDeletionReminder(ctx context.Context, accountID int64) error {
+	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
+		`UPDATE portal_account_deletion SET reminded_at = NULL WHERE account_id = ?`), accountID); err != nil {
+		return fmt.Errorf("account: unclaim deletion reminder: %w", err)
+	}
+	return nil
+}
+
 // DeleteAccount deletes an account whose time is up, and what the game has
 // about its characters. It reports false, and deletes nothing, when there is
 // no request that is due: the owner took it back, or another account service

@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/zsrv/goscape/pkg/io/protocol/revision"
 	"github.com/zsrv/goscape/pkg/loginpb"
 )
 
@@ -69,8 +70,9 @@ func (c *grpcLoginClient) Close() error {
 // intervened.
 func (c *grpcLoginClient) WorldStartup(ctx context.Context, nodeID int32, profile string) error {
 	_, err := c.client.WorldStartup(ctx, &loginpb.WorldStartupRequest{
-		NodeId:  nodeID,
-		Profile: profile,
+		NodeId:   nodeID,
+		Profile:  profile,
+		Revision: revision.Expected,
 	})
 	if err != nil {
 		c.log.Warn("WorldStartup RPC failed", slog.Any("err", err))
