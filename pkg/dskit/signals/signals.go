@@ -72,10 +72,3 @@ func (h *Handler) Loop() {
 		}
 	}
 }
-
-// SignalHandlerLoop blocks until it receives a SIGINT, SIGTERM or SIGQUIT.
-// For SIGINT and SIGTERM, it exits; for SIGQUIT is print a goroutine stack
-// dump.
-func SignalHandlerLoop(log *slog.Logger, ss ...SignalReceiver) {
-	NewHandler(log, ss...).Loop()
-}

@@ -166,7 +166,7 @@ func TestPackVarbitConfigs_BytePin(t *testing.T) {
 	// same fixture trick as TestPackVarpConfigs_BytePin).
 	pf.Max = 2
 
-	server, client := packVarbitConfigs(cfgs, pf, nil)
+	server, client := packVarbitConfigs(cfgs, pf)
 
 	wantClientDat := []byte{
 		0x00, 0x02,
@@ -229,7 +229,7 @@ func TestPackVarbitConfigs_PartialTripleOmitsClientBody(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server, client := packVarbitConfigs(cfgs, pf, nil)
+	server, client := packVarbitConfigs(cfgs, pf)
 
 	wantClientDat := []byte{0x00, 0x01, 0x00}
 	if !bytes.Equal(client.Dat.Data, wantClientDat) {

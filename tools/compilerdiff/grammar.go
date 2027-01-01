@@ -592,14 +592,15 @@ func (g *gen) stmt(depth int, ind string) string {
 			}
 		case 17, 18, 19:
 			if depth > 0 {
-				s := "if (" + g.cond(d) + ") " + g.block(depth, ind)
+				var s strings.Builder
+				s.WriteString("if (" + g.cond(d) + ") " + g.block(depth, ind))
 				for g.chance(0.25) {
-					s += " else if (" + g.cond(d) + ") " + g.block(depth, ind)
+					s.WriteString(" else if (" + g.cond(d) + ") " + g.block(depth, ind))
 				}
 				if g.chance(0.4) {
-					s += " else " + g.block(depth, ind)
+					s.WriteString(" else " + g.block(depth, ind))
 				}
-				return line(s)
+				return line(s.String())
 			}
 		case 20:
 			if depth > 0 {

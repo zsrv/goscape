@@ -371,13 +371,3 @@ func (p *Packet) UnreadByte() error {
 // In most cases, new([Packet]) (or just declaring a [Packet] variable) is
 // sufficient to initialize a [Packet].
 func NewPacket(buf []byte) *Packet { return &Packet{Data: buf} }
-
-// NewPacketString creates and initializes a new [Packet] using string s as its
-// initial contents. It is intended to prepare a buffer to read an existing
-// string.
-//
-// In most cases, new([Packet]) (or just declaring a [Packet] variable) is
-// sufficient to initialize a [Packet].
-func NewPacketString(s string) *Packet {
-	return &Packet{Data: []byte(s)}
-}

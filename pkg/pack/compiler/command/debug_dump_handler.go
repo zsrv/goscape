@@ -19,6 +19,7 @@ package command
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/zsrv/goscape/pkg/pack/compiler/ast"
 	"github.com/zsrv/goscape/pkg/pack/compiler/codegen"
@@ -200,14 +201,15 @@ func dumpExprText(expr ast.Expression) string {
 	case *ast.BooleanLiteral:
 		return strconv.FormatBool(e.Value)
 	case *ast.JoinedStringExpression:
-		text := `"`
+		var text strings.Builder
+		text.WriteString(`"`)
 		for _, part := range e.Parts {
 			if inner, ok := part.(*ast.ExpressionStringPart); ok {
 				dumpInner(inner.Expression)
 			}
-			text += "undefined"
+			text.WriteString("undefined")
 		}
-		return text + `"`
+		return text.String() + `"`
 	case *ast.Identifier:
 		return e.Text
 	case *ast.ProcCallExpression:
