@@ -195,6 +195,7 @@ func (s *Server) reload(clearInvs bool, changed map[string]bool) error {
 	s.objTypes, s.locTypes, s.npcTypes = objs, locs, npcs
 	s.idkTypes, s.seqTypes, s.spotanimTypes = idks, seqs, spotanims
 	s.categoryTypes, s.enumTypes, s.structTypes, s.invTypes = categories, enums, structs, invs
+	s.renewNpcTypes()
 
 	if has("inv") && clearInvs {
 		s.invs = reconcileInvs(slices.Collect(s.players.all()), s.invTypes)
@@ -247,11 +248,23 @@ func (s *Server) reload(clearInvs bool, changed map[string]bool) error {
 		s.gamemap.SetMembers(s.cfg.NodeMembers)
 	}
 
-	// Build-then-swap the concurrent-reader snapshot. All raw fields are now
-	// in their final reload state; per-connection login goroutines will pick
-	// this up on their next atomic load. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
-	s.storeConfigsSnapshot()
 	return nil
+}
+
+// renewNpcTypes gives the npcs in the world the type that is loaded now. TS
+// looks the type up each time it needs it (NpcType.get(this.type)), and we
+// hold on to it. What an npc copied from its type when it was made, its size
+// and its stats, stays until it respawns or changes type, as in TS. An npc
+// whose type is gone keeps the one it has.
+func (s *Server) renewNpcTypes() {
+	for _, n := range s.npcs {
+		if n == nil {
+			continue
+		}
+		if typ := n.lookupType(n.typeId); typ != nil {
+			n.typ = typ
+		}
+	}
 }
 
 // reloadScripts is the script part of TS World.reload (World.ts:284-293

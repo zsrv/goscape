@@ -503,7 +503,6 @@ type Player struct {
 
 	// === mask state (sub-spec 3b) ===
 	animID, animDelay int
-	seqTypes          *objtype.SeqTypeConfigs // seeded conditionally in newPlayer; gates PlayAnim
 
 	sayText []byte
 
@@ -785,12 +784,6 @@ func newPlayer(c *client) *Player {
 	// Allocate the input-event accumulator with the back-pointer.
 	// Mirrors TS Player.ts:428 `this.input = new InputTracking(this)`.
 	p.input = NewInputTracking(p)
-	if c.server != nil {
-		// newPlayer is called from queueLogin on a per-connection
-		// goroutine; read seqTypes from the atomic snapshot to avoid a
-		// torn read during Reload. DEVIATION-NAI-C-CONFIGS-ATOMIC-SWAP.
-		p.seqTypes = c.server.loginConfigs().seqTypes
-	}
 	// Sentinel values so the first tick of updateStats emits all 21 UpdateStat
 	// packets. stats[i] is int32 (always >= 0 in gameplay); levels[i] is uint8
 	// (max real value 99). -1 and 255 are unreachable legitimate values.
