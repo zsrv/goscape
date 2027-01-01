@@ -825,6 +825,7 @@ func (s *Server) startWorldEventsSubscriber() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.worldEventsCancel = cancel
 	sub := newWorldEventsSubscriber(s.friendsClient, int32(s.cfg.NodeID), s.cfg.NodeProfile, s.worldEventsDispatcher, s.logFriends)
+	sub.announce = s.announceWorld
 	go sub.run(ctx)
 }
 

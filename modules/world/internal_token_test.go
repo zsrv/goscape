@@ -103,7 +103,7 @@ func TestInternalToken_WorldToLoginAndFriends(t *testing.T) {
 			t.Fatalf("NewFriendsClient: %v", err)
 		}
 		t.Cleanup(func() { _ = fc.Close() })
-		if err := fc.WorldConnect(ctx, 1, "main"); err != nil {
+		if err := fc.WorldConnect(ctx, 1, "main", nil); err != nil {
 			t.Fatalf("WorldConnect: %v", err)
 		}
 	})
@@ -130,7 +130,7 @@ func TestInternalToken_WorldToLoginAndFriends(t *testing.T) {
 			t.Fatalf("NewFriendsClient: %v", err)
 		}
 		t.Cleanup(func() { _ = fc.Close() })
-		if err := fc.WorldConnect(ctx, 1, "main"); status.Code(err) != codes.Unauthenticated {
+		if err := fc.WorldConnect(ctx, 1, "main", nil); status.Code(err) != codes.Unauthenticated {
 			t.Fatalf("WorldConnect: got %v, want Unauthenticated", err)
 		}
 	})

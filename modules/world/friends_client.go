@@ -21,16 +21,12 @@ import (
 // embedded *slog.Logger and swallowed. The friends-server is best-effort
 // by design — slice-1 and slice-2 deviation tags (e.g.
 // NAI-S2-D-PLAYERLOGOUT-BOTH-PATHS) document the posture; the world does
-// not depend on its responses. WorldConnect is the one exception
-// (arch-29.3): it still logs + returns the error so
-// Server.retryBridgeRegistration can retry the idempotent registration
-// call until it succeeds instead of leaving the world permanently
-// unregistered after one transient failure at boot.
+// not depend on its responses. WorldConnect is the one exception: it returns
+// its error, so that worldEventsSubscriber can say again who is in the world.
 type FriendsClient interface {
-	// WorldConnect is not fire-and-forget like the rest of this interface:
-	// it returns its error so the caller (retryBridgeRegistration) can
-	// retry an idempotent registration until it succeeds — arch-29.3.
-	WorldConnect(ctx context.Context, worldID int32, profile string) error
+	// WorldConnect says that this world is there and that players are all who
+	// are in it.
+	WorldConnect(ctx context.Context, worldID int32, profile string, players []*friendspb.OnlinePlayer) error
 	// PlayerLogin registers the player on the friends server. onResponse is
 	// invoked once after the RPC completes: accepted=true on success,
 	// accepted=false on cap-reached or RPC error. May be nil.
@@ -108,15 +104,14 @@ func (c *grpcFriendsClient) Close() error {
 	return c.conn.Close()
 }
 
-// WorldConnect notifies the friends server that this world is connecting.
-// Validates the profile and initializes the world's player-count slot.
-// Returns the RPC error (in addition to logging it) so the caller can
-// retry — arch-29.3.
-func (c *grpcFriendsClient) WorldConnect(ctx context.Context, worldID int32, profile string) error {
+// WorldConnect notifies the friends server that this world is there, and of
+// who is in it: the list replaces what the service holds of the world.
+func (c *grpcFriendsClient) WorldConnect(ctx context.Context, worldID int32, profile string, players []*friendspb.OnlinePlayer) error {
 	_, err := c.client.WorldConnect(ctx, &friendspb.WorldConnectRequest{
 		WorldId:  worldID,
 		Profile:  profile,
 		Revision: revision.Expected,
+		Players:  players,
 	})
 	if err != nil {
 		c.log.Warn("WorldConnect RPC failed",

@@ -11,7 +11,7 @@ import (
 )
 
 // retryBridgeRegistration runs an idempotent bridge registration call
-// (WorldStartup / WorldConnect) until it succeeds once, in a background
+// (WorldStartup) until it succeeds once, in a background
 // goroutine parented to bridgesCtx. Each attempt gets bridgeCallTimeout.
 // arch-29.3: one failed WorldStartup at boot used to strand every
 // crashed-out player at ALREADY_LOGGED_IN with no self-healing — the
