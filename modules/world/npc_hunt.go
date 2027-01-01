@@ -191,7 +191,7 @@ func (n *Npc) huntPlayers(s *Server, hunt *objtype.HuntType) []entity {
 	zoneRadius := 1 + n.huntRange/8
 	hunted := s.huntScratch[:0] // PERF-2: scratch reuse, see Server.huntScratch
 	for zn := range s.zoneMap.NearbyZonesSeq(n.level, n.x, n.z, zoneRadius) {
-		for pl := range zn.PlayersSafe(false) {
+		for pl := range zn.PlayersSafe(true) { // newest first, as TS getAllPlayersSafe(true)
 			// Type-assertion guard for the PlayerLike cyclic-import boundary
 			// (pkg/zone defines PlayerLike; modules/world/*Player satisfies it).
 			// Production EnterPlayer only ever receives *Player, so ok=false is
