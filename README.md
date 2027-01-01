@@ -174,6 +174,8 @@ add `OCI=docker`.
 - `items` — write the items of a packed cache as JSON
 - `packets` — write the packets of this revision's game protocol as JSON
 - `rsa` — generate or inspect RSA login keys (gen | info)
+- `backup` — copy the database and the players' saves while the server runs
+- `restore` — put such a copy back while the server is stopped
 - `account` — administer portal accounts (search | show | approve | disable |
   unlink | reset-password | …)
 
