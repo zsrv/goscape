@@ -30,7 +30,7 @@ func makeTestJagPath(t *testing.T) string {
 // makeTestJagPathWithUnknownEntry writes a single-entry Jagfile whose
 // entry name (and therefore hash) is NOT present in jagfile.knownNames.
 // NewJagfile's reverse-resolution leaves FileName[0] as "" on reload,
-// letting us exercise the runJagDump unknown-hash skip path.
+// so that it goes by its hash.
 func makeTestJagPathWithUnknownEntry(t *testing.T) string {
 	t.Helper()
 	jf := jagfile.NewEmptyJagfile(true)
@@ -42,27 +42,36 @@ func makeTestJagPathWithUnknownEntry(t *testing.T) string {
 	return path
 }
 
-// TestRunJag_DumpUnknownHash verifies that entries whose hash isn't
-// in jagfile.knownNames are skipped with a stderr warning, instead of
-// silently writing to the outDir path itself via filepath.Join("dump", "").
-func TestRunJag_DumpUnknownHash(t *testing.T) {
+// TestRunJag_UnknownName: an entry whose name is not in jagfile.knownNames is
+// called by its hash, by all three sub-verbs.
+func TestRunJag_UnknownName(t *testing.T) {
 	path := makeTestJagPathWithUnknownEntry(t)
 	outDir := filepath.Join(t.TempDir(), "dump")
 
-	var stdout, stderr bytes.Buffer
-	code := runJag([]string{"dump", path, "--out", outDir}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("runJag returned %d, want 0; stderr=%q", code, stderr.String())
+	run := func(args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := runJag(args, &stdout, &stderr); code != 0 || stderr.Len() > 0 {
+			t.Fatalf("runJag(%q) = %d, stderr %q", args, code, stderr.String())
+		}
+		return stdout.String()
 	}
-	if !strings.Contains(stderr.String(), "not in known-names table") {
-		t.Errorf("stderr %q missing 'not in known-names table'", stderr.String())
+	name, _, _ := strings.Cut(run("list", path), "	")
+	if !strings.HasPrefix(name, "0x") || len(name) != 10 {
+		t.Fatalf("the entry is called %q, want 0x and eight digits", name)
 	}
+	for _, entry := range []string{name, "unknownentry.dat"} {
+		if got := run("extract", path, entry); got != "\xff" {
+			t.Errorf("extract %s: %x, want ff", entry, got)
+		}
+	}
+	run("dump", path, "--out", outDir)
 	entries, err := os.ReadDir(outDir)
 	if err != nil {
-		t.Fatalf("ReadDir: %v", err)
+		t.Fatal(err)
 	}
-	if len(entries) != 0 {
-		t.Errorf("outDir has %d entries, want 0 (unknown-hash entry should be skipped)", len(entries))
+	if len(entries) != 1 || entries[0].Name() != name {
+		t.Errorf("dump wrote %v, want %s", entries, name)
 	}
 }
 

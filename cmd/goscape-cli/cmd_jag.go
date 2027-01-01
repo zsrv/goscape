@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/zsrv/goscape/pkg/io/jagfile"
+	"github.com/zsrv/goscape/pkg/io/packet"
 )
 
 // reorderFlagsFirst splits args into (flagsAndValues, positionals)
@@ -88,6 +89,7 @@ func jagUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Sub-verbs:")
 	fmt.Fprintln(w, "  list    <path.jag>                            List entries (name<TAB>unpacked<TAB>packed).")
+	fmt.Fprintln(w, "                                                An entry whose name is not known is called 0x<hash>.")
 	fmt.Fprintln(w, "  extract <path.jag> <entry> [--out <path>]     Extract one entry (default: stdout).")
 	fmt.Fprintln(w, "  dump    <path.jag> --out <dir>                Extract every entry into <dir>.")
 }
@@ -112,12 +114,8 @@ func runJagList(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	for i := 0; i < jf.FileCount; i++ {
-		name := jf.FileName[i]
-		if name == "" {
-			name = fmt.Sprintf("0x%08x", jf.FileHash[i])
-		}
 		fmt.Fprintf(stdout, "%s\t%d\t%d\n",
-			name, jf.FileUnpackedSize[i], jf.FilePackedSize[i])
+			jagEntryName(jf, i), jf.FileUnpackedSize[i], jf.FilePackedSize[i])
 	}
 	return 0
 }
@@ -145,7 +143,7 @@ func runJagExtract(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "jag extract: %v\n", err)
 		return 1
 	}
-	pkt, err := jf.Read(entry)
+	pkt, err := readJagEntry(jf, entry)
 	if err != nil {
 		fmt.Fprintf(stderr, "jag extract: no such entry: %s\n", entry)
 		return 1
@@ -213,11 +211,7 @@ func runJagDump(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	for i := 0; i < jf.FileCount; i++ {
-		name := jf.FileName[i]
-		if name == "" {
-			fmt.Fprintf(stderr, "jag dump: entry %d: hash 0x%08x not in known-names table, skipping\n", i, jf.FileHash[i])
-			continue
-		}
+		name := jagEntryName(jf, i)
 		if !safeBasename(name) {
 			fmt.Fprintf(stderr, "jag dump: entry %d: name %q rejected (path traversal)\n", i, name)
 			continue
@@ -233,6 +227,26 @@ func runJagDump(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// jagEntryName is what an entry is called here. An archive holds hashes of the
+// names; an entry whose name nobody knows goes by its hash, 0x and eight digits.
+func jagEntryName(jf *jagfile.Jagfile, i int) string {
+	if name := jf.FileName[i]; name != "" {
+		return name
+	}
+	return fmt.Sprintf("0x%08x", jf.FileHash[i])
+}
+
+// readJagEntry returns the entry of that name, which may be its hash as
+// jagEntryName writes it.
+func readJagEntry(jf *jagfile.Jagfile, entry string) (*packet.Packet, error) {
+	for i := range jf.FileCount {
+		if jagEntryName(jf, i) == entry {
+			return jf.Get(i)
+		}
+	}
+	return jf.Read(entry)
 }
 
 // safeBasename reports whether name is safe to use as the leaf of
