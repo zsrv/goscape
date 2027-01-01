@@ -132,17 +132,19 @@ func (s *Server) fireNpcLifecycle(n *Npc) (fired bool) {
 	case NpcLifecycleDespawn:
 		if !n.dead {
 			s.removeNpc(n, -1)
-			if s.scriptProvider != nil && n.typ != nil {
-				sf := s.scriptProvider.GetByTrigger(
-					script.TriggerAiDespawn, n.typeId, n.typ.Category)
-				if sf != nil {
-					s.npcEventQueue = append(s.npcEventQueue,
-						NpcEventRequest{
-							Type:   NpcEventDespawn,
-							Script: sf,
-							Npc:    n,
-						})
-				}
+		}
+		// TS queues the script even if the npc is gone by now, which it is
+		// when its own script deleted it earlier in this turn.
+		if s.scriptProvider != nil && n.typ != nil {
+			sf := s.scriptProvider.GetByTrigger(
+				script.TriggerAiDespawn, n.typeId, n.typ.Category)
+			if sf != nil {
+				s.npcEventQueue = append(s.npcEventQueue,
+					NpcEventRequest{
+						Type:   NpcEventDespawn,
+						Script: sf,
+						Npc:    n,
+					})
 			}
 		}
 		return true
