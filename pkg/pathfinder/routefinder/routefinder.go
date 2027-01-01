@@ -83,7 +83,6 @@ func (pf *RouteFinder) FindRoute(level, srcX, srcZ, destX, destZ, srcSize, destW
 	// moveNear = true
 	// maxWaypoints = 25
 	// collisionType = collision.TypeNormal
-	// TODO: this appears to be a top-level function. recover from panics here and have this func return (Route, error)?
 	if !(srcX >= 0 && srcX <= 0x7FFF && srcZ >= 0 && srcZ <= 0x7FFF) {
 		panic(fmt.Sprintf("srcX (%d) and srcZ (%d) must both be in range [0, 0x7FFF]", srcX, srcZ))
 	}

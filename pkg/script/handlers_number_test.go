@@ -214,27 +214,6 @@ func TestNumberOpsJSParity(t *testing.T) {
 	}
 }
 
-func runSingleOpExpectAbort(t *testing.T, op Opcode, inputs []int) {
-	t.Helper()
-	sf := &ScriptFile{
-		Name:             "test_" + op.String(),
-		Opcodes:          []Opcode{op, OpReturn},
-		IntOperands:      []int32{0, 0},
-		StringOperands:   []string{"", ""},
-		InstructionCount: 2,
-	}
-	state := Init(sf, nil, false, nil, nil)
-	for _, v := range inputs {
-		state.PushInt(v)
-	}
-	if err := Execute(state); err == nil {
-		t.Fatalf("%s(%v): want error, got nil", op.String(), inputs)
-	}
-	if state.Execution != Aborted {
-		t.Errorf("%s(%v): Execution: got %v, want Aborted", op.String(), inputs, state.Execution)
-	}
-}
-
 // TestRandomNegativeBoundTruncatesTowardZero — the 254 pin moves RANDOM
 // off nextInt onto nextDouble (TS NumberOps.ts:31-34 @2e3bcf43):
 // pushInt(nextDouble() * n) with toInt32 truncation. For n < 0 the

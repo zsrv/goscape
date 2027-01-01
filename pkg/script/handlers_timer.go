@@ -1,7 +1,5 @@
 package script
 
-import ()
-
 // enqueueTimer is the shared body for SETTIMER / SOFTTIMER.
 //
 // NAI-27 Bundle 2: activates popScriptArgs (mirrors TS PlayerOps.ts:826,834);

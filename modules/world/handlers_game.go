@@ -3,7 +3,6 @@ package world
 import (
 	"bytes"
 	"fmt"
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"math"
 	"os"
 	"path/filepath"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 

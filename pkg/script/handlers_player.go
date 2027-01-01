@@ -57,11 +57,6 @@ func checkStatID(id int, op string) error {
 // in production a script error removes the NPC.
 //
 // Wraps ErrNoActivePlayer for errors.Is.
-//
-// Note: requireActivePlayer2 (deleted at rev-244 B4 when HINT_PLAYER popped
-// a uid) was reintroduced at the 254 pin-advance — TS restored the
-// ScriptState.activePlayer2 getter at 2e3bcf43 (ScriptState.ts:223-229) and
-// HINT_PL reads it again. See active_player.go.
 func requireActivePlayer(s *ScriptState, op string) error {
 	if s.activePlayer() == nil {
 		return errNullActivePlayer(ErrNoActivePlayer)
@@ -1634,8 +1629,7 @@ func handleHintCoord(s *ScriptState) error {
 // 2e3bcf43 (254 pin-advance): the 244-era pop-a-uid + World.getPlayerByUid
 // form is gone — the target comes from the restored ScriptState
 // activePlayer2 getter (ScriptState.ts:223-229 @2e3bcf43), which throws on
-// null; goscape mirrors via requireActivePlayer2 + the operand-inverted
-// activePlayer2() accessor. TS passes player.slot; goscape's Slot() is the
+// null; goscape has the operand-inverted activePlayer2() accessor and checks. TS passes player.slot; goscape's Slot() is the
 // same wire identity (pid→slot rename is Task A2). NAI-39.
 func handleHintPl(s *ScriptState) error {
 	// `state.activePlayer.hintPlayer(state.activePlayer2.slot)`: the

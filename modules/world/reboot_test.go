@@ -117,29 +117,6 @@ func TestRebootTimer_DurationZero(t *testing.T) {
 	}
 }
 
-// TestIsPendingShutdown_AndTicksRemaining verifies isPendingShutdown and shutdownTicksRemaining getters. NAI-182 B2.
-func TestIsPendingShutdown_AndTicksRemaining(t *testing.T) {
-	s := newTestServer(t)
-	if s.isPendingShutdown() {
-		t.Error("isPendingShutdown: pre-rebootTimer: got true, want false")
-	}
-
-	startTick := s.currentTick
-	s.rebootTimer(50)
-
-	if !s.isPendingShutdown() {
-		t.Error("isPendingShutdown: post-rebootTimer(50): got false, want true")
-	}
-	if got := s.shutdownTicksRemaining(); got != 50 {
-		t.Errorf("shutdownTicksRemaining: got %d, want 50", got)
-	}
-
-	s.currentTick = startTick + 10
-	if got := s.shutdownTicksRemaining(); got != 40 {
-		t.Errorf("shutdownTicksRemaining after +10 ticks: got %d, want 40", got)
-	}
-}
-
 // TestProcessShutdown_LogsOutAndClosesEveryClient pins TS
 // World.processShutdown (World.ts:1208-1214 @1d25566c): every connected
 // client is sent the logout packet and has its socket closed. It does NOT

@@ -147,38 +147,6 @@ func handleLocFind(s *ScriptState) error {
 	return nil
 }
 
-// handleLocOp pops a 1-indexed op slot and pushes the ActiveLoc's
-// LocType.Op[op-1] string. Pushes "" if:
-//   - Configs is nil (test-only defensive guard)
-//   - LocType is not loaded for the ActiveLoc's type ID
-//   - op is out of [1, len(Op)] range
-//
-// Mirrors handleNpcHasOp (handlers_npc.go:87) in structure — same read
-// path through Configs → LocType.Op — but returns the string rather
-// than a bool (NPC_HASOP's boolean form).
-func handleLocOp(s *ScriptState) error {
-	if err := requireActiveLoc(s, "LOC_OP"); err != nil {
-		return err
-	}
-	op := s.PopInt()
-	if s.Configs == nil {
-		s.PushString("")
-		return nil
-	}
-	cfg := s.Configs.LocType(s.activeLoc().LocType())
-	if cfg == nil {
-		s.PushString("")
-		return nil
-	}
-	idx := op - 1
-	if idx < 0 || idx >= len(cfg.Op) {
-		s.PushString("")
-		return nil
-	}
-	s.PushString(cfg.Op[idx])
-	return nil
-}
-
 // handleLocCoord pushes the ActiveLoc's packed (level, x, z) coord onto
 // the int stack. TS:
 //

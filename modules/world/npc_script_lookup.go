@@ -1,14 +1,12 @@
 package world
 
 import (
-	"github.com/zsrv/goscape/pkg/objtype"
 	"github.com/zsrv/goscape/pkg/script"
 )
 
 // serverNpcLookup implements script.NpcLookup by linearly iterating
 // s.npcs (S7f-D2 — direct-scan vs TS's NpcIterator(DISTANCE)-then-closest
-// shape at NpcOps.ts:347-380). huntvis filtering on FindClosest* is
-// active via huntvisGate (closes NAI-33-D1 / S7f-D1).
+// shape at NpcOps.ts:347-380).
 type serverNpcLookup struct{ s *Server }
 
 // Compile-time assertion: serverNpcLookup must satisfy script.NpcLookup.
@@ -105,36 +103,6 @@ func (l serverNpcLookup) FindNpcByUID(uid int) script.ActiveNpc {
 		return nil
 	}
 	return n
-}
-
-// huntvisGate applies the HuntVisOff/LineOfSight/LineOfWalk filter
-// using the server's scriptLineValidator. Nil-validator → pessimistic
-// allow, matching the pkg/script iterator convention at
-// npc_iterator.go:138-141 (npcVisibleViaLineOfSight).
-//
-// Arg tuple (1, 1, 1, 0) and iterator-as-src ordering mirror TS
-// NpcIterator DISTANCE-mode at ScriptIterators.ts:348/351 — NOT the
-// player-iterator-reversed shape at line 216 (see PlayerIterator
-// passesFilter for that variant). Closes NAI-33-D1 / S7f-D1 for the
-// FindClosestNpc* family.
-func (l serverNpcLookup) huntvisGate(level, srcX, srcZ, dstX, dstZ, huntvis int) bool {
-	switch huntvis {
-	case objtype.HuntVisOff:
-		return true
-	case objtype.HuntVisLineOfSight:
-		lv := l.s.scriptLineValidator()
-		if lv == nil {
-			return true
-		}
-		return lv.HasLineOfSight(level, srcX, srcZ, dstX, dstZ, 1, 1, 1, 0)
-	case objtype.HuntVisLineOfWalk:
-		lv := l.s.scriptLineValidator()
-		if lv == nil {
-			return true
-		}
-		return lv.HasLineOfWalk(level, srcX, srcZ, dstX, dstZ, 1, 1, 1, 0)
-	}
-	return true
 }
 
 // ZoneNpcs returns all valid NPCs in the zone at (level, zoneX, zoneZ).

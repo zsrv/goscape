@@ -1,11 +1,12 @@
 package world
 
 import (
+	"slices"
+
 	"github.com/zsrv/goscape/pkg/colorconv"
 	"github.com/zsrv/goscape/pkg/io/packet"
 	gameserver "github.com/zsrv/goscape/pkg/io/protocol/game/server"
 	"github.com/zsrv/goscape/pkg/objtype"
-	"slices"
 )
 
 // This file wires Player to the 12 IF_SET* fire-and-forget wire emitters.
