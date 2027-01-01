@@ -83,3 +83,26 @@ func TestNewParamType_DefaultTypeInt(t *testing.T) {
 		t.Fatalf("Type default = %d (%s), want %d (int)", pt.Type, pt.GetType(), ScriptVarTypeInt)
 	}
 }
+
+// TestParamType_DefaultString pins the two cases a string param without a
+// value has: no default stated is "null", an empty default is empty.
+func TestParamType_DefaultString(t *testing.T) {
+	for name, tc := range map[string]struct {
+		dat  []byte
+		want string
+	}{
+		"none":  {[]byte{0}, "null"},
+		"empty": {[]byte{5, '\n', 0}, ""},
+		"set":   {[]byte{5, 'h', 'i', '\n', 0}, "hi"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pt := NewParamType(0)
+			if err := DecodeType(packet.NewPacket(tc.dat), pt); err != nil {
+				t.Fatal(err)
+			}
+			if pt.DefaultString != tc.want {
+				t.Errorf("DefaultString: got %q, want %q", pt.DefaultString, tc.want)
+			}
+		})
+	}
+}
