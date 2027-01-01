@@ -60,19 +60,19 @@ func TestCloseModalKeepsResumeButtonsWhenNoSuspendedDialog(t *testing.T) {
 	}
 }
 
-// TestOnScriptFinishedOrAbortedClearsResumeButtons pins TS Player.ts:2224-2226
-// @2e3bcf43 (executeScript Finished/Aborted tail):
+// TestOnScriptFinishedClearsResumeButtons pins TS Player.ts:2224-2226
+// @2e3bcf43 (executeScript, after a finished script):
 //
 //	} else if (script === this.activeScript) {
 //	    this.activeScript = null;
 //	    this.resumeButtons = [];
-func TestOnScriptFinishedOrAbortedClearsResumeButtons(t *testing.T) {
+func TestOnScriptFinishedClearsResumeButtons(t *testing.T) {
 	p, _ := newTestPlayer(t)
 	st := &script.ScriptState{Execution: script.Finished}
 	p.activeScript = st
 	p.resumeButtons = []int{3}
 
-	p.OnScriptFinishedOrAborted(st)
+	p.OnScriptFinished(st)
 
 	if p.activeScript != nil {
 		t.Error("activeScript: got non-nil, want nil")
@@ -84,7 +84,7 @@ func TestOnScriptFinishedOrAbortedClearsResumeButtons(t *testing.T) {
 	// Match-guard: a DIFFERENT state finishing must not clear.
 	p.activeScript = &script.ScriptState{Execution: script.PauseButton}
 	p.resumeButtons = []int{4}
-	p.OnScriptFinishedOrAborted(&script.ScriptState{Execution: script.Finished})
+	p.OnScriptFinished(&script.ScriptState{Execution: script.Finished})
 	if len(p.resumeButtons) != 1 {
 		t.Errorf("resumeButtons: got %v, want [4] (match-guard — TS `script === this.activeScript`)", p.resumeButtons)
 	}

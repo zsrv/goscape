@@ -253,14 +253,7 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 		}
 		s.logScriptExecuteError("script execute error", state, err, extra...)
 		s.reportScriptError(state, err, self, nil)
-		// NAI-55: fall through. script.Execute sets state.Execution =
-		// Aborted on every error path (pkg/script/runner.go:54-83),
-		// so the switch routes via OnScriptFinishedOrAborted —
-		// match-guarded, identical to a clean Aborted. Mirrors TS
-		// ScriptRunner.execute setting state.execution = ABORTED on
-		// throw (ScriptRunner.ts:228), then Player.executeScript
-		// re-entering the (script === this.activeScript) guard
-		// (Player.ts:2143-2148). Closes NAI-54-F1.
+		// On with the switch: the state is Aborted now.
 	}
 	// `if (protect) this.protect = false;` — only then: an unprotected run
 	// (a soft timer, if_close, a debugproc) leaves the flag of a player who
@@ -270,15 +263,17 @@ func (s *Server) resumeOrFinish(state *script.ScriptState, self script.ActivePla
 	}
 	releaseProtected(state)
 	switch state.Execution {
-	case script.Finished, script.Aborted:
-		// NAI-54: TS Player.ts:2143-2148 — only nulls activeScript when
-		// state matches, and additionally fires CloseModal(false) on
-		// no-MAIN-modal. Both behaviors live in OnScriptFinishedOrAborted.
-		self.OnScriptFinishedOrAborted(state)
-		// PERF-3: terminal — the identity guard above has already cleared
-		// any matching activeScript, so the state is provably
-		// unreferenced; recycle its stack buffers. Suspend arms must
-		// never do this.
+	case script.Finished:
+		self.OnScriptFinished(state)
+		// Nothing refers to the state any more, so its stacks can be used
+		// again. The arms for a script that waits must never do this.
+		script.Release(state)
+	case script.Aborted:
+		// TS returns here, before it looks whether the script was paused on
+		// the player: ABORTED is -1, which is also runScript's answer for "no
+		// protected access". So after an error the dialogue stays open until
+		// something else closes it.
+		self.ClearActiveScript(state)
 		script.Release(state)
 	case script.Suspended, script.PauseButton, script.CountDialog:
 		// TS Player.executeScript (Player.ts:2216-2218 @1d25566c):
