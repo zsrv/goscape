@@ -84,7 +84,7 @@ func (r *bytesReader) Discard(n int) (int, error) {
 	if n > r.Len() {
 		n, err = r.Len(), io.EOF
 	}
-	r.Seek(int64(n), io.SeekCurrent)
+	_, _ = r.Seek(int64(n), io.SeekCurrent) // cannot fail: n is not more than there is
 	return n, err
 }
 
@@ -131,7 +131,7 @@ func (r *stringReader) Discard(n int) (int, error) {
 	if n > r.Len() {
 		n, err = r.Len(), io.EOF
 	}
-	r.Seek(int64(n), io.SeekCurrent)
+	_, _ = r.Seek(int64(n), io.SeekCurrent) // cannot fail: n is not more than there is
 	return n, err
 }
 

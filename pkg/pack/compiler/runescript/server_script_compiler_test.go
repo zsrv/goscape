@@ -141,15 +141,6 @@ func TestRun_PointerCheckErrors_ReturnsError(t *testing.T) {
 	}
 }
 
-// TestServerScriptCompiler_StructIsConstructable pins that a fresh
-// ServerScriptCompiler literal compiles + has the expected zero-value shape.
-func TestServerScriptCompiler_StructIsConstructable(t *testing.T) {
-	c := &ServerScriptCompiler{}
-	if c == nil {
-		t.Fatal("ServerScriptCompiler literal nil")
-	}
-}
-
 // TestServerScriptCompiler_Run_EmptySourcePathReturnsNoError pins that the
 // driver returns nil when SourcePaths is empty.
 func TestServerScriptCompiler_Run_EmptySourcePathReturnsNoError(t *testing.T) {

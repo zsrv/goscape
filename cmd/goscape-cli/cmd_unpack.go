@@ -260,7 +260,6 @@ func runUnpackMap(args []string, stdout, stderr io.Writer) int {
 		CacheDir: f.cacheDir,
 		SrcDir:   f.srcDir,
 		Out:      stdout,
-		Errorf:   errorfFromLogger(logger),
 	}
 	if err := maps.Unpack(opts); err != nil {
 		logger.Error("unpack map failed", "err", err)

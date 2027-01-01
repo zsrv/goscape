@@ -259,11 +259,7 @@ func renameModelSpot(modelID int, name string, modelPack *pack.PackFile, srcDir 
 //
 // TS source: LocConfig.ts:8-18 @4c95f87e.
 func renameModelLoc(modelID int, shape int, modelPack *pack.PackFile) string {
-	name := modelPack.GetByID(modelID)
-
-	if strings.HasSuffix(name, "_ld") {
-		name = name[:len(name)-3]
-	}
+	name := strings.TrimSuffix(modelPack.GetByID(modelID), "_ld")
 
 	suffix := LocShapeSuffix[shape]
 	// shape 10 (centrepiece_straight, "_8") carries no filename suffix since
@@ -299,10 +295,4 @@ func firstOrZero(s []int) (int, bool) {
 		return s[0], true
 	}
 	return 0, false
-}
-
-// recolEntry holds one src/dst HSL pair collected during an opcode walk.
-type recolEntry struct {
-	srcRaw int
-	dstRaw int
 }

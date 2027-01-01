@@ -104,8 +104,7 @@ type File struct {
 // directory), or that is the source's own or another file's of every
 // vector's tree, is an error.
 func Files(src string) (source string, files []File, err error) {
-	source = src
-	rest := ""
+	var rest string
 	if after, ok := strings.CutPrefix(src, FileMark); ok {
 		source, rest = "", after
 	} else if at := strings.Index(src, "\n"+FileMark); at >= 0 {
