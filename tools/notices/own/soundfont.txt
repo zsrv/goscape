@@ -1,0 +1,5 @@
+Title: SCC1_Florestan.sf2, the instruments that the browser client plays music with
+From: https://github.com/LostCityRS/Engine-TS
+Where: public/SCC1_Florestan.sf2
+
+The file says of itself: "Public Domain".
