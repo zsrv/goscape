@@ -26,8 +26,8 @@ type TickClock interface {
 	// Wait blocks until the next tick may run and returns true, or returns
 	// false once quit is closed (the server is shutting down). It is called
 	// on the tick goroutine before each tick, including the first, and
-	// before the per-tick drains (disconnect removals, relayed friend
-	// actions, the shutdown and autosave checks) that precede the tick body.
+	// before the per-tick drains (relayed friend actions, the shutdown check)
+	// that precede the tick body.
 	Wait(quit <-chan struct{}) bool
 	// Ran is called on the tick goroutine after tick number tick has
 	// completed in full: the body, the cycle statistics and the tick
