@@ -34,6 +34,9 @@ func validEmail(email string) bool {
 // link. Callers decide whether a failure is fatal (registration keeps
 // the account and lets the player resend).
 func (p *portal) sendVerificationEmail(ctx context.Context, acct *PortalAccount) error {
+	if hasNoPassword(acct.PasswordHash) {
+		return p.sendChoosePasswordEmail(ctx, acct)
+	}
 	raw, err := NewRawToken()
 	if err != nil {
 		return err
@@ -93,7 +96,7 @@ func (p *portal) handleRegister(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return p.sendAlreadyRegisteredEmail(ctx, acct)
+			return p.registeredAgain(ctx, acct, password)
 		})
 	case err != nil:
 		p.log.Error("create account failed", slog.Any("err", err))
@@ -136,13 +139,51 @@ func (p *portal) mailAsync(send func(ctx context.Context) error) {
 	})
 }
 
-// sendAlreadyRegisteredEmail answers a registration for an address that
-// already has an account, to that address: a fresh verification link if
-// the account is still waiting for one (the common case is a visitor who
-// lost the first mail and registers again), otherwise a note that nothing
-// changed. The password typed into the second form is never applied.
-// Limited an address like every other portal mail.
-func (p *portal) sendAlreadyRegisteredEmail(ctx context.Context, acct *PortalAccount) error {
+// sendChoosePasswordEmail asks whoever reads the mail of an account that waits
+// for its first login to choose its password, which verifies the address too.
+func (p *portal) sendChoosePasswordEmail(ctx context.Context, acct *PortalAccount) error {
+	raw, err := NewRawToken()
+	if err != nil {
+		return err
+	}
+	if err := p.store.CreateToken(ctx, acct.ID, TokenPurposeResetPassword, HashToken(raw), 24*time.Hour); err != nil {
+		return err
+	}
+	body := fmt.Sprintf("Welcome to goscape!\r\n\r\nThis email address was registered more than once, with different passwords. Only you can say which one is yours, so choose the password of your account here:\r\n\r\n%s\r\n\r\nThat verifies your email address, too. The link expires in 24 hours. If you didn't register, ignore this mail.\r\n",
+		p.cfg.PublicURL+"/reset-password?token="+raw)
+	return p.mailer.Send(ctx, acct.Email, "Choose the password of your goscape account", body)
+}
+
+// registeredAgain answers a registration for an address that already has an
+// account, to that address.
+//
+// An account that still waits to be verified was often registered by the same
+// person, who lost the first mail: with the same password it is a fresh
+// verification link. With another one somebody else may have been first, and a
+// verification link would have the owner of the address confirm an account
+// that the other person knows the password of. So that account loses its
+// password, and the mail has its owner choose one; neither of those typed into
+// a form is ever applied.
+//
+// The owner of a verified account gets a note that nothing changed. Limited an
+// address like every other portal mail.
+func (p *portal) registeredAgain(ctx context.Context, acct *PortalAccount, password string) error {
+	if !acct.EmailVerified && !hasNoPassword(acct.PasswordHash) {
+		leave, err := p.hashing.enter(ctx, webPatience)
+		if err != nil {
+			return err
+		}
+		same, err := VerifyPassword(password, acct.PasswordHash)
+		leave()
+		if err != nil || !same {
+			if err := p.store.DropUnverifiedPassword(ctx, acct.ID, noPassword(p.cfg.Argon2)); err != nil {
+				return err
+			}
+			if acct, err = p.store.AccountByID(ctx, acct.ID); err != nil {
+				return err
+			}
+		}
+	}
 	if !p.rl.Allow("mail:"+acct.Email, mailLimit, mailWindow) {
 		return nil
 	}

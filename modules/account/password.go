@@ -42,6 +42,22 @@ func HashPassword(password string, p Argon2Config) (string, error) {
 		argon2.Version, p.MemoryKiB, p.Time, p.Parallelism, b64(salt), b64(key)), nil
 }
 
+// noPasswordSalt marks the hash of an account that has no password.
+var noPasswordSalt = base64.RawStdEncoding.EncodeToString(make([]byte, saltLen))
+
+// noPassword is a hash that no password matches, and that takes as long to
+// find out as with any other.
+func noPassword(p Argon2Config) string {
+	key := make([]byte, keyLen)
+	_, _ = rand.Read(key)
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
+		argon2.Version, p.MemoryKiB, p.Time, p.Parallelism, noPasswordSalt, base64.RawStdEncoding.EncodeToString(key))
+}
+
+func hasNoPassword(phc string) bool {
+	return strings.Contains(phc, "$"+noPasswordSalt+"$")
+}
+
 // VerifyPassword re-derives the key with the parameters embedded in the
 // PHC string and compares in constant time. A well-formed PHC string
 // that doesn't match returns (false, nil); a malformed string returns

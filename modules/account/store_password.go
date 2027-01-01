@@ -46,6 +46,23 @@ func (s *Store) ResetPassword(ctx context.Context, tokenHash, phc string) (accou
 	return accountID, nil
 }
 
+// DropUnverifiedPassword takes the password away from an account whose address
+// nobody has verified, and with it every link that was mailed. It changes
+// nothing for an account that has been verified meanwhile.
+func (s *Store) DropUnverifiedPassword(ctx context.Context, accountID int64, none string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, s.db.Rebind(
+			`UPDATE portal_account SET password_hash = ?, updated_at = ? WHERE id = ? AND email_verified = 0`), none, time.Now().UTC(), accountID)
+		if err != nil {
+			return fmt.Errorf("account: drop password: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		return s.endAccess(ctx, tx, accountID)
+	})
+}
+
 func (s *Store) setPassword(ctx context.Context, tx *sql.Tx, accountID int64, phc, more string) error {
 	res, err := tx.ExecContext(ctx, s.db.Rebind(
 		`UPDATE portal_account SET password_hash = ?, updated_at = ?`+more+` WHERE id = ?`), phc, time.Now().UTC(), accountID)
