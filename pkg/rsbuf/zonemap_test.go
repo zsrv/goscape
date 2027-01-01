@@ -1,6 +1,7 @@
 package rsbuf
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -94,3 +95,7 @@ func TestZone_AddIdempotent(t *testing.T) {
 		t.Errorf("double AddPlayer(7): len = %d, want 1", z.players.len())
 	}
 }
+
+func (s *idSet) has(id int32) bool { return slices.Contains(s.ids, id) }
+
+func (s *idSet) len() int { return len(s.ids) }

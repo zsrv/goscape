@@ -33,13 +33,6 @@ func (s *Server) rebootTimer(duration int) {
 	}
 }
 
-// isPendingShutdown reports whether a shutdown is currently scheduled.
-// Mirrors TS World.isPendingShutdown (World.ts:1795-1797). Equivalent
-// to s.shutdownTicksRemaining() > -1. NAI-182.
-func (s *Server) isPendingShutdown() bool {
-	return s.shutdownTicksRemaining() > -1
-}
-
 // shutdown reports whether the world has reached or passed its
 // scheduled shutdown tick. Mirrors TS World.shutdown getter
 // (World.ts:197-199): `shutdownTick != -1 && currentTick >= shutdownTick`.
@@ -60,13 +53,6 @@ func (s *Server) shutdown() bool {
 // same predicate. world-tick-3.
 func (s *Server) shutdownSoon() bool {
 	return s.shutdownTick != -1 && s.currentTick >= s.shutdownTick-50
-}
-
-// shutdownTicksRemaining returns shutdownTick - currentTick. Returns a
-// negative number when no shutdown is scheduled (shutdownTick == -1).
-// Mirrors TS World.shutdownTicksRemaining (World.ts:1799-1801). NAI-182.
-func (s *Server) shutdownTicksRemaining() int {
-	return s.shutdownTick - s.currentTick
 }
 
 // processShutdown runs at the top of s.tick() when s.shutdownTick != -1

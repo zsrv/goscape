@@ -1,9 +1,10 @@
 package script
 
 import (
-	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 	"strconv"
 	"strings"
+
+	jstring "github.com/zsrv/goscape/pkg/util/jstring"
 )
 
 // checkMesanimType mirrors TS MesanimValid (ScriptValidators.ts:132).
