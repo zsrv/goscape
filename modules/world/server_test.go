@@ -36,12 +36,6 @@ func newTestClient(t *testing.T) (*client, net.Conn) {
 		clientConn.Close()
 	})
 	c := newClient(serverConn, time.Second, discardLogger())
-	// dropConnRef (not a raw c.in.Release()) so this is a no-op if the test
-	// already drove the client through removePlayerOnTick/processLogouts —
-	// those call dropTickRef, which pool-returns the buffers once refs hit
-	// 0. A second unconditional Release here would double-return the same
-	// pooled object (arch-28.4b).
-	t.Cleanup(func() { c.dropConnRef() })
 	return c, clientConn
 }
 
@@ -729,11 +723,7 @@ func TestTickLoopIncrementsCurrentTick(t *testing.T) {
 func BenchmarkClientSetup(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		c := newClient(nil, 30*time.Second, slog.Default())
-		// dropConnRef, not raw pool returns: the refcount contract
-		// (arch-28.4b) owns buffer release; a fresh client's only owner is
-		// the conn side, so this pool-returns all three buffers.
-		c.dropConnRef()
+		newClient(nil, 30*time.Second, slog.Default())
 	}
 }
 
