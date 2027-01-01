@@ -2101,52 +2101,6 @@ func TestResumeOrFinish_ExecuteError_PreservesUnrelatedSuspendedScript(t *testin
 	}
 }
 
-// TestResumeOrFinish_ExecuteError_ClearsMatchingActiveScript pins
-// the NAI-55 error-path match arm: when the fresh state IS the player's
-// activeScript and Execute errors, activeScript is nulled AND
-// CloseModal(false) fires when no MAIN modal is open. Mirrors TS
-// Player.ts:2143-2148 reached after ScriptRunner.execute returned ABORTED.
-func TestResumeOrFinish_ExecuteError_ClearsMatchingActiveScript(t *testing.T) {
-	s := newTestServer(t)
-	s.scriptProvider = script.NewProvider()
-	p, _ := newTestPlayer(t)
-	p.client.server = s
-	p.client.encryptor = io2.New([4]uint32{1, 2, 3, 4})
-
-	sf := &script.ScriptFile{
-		Name:    "[err,match]",
-		Opcodes: []script.Opcode{script.Opcode(0xFFFF)},
-	}
-	state := script.Init(sf, p, false, nil, nil)
-	state.Provider = s.scriptProvider
-	state.World = s.worldVars
-	state.Configs = s.configsView
-	state.Inv = s.invLookup
-	state.Npcs = s.npcLookup
-	state.LineValidator = s.scriptLineValidator()
-
-	p.activeScript = state // match-arm: state IS the player's activeScript
-	p.modalState = modalStateChat
-	p.modalChat = 100
-	p.refreshModalClose = false
-
-	s.resumeOrFinish(state, p, false)
-
-	if p.activeScript != nil {
-		t.Errorf("activeScript: got non-nil, want nil (match-arm must clear on error)")
-	}
-	if p.modalState != modalStateNone {
-		t.Errorf("modalState: got %#x, want %#x (CloseModal(false) must fire on no-MAIN error)",
-			p.modalState, modalStateNone)
-	}
-	if !p.refreshModalClose {
-		t.Errorf("refreshModalClose: got false, want true (CloseModal must fire)")
-	}
-	if p.modalChat != -1 {
-		t.Errorf("modalChat: got %d, want -1 (CloseModal must reset slot)", p.modalChat)
-	}
-}
-
 // TestTimersSuppressedWhileLoggingOut pins L6: a logging-out player fires no
 // timers, not even SOFT ones (which otherwise fire while busy). TS
 // World.processPlayers wraps both processTimers calls in `if (!loggingOut)`

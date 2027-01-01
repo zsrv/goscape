@@ -49,9 +49,9 @@ func (r *recPlayer) ClearActiveScript(_ *ScriptState) {
 	r.mockPlayer.ClearActiveScript(nil)
 }
 
-func (r *recPlayer) OnScriptFinishedOrAborted(a0 *ScriptState) {
-	r.rec.call(r.label, "OnScriptFinishedOrAborted", false, a0)
-	r.mockPlayer.OnScriptFinishedOrAborted(a0)
+func (r *recPlayer) OnScriptFinished(a0 *ScriptState) {
+	r.rec.call(r.label, "OnScriptFinished", false, a0)
+	r.mockPlayer.OnScriptFinished(a0)
 }
 
 func (r *recPlayer) Playtime() int {
