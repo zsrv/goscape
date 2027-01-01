@@ -23,10 +23,6 @@ type RouteFinder struct {
 	flags          collision.FlagMap
 	searchMapSize  int
 	ringBufferSize int
-	// useRouteBlockerFlags is retained on the struct and in the constructor
-	// signature for call-site compatibility, but is no longer consulted:
-	// SYNC289-D4 removed the branch it selected. See FindRoute.
-	useRouteBlockerFlags bool
 
 	directions  []int
 	distances   []int
@@ -39,12 +35,11 @@ type RouteFinder struct {
 	bufWriterIndex int
 }
 
-func NewRouteFinder(flags collision.FlagMap, searchMapSize int, ringBufferSize int, useRouteBlockerFlags bool) RouteFinder {
+func NewRouteFinder(flags collision.FlagMap, searchMapSize int, ringBufferSize int) RouteFinder {
 	pf := RouteFinder{
-		flags:                flags,
-		searchMapSize:        searchMapSize,
-		ringBufferSize:       ringBufferSize,
-		useRouteBlockerFlags: useRouteBlockerFlags,
+		flags:          flags,
+		searchMapSize:  searchMapSize,
+		ringBufferSize: ringBufferSize,
 
 		directions:  make([]int, searchMapSize*searchMapSize),
 		distances:   make([]int, searchMapSize*searchMapSize),
@@ -60,13 +55,11 @@ func NewRouteFinder(flags collision.FlagMap, searchMapSize int, ringBufferSize i
 }
 
 func NewRouteFinderDefault(flags collision.FlagMap) RouteFinder {
-	return NewRouteFinder(flags, routefinderDefaultSearchMapSize, routefinderDefaultRingBufferSize, false)
+	return NewRouteFinder(flags, routefinderDefaultSearchMapSize, routefinderDefaultRingBufferSize)
 }
 
 // FindRoute creates a validated Route from (srcX, srcZ) to (destX, destZ) on height level,
 // avoiding obstacles in the appropriate manner respective to the given collision type.
-//
-// TODO: returns/throws
 //
 // destWidth is the absolute width of the destination. This value should not be changed when passing
 // the width of a rotated loc (it is done within the function).
@@ -109,24 +102,13 @@ func (pf *RouteFinder) FindRoute(level, srcX, srcZ, destX, destZ, srcSize, destW
 	localDestZ := destZ - baseZ
 	pf.appendDirection(localSrcX, localSrcZ, routefinderDefaultSrcDirectionValue, 0)
 
-	// DEVIATION SYNC289-D4 (closing an older one): the route-blocker
-	// pathfinding branch is gone. It selected routeBlockerFind* variants that
-	// navigated by the WALL_*_ROUTE_BLOCKER / LOC_ROUTE_BLOCKER masks, and
-	// TS 8139461a deleted those flags outright. Upstream never had this
-	// branch at all — PathFinder.ts has no route-blocker path at either
-	// 4c95f87e or 1d25566c — and nothing ever set the bits it read, so on the
-	// goscape side it was unreachable in production too: the only constructor
-	// used outside tests is NewRouteFinderDefault, which passes
-	// useRouteBlockerFlags=false.
 	var pathFound bool
-	{
-		if srcSize == 1 {
-			pathFound = pf.routeFindSize1(baseX, baseZ, level, localDestX, localDestZ, destWidth, destLength, srcSize, locAngle, locShape, blockAccessFlags, collisionType)
-		} else if srcSize == 2 {
-			pathFound = pf.routeFindSize2(baseX, baseZ, level, localDestX, localDestZ, destWidth, destLength, srcSize, locAngle, locShape, blockAccessFlags, collisionType)
-		} else {
-			pathFound = pf.routeFindBig(baseX, baseZ, level, localDestX, localDestZ, destWidth, destLength, srcSize, locAngle, locShape, blockAccessFlags, collisionType)
-		}
+	if srcSize == 1 {
+		pathFound = pf.routeFindSize1(baseX, baseZ, level, localDestX, localDestZ, destWidth, destLength, srcSize, locAngle, locShape, blockAccessFlags, collisionType)
+	} else if srcSize == 2 {
+		pathFound = pf.routeFindSize2(baseX, baseZ, level, localDestX, localDestZ, destWidth, destLength, srcSize, locAngle, locShape, blockAccessFlags, collisionType)
+	} else {
+		pathFound = pf.routeFindBig(baseX, baseZ, level, localDestX, localDestZ, destWidth, destLength, srcSize, locAngle, locShape, blockAccessFlags, collisionType)
 	}
 	if !pathFound {
 		if !moveNear {
