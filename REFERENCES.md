@@ -16,7 +16,7 @@ the portable URL / branch / commit do.
 | Engine-TS | **primary** — authoritative translation source; every ported Go region maps to a TS function | https://github.com/LostCityRS/Engine-TS | `225` | `ba0a2ae0c8792bc24dda88c819331c0e1a3313c1` |
 | Content | game content (`.rs2` scripts, configs, maps) packed and served by the server | https://github.com/LostCityRS/Content | `225` | `db45ea28d4c665ed39651c41fc08aed513092df2` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `225-clean` | `cc3781de9e45265c52711dca850cd154f03c3a2c` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | Engine | engine reference (Java) | https://github.com/LostCityRS/Engine | `main` | `5b5584280d910511ac5635e1025b9fd2912a8264` |
 | Server | runnable meta-repo whose `engine/` checkout is Engine-TS at the pinned commit; the TS-packed-cache **byte-parity baseline** for the pack pipeline | https://github.com/LostCityRS/Server | `main` | `326bb4a3b24fbf7a1bf503ec598a4c2cab118ee1` |
 
@@ -51,7 +51,7 @@ Notes:
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `244` | `aade159fef33a21cb9fdbf260fe0f03493cae0e7` |
 | Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `244` | `2b4ea53ebfabca15ac32a353e2377d3df3849890` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `244` | `01f1608842acb12901f7e4f3df25553f641cc86e` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | gzip | the pack's gzip is node's `node:zlib` (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline | — | — | — |
 
 (Commits captured 2026-06-03 from the local reference checkouts, matching the
@@ -96,7 +96,7 @@ Notes:
 | Engine-TS | **primary** — authoritative translation source | https://github.com/LostCityRS/Engine-TS | `245.2` | `8a984057262b3f0361abcc52ccd2e8ea613bbdd1` |
 | Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `245.2` | `ea36254dab1c67e381987730f0e93deb0fc507c0` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `245.2` | `176a85f7b423111c878a476e1ead048745e377c0` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | gzip | the pack's gzip is node's `node:zlib` (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline | — | — | — |
 
 (Commits captured 2026-06-09, matching the goscape-client `REFERENCES.md`
@@ -137,7 +137,7 @@ Notes:
 | Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `254` | `a490bb8bce03315bb46f5aaadb9ab17fef638ac1` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `254` | `2e629784c3dcb671ee3aab134f9cb91d614d8094` |
 | rsbuf | renderer/info reference crate — `@2004scape/rsbuf` bumps `^244.1.0` → `254.1.0` at the 254 pin; `pkg/rsbuf` re-audited against it | https://github.com/2004scape/rsbuf | `254` | `304955d5cd6896dbcd76fb2bb17736ea426cae3e` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 | gzip | the pack's gzip is node's `node:zlib` (Node 24), as on 274; bun's cloudflare/zlib is no longer the baseline | — | — | — |
 
 (Engine pin ADVANCED 2026-06-10 from the original capture `43e02957` — see
@@ -193,7 +193,7 @@ Notes:
 | Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `274` | `cc79618bfe0a9144df3f667ad8074b2f8b386f45` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `274` | `32f30626156783de9f142306eb73a2243909dacf` |
 | rsbuf | cross-check reference only; the crate dependency is DROPPED at 274 (ported into Engine-TS `src/network/rsbuf/`) | https://github.com/2004scape/rsbuf | `274` | `669116109588ab5f5d9de8c24aace1d335da5399` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 
 (Commits captured 2026-06-12 from the Server274-ref reference worktrees;
 Engine-TS/Content re-pinned 2026-07-16 (see note 5) and again 2026-08-31
@@ -255,7 +255,7 @@ Notes:
 | Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `289` | `a922d4220611f13384058fed2843c512cd06cca1` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `289` | `6834c7255f559db5f1702b8b0e5e7286a7d61244` |
 | Client-TS | second client reference: reads better than the 289 Client-Java (note 3), and the source of goscape-client's icon references | https://github.com/LostCityRS/Client-TS | `289` | `5368ee96217eedcd37f9ad645826ec24a007dc0d` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 
 (Commits captured 2026-12-25. Go branch `rev-289` is cut from `rev-274` at
 `9208aa8c`.)
@@ -283,7 +283,7 @@ Notes:
 | Content | game content packed and served by the server | https://github.com/LostCityRS/Content | `291` | `53addb8621847fc68172a150aa5b2266c1f78f04` |
 | Client-Java | the client this server speaks to; wire-protocol cross-check | https://github.com/LostCityRS/Client-Java | `291` | `5f3450abc438eecf1f6ad4ffb1afbf20ce07365f` |
 | Client-TS | second client reference, and the source of goscape-client's icon references | https://github.com/LostCityRS/Client-TS | `291` | `635441bd2e2463356b00b080e3d579faccd97941` |
-| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `a2f7eda450e95690d8354ef090ba5998b36e3bb5` (the commit that sets version 0.9.8) |
+| RuneScriptTS | RuneScript compiler — `@lostcityrs/runescript` `0.9.8`, bundled by Engine-TS at the pin above; reference for `pkg/pack/compiler` | https://github.com/LostCityRS/RuneScriptTS | `main` | `64c548431590b1177d70f616fb93139d263a4117` (what the published 0.9.8 is made from) |
 
 (Commits captured 2026-12-29. Go branch `rev-291` is cut from `rev-289`.)
 
