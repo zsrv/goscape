@@ -1,7 +1,10 @@
 package world
 
 import (
+	"encoding/binary"
+	"io"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/zsrv/goscape/pkg/loginpb"
@@ -127,26 +130,53 @@ func TestAutosavePlayers_EmptyUsername_Skipped(t *testing.T) {
 	}
 }
 
-// TestAutosavePlayers_TickCadenceGate pins the gate at tick.go:55 — autosave
-// fires on ticks where currentTick % PlayerSaveRate == 0 && currentTick > 0,
-// and not otherwise. Test by calling the gate inline (no tick loop needed).
-func TestAutosavePlayers_TickCadenceGate(t *testing.T) {
-	cases := []struct {
+// Everybody is saved at the end of every PlayerSaveRate-th tick, with what has
+// happened in it: the playtime in the save counts that tick too.
+func TestAutosavePlayers_AtTheEndOfTheTick(t *testing.T) {
+	for _, tc := range []struct {
 		tick int
 		want bool
 	}{
-		{0, false}, // explicitly excluded by > 0 guard
-		{1, false},
+		{0, false},
 		{PlayerSaveRate - 1, false},
 		{PlayerSaveRate, true},
 		{PlayerSaveRate + 1, false},
 		{2 * PlayerSaveRate, true},
-		{3 * PlayerSaveRate, true},
-	}
-	for _, tc := range cases {
-		got := tc.tick%PlayerSaveRate == 0 && tc.tick > 0
-		if got != tc.want {
-			t.Errorf("tick=%d: gate=%v, want %v", tc.tick, got, tc.want)
-		}
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			fake := newFakeLoginClient()
+			s := newTestServer(t)
+			s.loginClient = fake
+			_, s.invTypes = newTestPlayerForLoadSave(t)
+			p, conn := newTestPlayer(t)
+			go io.Copy(io.Discard, conn)
+			p.client.server = s
+			p.username = "alice"
+			p.playtime = 10
+			if err := s.addPlayer(p); err != nil {
+				t.Fatal(err)
+			}
+			s.currentTick = tc.tick
+			p.lastResponse, p.lastConnected = tc.tick, tc.tick
+
+			s.tickOnce()
+			synctest.Wait()
+
+			select {
+			case req := <-fake.autosaveReqs:
+				if !tc.want {
+					t.Fatalf("tick %d: saved", tc.tick)
+				}
+				const playtime = 24 // where it is in a save
+				if got := binary.BigEndian.Uint32(req.Save[playtime:]); got != 11 {
+					t.Errorf("tick %d: playtime in the save: got %d, want 11", tc.tick, got)
+				}
+			default:
+				if tc.want {
+					t.Errorf("tick %d: nobody was saved", tc.tick)
+				}
+			}
+			p.client.closeConn()
+		})
 	}
 }
