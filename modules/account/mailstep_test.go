@@ -309,7 +309,7 @@ func TestNotices_NewPlace(t *testing.T) {
 }
 
 func TestNotices_ChangesToTheAccount(t *testing.T) {
-	p, s, srv, c, id, raw := authedPortal(t)
+	p, _, srv, c, _, raw := authedPortal(t)
 	readBody(t, postForm(t, c, srv.URL+"/settings/password", deletionForm(raw, url.Values{
 		"current": {"hunter22!"}, "password": {"plinth-otter-9"}, "password2": {"plinth-otter-9"}})))
 	if got := subjects(p); !slices.Equal(got, []string{noticeSubject}) {
@@ -321,8 +321,8 @@ func TestNotices_ChangesToTheAccount(t *testing.T) {
 	}
 
 	// An admin's change says that it was one, and nothing about where from.
-	p, s, srv, c, raw = adminPortal(t)
-	id = verifiedAccount(t, s, "player@example.com")
+	p, s, srv, c, raw := adminPortal(t)
+	id := verifiedAccount(t, s, "player@example.com")
 	enableTwoFactor(t, p, s, id)
 	postForm(t, c, srv.URL+"/admin/accounts/"+itoa(id)+"/reset-2fa", deletionForm(raw, nil)).Body.Close()
 	p.mailWG.Wait()

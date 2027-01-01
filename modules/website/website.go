@@ -108,7 +108,9 @@ func NewWebsiteService(w *Website, serv *server.Server) services.Service {
 	}
 	stoppingFn := func(_ error) error {
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("website server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("website server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

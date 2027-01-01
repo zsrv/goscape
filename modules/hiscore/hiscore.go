@@ -132,7 +132,9 @@ func NewHiscoreService(h *Hiscore, serv *server.Server) services.Service {
 		// release its database pool — no in-flight handler can still be
 		// querying by that point.
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("hiscore server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("hiscore server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

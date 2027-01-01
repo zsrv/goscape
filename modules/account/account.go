@@ -160,6 +160,11 @@ func (a *Account) running(ctx context.Context) error {
 		httpDone <- nil
 	}()
 
+	stopped := func(server string, err error) {
+		if err != nil {
+			a.log.Warn("server stopped with an error", slog.String("server", server), slog.Any("err", err))
+		}
+	}
 	shutdown := func() {
 		shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -170,19 +175,19 @@ func (a *Account) running(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		shutdown()
-		<-grpcDone
-		<-httpDone
+		stopped("grpc", <-grpcDone)
+		stopped("http", <-httpDone)
 		return nil
 	case err := <-grpcDone:
 		shutdown()
-		<-httpDone
+		stopped("http", <-httpDone)
 		if err != nil {
 			return fmt.Errorf("account grpc server: %w", err)
 		}
 		return nil
 	case err := <-httpDone:
 		shutdown()
-		<-grpcDone
+		stopped("grpc", <-grpcDone)
 		if err != nil {
 			return fmt.Errorf("account http server: %w", err)
 		}

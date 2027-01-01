@@ -182,7 +182,9 @@ func NewFeedService(f *Feed, serv *server.Server) services.Service {
 
 	stoppingFn := func(_ error) error {
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("event feed server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("event feed server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

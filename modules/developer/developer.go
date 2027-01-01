@@ -107,7 +107,9 @@ func NewDeveloperService(d *Developer, serv *server.Server) services.Service {
 	}
 	stoppingFn := func(_ error) error {
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("developer portal server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("developer portal server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

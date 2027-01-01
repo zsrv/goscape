@@ -158,7 +158,9 @@ func NewPlayerDataService(p *PlayerData, serv *server.Server) services.Service {
 
 	stoppingFn := func(_ error) error {
 		serv.Shutdown()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			serv.Log.Warn("player data server stopped with an error", slog.Any("err", err))
+		}
 		serv.Log.Info("player data server stopped")
 
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

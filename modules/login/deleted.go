@@ -16,11 +16,7 @@ import (
 // The account service deletes the account and marks its characters' rows
 // (account.deleted_at). The save files are here, and maybe on the disks of
 // other login services on the same database, so each one goes by the marks
-// and deletes what it has. It looks again every so often, for good: a world
-// that was still holding a character when it was deleted writes its save
-// afterwards.
-
-const deletedSweepEvery = time.Hour
+// and deletes what it has: see housekeeping.
 
 // The event records of a deleted character are not here but wherever they were
 // sent, so it is announced there (eventspb.AccountDeletedEvent). Not once: an
