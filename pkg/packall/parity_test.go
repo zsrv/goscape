@@ -49,8 +49,6 @@ import (
 // incrementally from; goscape does not have them.
 //
 // Exemptions (goscape's own files, with nothing to compare them with):
-//   - .stamps/pack-format.txt    — goscape's packer-format stamp (pack.BeginPack);
-//     TS has its own, unrelated .stamps files, which goscape does not emit.
 //   - server/midi.pack           — goscape's copy of the content's track list
 //     (audio.PackMidi).
 //   - server/maps/free2play.csv, multiway.csv — copies of what the server reads
@@ -136,8 +134,6 @@ func TestPackAll_Ref225FullTreeParity(t *testing.T) {
 	// PackAll writes is NOT walked: it is the Go-only .sym export.
 	allowlisted := map[string]bool{
 		"data/pack/server/midi.pack": true,
-		// goscape's packer-format stamp (pack.BeginPack / format_stamp.go).
-		"data/pack/.stamps/pack-format.txt": true,
 	}
 	// The maps are compared in assertion C.
 	mapPrefixes := []string{

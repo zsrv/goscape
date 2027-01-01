@@ -38,24 +38,13 @@ type component struct {
 //
 // NAI-192-D-NO-SRC-NO-OP mirror: missing src/scripts → no-op (return nil).
 //
-// NAI-213-D-NO-SOURCE-OF-TRUTH-FRESHNESS: TS PackClient.ts ORs a second
-// shouldBuild('tools/pack/interface', '.ts', ...) gate that re-builds
-// when the packer source itself changes. goscape has no equivalent
-// "watch the packer code" surface; only the scripts-dir gate is kept.
+// It rebuilds both on every run; see pack.PackConfigsForRegistry.
 func Pack(reg *pack.Registry, srcDir, outDir string) error {
 	scriptsSrc := filepath.Join(srcDir, "scripts")
 	clientOut := filepath.Join(outDir, "client", "interface")
 	serverOut := filepath.Join(outDir, "server", "interface.dat")
 
 	if _, err := os.Stat(scriptsSrc); os.IsNotExist(err) {
-		return nil
-	}
-	// TS PackClient.ts:26: rebuild = shouldRebuildInterfacePack(). goscape
-	// watches only the scripts/.if surface (NAI-213-D-NO-SOURCE-OF-TRUTH-
-	// FRESHNESS, above).
-	rebuild := pack.ShouldBuild(scriptsSrc, ".if", clientOut)
-
-	if !rebuild {
 		return nil
 	}
 	if err := buildInterfaceIntermediates(reg, srcDir, clientOut, serverOut); err != nil {

@@ -51,11 +51,10 @@ func seedWordencRaw(t *testing.T, rawDir string) {
 // dataPackDir is passed as outDir so RunServerCompiler reads back the
 // cache PackConfigs just wrote.
 //
-// The fixture seeds the four freshness-gated config types whose .dat
+// The fixture seeds the four server-only config types whose .dat
 // files are required by compiler.RunServerCompiler's loadConfigs:
 // .inv, .varn, .vars, .dbtable. Without at least one source file of
-// each type, PackConfigs skips the freshness-gated branch and leaves
-// the .dat absent, causing loadConfigs to fail with ErrNotExist.
+// each type, PackConfigs leaves the .dat absent, causing loadConfigs to fail with ErrNotExist.
 // The other three loadConfigs entries need no seeding: component
 // (LoadComponentTypes is lenient on ErrNotExist), param and varp
 // (+ client/config jagfile, always written by PackConfigs).
@@ -83,9 +82,9 @@ func TestPackAll_TwelveStageSmoke(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "pack", "script.pack"),
 		"0=[proc,helper]\n")
 
-	// Freshness-gated configs required by loadConfigs (inv, varn, vars,
-	// dbtable). Each needs at least one source file so GetLatestModified
-	// returns > 0 and PackConfigs writes the corresponding .dat.
+	// Server-only configs required by loadConfigs (inv, varn, vars,
+	// dbtable). Each needs at least one source file so that
+	// PackConfigs writes the corresponding .dat.
 	writeFile(t, filepath.Join(dir, "scripts", "i.inv"), "[backpack]\n")
 	writeFile(t, filepath.Join(dir, "pack", "inv.pack"), "0=backpack\n")
 	writeFile(t, filepath.Join(dir, "scripts", "n.varn"), "[npc_hp]\ntype=int\n")
@@ -102,23 +101,6 @@ func TestPackAll_TwelveStageSmoke(t *testing.T) {
 	seedWordencRaw(t, rawDir)
 
 	outDir := filepath.Join(dir, "out")
-	// 254: keep the packMaps worldmap gate closed (TS Pack.js:189 seeds
-	// rebuildWorldmap = !exists(mapview/worldmap.jag); this fixture packs
-	// no .jm2 maps and carries no worldmap inputs).
-	if err := os.MkdirAll(filepath.Join(outDir, "mapview"), 0o755); err != nil {
-		t.Fatalf("MkdirAll mapview: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(outDir, "mapview", "worldmap.jag"), []byte{0}, 0o644); err != nil {
-		t.Fatalf("WriteFile worldmap.jag stub: %v", err)
-	}
-	// PSG: the stub above only keeps the worldmap gate closed while the packer
-	// format matches what built this tree. An unstamped tree is treated as
-	// stale and forces a full rebuild — including worldmap, which this fixture
-	// deliberately carries no inputs for. Stamping the current format keeps
-	// this smoke on the incremental path it is written to exercise.
-	if err := pack.WriteFormatStamp(outDir); err != nil {
-		t.Fatalf("WriteFormatStamp: %v", err)
-	}
 	if err := PackAll(dir, outDir, outDir, rawDir, pack.NoVerify()); err != nil {
 		t.Fatalf("PackAll: %v", err)
 	}
@@ -226,9 +208,5 @@ func TestPackAll_VerifyIsFatalByDefault(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "PackAll: PackConfigs: ") {
 		t.Errorf("error %q does not name the failing stage", err)
-	}
-	// A failed pack is not stamped as a good one.
-	if _, statErr := os.Stat(pack.FormatStampPath(outDir)); statErr == nil {
-		t.Error("format stamp written for a pack that failed verification")
 	}
 }

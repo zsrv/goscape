@@ -3,7 +3,6 @@
 package audio
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -45,16 +44,10 @@ func copyMidiPack(srcDir, outDir string) error {
 	dest := filepath.Join(outDir, filepath.FromSlash(midi.PackFileName))
 	list, err := os.ReadFile(filepath.Join(srcDir, "pack", "midi.pack"))
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := os.Remove(dest); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
 		return nil
 	}
 	if err != nil {
 		return err
-	}
-	if old, err := os.ReadFile(dest); err == nil && bytes.Equal(old, list) {
-		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
@@ -66,14 +59,9 @@ func packMidiDir(src, out string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	keep := map[string]bool{}
 	for _, file := range pack.ListFilesExt(src, ".mid") {
 		name := filepath.Base(file)
-		keep[name] = true
 		dest := filepath.Join(out, name)
-		if !pack.ShouldBuildFile(file, dest) {
-			continue
-		}
 		data, err := os.ReadFile(file)
 		if err != nil {
 			return err
@@ -87,17 +75,5 @@ func packMidiDir(src, out string) error {
 		}
 	}
 
-	entries, err := os.ReadDir(out)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if filepath.Ext(e.Name()) != ".mid" || keep[e.Name()] {
-			continue
-		}
-		if err := os.Remove(filepath.Join(out, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
 	return nil
 }

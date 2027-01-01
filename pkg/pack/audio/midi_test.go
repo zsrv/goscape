@@ -5,9 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
-	"time"
 
 	"github.com/zsrv/goscape/pkg/io/jagfile"
 	"github.com/zsrv/goscape/pkg/midi"
@@ -79,38 +77,22 @@ func TestPackMidi(t *testing.T) {
 		t.Errorf("packed %q, want %q", got, want)
 	}
 
-	writeFiles(t, src, map[string]string{"songs/scape main.mid": "MThd new"})
-	later := time.Now().Add(time.Minute)
-	if err := os.Chtimes(filepath.Join(src, "songs", "scape main.mid"), later, later); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(src, "songs", "dark2.mid")); err != nil {
-		t.Fatal(err)
-	}
-	pack.ClearFsCache()
-	if err := PackMidi(src, out); err != nil {
-		t.Fatal(err)
-	}
-	delete(want, "songs/dark2.mid")
-	want["songs/scape main.mid"] = "MThd new"
-	if got := unpacked(t, out); !maps.Equal(got, want) {
-		t.Errorf("second pack: %q, want %q", got, want)
-	}
-
 	if err := os.RemoveAll(filepath.Join(src, "jingles")); err != nil {
 		t.Fatal(err)
 	}
+	delete(want, "jingles/advance magic.mid")
+	out = t.TempDir()
 	pack.ClearFsCache()
 	if err := PackMidi(src, out); err != nil {
 		t.Fatalf("a content tree without jingles: %v", err)
 	}
-	if got := slices.Collect(maps.Keys(unpacked(t, out))); !slices.Equal(got, []string{"songs/scape main.mid"}) {
-		t.Errorf("third pack left %q", got)
+	if got := unpacked(t, out); !maps.Equal(got, want) {
+		t.Errorf("without jingles: packed %q, want %q", got, want)
 	}
 }
 
 // TestPackMidi_TrackList: the world finds the tracks' names in the packed
-// cache, so the content's list goes there as it is, and goes away with it.
+// cache, so the content's list goes there as it is, if there is one.
 func TestPackMidi_TrackList(t *testing.T) {
 	src, out := t.TempDir(), t.TempDir()
 	list := "0=scape main\n1=dark2\n"
@@ -126,11 +108,9 @@ func TestPackMidi_TrackList(t *testing.T) {
 	if err := os.Remove(filepath.Join(src, "pack", "midi.pack")); err != nil {
 		t.Fatal(err)
 	}
+	out = t.TempDir()
 	pack.ClearFsCache()
 	if err := PackMidi(src, out); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("the list stayed after it left the content: %v", err)
+		t.Errorf("a content tree without a list: %v", err)
 	}
 }
