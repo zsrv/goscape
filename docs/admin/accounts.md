@@ -533,7 +533,7 @@ is refused.
   `session_end_all`, `account.display_name`, `account.mail_step_enable`,
   `account.delete_request` / `delete_cancel` / `delete`, `character.rename`,
   `oidc.connect` / `disconnect`, `app.connect` / `disconnect`.
-- **Events.** With event export on, every auth event (login, refused login,
+- **Events.** With [event export](operations.md#event-export) on, every auth event (login, refused login,
   ban or mute) carries `portal_account_id` beside the character's
   `account_id` — the person, where the character is one of theirs — so a
   consumer can group a person's characters. It is `0` under `auth_mode: local`.

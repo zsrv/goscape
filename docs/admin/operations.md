@@ -260,6 +260,56 @@ they are asked for:
 
 With telemetry off, the default, nothing is measured.
 
+### Event export
+
+The same module can write down what happens in the game, to Kafka or anything that speaks
+its protocol, for statistics or for the people who look after the server. That takes
+brokers, and is off without them:
+
+```yaml
+telemetry:
+  enabled: true
+  otlp:
+    endpoint: "otel-collector:4317"
+  kafka:
+    brokers: ["kafka:9092"]
+packetcapture:
+  enabled: true      # only if sessions are to be recorded as well
+```
+
+| Topic | What is in it | Message |
+|---|---|---|
+| `events.auth` | Logins, logouts and refused logins; bans and mutes; characters that were deleted | `AuthEnvelope` |
+| `events.world` | Where players are, public chat, experience and levels, scripts that failed | `WorldEnvelope` |
+| `events.wealth` | Trades, stakes, items dropped and picked up | `WealthEnvelope` |
+| `events.player_input` | Private chat | `PlayerInputEnvelope` |
+| `events.replay_packets` | With `packetcapture`: every packet of every session, in both directions | `ReplayEnvelope` |
+
+The messages are protobuf. Their contract, with a comment on each field, is
+`proto/events/v1/` on each revision branch. What holds for all of them:
+
+- **The key is the character**, its `account_id`, so that what one character does stays in
+  order. That number stays the same when the character is renamed.
+- **`world_id`, `revision` and `profile` say which world an event comes from**, all three
+  together. Without a world (`0`, `0` and empty) it was done from outside the game: an
+  account was deleted, or staff banned somebody by [software of theirs](accounts.md#software-for-your-staff).
+- **`session_uuid` is one stay in the game.** A login, its logout, the chat in between and the
+  recorded packets (`session_id` there) have the same one.
+- **An event can be lost, and none can hold the game up.** They wait in memory for the
+  brokers, `telemetry.ring_buffer_size` of them, and the oldest goes when there is no more
+  room. Do not build on them what has to be exact, such as a player's belongings.
+- **A kind that you do not know** is an envelope without a payload. Pass over it.
+
+!!! danger "This is personal data"
+    The topics have what players write to each other, when and where they play, and, in
+    the recorded packets, everything they see. Tell your players, let few people at it, and
+    give the topics an end (`retention.ms`). When a player has [their account
+    deleted](accounts.md#deleting-an-account), the topic `events.auth` says so on each of 30
+    days, for whoever keeps the records to delete theirs.
+
+For other people's software there is the [event feed](event-feed.md), which has nothing of
+this in it.
+
 ### Profiling
 
 The metrics tell you *that* a cycle is slow or that memory grows. To see
