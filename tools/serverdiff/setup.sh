@@ -109,7 +109,6 @@ login:
   grpc_listen_address: 127.0.0.1
   grpc_listen_port: $SERVERDIFF_GO_LOGIN_PORT
   save_path: data/players
-  node_profile: main
   auto_register: true
   auto_subscribe_members: true
 friends:
