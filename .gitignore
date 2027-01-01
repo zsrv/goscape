@@ -4,14 +4,11 @@
 
 # Binaries
 *.exe
-cmd/goscape/goscape
-cmd/goscape/goscape-debug
-cmd/goscape-cli/goscape-cli
-# `make all` writes the binaries to the repo root, where a `git add -A` would
-# otherwise sweep ~56 MB of them into a commit.
+# `make all` and `make dist`, and a plain `go build ./cmd/...`
+/bin/
+/dist/
 /goscape
 /goscape-cli
-dist/
 
 
 # data/ is ignored except for the committed engine-owned raw blobs

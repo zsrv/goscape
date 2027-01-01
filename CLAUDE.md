@@ -7,45 +7,40 @@ This is a Go rewrite of the TypeScript RuneScape server `LostCityRS/Engine-TS`. 
 ## Commands
 
 ```bash
+make help                 # every target there is
+
 # Run (requires a config file; see examples/)
 CGO_ENABLED=0 go run -trimpath ./cmd/goscape --config.file examples/bundled/goscape.yaml
 
-# Build binary
-CGO_ENABLED=0 go build -trimpath -o /go/bin/goscape ./cmd/goscape
+make                      # build both binaries into bin/: goscape (server) + goscape-cli (tooling)
+go test ./...             # all tests; one: go test ./pkg/io/packet/... -run TestName
+make test-race            # what works concurrently, with the race detector
 
-# Run all tests
-go test ./...
+make content              # fetch the game content this branch is made for (content.lock) into data/src
+make pack                 # pack the game from data/src into data/pack
 
-# Run a single test
-go test ./pkg/io/packet/... -run TestName
-
-# Run with race detector
-go test -race ./...
-
-# Build both binaries: goscape (server) + goscape-cli (cache/RuneScript tooling)
-make all
-
-# Fetch the game content this branch is made for (content.lock) into CACHE_SRC_DIR
-make content
-
-# Pack the game cache from CACHE_SRC_DIR into CACHE_OUT_DIR (uses goscape-cli)
-make pack
-
-# Build the server's image, with the game packed into it, and see that it serves
+# The server's image with the game packed into it, and see that it serves
 # (podman; OCI=docker for docker). A release tag publishes it to ghcr.io.
 make content goscape-image image-check
+make dist                 # the archives of a release
 
-# Known vulnerabilities the code can reach (needs the network; CI runs it too)
-make vulncheck
+make lint                 # golangci-lint, shellcheck, actionlint, zizmor
+make check-generated-files proto-lint    # protobuf: generated code up to date, rules, format
+make api-lint api-breaking               # the API documents: our rules, and nothing broken
+make check-notices vulncheck             # licences to pass on; known vulnerabilities the code can reach
 
-# The API documents (modules/*/openapi.yaml): our rules, and nothing broken
-make api-lint
-make api-breaking
+make reference            # pack with Engine-TS (engine.lock) and run the tests that compare with it
+make fuzz FUZZTIME=5m     # each fuzz target for a while
 ```
 
 Workflows under `.github/workflows/` name every third-party action by full
 commit hash with the version in a comment (`owner/repo@<hash> # vX.Y.Z`);
 `cmd/goscape/app/workflows_guard_test.go` fails on a tag or branch reference.
+
+The programs that the checks run (linters, buf, oasdiff, syft) are in
+`tools/tools.lock`, one version each with its checksum; `tools/tool.sh <name>`
+fetches and runs them, for the Makefile and for CI alike. Nothing else in a
+workflow or a script downloads a program.
 
 `cmd/goscape-cli/` is the offline tooling binary. Subcommands: `pack`/`unpack`
 (game cache), `compile` (RuneScript), `rsa` (login key gen/info), `worldmap`,
