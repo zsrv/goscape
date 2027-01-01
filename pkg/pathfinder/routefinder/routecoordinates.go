@@ -18,10 +18,6 @@ func (rc RouteCoordinates) Level() int {
 	return (rc.packed >> 28) & 0x3
 }
 
-func (rc RouteCoordinates) Translate(xOffset int, zOffset int, levelOffset int) RouteCoordinates {
-	return NewRouteCoordinates(rc.X()+xOffset, rc.Z()+zOffset, rc.Level()+levelOffset)
-}
-
 func (rc RouteCoordinates) String() string {
 	return fmt.Sprintf("RouteCoordinates(x=%d, z=%d, level=%d)", rc.X(), rc.Z(), rc.Level())
 }
