@@ -170,6 +170,17 @@ func probes() []vectors.Vector {
 		"db_find;", "db_find();", "db_find(levelup:stat);", "db_find(levelup:stat, 1, 2);", "db_find(levelup:stat, \"x\");", "db_find(levelup:stat, null);", "db_find(levelup:stat, ~two);",
 		"db_find(drop_table:drop, 1);", "def_int $x = db_find(levelup:stat, magic);", "def_int $x = db_find_with_count;", "def_int $x = db_find_refine_with_count(foo, 1);",
 		"db_find_with_count(levelup:stat, magic);", "def_int $x = db_getfieldcount(foo, foo);", "def_dbrow $r = db_findnext;", "def_int $x = db_listall_with_count(foo);")
+	// dump and script with a declaration, which the content has for neither:
+	// without one each ends in an error, and what they compile to is not seen
+	for i, x := range []string{"$i", "$i, $s", "coord", "%tradestatus", "^true", "\"a<$s>b\"", "\"abc\"", "true", "0_50_50_0_0", "'a'", "stat(attack)",
+		"last_slot", "calc($i + $i)", "($i)", "calc(($i * $i) - $i)", "coins", ".coord", "add($i, $i)", "tostring($i)", "~foo($i)", "add(~foo($i), $i)",
+		"\"<tostring($i)>\"", "\"<tostring(~foo($i))>\"", "\"a<br>b\"", "$s, $i, coord", "$a($i)", "@l", "npc_name"} {
+		add(fmt.Sprintf("dump-decl-%02d", i), "[command,dump]()(string)\n\n[proc,t](int $i, string $s)\ndef_int $a(5);\nmes(dump("+x+"));\n"+foo)
+	}
+	add("script-decl-00", "[command,script]()(string)\n\n[proc,t]\nmes(script);\n")
+	add("script-decl-01", "[command,script]()(string)\n\n[proc,t](int $i)\ndef_string $s = \"in <script>\";\nmes($s);\n")
+	add("script-decl-02", "[command,script]()(string)\n\n[opnpc1,_]\nmes(script);\n")
+	add("script-decl-03", "[command,script]()(string)\n\n[proc,t]\nmes(script(1));\n")
 	group("dump", "(int $i)", two,
 		"mes(dump);", "mes(dump());", "mes(dump($i));", "mes(dump($i, $i));", "mes(dump(~two));", "mes(dump(~none));", "mes(dump(mes(\"a\")));", "mes(dump(null));",
 		"mes(dump(foo));", "mes(dump(coins));", "mes(dump(\"a\"));", "mes(dump(\"a<tostring($i)>b\"));", "mes(dump(0x1F));", "mes(dump(0b11));", "mes(dump(-5));",
