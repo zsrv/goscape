@@ -37,8 +37,7 @@ func (s *Server) playerInWorldByUsername(username string) *Player {
 // rejectQueuedLogin answers a login that queueLogin handed to the tick with a
 // single reply byte and closes it — TS `player.client.send(Uint8Array.from(
 // [reply])); player.client.close();`. The player never entered the world, so
-// no removal path will ever run for it: this is the tick's last touch of the
-// connection, and the tick's buffer ref is released here.
+// no removal path will ever run for it.
 func (s *Server) rejectQueuedLogin(p *Player, reply byte) {
 	c := p.client
 	if c.connected() {
@@ -46,7 +45,6 @@ func (s *Server) rejectQueuedLogin(p *Player, reply byte) {
 		_ = c.flushWrite()
 		c.closeConn()
 	}
-	c.dropTickRef()
 }
 
 // forceLogoutQueuedLogin is TS World.forceLogout(player, response)
@@ -118,8 +116,6 @@ func (s *Server) reconnectPlayer(other, p *Player) {
 				"Logged to world "+strconv.Itoa(s.cfg.NodeID)+" replacing session", oc.sessionUUID)
 			oc.closeConn()
 		}
-		// The tick is finished with the old connection's buffers.
-		oc.dropTickRef()
 	}
 
 	other.client = nc

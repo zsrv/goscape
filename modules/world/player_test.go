@@ -26,7 +26,6 @@ func newTestPlayer(t *testing.T) (*Player, net.Conn) {
 		clientConn.Close()
 	})
 	c := newClient(serverConn, time.Second, discardLogger())
-	t.Cleanup(func() { c.in.Release() })
 	c.state = ClientStateGame
 	p := newPlayer(c)
 	c.player = p
@@ -650,7 +649,6 @@ func TestNewPlayerCopiesLowMemoryFromClient(t *testing.T) {
 	defer serverConn.Close()
 	defer clientConn.Close()
 	c := newClient(serverConn, time.Second, discardLogger())
-	defer c.in.Release()
 	c.state = ClientStateGame
 	c.lowMemory = true
 	p := newPlayer(c)
@@ -663,7 +661,6 @@ func TestNewPlayerCopiesLowMemoryFromClient(t *testing.T) {
 	defer serverConn2.Close()
 	defer clientConn2.Close()
 	c2 := newClient(serverConn2, time.Second, discardLogger())
-	defer c2.in.Release()
 	c2.state = ClientStateGame
 	// c2.lowMemory defaults to false
 	p2 := newPlayer(c2)
@@ -678,7 +675,6 @@ func TestNewPlayerCopiesReconnectingFromClient(t *testing.T) {
 	defer serverConn.Close()
 	defer clientConn.Close()
 	c := newClient(serverConn, time.Second, discardLogger())
-	defer c.in.Release()
 	c.state = ClientStateGame
 	c.reconnecting = true
 	p := newPlayer(c)
@@ -691,7 +687,6 @@ func TestNewPlayerCopiesReconnectingFromClient(t *testing.T) {
 	defer serverConn2.Close()
 	defer clientConn2.Close()
 	c2 := newClient(serverConn2, time.Second, discardLogger())
-	defer c2.in.Release()
 	c2.state = ClientStateGame
 	// c2.reconnecting defaults to false
 	p2 := newPlayer(c2)
@@ -705,7 +700,6 @@ func TestNewPlayer_OrientationXZ_DefaultMinusOne(t *testing.T) {
 	defer serverConn.Close()
 	defer clientConn.Close()
 	c := newClient(serverConn, time.Second, discardLogger())
-	defer c.in.Release()
 	c.state = ClientStateGame
 	p := newPlayer(c)
 	if p.OrientationX != -1 {
@@ -721,7 +715,6 @@ func TestNewPlayer_LastAppearance_DefaultMinusOne(t *testing.T) {
 	defer serverConn.Close()
 	defer clientConn.Close()
 	c := newClient(serverConn, time.Second, discardLogger())
-	defer c.in.Release()
 	c.state = ClientStateGame
 	p := newPlayer(c)
 	if p.lastAppearance != -1 {
@@ -737,7 +730,6 @@ func TestNewPlayer_WalkTrigger_DefaultMinusOne(t *testing.T) {
 	defer serverConn.Close()
 	defer clientConn.Close()
 	c := newClient(serverConn, time.Second, discardLogger())
-	defer c.in.Release()
 	c.state = ClientStateGame
 	p := newPlayer(c)
 	if p.walktrigger != -1 {
@@ -755,7 +747,6 @@ func TestNewPlayerCopiesMembersFromClient(t *testing.T) {
 	defer serverConn.Close()
 	defer clientConn.Close()
 	c := newClient(serverConn, time.Second, discardLogger())
-	defer c.in.Release()
 	c.state = ClientStateGame
 	c.members = true
 	p := newPlayer(c)
@@ -768,7 +759,6 @@ func TestNewPlayerCopiesMembersFromClient(t *testing.T) {
 	defer serverConn2.Close()
 	defer clientConn2.Close()
 	c2 := newClient(serverConn2, time.Second, discardLogger())
-	defer c2.in.Release()
 	c2.state = ClientStateGame
 	// c2.members defaults to false
 	p2 := newPlayer(c2)

@@ -204,8 +204,8 @@ func TestWorldStateOps_BroadcastMessage_FansOutToPlayers(t *testing.T) {
 	s.drainRelayActions()
 
 	// MessageGame appends a MESSAGE_GAME opcode + payload to the
-	// player's 64k bufio.Writer. writeOut does NOT flush, and an
-	// 11-byte payload cannot overflow a 64k buffer, so Buffered() is
+	// player's bufio.Writer. writeOut does NOT flush, and an
+	// 11-byte payload cannot overflow its buffer, so Buffered() is
 	// guaranteed to be non-zero. A zero reading would mean BroadcastMes
 	// did not reach our player — a contract violation, not a skip.
 	if p.client.bufw.Buffered() == 0 {

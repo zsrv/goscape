@@ -175,9 +175,6 @@ func TestProcessLogins_ReconnectTakesOverSession(t *testing.T) {
 	if other.lastConnected != s.currentTick {
 		t.Errorf("lastConnected: got %d, want %d", other.lastConnected, s.currentTick)
 	}
-	if got := oldClient.teardownRefs.Load(); got != 1 {
-		t.Errorf("old client teardownRefs: got %d, want 1 (the tick's ref released; only the conn's own remains)", got)
-	}
 }
 
 // TestProcessLogins_ReconnectClosesStillOpenOldSocket: when the old socket
@@ -214,8 +211,7 @@ func readLoginReject(t *testing.T, clientConn net.Conn) byte {
 }
 
 // assertRejected checks the bookkeeping every rejected login shares: the
-// provisional player never enters the world, the connection is closed, and
-// the tick's buffer ref is released.
+// provisional player never enters the world and the connection is closed.
 func assertRejected(t *testing.T, s *Server, c *client, wantPlayers int) {
 	t.Helper()
 	if got := s.getTotalPlayers(); got != wantPlayers {
@@ -223,9 +219,6 @@ func assertRejected(t *testing.T, s *Server, c *client, wantPlayers int) {
 	}
 	if c.connected() {
 		t.Error("rejected connection was not closed")
-	}
-	if got := c.teardownRefs.Load(); got != 1 {
-		t.Errorf("teardownRefs: got %d, want 1 (tick ref released)", got)
 	}
 }
 
