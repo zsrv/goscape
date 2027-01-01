@@ -58,21 +58,20 @@
       ],
       "depNameTemplate": "golang.org/x/vuln",
       "datasourceTemplate": "go"
-    },
-    {
-      "customType": "regex",
-      "description": "protoc-gen-go-grpc, which Go builds for the checks",
-      "managerFilePatterns": [
-        "/^tools/tools\\.lock$/"
-      ],
-      "matchStrings": [
-        "(?:^|\\n)protoc-gen-go-grpc +(?<currentValue>v\\S+)"
-      ],
-      "depNameTemplate": "google.golang.org/grpc/cmd/protoc-gen-go-grpc",
-      "datasourceTemplate": "go"
     }
   ],
   "packageRules": [
+    {
+      "description": "Our own services: a pull request of its own for each branch, as soon as there is a release",
+      "matchPackageNames": [
+        "github.com/goscape/goscape-services"
+      ],
+      "groupName": "goscape-services",
+      "schedule": [
+        "at any time"
+      ],
+      "minimumReleaseAge": null
+    },
     {
       "description": "A major version is asked for on the dependency dashboard first",
       "matchUpdateTypes": [
