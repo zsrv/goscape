@@ -2,8 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -60,5 +65,38 @@ func TestPackets_CannotWrite(t *testing.T) {
 	}
 	if !strings.HasPrefix(stderr.String(), "packets: ") || stdout.Len() != 0 {
 		t.Errorf("stderr %q, stdout %q", stderr.String(), stdout.String())
+	}
+}
+
+// TestPackets_AsUpstream holds the names, numbers and sizes to Engine-TS's own
+// tables, since other software knows the packets by them.
+func TestPackets_AsUpstream(t *testing.T) {
+	ref := os.Getenv("GOSCAPE_REF254_DIR")
+	if ref == "" {
+		t.Skip("GOSCAPE_REF254_DIR is not set")
+	}
+	entry := regexp.MustCompile(`static readonly (\w+)(?:: \w+)? = new \w+\((\d+), (-?\d+)\)`)
+	upstream := func(files ...string) []packetType {
+		var l []packetType
+		for _, file := range files {
+			src, err := os.ReadFile(filepath.Join(ref, "src", "network", "game", file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range entry.FindAllStringSubmatch(string(src), -1) {
+				opcode, _ := strconv.Atoi(m[2])
+				size, _ := strconv.Atoi(m[3])
+				l = append(l, packetType{Opcode: opcode, Name: m[1], Size: size})
+			}
+		}
+		slices.SortFunc(l, func(a, b packetType) int { return cmp.Compare(a.Opcode, b.Opcode) })
+		return l
+	}
+	got := packets()
+	if want := upstream("client/ClientGameProt.ts"); !slices.Equal(got.FromClient, want) {
+		t.Errorf("from the client:\n got %v\nwant %v", got.FromClient, want)
+	}
+	if want := upstream("server/ServerGameProt.ts", "server/ServerGameZoneProt.ts"); !slices.Equal(got.FromServer, want) {
+		t.Errorf("from the server:\n got %v\nwant %v", got.FromServer, want)
 	}
 }

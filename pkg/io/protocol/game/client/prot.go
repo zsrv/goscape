@@ -205,7 +205,7 @@ func init() {
 	set(OpcResumePauseButton, "RESUME_PAUSEBUTTON", 2, u)
 	set(OpcCloseModal, "CLOSE_MODAL", 0, u)
 	set(OpcResumePCountdialog, "RESUME_P_COUNTDIALOG", 4, u)
-	set(OpcTutorialClickSide, "TUTORIAL_CLICKSIDE", 1, u)
+	set(OpcTutorialClickSide, "TUT_CLICKSIDE", 1, u)
 
 	// MAP_BUILD_COMPLETE has no model/decoder at the 254 pin (read-and-discard);
 	// ClientEvent matches the NO_TIMEOUT/anticheat precedent.
@@ -216,7 +216,7 @@ func init() {
 	set(OpcInvButtonD, "INV_BUTTOND", 7, u)
 	set(OpcIgnorelistDel, "IGNORELIST_DEL", 8, u)
 	set(OpcIgnorelistAdd, "IGNORELIST_ADD", 8, u)
-	set(OpcIfPlayerDesign, "IF_PLAYERDESIGN", 13, u)
+	set(OpcIfPlayerDesign, "IDK_SAVEDESIGN", 13, u)
 	set(OpcChatSetmode, "CHAT_SETMODE", 3, u)
 	set(OpcMessagePrivate, "MESSAGE_PRIVATE", -1, u)
 	set(OpcFriendlistDel, "FRIENDLIST_DEL", 8, u)
