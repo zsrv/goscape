@@ -5,13 +5,63 @@ import "testing"
 func TestAllocateIfAbsentSetAndGetFlag(t *testing.T) {
 	m := NewFlagMap()
 	m.AllocateIfAbsent(0, 0, 0)
-	flags := m.flags[0]
-	if flags == nil {
-		t.Fatal("flags should not be nil")
+	if got := m.Get(0, 0, 0); got != FlagOpen {
+		t.Fatalf("a new tile is %#x, want open", got)
 	}
-	flags[0] = 123456
-	if flags[0] != m.Get(0, 0, 0) {
-		t.Fatalf("flags[0] == %v, expected %v", flags[0], 123456)
+	m.Set(0, 0, 0, 123456)
+	if got := m.Get(0, 0, 0); got != 123456 {
+		t.Fatalf("got %d, want 123456", got)
+	}
+}
+
+// Every tile is a place of its own: in a zone, across the zones of a square,
+// across squares and on every level, up to the corners of the map.
+func TestTilesAreApart(t *testing.T) {
+	m := NewFlagMap()
+	coords := []int{0, 1, 7, 8, 63, 64, 65, 3200, 3263, 3264, 16319, 16320, 16383}
+	value := func(x, z, level int) int { return x<<16 | z<<2 | level }
+	for _, x := range coords {
+		for _, z := range coords {
+			for level := range 4 {
+				m.Set(x, z, level, value(x, z, level))
+			}
+		}
+	}
+	for _, x := range coords {
+		for _, z := range coords {
+			for level := range 4 {
+				if got, want := m.Get(x, z, level), value(x, z, level); got != want {
+					t.Fatalf("(%d, %d, %d) is %#x, want %#x", x, z, level, got, want)
+				}
+			}
+		}
+	}
+}
+
+// The highest flag is the 32nd bit, and a flag is never negative.
+func TestHighestFlag(t *testing.T) {
+	m := NewFlagMap()
+	m.Add(3200, 3200, 0, FlagRoof)
+	if got := m.Get(3200, 3200, 0); got != FlagRoof {
+		t.Errorf("got %#x, want %#x", got, FlagRoof)
+	}
+	if m.Remove(3200, 3200, 0, FlagRoof); m.Get(3200, 3200, 0) != FlagOpen {
+		t.Errorf("got %#x after taking it away, want open", m.Get(3200, 3200, 0))
+	}
+}
+
+// A world has hundreds of squares out of 65,536. A table with a place for
+// each zone of each of them was most of a server's memory.
+func TestAnEmptyMapIsSmall(t *testing.T) {
+	r := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			m := NewFlagMap()
+			m.AllocateIfAbsent(3200, 3200, 0)
+		}
+	})
+	if got := r.AllocedBytesPerOp(); got > 1<<20 {
+		t.Errorf("%d bytes", got)
 	}
 }
 
