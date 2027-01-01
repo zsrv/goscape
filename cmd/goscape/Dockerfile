@@ -38,21 +38,21 @@ RUN mkdir -p /files/data/raw /files/public /licenses/content /state && \
     cp public/SCC1_Florestan.sf2 /files/public/ && \
     cp LICENSE NOTICE /licenses/ && \
     if [ -f "${CACHE_SRC_DIR}/LICENSE" ]; then cp "${CACHE_SRC_DIR}/LICENSE" /licenses/content/; fi
+RUN go run ./tools/notices -targets linux/amd64,linux/arm64 -o /licenses/THIRD_PARTY_NOTICES ./cmd/goscape ./cmd/goscape-cli
 
 FROM source AS binaries
 ARG TARGETOS
 ARG TARGETARCH
 ARG IMAGE_TAG=unknown
 ARG GIT_REVISION=unknown
-ARG GIT_BRANCH=unknown
 RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} make goscape goscape-cli \
-      IMAGE_TAG="${IMAGE_TAG}" GIT_REVISION="${GIT_REVISION}" GIT_BRANCH="${GIT_BRANCH}"
+      IMAGE_TAG="${IMAGE_TAG}" GIT_REVISION="${GIT_REVISION}"
 
 # https://github.com/googlecontainertools/distroless
 #
-# "debug" is the one with a shell, at /busybox/sh; the entrypoint has to be
-# overridden to get it.
-FROM gcr.io/distroless/static-debian13:debug-nonroot
+# There is no shell in it and no other program. A health check can ask the
+# server itself: goscape --config.file=... --health (it needs admin.listen).
+FROM gcr.io/distroless/static-debian13:nonroot
 
 ARG IMAGE_TAG=unknown
 LABEL org.opencontainers.image.title="goscape" \
@@ -62,8 +62,8 @@ LABEL org.opencontainers.image.title="goscape" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${IMAGE_TAG}"
 
-COPY --from=binaries /go/src/cmd/goscape/goscape /usr/bin/goscape
-COPY --from=binaries /go/src/cmd/goscape-cli/goscape-cli /usr/bin/goscape-cli
+COPY --from=binaries /go/src/bin/goscape /usr/bin/goscape
+COPY --from=binaries /go/src/bin/goscape-cli /usr/bin/goscape-cli
 COPY --from=pack /licenses /usr/share/doc/goscape
 # Where the Helm chart expects it (goscape.cachePath).
 COPY --from=pack /pack /usr/share/goscape/pack

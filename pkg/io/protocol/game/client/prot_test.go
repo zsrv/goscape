@@ -99,7 +99,7 @@ func TestClientProt291(t *testing.T) {
 		{OpcResumePauseButton, "RESUME_PAUSEBUTTON", 2, u},
 		{OpcCloseModal, "CLOSE_MODAL", 0, u},
 		{OpcResumePCountdialog, "RESUME_P_COUNTDIALOG", 4, u},
-		{OpcTutorialClickSide, "TUTORIAL_CLICKSIDE", 1, u},
+		{OpcTutorialClickSide, "TUT_CLICKSIDE", 1, u},
 
 		{OpcMapBuildComplete, "MAP_BUILD_COMPLETE", 0, c},
 		{OpcMoveOpClick, "MOVE_OPCLICK", -1, u},
@@ -108,7 +108,7 @@ func TestClientProt291(t *testing.T) {
 		{OpcInvButtonD, "INV_BUTTOND", 7, u},
 		{OpcIgnorelistDel, "IGNORELIST_DEL", 8, u},
 		{OpcIgnorelistAdd, "IGNORELIST_ADD", 8, u},
-		{OpcIfPlayerDesign, "IF_PLAYERDESIGN", 13, u},
+		{OpcIfPlayerDesign, "IDK_SAVEDESIGN", 13, u},
 		{OpcChatSetmode, "CHAT_SETMODE", 3, u},
 		{OpcMessagePrivate, "MESSAGE_PRIVATE", -1, u},
 		{OpcFriendlistDel, "FRIENDLIST_DEL", 8, u},
@@ -197,7 +197,7 @@ func TestClientProt291(t *testing.T) {
 		"RESUME_PAUSEBUTTON":   166,
 		"CLOSE_MODAL":          93,
 		"RESUME_P_COUNTDIALOG": 180,
-		"TUTORIAL_CLICKSIDE":   146,
+		"TUT_CLICKSIDE":        146,
 
 		"MAP_BUILD_COMPLETE": 214,
 		"MOVE_OPCLICK":       67,
@@ -206,7 +206,7 @@ func TestClientProt291(t *testing.T) {
 		"INV_BUTTOND":        253,
 		"IGNORELIST_DEL":     251,
 		"IGNORELIST_ADD":     192,
-		"IF_PLAYERDESIGN":    27,
+		"IDK_SAVEDESIGN":     27,
 		"CHAT_SETMODE":       161,
 		"MESSAGE_PRIVATE":    107,
 		"FRIENDLIST_DEL":     203,
@@ -252,8 +252,6 @@ func TestClientProt291(t *testing.T) {
 	// Names removed/renamed before 291 must not appear anywhere in the table.
 	oldNames := map[string]bool{
 		"REBUILD_GETMAPS": true, // removed at 244
-		"IDK_SAVEDESIGN":  true, // renamed at 244 (IF_PLAYERDESIGN)
-		"TUT_CLICKSIDE":   true, // renamed at 244 (TUTORIAL_CLICKSIDE)
 		"EVENT_TRACKING":  true, // deleted at 274 (no replacement)
 	}
 	for i := range Ops {

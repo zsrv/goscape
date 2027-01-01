@@ -508,12 +508,12 @@ func TestAlreadyLoaded(t *testing.T) {
 }
 
 // TestRealCacheSmoke is an env-gated smoke test that unpacks every model from
-// the real Rev-274 cache. Skipped when GOSCAPE_REF291_DIR is unset.
+// the real Rev-274 cache. Skipped when GOSCAPE_REF_DIR is unset.
 // TS Model.ts:49-327.
 func TestRealCacheSmoke(t *testing.T) {
-	dir := os.Getenv("GOSCAPE_REF291_DIR")
+	dir := os.Getenv("GOSCAPE_REF_DIR")
 	if dir == "" {
-		t.Skip("GOSCAPE_REF291_DIR not set")
+		t.Skip("GOSCAPE_REF_DIR not set")
 	}
 
 	packDir := dir + "/data/pack"

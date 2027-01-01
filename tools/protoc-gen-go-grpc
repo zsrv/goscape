@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The protoc-gen-go-grpc of tools.lock, for buf (buf.gen.yaml).
+exec "$(dirname "$0")/tool.sh" protoc-gen-go-grpc "$@"

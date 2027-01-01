@@ -59,8 +59,16 @@ func FromBase37(v uint64) string {
 	return string(chars[12-l:])
 }
 
+// ToTitleCase gives every word a capital letter: the first of s and each after
+// a space.
 func ToTitleCase(s string) string {
-	return strings.Title(s)
+	b := []byte(s)
+	for i, c := range b {
+		if 'a' <= c && c <= 'z' && (i == 0 || b[i-1] == ' ') {
+			b[i] = c - 'a' + 'A'
+		}
+	}
+	return string(b)
 }
 
 func ToSafeName(s string) string {

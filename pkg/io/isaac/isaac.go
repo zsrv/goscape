@@ -15,9 +15,7 @@ type Isaac struct {
 func New(seed [4]uint32) *Isaac {
 	isaac := new(Isaac)
 
-	for i := range seed {
-		isaac.rsl[i] = seed[i]
-	}
+	copy(isaac.rsl[:], seed[:])
 
 	isaac.init()
 

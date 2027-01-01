@@ -98,7 +98,7 @@ func (a *OnDemand) Rs2CgiHandler(w http.ResponseWriter, r *http.Request) {
 		if a.cfg.WsTokenProtection {
 			hn, _ := os.Hostname()
 			var err error
-			token, err = pemtoken.Token(a.cfg.PubPEM, hn)
+			token, err = pemtoken.Token([]byte(a.cfg.PubPEM), hn)
 			if err != nil {
 				a.log.Error("rs2.cgi: per-deployment token computation failed", "err", err)
 				http.Error(w, "token error", http.StatusInternalServerError)

@@ -23,8 +23,9 @@ mkdir -p "$PC/scripts/_test/configs"
 cp "$SD"/probe/*.{loc,npc} "$PC/scripts/_test/configs/"
 # a config the client knows gets no id by itself
 for kind in loc npc; do
+    next_id=$(($(tail -n 1 "$PC/pack/$kind.pack" | cut -d= -f1) + 1))
     sed -n 's/^\[\(.*\)\]$/\1/p' "$SD"/probe/*."$kind" |
-        awk -F= -v next_id="$(($(tail -n 1 "$PC/pack/$kind.pack" | cut -d= -f1) + 1))" '{ print next_id++ "=" $1 }' >> "$PC/pack/$kind.pack"
+        awk -F= -v next_id="$next_id" '{ print next_id++ "=" $1 }' >> "$PC/pack/$kind.pack"
 done
 rm -rf "${WORK:?}/content"; ln -s "$PC" "$WORK/content"
 # REVISION-SPECIFIC: where the pin is told its content directory
@@ -34,7 +35,7 @@ c = json.load(open(sys.argv[1])); c['build']['srcDir'] = sys.argv[2]
 c['build']['verify'] = False  # the locs and npcs are no longer the game's
 json.dump(c, open(sys.argv[1], 'w'), indent=4)
 PY
-rm -rf "${T:?}/data/pack/server"; cp -r "$SERVERDIFF_REF/data/pack/server" "$T/data/pack/server"
+rm -rf "${T:?}/data/pack/server"; cp -R "$SERVERDIFF_REF/data/pack/server" "$T/data/pack/server"
 # The reference packs the whole tree; its scripts, its locs, its npcs and
 # the client's config file, which has the other half of those, are taken. Nothing else is
 # added by the probes, so the rest is the reference's pack as it was.
@@ -45,7 +46,7 @@ cp "$WORK"/probe-pack/server/{script,loc,npc}.{dat,idx} "$T/data/pack/server/"
 for f in {script,loc,npc}.{dat,idx}; do ln -sfn "$T/data/pack/server/$f" "$WORK/gocache/server/$f"; done
 # both servers read names and options from here; what a client is sent, and its
 # checksum, is in the store and stays as it was
-rm -rf "${T:?}/data/pack/client"; cp -rL "$SERVERDIFF_REF/data/pack/client" "$T/data/pack/client"
+rm -rf "${T:?}/data/pack/client"; cp -RL "$SERVERDIFF_REF/data/pack/client" "$T/data/pack/client"
 cp "$WORK/probe-pack/client/config" "$T/data/pack/client/config"
 ln -sfn "$T/data/pack/client" "$WORK/gocache/client"
 cmp -s "$T/data/pack/server/script.dat" "$SERVERDIFF_REF/data/pack/server/script.dat" &&

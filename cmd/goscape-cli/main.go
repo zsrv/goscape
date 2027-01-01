@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/zsrv/goscape/pkg/util/build"
 )
 
 func main() {
@@ -39,6 +41,8 @@ var verbs = []verb{
 	{"items", runItems, "Write the items of a packed cache as JSON."},
 	{"packets", runPackets, "Write the packets of this revision's game protocol as JSON."},
 	{"rsa", runRSA, "Generate or inspect RSA login keys (gen | info)."},
+	{"backup", runBackup, "Copy the database and the players' saves while the server runs."},
+	{"restore", runRestore, "Put such a copy back while the server is stopped."},
 	{"account", runAccount, "Administer portal accounts (search | show | approve | disable | unlink | reset-password | ...)."},
 }
 
@@ -47,7 +51,7 @@ var verbs = []verb{
 //
 // Exit codes:
 //
-//	0 — success (or help-flag print)
+//	0 — success (or help or version print)
 //	1 — verb returned a runtime error
 //	2 — no verb, unknown verb, or verb flag-parse error
 func dispatch(args []string, stdout, stderr io.Writer) int {
@@ -60,6 +64,9 @@ func dispatch(args []string, stdout, stderr io.Writer) int {
 	switch name {
 	case "-h", "--help", "help":
 		usage(stdout)
+		return 0
+	case "--version", "version":
+		fmt.Fprintln(stdout, "goscape-cli", build.String())
 		return 0
 	}
 	for _, v := range verbs {

@@ -8,10 +8,10 @@ import (
 )
 
 // TestMapParity is the env-gated full map-family parity test.
-// It requires GOSCAPE_REF291_DIR to point at the engine directory of a
+// It requires GOSCAPE_REF_DIR to point at the engine directory of a
 // Server291-ref checkout. Run with:
 //
-//	GOSCAPE_REF291_DIR=/path/to/Server291-ref/engine \
+//	GOSCAPE_REF_DIR=/path/to/Server291-ref/engine \
 //	  GOPATH=$TMPDIR/go GOCACHE=$TMPDIR/go-cache \
 //	  go test ./pkg/unpack/maps/ -run TestMapParity -v -count=1 -timeout 900s
 //

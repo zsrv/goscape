@@ -31,12 +31,6 @@ type Writer struct {
 // least-significant bits of a byte (such as for deflate and brotli).
 func (pw *Writer) Init(w io.Writer, bigEndian bool) {
 	*pw = Writer{wr: w, bigEndian: bigEndian}
-	return
-}
-
-// BitsWritten reports the total number of bits issued to any Write method.
-func (pw *Writer) BitsWritten() int64 {
-	return 8*pw.Offset + 8*int64(pw.cntBuf) + int64(pw.numBits)
 }
 
 // WritePads writes 0-7 bits to the bit buffer to achieve byte-alignment.
@@ -44,44 +38,6 @@ func (pw *Writer) WritePads(v uint) {
 	nb := -pw.numBits & 7
 	pw.bufBits |= uint64(v) << pw.numBits
 	pw.numBits += nb
-}
-
-// Write writes bytes from buf.
-// The bit-ordering mode does not affect this method.
-func (pw *Writer) Write(buf []byte) (cnt int, err error) {
-	if pw.numBits > 0 || pw.cntBuf > 0 {
-		if pw.numBits%8 != 0 {
-			return 0, errorf(dserrors.Invalid, "non-aligned bit buffer")
-		}
-		if _, err := pw.Flush(); err != nil {
-			return 0, err
-		}
-	}
-	cnt, err = pw.wr.Write(buf)
-	pw.Offset += int64(cnt)
-	return cnt, err
-}
-
-// WriteOffset writes ofs in a (sym, extra) fashion using the provided prefix
-// Encoder and RangeEncoder.
-func (pw *Writer) WriteOffset(ofs uint, pe *Encoder, re *RangeEncoder) {
-	sym := re.Encode(ofs)
-	pw.WriteSymbol(sym, pe)
-	rc := re.rcs[sym]
-	pw.WriteBits(ofs-uint(rc.Base), uint(rc.Len))
-}
-
-// TryWriteBits attempts to write nb bits using the contents of the bit buffer
-// alone. It reports whether it succeeded.
-//
-// This method is designed to be inlined for performance reasons.
-func (pw *Writer) TryWriteBits(v, nb uint) bool {
-	if 64-pw.numBits < nb {
-		return false
-	}
-	pw.bufBits |= uint64(v) << pw.numBits
-	pw.numBits += nb
-	return true
 }
 
 // WriteBits writes nb bits of v to the underlying writer.

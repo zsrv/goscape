@@ -17,21 +17,6 @@ func (p *Parser) reportError(tok *lexer.Token, format string, args ...any) {
 	p.numErrors++
 }
 
-// expect consumes the current default-channel token if its type matches
-// tt and returns it. Otherwise reports an "expected X but found Y"
-// error using the current token's source location, returns a zero
-// Token, and DOES NOT advance (caller decides whether to sync).
-func (p *Parser) expect(tt lexer.TokenType) lexer.Token {
-	if p.ts.LA(1) != tt {
-		cur := p.ts.LT(1)
-		p.reportError(cur, "expected %s but found %s", tt, cur.Type)
-		return lexer.Token{}
-	}
-	cur := *p.ts.LT(1)
-	p.ts.Consume()
-	return cur
-}
-
 // consumeIf consumes and returns the current token (with ok=true) if
 // its type matches tt; otherwise leaves the stream untouched and
 // returns ok=false. Use when a production allows an optional token.

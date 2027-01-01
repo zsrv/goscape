@@ -57,8 +57,7 @@ func NewWriter(w io.Writer, conf *WriterConfig) (*Writer, error) {
 	}
 	zw := new(Writer)
 	zw.level = lvl
-	zw.Reset(w)
-	return zw, nil
+	return zw, zw.Reset(w)
 }
 
 func (zw *Writer) Reset(w io.Writer) error {
