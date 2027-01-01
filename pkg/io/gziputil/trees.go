@@ -1,7 +1,8 @@
-// Package gziputil — cf-zlib trees.c port.
-// Huffman tree construction, bit emission, and block flushing logic
-// faithful to cf-zlib trees.c (commit 886098f3).
 package gziputil
+
+// Huffman trees, the bits they become, and the blocks made of those: trees.c.
+// The places named are in Cloudflare's copy of zlib (commit 886098f3), where
+// this was taken from; what comes out is the same as with zlib 1.3.1.
 
 // cf-zlib trees.c — constant tables ported verbatim from trees.h / trees.c.
 
@@ -651,12 +652,6 @@ func trStoredBlock(s *deflateState, buf []byte, storedLen int, last bool) {
 	copyBlock(s, buf, storedLen, true)
 }
 
-// trFlushBlockDebug is set during tests to capture block choice info.
-var trFlushBlockDebug func(optLenB, staticLenB, storedLen uint64, last bool, symNext uint, rawOptLen, rawStaticLen uint64)
-
-// trFlushBlockSymHook is set during tests to capture the sym buffer.
-var trFlushBlockSymHook func(symBuf []byte, symNext uint)
-
 // trFlushBlock chooses and emits the best encoding for the current block.
 // cf-zlib trees.c:837-926
 func trFlushBlock(s *deflateState, buf []byte, storedLen int, last bool) {
@@ -678,13 +673,6 @@ func trFlushBlock(s *deflateState, buf []byte, storedLen int, last bool) {
 	} else {
 		optLenB = uint64(storedLen) + 5
 		staticLenB = optLenB
-	}
-
-	if trFlushBlockDebug != nil {
-		trFlushBlockDebug(optLenB, staticLenB, uint64(storedLen), last, s.symNext, s.optLen, s.staticLen)
-	}
-	if trFlushBlockSymHook != nil {
-		trFlushBlockSymHook(s.symBuf[:s.symNext], s.symNext)
 	}
 
 	lastBit := uint64(0)
