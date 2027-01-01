@@ -1,0 +1,9 @@
+Title: dskit, the library that the life of the services is managed with
+From: https://github.com/grafana/dskit
+Where: pkg/dskit
+Text: pkg/dskit/LICENSE
+
+Copyright Grafana Labs; parts of it copyright Weaveworks Ltd. (from
+https://github.com/weaveworks/common), as their files say. Changed for
+goscape: selected packages only, logging with log/slog, goscape's own module
+set and configuration.
