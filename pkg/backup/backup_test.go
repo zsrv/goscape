@@ -31,7 +31,7 @@ type server struct {
 func newServer(t *testing.T) *server {
 	t.Helper()
 	dir := t.TempDir()
-	s := &server{t: t, Place: Place{Database: filepath.Join(dir, "data", "goscape.db"), Saves: filepath.Join(dir, "data", "players")}}
+	s := &server{t: t, Database: filepath.Join(dir, "data", "goscape.db"), Saves: filepath.Join(dir, "data", "players")}
 	s.start()
 	return s
 }
@@ -202,7 +202,7 @@ func TestMake_WhileTheServerWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		copied := &server{t: t, Place: Place{Database: filepath.Join(path, "goscape.db")}}
+		copied := &server{t: t, Database: filepath.Join(path, "goscape.db")}
 		if err := checkDatabase(t.Context(), copied.Database); err != nil {
 			t.Fatal(err)
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,9 +23,7 @@ func program(t *testing.T, files map[string]string) options {
 		"lib/sub/sub.go":  "package sub\n",
 		"lib/other/o.go":  "package other\n",
 	}
-	for name, body := range files {
-		all[name] = body
-	}
+	maps.Copy(all, files)
 	for name, body := range all {
 		if body == "" {
 			continue

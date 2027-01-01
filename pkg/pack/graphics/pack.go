@@ -63,7 +63,7 @@ func Pack(reg *pack.Registry, srcDir, outDir string) error {
 		sources: map[string]string{},
 		streams: map[string]*packet.Packet{},
 	}
-	for _, file := range pack.ListFiles(modelsSrc) {
+	for _, file := range pack.ListDir(modelsSrc) {
 		p.sources[filepath.Base(file)] = file
 	}
 	for _, name := range streams {

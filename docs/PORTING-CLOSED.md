@@ -291,7 +291,7 @@ underlying code hasn't drifted.
 | `pkg/objtype` | `src/cache/config/*.ts` (LocType/NpcType/ObjType + Var* + Enum/Struct/Param + Inv/Seq/SpotAnim) | Arc 15 #12 | All TS fields accounted for; Go adds ParamMap + Category (intentional) |
 | `pkg/wordenc/wordpack` | `src/util/WordPack.ts` | Arc 15 #12 | charLookup table + carry-nibble codec exact match |
 | `pkg/wordenc/encfilter` | `src/util/WordEnc.ts` | Arc 9 B1/B2 | Filter shipped earlier |
-| `pkg/xtea` | `src/util/XTEA.ts` | Arc 15 #12 | Stub (zero-key); maps are pre-decrypted, deferred per design |
+| (not ported) | `src/util/XTEA.ts` | Arc 15 #12 | The maps of the content are not encrypted |
 | `pkg/cache/{crctable,preloaded}.go` atomic-swap | n/a (architectural correctness) | Arc 12 (`a089cdaf`) | Race-free build-then-swap |
 | `modules/asset/websocket.go` | WS origin gate | Arc 11 (`fdd5f4d2`) | coder/websocket lib |
 | `modules/asset/rs2cgi.go` + templates | TS `public/rs2.cgi` | Arc 10 B4 | 740-LOC template + 5 tests |
