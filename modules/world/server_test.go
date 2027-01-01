@@ -314,22 +314,21 @@ func newTestServerWithDispatcher(t *testing.T, startWorker bool) *Server {
 	bridgesCtx, bridgesCancel := context.WithCancel(context.Background())
 	t.Cleanup(bridgesCancel)
 	s := &Server{
-		quit:             make(chan struct{}),
-		log:              discardLogger(),
-		scriptProvider:   defaultTestProvider(),
-		zoneMap:          zone.NewZoneMap(),
-		locObjTracker:    newLocObjTracker(),
-		rsbuf:            rsbuf.New(),
-		shutdownTick:     -1,
-		mapUpdateTick:    -1,
-		tickRate:         defaultTickRate,
-		gracefulExit:     make(chan struct{}),
-		rebuildReq:       make(chan struct{}, 1),
-		rebuildResult:    make(chan rebuildResult, 1),
-		relayActionQueue: make(chan func(), 64),
-		bridgesCtx:       bridgesCtx,
-		bridgesCancel:    bridgesCancel,
-		players:          newPlayerList(2048),
+		quit:           make(chan struct{}),
+		log:            discardLogger(),
+		scriptProvider: defaultTestProvider(),
+		zoneMap:        zone.NewZoneMap(),
+		locObjTracker:  newLocObjTracker(),
+		rsbuf:          rsbuf.New(),
+		shutdownTick:   -1,
+		mapUpdateTick:  -1,
+		tickRate:       defaultTickRate,
+		gracefulExit:   make(chan struct{}),
+		rebuildReq:     make(chan struct{}, 1),
+		rebuildResult:  make(chan rebuildResult, 1),
+		bridgesCtx:     bridgesCtx,
+		bridgesCancel:  bridgesCancel,
+		players:        newPlayerList(2048),
 	}
 	// R4 (Arc 18): pmCount is atomic.Uint32; init to 1 per TS World.ts:167.
 	s.pmCount.Store(1)
