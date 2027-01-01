@@ -313,34 +313,35 @@ func handleObjTakeItem(s *ScriptState) error {
 
 	// Emit a wealth event for optional downstream consumers. Sibling to the
 	// in-process AddWealthEvent above (NAI-162's per-player wealth tracker);
-	// the two emit independently because they serve different consumers. DroppedByAccountId from the new Obj.DropperAccountID
-	// field is the persistent account_id of the human dropper, or 0
-	// for NPC/world-spawned items.
-	//
-	// s.World != nil is guaranteed by the early return at the top of
-	// this handler; no extra guard needed here.
-	worldID := int32(s.World.NodeID())
-	x, z, level := s.activeObj().Coords()
-	telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
-		SchemaVersion: 1,
-		EventId:       uuid.New().String(),
-		Ts:            timestamppb.Now(),
-		AccountId:     s.activePlayer().AccountID(),
-		WorldId:       worldID,
-		Revision:      revision.Expected,
-		Profile:       s.worldProfile(),
-		Payload: &eventspb.WealthEnvelope_ItemPickedUp{
-			ItemPickedUp: &eventspb.ItemPickedUpEvent{
-				ItemId:             int32(objTypeID),
-				Qty:                int32(objCount),
-				X:                  int32(x),
-				Y:                  int32(z),
-				Plane:              int32(level),
-				DroppedByAccountId: s.activeObj().DropperAccountID(),
-				DroppedOnDeath:     s.activeObj().DroppedOnDeath(),
+	// the two emit independently because they serve different consumers.
+	// DroppedByAccountId is the persistent account_id of the human dropper, or
+	// 0 for NPC/world-spawned items.
+	if telemetry.Enabled() {
+		// s.World != nil is guaranteed by the early return at the top of
+		// this handler; no extra guard needed here.
+		worldID := int32(s.World.NodeID())
+		x, z, level := s.activeObj().Coords()
+		telemetry.Get().EmitWealth(&eventspb.WealthEnvelope{
+			SchemaVersion: 1,
+			EventId:       uuid.New().String(),
+			Ts:            timestamppb.Now(),
+			AccountId:     s.activePlayer().AccountID(),
+			WorldId:       worldID,
+			Revision:      revision.Expected,
+			Profile:       s.worldProfile(),
+			Payload: &eventspb.WealthEnvelope_ItemPickedUp{
+				ItemPickedUp: &eventspb.ItemPickedUpEvent{
+					ItemId:             int32(objTypeID),
+					Qty:                int32(objCount),
+					X:                  int32(x),
+					Y:                  int32(z),
+					Plane:              int32(level),
+					DroppedByAccountId: s.activeObj().DropperAccountID(),
+					DroppedOnDeath:     s.activeObj().DroppedOnDeath(),
+				},
 			},
-		},
-	})
+		})
+	}
 
 	// ObjOps.ts:156-160. An obj that is neither RESPAWN nor DESPAWN is left
 	// where it is (no obj is created FOREVER, in TS or here).

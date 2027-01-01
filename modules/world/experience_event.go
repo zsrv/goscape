@@ -74,7 +74,7 @@ func (p *Player) recordXP(stat int, cause xpCause, change func()) {
 	xpAfter, levelAfter := p.stats[stat], p.baseLevels[stat]
 	coord := int32(coordgrid.PackCoord(p.level, p.x, p.z))
 
-	if xpAfter != xpBefore {
+	if xpAfter != xpBefore && telemetry.Enabled() {
 		telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
 			SchemaVersion: 1,
 			EventId:       uuid.New().String(),
@@ -100,7 +100,7 @@ func (p *Player) recordXP(stat int, cause xpCause, change func()) {
 	if xpAfter > xpBefore && !cause.byCommand {
 		s.experienceReports.add(p.accountID, objtype.PlayerStatNames[stat], int64(xpAfter)-int64(xpBefore), int64(xpAfter), int(levelAfter), time.Now())
 	}
-	if levelAfter > levelBefore {
+	if levelAfter > levelBefore && telemetry.Enabled() {
 		telemetry.Get().EmitWorld(&eventspb.WorldEnvelope{
 			SchemaVersion: 1,
 			EventId:       uuid.New().String(),
@@ -122,6 +122,8 @@ func (p *Player) recordXP(stat int, cause xpCause, change func()) {
 				},
 			},
 		})
+	}
+	if levelAfter > levelBefore {
 		// What staff do with a command is no achievement, and nobody's to
 		// hear about.
 		if !cause.byCommand {
