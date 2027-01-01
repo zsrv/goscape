@@ -230,12 +230,6 @@ requests, and lets the owner refuse a request or forget a place.
     this protection does nothing. The same goes for the guessing limit's
     "known network" rule.
 
-!!! note "This changes behaviour on upgrade"
-    With the default, `two_factor`, an account that already has two-factor
-    login is refused at its next game login from a place it has not yet logged
-    in to the website from, until its owner approves it. Set `off` to keep the
-    password-only behaviour.
-
 ### Staff characters need two-factor login
 
 A character with a staff level (`account.staff_mod_level` above 0 in the central
@@ -248,15 +242,10 @@ the account's staff characters out of the game.
 This is about that one character: the account's other characters log in as
 before. `account.two_factor.staff_required: false` switches the rule off.
 
-!!! note "This changes behaviour on upgrade"
-    Have your staff turn two-factor login on first, or their staff
-    characters are refused until they do.
-
 ### Changing the password or disabling the account logs characters out
 
-A character in the game is a connection a world holds, so it used to stay
-logged in for as long as it liked after its account was disabled or its
-password replaced. Now the portal asks the friends service to log every
+A character in the game is a connection a world holds, which neither a disabled
+account nor another password ends. So the portal asks the friends service to log every
 character of the account out — when an admin disables it, when the owner
 changes the password, and when a password is reset by mailed link. Name the
 friends services whose worlds can hold those characters:
@@ -401,10 +390,9 @@ Two records have no end of their own, so they are given one:
 
 `0` keeps them for good. Any other value must be at least 24 hours.
 
-!!! note "This changes behaviour on upgrade"
-    Until now both were kept for good. At the first start after the upgrade,
-    audit rows older than a year are deleted. Set `audit_log: 0` first if you
-    want to keep them.
+The login service has one of its own, for what it keeps of each login to the game: when it
+was, from which address, and the id that the [events](#what-it-records) of that stay go by.
+That is `login.session_retention`, `4320h` (180 days) by default.
 
 Accounts are kept until their owner deletes them.
 

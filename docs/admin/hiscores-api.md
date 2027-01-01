@@ -108,10 +108,9 @@ replies are the same with and without one.
 answered with `401` or `403`, so that whoever wrote the software notices.
 
 !!! warning "If something in front of the API sends its own `Bearer` tokens"
-    An `Authorization: Bearer` header used to be ignored, and is now taken for
-    one of these tokens. A gateway that lets people in by tokens of its own has to
+    An `Authorization: Bearer` header is taken for one of these tokens. A gateway that lets people in by tokens of its own has to
     remove the header before it passes the request on, or every request is a
-    `401`. Other kinds of `Authorization` header are still ignored.
+    `401`. Other kinds of `Authorization` header are ignored.
 
 ## The test environment
 
@@ -567,14 +566,9 @@ On connections from there, and on no others, the caller's address is taken from
 `X-Forwarded-For`: the last one in it that is not such a proxy itself. Without it
 the 120 requests a minute that one address has are shared by everybody.
 
-!!! warning "This changes behaviour on upgrade"
-    The limit used to go by the address in a `Forwarded`, `X-Real-IP` or
-    `X-Forwarded-For` header, whoever sent it, so a caller got round it by
-    writing another address into each request. If you have a proxy in front of the
-    hiscores, the [event feed](event-feed.md) or the
-    [player data API](player-data.md), set `trusted_proxies` for each when you
-    upgrade. The settings `log_source_ips_header` and `log_source_ips_regex` are
-    for the request log alone now.
+The [event feed](event-feed.md) and the [player data API](player-data.md) each have the
+same setting. `log_source_ips_header` and `log_source_ips_regex` are for the request log
+alone.
 
 With the Helm chart, a route publishes the API on a host name of its own, and
 `gateway.trustedProxies` tells every module at once where the gateway is:

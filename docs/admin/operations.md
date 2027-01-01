@@ -160,7 +160,7 @@ connections but has stopped processing — a failure a plain port check cannot s
 !!! note "This is a readiness signal, not liveness"
     A `503` means "do not send this instance traffic right now"; it does not mean
     "restart me": the instance should be taken out of rotation and it heals
-    itself on the next healthy tick. The Helm chart no longer probes this route by
+    itself on the next healthy tick. The Helm chart does not probe this route by
     default — it probes the admin listener described below, which applies the
     same tick check to every deployment mode, Management included. With
     `admin.enabled: false` the chart falls back to this route as the readiness
@@ -366,9 +366,7 @@ stop **every** module and bring the whole process down cleanly (exit status `0`,
     exits rather than lingering, run goscape under a process supervisor — a systemd
     unit with a restart policy, or a Docker / Kubernetes restart policy — so it
     relaunches (on the new binary, for an upgrade) after a reboot completes; this is
-    the same operational model as upstream. A completed reboot no longer leaves the
-    process half-alive, so the stale-tick `/healthz` `503` above does not arise from
-    it. To stop the process **without** the reboot semantic — a routine restart that
+    the same operational model as upstream. To stop the process **without** the reboot semantic — a routine restart that
     is not operator-scheduled from in-game — send `SIGTERM`; that path is also clean
     and saves every online player.
 
