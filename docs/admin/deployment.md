@@ -351,7 +351,8 @@ goes through them. A few points matter to operators:
   people in with the same account is `goscape.account.oidc`, with a Secret of its
   own; see [Logging in to other software](single-sign-on.md). Software for your staff
   gets its key and its way in by `goscape.account.staffService`; see
-  [Software for your staff](accounts.md#software-for-your-staff).
+  [Software for your staff](accounts.md#software-for-your-staff). [The admin
+  portal](admin-portal.md) needs both.
 - **People can play in their browser.** Set `client.enabled=true` and
   `client.publicUrl` on a `SingleBinary` or `World` release. The chart takes the
   client of the server's revision, and the website's "Play now" leads to it. Each

@@ -180,6 +180,9 @@ in [Accounts and the portal](accounts.md); the website is described in
 [Player data](player-data.md), and logging in to a forum or a wiki
 with the same account in [Logging in to other software](single-sign-on.md).
 
+The portal for the people who run the server is a program of its own; see
+[The admin portal](admin-portal.md).
+
 The OnDemand HTTP server delivers the game cache to connecting clients. The login
 service is a gRPC endpoint that authenticates players. The friends service is a
 second gRPC endpoint serving friends and ignore lists; the world module consults it —

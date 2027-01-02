@@ -19,6 +19,9 @@ What does not depend on the revision (the logins, the account portal, the
 website, the APIs, the friend lists) is a module of its own, which every branch
 imports: [goscape-services](https://github.com/goscape/goscape-services).
 
+For the people who run a server there is an admin portal, a program of its own:
+[goscape-admin](https://github.com/goscape/goscape-admin).
+
 To try all of it on your own machine, with nothing but Docker, go to
 [`compose`](compose/README.md). For Kubernetes there is a
 [Helm chart](https://github.com/goscape/helm-charts).

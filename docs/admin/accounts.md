@@ -497,9 +497,10 @@ looks like one network to the guessing limit.
 
 ## Software for your staff
 
-The portal's admin pages are for looking after accounts, one at a time. Software of your
-own can do more for a team of staff: a page with a player's history, a bot that bans from a
-chat room, a list of worlds. It asks **StaffService**, a gRPC service on the same port as
+The portal's admin pages are for looking after accounts, one at a time. For a team of staff
+there is [goscape-admin](admin-portal.md), a portal of its own. It works by a service that
+software of yours can use as well: a page with a player's history, a bot that bans from a
+chat room, a list of worlds. Such software asks **StaffService**, a gRPC service on the same port as
 AccountService (`2006`):
 
 | What it can do | Calls |

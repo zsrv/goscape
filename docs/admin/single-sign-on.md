@@ -99,6 +99,8 @@ On Kubernetes the key and the secrets come from one Secret, named by
 
 ## Setting up particular software
 
+For goscape's own portal for staff, see [The admin portal](admin-portal.md).
+
 These follow each product's own documentation as of December 2026. None of them
 has been tried against goscape, so test with an account that is not yours before
 you let players in.
