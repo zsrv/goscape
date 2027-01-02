@@ -23,8 +23,6 @@ import (
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v2"
-
 	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/cmd/goscape/app"
 	"github.com/zsrv/goscape/pkg/script"
@@ -63,7 +61,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	if err := yaml.UnmarshalStrict(buf, cfg); err != nil {
+	if err := cfg.ReadYAML(buf); err != nil {
 		fatal(err)
 	}
 	if err := cfg.Validate(); err != nil {

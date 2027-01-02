@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"testing"
 
-	yaml "go.yaml.in/yaml/v2"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/goscape/goscape-services/pkg/util/log"
 	"github.com/zsrv/goscape/cmd/goscape/app"
