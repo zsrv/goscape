@@ -61,7 +61,8 @@ Example configs live in `examples/`: `examples/bundled/goscape.yaml` is a minima
 "run everything" preset; `examples/full-config-reference.yaml` documents **every**
 option at its default (copy only what you override). There is no default config
 path — `--config.file` is always required. Decoding is strict: an unknown key is a
-fatal boot error.
+fatal boot error, and so is a second YAML document. A key without a value
+(`world:`) keeps its default (`Config.ReadYAML`).
 
 The `--target` flag (or `target:` in the config file) selects which modules to run:
 - `ondemand` — HTTP OnDemand server (pulls in `world`)

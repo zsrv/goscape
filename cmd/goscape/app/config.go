@@ -1,11 +1,15 @@
 package app
 
 import (
+	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"time"
+
+	"go.yaml.in/yaml/v4"
 
 	"github.com/goscape/goscape-services/modules/account"
 	"github.com/goscape/goscape-services/modules/developer"
@@ -104,6 +108,31 @@ func (c *Config) RegisterFlagsAndApplyDefaults(f *flag.FlagSet) {
 	c.Developer.RegisterFlagsAndApplyDefaults(f)
 	c.Telemetry.RegisterFlagsAndApplyDefaults(f)
 	packetcapturemodule.RegisterFlagsAndApplyDefaults(&c.PacketCapture, f)
+}
+
+// ReadYAML puts what a configuration file says over what c has. What the file
+// does not say stays, and so does what it names without a value ("world:"). A
+// key that there is none of is an error, and so is a second document, which
+// would go unread.
+func (c *Config) ReadYAML(text []byte) error {
+	l, err := yaml.NewLoader(bytes.NewReader(text), yaml.WithKnownFields())
+	if err != nil {
+		return err
+	}
+	switch err := l.Load(c); {
+	case errors.Is(err, io.EOF): // nothing but comments
+		return nil
+	case err != nil:
+		return err
+	}
+	var more yaml.Node
+	switch err := l.Load(&more); {
+	case errors.Is(err, io.EOF):
+		return nil
+	case err != nil:
+		return err
+	}
+	return fmt.Errorf("line %d: a second document begins, and only one is read", more.Line)
 }
 
 // Validate fans out to each module's Validate, returning the first error.
