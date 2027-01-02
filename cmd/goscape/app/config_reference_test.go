@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v2"
+	"go.yaml.in/yaml/v4"
 )
 
 // TestConfigReference holds examples/full-config-reference.yaml to what it
@@ -22,13 +22,17 @@ func TestConfigReference(t *testing.T) {
 	}
 	text := regexp.MustCompile(`(?m)^( *)#([a-z0-9_]+:(?: .*)?)$`).ReplaceAll(file, []byte("$1$2"))
 
-	var have yaml.MapSlice
+	var have yaml.Node
 	if err := yaml.Unmarshal(text, &have); err != nil {
 		t.Fatal(err)
 	}
 	var missing []string
-	var walk func(typ reflect.Type, in yaml.MapSlice, path string)
-	walk = func(typ reflect.Type, in yaml.MapSlice, path string) {
+	var walk func(typ reflect.Type, in *yaml.Node, path string)
+	walk = func(typ reflect.Type, in *yaml.Node, path string) {
+		below := map[string]*yaml.Node{}
+		for pair := range slices.Chunk(in.Content, 2) {
+			below[pair[0].Value] = pair[1]
+		}
 		for field := range typ.Fields() {
 			name, opts, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 			if name == "-" || !field.IsExported() {
@@ -41,17 +45,17 @@ func TestConfigReference(t *testing.T) {
 			if name == "" {
 				name = strings.ToLower(field.Name)
 			}
-			i := slices.IndexFunc(in, func(item yaml.MapItem) bool { return item.Key == name })
-			if i < 0 {
+			value, ok := below[name]
+			if !ok {
 				missing = append(missing, path+name)
 				continue
 			}
-			if below, ok := in[i].Value.(yaml.MapSlice); ok && field.Type.Kind() == reflect.Struct {
-				walk(field.Type, below, path+name+".")
+			if value.Kind == yaml.MappingNode && field.Type.Kind() == reflect.Struct {
+				walk(field.Type, value, path+name+".")
 			}
 		}
 	}
-	walk(reflect.TypeFor[Config](), have, "")
+	walk(reflect.TypeFor[Config](), have.Content[0], "")
 	if len(missing) > 0 {
 		t.Errorf("the reference lacks %s", strings.Join(missing, ", "))
 	}
@@ -59,11 +63,17 @@ func TestConfigReference(t *testing.T) {
 	// log_level of a module has no default of its own: it is the one above.
 	text = regexp.MustCompile(`(?m)^ +log_level: info\n`).ReplaceAll(text, nil)
 	got, want := NewDefaultConfig(), NewDefaultConfig()
-	if err := yaml.UnmarshalStrict(text, got); err != nil {
+	if err := got.ReadYAML(text); err != nil {
 		t.Fatal(err)
 	}
 	want.OnDemand.Enable, want.World.Enable, want.Login.Enable, want.Friends.Enable = true, true, true, true
-	// As text, in which an empty list and none are the same.
+	sameConfig(t, got, want)
+}
+
+// sameConfig compares two configurations as text, in which an empty list and
+// none are the same.
+func sameConfig(t *testing.T, got, want *Config) {
+	t.Helper()
 	gotText, err := yaml.Marshal(got)
 	if err != nil {
 		t.Fatal(err)
@@ -74,11 +84,11 @@ func TestConfigReference(t *testing.T) {
 	}
 	gotLines, wantLines := strings.Split(string(gotText), "\n"), strings.Split(string(wantText), "\n")
 	if len(gotLines) != len(wantLines) {
-		t.Errorf("read, the reference has %d lines, and the defaults %d", len(gotLines), len(wantLines))
+		t.Errorf("it has %d lines, want %d", len(gotLines), len(wantLines))
 	}
 	for i := range min(len(gotLines), len(wantLines)) {
 		if gotLines[i] != wantLines[i] {
-			t.Errorf("the reference says %q, the default is %q", gotLines[i], wantLines[i])
+			t.Errorf("it says %q, want %q", gotLines[i], wantLines[i])
 		}
 	}
 }
