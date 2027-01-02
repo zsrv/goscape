@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/drone/envsubst"
-	"go.yaml.in/yaml/v2"
 
 	"github.com/goscape/goscape-services/pkg/admin"
 	"github.com/goscape/goscape-services/pkg/dskit/flagext"
@@ -187,8 +186,7 @@ func loadConfig(args []string, stderr io.Writer) (*app.Config, options, error) {
 			buf = []byte(s)
 		}
 
-		err = yaml.UnmarshalStrict(buf, config)
-		if err != nil {
+		if err := config.ReadYAML(buf); err != nil {
 			return nil, opts, fmt.Errorf("failed to parse configFile %s: %w", configFile, err)
 		}
 	}
