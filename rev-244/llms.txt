@@ -11,6 +11,7 @@ Every game revision has its own documentation, and this is revision 244. Opcodes
 ## Administrator's Guide
 
 - [Accounts and the portal](<https://goscape.github.io/goscape/rev-244/admin/accounts/index.md>)
+- [The admin portal](<https://goscape.github.io/goscape/rev-244/admin/admin-portal/index.md>)
 - [Config reference](<https://goscape.github.io/goscape/rev-244/admin/config-reference/index.md>)
 - [Configuration](<https://goscape.github.io/goscape/rev-244/admin/configuration/index.md>)
 - [Deployment scenarios](<https://goscape.github.io/goscape/rev-244/admin/deployment/index.md>)
