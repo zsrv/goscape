@@ -40,6 +40,9 @@ The code of all but `ondemand` and `world` is the same for every revision. It li
 [goscape-services](https://github.com/goscape/goscape-services), which this repository
 imports as a Go module; `go.mod` says which version.
 
+For the people who run the server there is an admin portal, a program of its own, which
+asks the `account` service: [goscape-admin](https://github.com/goscape/goscape-admin).
+
 `account`, `hiscore`, `feed`, `playerdata`, `website` and `developer` are **goscape extensions** — Engine-TS
 has no counterpart for them, so they sit outside the TS fidelity ledger (see `docs/PORTING.md`).
 All ship disabled (`enable: false`) and are inert until switched on:
